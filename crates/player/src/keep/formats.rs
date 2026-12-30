@@ -139,7 +139,7 @@ fn settings() -> Settings {
         audiomuse: AskServer::Never,
         style: serde_json::from_value(json!({
             "sweep-hz": 800.0, "mid-dip-db": -9.0, "mid-dip": "outgoing", "high-swap": "off",
-            "phrases": "ignore", "bars": {"fixed": 16}, "key-rule": "match",
+            "phrases": "ignore", "bars": 16, "key-rule": "match",
         }))
         .unwrap(),
     };

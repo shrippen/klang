@@ -158,6 +158,41 @@ class Migration(unittest.TestCase):
         self.assertEqual(settings.read_text(), old.replace("haptik", "haptics"))
         self.assertEqual(os.listdir(self.root / "config"), ["settings.yaml"])
 
+    def test_the_times_get_their_unit(self):
+        old = "changed: 1793650000\nsongs:\n- title: 'changed: 1'\n  album: saved\n"
+        queue = self.write("data/queue.yaml", old)
+        begun = self.write("data/begun.yaml", "- at: 1\n  changed: 7  # changed: 8\n- changed: null\n")
+        server = self.write("data/serverqueue.yaml", "saved: 1793650000000\nseen: null\n")
+
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(queue.read_text(), old.replace("changed: 1793650000", "changed-s: 1793650000"))
+        self.assertEqual(begun.read_text(), "- at: 1\n  changed-s: 7  # changed: 8\n- changed-s: null\n")
+        self.assertEqual(server.read_text(), "saved-ms: 1793650000000\nseen-ms: null\n")
+        self.assertEqual(self.run_script().stdout, "")
+
+    def test_the_other_files_keep_those_words(self):
+        old = "changed: 1\nsaved: 2\nseen: 3\n"
+        later = self.write("data/later.yaml", old)
+        settings = self.write("config/settings.yaml", old)
+
+        self.run_script()
+
+        self.assertEqual((later.read_text(), settings.read_text()), (old, old))
+
+    def test_a_fixed_length_of_the_mix_loses_its_tag(self):
+        old = 'mix:\n  style:\n    bars: !fixed 16  # not !fixed 8\nx: "bars: !fixed 4"\n'
+        settings = self.write("config/settings.yaml", old)
+
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(settings.read_text(), old.replace("bars: !fixed 16", "bars: 16"))
+
+    def test_a_tag_in_one_line_with_its_section_goes_too(self):
+        settings = self.write("config/settings.yaml", "mix: {style: {bars: !fixed 8, sweep_hz: 1}}\n")
+
+        self.run_script()
+
+        self.assertEqual(settings.read_text(), "mix: {style: {bars: 8, sweep_hz: 1}}\n")
+
     def test_two_sections_may_be_mixed(self):
         old = "dsp:\n  compressor: {release_ms: 80}\n  limiter: {release-ms: 50}\n"
         settings = self.write("config/settings.yaml", old)
@@ -196,6 +231,25 @@ class Migration(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.root / "config")), ["settings.yaml", "window.conf"])
         self.assertFalse(old.exists())
         self.assertEqual(self.run_script().stdout, "")
+
+    def test_an_old_window_file_that_is_not_text_is_left(self):
+        self.write("config/settings.yaml", "haptik: {url: x}\n")
+        (self.root / "shrippen/klang").mkdir(parents=True)
+        bad = self.root / "shrippen/klang.conf"
+        bad.write_bytes(b"[ui]\nmode=\xff\n")
+        self.write("shrippen/klang/globus.conf", "[globus]\nlat=54.5\n")
+
+        ran = self.run_script()
+
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn(f"{bad}: not text", ran.stderr)
+        self.assertEqual((self.root / "config/window.conf").read_text(), "[globus]\nlat=54.5\n")
+        self.assertEqual((self.root / "config/settings.yaml").read_text(), "haptics: {url: x}\n")
+
+        # Nor does a later run take it, or need klang closed for it.
+        self.service_runs()
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(bad.read_bytes(), b"[ui]\nmode=\xff\n")
 
     def test_the_windows_memory_stays_while_klangd_runs(self):
         (self.root / "shrippen").mkdir()

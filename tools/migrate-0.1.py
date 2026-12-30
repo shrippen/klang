@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Renames, once, what klang's files are called in them before 0.1. klang itself reads only
-the new names, so `start.sh` runs this before it starts klang.
+"""Renames, once, what klang's files said before 0.1. klang itself reads only the new forms, so
+`start.sh` runs this before it starts klang.
 
     migrate-0.1.py [--config FOLDER] [--data FOLDER] [--proc FOLDER]
 
+Names, the times that now say their unit, and a length of the mix that lost its YAML tag.
 Line by line, so comments and order stay. A queue that changes is copied to
 `<file>.before-0.1` first; settings.yaml is not, as a password may be in it. Only files as
 klang writes them, not JSON. A second run changes nothing. While a klangd runs, nothing is
-changed: it would write the old names over the new ones. What the window remembered moves to
+changed: it would write the old forms over the new ones. What the window remembered moves to
 one file (`migrate_window.py`).
 """
 
@@ -61,6 +62,21 @@ REASON = pattern(
 )
 
 
+# A length of the mix in bars was a YAML tag.
+FIXED_BARS = pattern(AT_START + r"(?P<lead>bars:\s+)!fixed\s+(?=\d)")
+
+
+def timed(units, indent=""):
+    """The keys of `units` that stand at `indent`, not deeper in a song."""
+    wanted = re.compile(rf"^(?P<lead>{indent})(?P<name>{"|".join(units)})(?=:(?:\s|$))")
+    return lambda line: wanted.sub(lambda f: f["lead"] + units[f["name"]], line)
+
+
+# Times that now say their unit.
+CHANGED = {"changed": "changed-s"}
+SERVER_TIMES = {"saved": "saved-ms", "seen": "seen-ms"}
+
+
 def replaced(line, wanted, new):
     """`line` with every match of `wanted` given to `new`; comments and texts stay."""
 
@@ -79,17 +95,26 @@ def renamed_reasons(line):
     return replaced(line, REASON, lambda f: f["lead"] + REASONS[f["name"]] + f["quote"])
 
 
+def untagged(line):
+    return replaced(line, FIXED_BARS, lambda f: f["lead"])
+
+
 # Which file in which folder, and what becomes of each of its lines.
 STEPS = (
-    ("config", SETTINGS, renamed_keys),
-    ("data", "queue.yaml", renamed_reasons),
-    ("data", "begun.yaml", renamed_reasons),
+    ("config", SETTINGS, (renamed_keys, untagged)),
+    ("data", "queue.yaml", (renamed_reasons, timed(CHANGED))),
+    # A list of queues: each key stands behind the dash or under it.
+    ("data", "begun.yaml", (renamed_reasons, timed(CHANGED, "- |  "))),
+    ("data", "serverqueue.yaml", (timed(SERVER_TIMES),)),
 )
 
 
-def each_line(text, change):
+def each_line(text, changes):
     # Not `splitlines`: a title may hold the other ends of line it knows.
-    return "\n".join(change(line) for line in text.split("\n"))
+    lines = text.split("\n")
+    for change in changes:
+        lines = [change(line) for line in lines]
+    return "\n".join(lines)
 
 
 def has_both(text):
@@ -110,7 +135,7 @@ def put(path, text):
 def due(folders):
     """The files that hold old names: (path, as it is, as it will be)."""
     found = []
-    for folder, name, change in STEPS:
+    for folder, name, changes in STEPS:
         path = folders[folder] / name
         try:
             text = path.read_bytes().decode("utf-8")
@@ -119,7 +144,7 @@ def due(folders):
         except UnicodeDecodeError:
             print(f"{path}: not text, left as it is", file=sys.stderr)
             continue
-        new = each_line(text, change)
+        new = each_line(text, changes)
         if new != text:
             found.append((path, text, new))
     return found

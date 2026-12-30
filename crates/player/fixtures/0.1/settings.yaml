@@ -53,7 +53,7 @@ mix:
     mid-dip: outgoing
     high-swap: off
     phrases: ignore
-    bars: !fixed 16
+    bars: 16
     key-rule: match
 haptics:
   url: ws://toys.example:12345

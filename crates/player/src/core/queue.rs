@@ -179,6 +179,7 @@ pub(crate) struct Kept {
     pub(crate) from: Option<String>,
     /// When that was, in Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "changed-s")]
     pub(crate) changed: Option<i64>,
     pub(crate) songs: Vec<Song>,
 }

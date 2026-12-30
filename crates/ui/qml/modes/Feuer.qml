@@ -179,11 +179,20 @@ ModePage {
         fresh.slice(0, actLogs).forEach(function (a) { feed(a) })
     }
 
+    // A damaged list must not keep the wood from loading.
+    function burned() {
+        try {
+            var ids = JSON.parse(keep.ids)
+            return Array.isArray(ids) ? ids : []
+        } catch (why) {
+            return []
+        }
+    }
+
     Component.onCompleted: {
         if (keep.day === today()) {
-            var ids = JSON.parse(keep.ids)
             var restored = {}
-            ids.forEach(function (id) { restored[id] = true })
+            burned().forEach(function (id) { restored[id] = true })
             ash = restored
         }
         shelfLoad.request = app.loadShelf("random", pileCount)

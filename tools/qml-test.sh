@@ -18,6 +18,8 @@ if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && [ -e "$PLUGINS/platformthemes/KDEPlasma
 fi
 # ShellCase reads modes/modes.yaml.
 export QML_XHR_ALLOW_FILE_READ=1
+# tst_memory_kept copies the example window.conf.
+export QML_XHR_ALLOW_FILE_WRITE=1
 # On a busy disk, writing the compiled files takes longer than the tests.
 export QML_DISABLE_DISK_CACHE=1
 TESTS=crates/ui/qml/tests

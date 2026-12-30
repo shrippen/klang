@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
+use std::fs::Permissions;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use klang_wire::World;
 
-use super::file;
+use super::{file, keep_private};
 
 fn at(world: World, set: Option<&str>) -> PathBuf {
     file(world, set.map(OsString::from), OsString::from("/home/x"))
@@ -32,6 +34,47 @@ fn the_demo_keeps_its_own_file() {
         at(World::Demo, Some("/cfg")),
         PathBuf::from("/cfg/klang/window-demo.conf")
     );
+}
+
+/// The permission bits of what `path` leads to.
+fn mode(path: &Path) -> u32 {
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+// It holds song ids, and Qt would make it for everyone to read.
+#[test]
+fn the_window_file_is_its_owners_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("klang/window.conf");
+    keep_private(&missing);
+    assert_eq!(mode(&missing), 0o600);
+
+    std::fs::write(&missing, "[ui]\n").unwrap();
+    std::fs::set_permissions(&missing, Permissions::from_mode(0o644)).unwrap();
+    keep_private(&missing);
+    assert_eq!(mode(&missing), 0o600);
+    assert_eq!(std::fs::read_to_string(&missing).unwrap(), "[ui]\n");
+}
+
+#[test]
+fn a_linked_window_file_stays_a_link() {
+    let dir = tempfile::tempdir().unwrap();
+    let (target, link) = (dir.path().join("dotfiles"), dir.path().join("window.conf"));
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+
+    keep_private(&link);
+
+    assert!(link.is_symlink());
+    assert_eq!(mode(&target), 0o600);
+}
+
+#[test]
+fn a_window_file_that_cannot_be_made_does_not_stop_klang() {
+    let dir = tempfile::tempdir().unwrap();
+    let in_the_way = dir.path().join("klang");
+    std::fs::write(&in_the_way, "").unwrap();
+
+    keep_private(&in_the_way.join("window.conf"));
 }
 
 /// A `Settings` object in the QML: where it stands and the lines between its braces.
@@ -85,7 +128,8 @@ fn every_settings_object_names_the_window_file() {
 }
 
 /// What the window keeps, as version 0.1 wrote it: `fixtures/0.1/window.conf`, with every
-/// value unlike its default. Only the names are held here, the values are Qt's to read.
+/// value unlike its default. Held here are the names; that the pages read what the person made
+/// (constellations, cuts, filters, pattern, ashes), `qml/tests/tst_memory_kept.qml` holds.
 ///
 /// **A red test means the file changed.** A renamed or removed property or category: take it
 /// back, people's files hold the old one. A new property: add the file as

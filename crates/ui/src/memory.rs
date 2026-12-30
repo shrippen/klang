@@ -2,7 +2,10 @@
 //! player's `settings.yaml`, the demo's its own.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::fs::{OpenOptions, Permissions};
+use std::io;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
 
 use klang_wire::World;
 
@@ -27,8 +30,32 @@ pub(crate) fn file(world: World, set: Option<OsString>, home: OsString) -> PathB
     base.join("klang").join(name)
 }
 
-/// `file` for this process's environment.
+/// Only the owner reads and writes it.
+const OWNER_ONLY: u32 = 0o600;
+
+/// Makes `file`, or what it links to, readable by its owner alone before Qt touches it: Qt
+/// would make it for everyone, and keeps the rights a file has. klang starts either way.
+fn keep_private(file: &Path) {
+    if let Err(why) = owner_only(file) {
+        log::warn!("{}: others may read it: {why}", file.display());
+    }
+}
+
+/// Creates a missing `file`; what is in it stays.
+fn owner_only(file: &Path) -> io::Result<()> {
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+
+    let mut open = OpenOptions::new();
+    let handle = open.append(true).create(true).mode(OWNER_ONLY).open(file)?;
+    handle.set_permissions(Permissions::from_mode(OWNER_ONLY))
+}
+
+/// `file` for this process's environment, its owner's alone: what QML is told to write.
 pub(crate) fn own(world: World) -> PathBuf {
     let home = std::env::var_os("HOME").unwrap_or_default();
-    file(world, std::env::var_os(CONFIG_HOME), home)
+    let file = file(world, std::env::var_os(CONFIG_HOME), home);
+    keep_private(&file);
+    file
 }

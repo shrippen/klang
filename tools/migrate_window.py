@@ -11,6 +11,7 @@ style, a number there, becomes a word at `theme.style` of SETTINGS_FILE. The old
 import os
 import re
 import shutil
+import sys
 
 OLD_FILES = ["klang.conf", "klang/bonsai.conf", "klang/dieeine.conf", "klang/globus.conf"]
 # The number the window stored: its place here.
@@ -128,9 +129,26 @@ def move_style(number, settings_file):
         replace(settings_file, after)
 
 
+def is_text(path):
+    try:
+        path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def old_files(old_dir):
+    """The files that are still where they were before 0.1, without any that is not text."""
+    found = (old_dir / name for name in OLD_FILES)
+    return [path for path in found if path.is_file() and is_text(path)]
+
+
 def due(old_dir):
-    """The files that are still where they were before 0.1."""
-    return [old_dir / name for name in OLD_FILES if (old_dir / name).is_file()]
+    """As `old_files`; says which file is left where it is."""
+    for path in (old_dir / name for name in OLD_FILES):
+        if path.is_file() and not is_text(path):
+            print(f"{path}: not text, left as it is", file=sys.stderr)
+    return old_files(old_dir)
 
 
 def put_aside(old):
@@ -140,7 +158,7 @@ def put_aside(old):
 
 
 def migrate(old_dir, window_file, settings_file):
-    old = due(old_dir)
+    old = old_files(old_dir)
     if not old:
         return
     # Moved before: an older build has written its defaults since.
