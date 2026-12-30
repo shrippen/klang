@@ -35,7 +35,7 @@ Die README fordert dazu auf, `settings.yaml` von Hand zu bearbeiten. Die Namen d
 
 Zwei Prüfer haben das unabhängig gefunden, weitere Belege: `crates/player/src/settings.rs:34`, `:141-147`, `:266-270`; `crates/dsp/src/settings.rs:9-12`, `:59`, `:75-79`; `crates/ui/qml/SettingsPage.qml:180`, `:361`, `:487`; `crates/ui/qml/PlaylistRules.qml:121`
 
-Behoben: #NR
+Behoben: #329
 
 ### 2. Was das Fenster sich merkt, liegt an drei Orten
 - Die Einstellungen stehen in `~/.config/klang/settings.yaml`.
