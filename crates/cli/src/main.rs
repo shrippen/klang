@@ -1,20 +1,20 @@
-//! klang on the command line: for trying the engine before a mode has a face.
+//! klang-cli, klang on the command line: for trying the engine before a mode has a face.
 //!
 //! ```text
-//! klang devices                 outputs and their channels
-//! klang check                   do Navidrome and AudioMuse-AI answer?
-//! klang settings                write the settings file with defaults, if there is none
-//! klang play <search>           play the first hit, then songs that sound like it
-//! klang describe <text>         play what AudioMuse-AI finds for a description
-//! klang path <from> <to>        walk from one song to another in eight steps
-//! klang mix <file a> <file b>   smart mix of two local files, no server
+//! klang-cli devices             outputs and their channels
+//! klang-cli check               do Navidrome and AudioMuse-AI answer?
+//! klang-cli settings            write the settings file with defaults, if there is none
+//! klang-cli play <search>       play the first hit, then songs that sound like it
+//! klang-cli describe <text>     play what AudioMuse-AI finds for a description
+//! klang-cli path <from> <to>    walk from one song to another in eight steps
+//! klang-cli mix <file a> <file b>  smart mix of two local files, no server
 //! ```
 //! While playing: Enter shows the status, `p` pause, `r` resume, `n` next, `b` back, `q` quit.
 
 // A command line tool talks on stdout.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -59,7 +59,13 @@ fn main() -> ExitCode {
     }
 }
 
-const USAGE: &str = "usage: klang devices | check | settings | play <search> | describe <text> | path <from> <to> | mix <file a> <file b>";
+const USAGE: &str = "usage: klang-cli devices | check | settings | play <search> | describe <text> | path <from> <to> | mix <file a> <file b>";
+
+/// The player's log of this tool, in the cache: what is tried out here does not count as
+/// listened to. The player always keeps one.
+fn history_file() -> PathBuf {
+    klang_player::cache_dir().join("cli-history.yaml")
+}
 
 fn settings() -> Result<Settings, String> {
     Settings::load(&klang_player::settings_path(), KeyStore::System)
@@ -87,8 +93,13 @@ fn write_settings() -> Result<(), String> {
 }
 
 fn open() -> Result<Player, String> {
-    let player =
-        Player::open(SettingsCell::new(settings()?), Muse::Ask).map_err(|e| e.to_string())?;
+    let player = Player::open_in(
+        SettingsCell::new(settings()?),
+        Muse::Ask,
+        klang_player::cache_dir(),
+        history_file(),
+    )
+    .map_err(|e| e.to_string())?;
     let trouble = || match player.events().recv_timeout(EVENT_WAIT) {
         Ok(Event::Trouble(why)) => Some(why),
         _ => None,
@@ -252,7 +263,7 @@ fn show(event: &Event) -> Flow {
 mod tests {
     use super::*;
 
-    /// `klang play` without a device ends with the reason instead of waiting for ever.
+    /// `klang-cli play` without a device ends with the reason instead of waiting for ever.
     #[test]
     fn without_an_output_the_program_ends_with_the_reason() {
         let mut said = Some("audio device: no audio output device found".to_string());
@@ -262,6 +273,12 @@ mod tests {
             ended,
             Err("audio device: no audio output device found".into())
         );
+    }
+
+    /// What is tried out here is nothing the person has listened to.
+    #[test]
+    fn trying_out_leaves_the_listening_log_alone() {
+        assert_ne!(history_file(), klang_player::history::path());
     }
 
     #[test]

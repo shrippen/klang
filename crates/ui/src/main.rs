@@ -10,6 +10,7 @@
 mod app;
 mod atlas;
 mod icons;
+mod identity;
 mod journey;
 mod link;
 mod offline;
@@ -28,7 +29,7 @@ mod scroll_test;
 #[cfg(test)]
 mod stage_test;
 
-use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
+use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QUrl};
 
 fn main() {
     let log = env_logger::Env::default().default_filter_or("info");
@@ -42,11 +43,8 @@ fn main() {
 
     stage::register();
     let mut app = QGuiApplication::new();
-    // QML's Settings store under these names (mode, style, per-mode state).
-    if let Some(mut app) = app.as_mut() {
-        app.as_mut()
-            .set_organization_name(&QString::from("shrippen"));
-        app.as_mut().set_application_name(&QString::from("klang"));
+    if let Some(app) = app.as_mut() {
+        identity::name(app);
     }
     icons::fall_back_to_breeze();
     let mut engine = QQmlApplicationEngine::new();

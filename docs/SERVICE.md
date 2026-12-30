@@ -71,14 +71,14 @@ commands, receives updates, and keeps no player state of its own.
   Browser (with the person's yes; from disk, however old), and tunes in, or stays silent
   (`docs/PLAYER.md`, "Internet radio"). No note while the sleep timer fades the song out.
 - A click on "Raise" while the window is closing: if it leaves within 5 s without saying it
-  came, and none waits to take its place, klangd starts a `klang-ui` with that click's token.
+  came, and none waits to take its place, klangd starts a `klang` with that click's token.
 - "Quit" (settings, Ctrl+Q, command palette, MPRIS, symbol): an open window is told to close and waited
   for, at most 5 s; newcomers meanwhile are not served, they start a klangd anew.
 - "Raise" on the session bus or from the symbol, without a window: klangd starts the
-  `klang-ui` beside it. A click on the symbol brings Wayland's activation token
+  `klang` beside it. A click on the symbol brings Wayland's activation token
   (`XDG_ACTIVATION_TOKEN`), handed to the started window or over the wire to the open one.
 - `Raise` says which form is asked for (`Show`): a click on the symbol the miniplayer
-  (`klang-ui --mini --at x,y`), the menu's "Open window", the session bus and a second klang the
+  (`klang --mini --at x,y`), the menu's "Open window", the session bus and a second klang the
   window. An open window program decides itself (`Windows.qml`): a click opens or closes the
   miniplayer, also beside the big window; `Show` window brings the big one, and the miniplayer
   goes. While a started window has not come, no second miniplayer is started: as a second

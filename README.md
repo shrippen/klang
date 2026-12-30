@@ -37,7 +37,7 @@ or `wget` and Clang) and links its `libphonon.so`. `cargo run`, `cargo test` and
 ./start.sh demo     # the demo library, no server needed
 ```
 
-The window (`klang-ui`) starts the service (`klangd`) that lies beside it. Closing the window
+The window (`klang`) starts the service (`klangd`) that lies beside it. Closing the window
 keeps the music playing; "Quit" (settings, Ctrl+Q) ends klang, as do 15 minutes of silence without a window.
 The symbol in the panel opens a miniplayer (or the window, from its menu), pauses, skips and
 quits.
@@ -46,17 +46,19 @@ quits.
 ## Try it on the command line
 
 ```sh
-cargo run -p klang -- settings          # writes ~/.config/klang/settings.yaml
+cargo run -p klang-cli -- settings          # writes ~/.config/klang/settings.yaml
 $EDITOR ~/.config/klang/settings.yaml   # Navidrome, AudioMuse-AI, output, haptics
 # The password and the token go to the system's key store, not the file: set them on the
 # settings page, or type them into the file once (password: …) and klang moves them there.
-cargo run -p klang -- check
-cargo run -p klang -- play "artist or title"
-cargo run -p klang -- describe "slow piano at night"
-cargo run -p klang -- path "song a" "song b"
-cargo run -p klang -- mix a.flac b.flac # smart mix of two local files, no server
-cargo run -p klang -- devices
+cargo run -p klang-cli -- check
+cargo run -p klang-cli -- play "artist or title"
+cargo run -p klang-cli -- describe "slow piano at night"
+cargo run -p klang-cli -- path "song a" "song b"
+cargo run -p klang-cli -- mix a.flac b.flac # smart mix of two local files, no server
+cargo run -p klang-cli -- devices
 ```
+
+What `klang-cli` plays is not in klang's listening log; Navidrome still counts it.
 
 ## Data by others
 
