@@ -6,6 +6,7 @@ import "lang.js" as Lang
 import "albums.js" as Albums
 import "playlists.js" as Lists
 import "time.js" as Time
+import "songs.js" as Songs
 
 // A playlist: cover, name, comment and its songs in order. A tap on a song plays the list from
 // there. One that is not read-only can be renamed, deleted (after a question) and edited per
@@ -79,7 +80,10 @@ Item {
             text: modelData.title
             subtitle: modelData.artist
             meta: Time.clock(modelData.duration)
-            onClicked: view.playFrom(index)
+            onClicked: {
+                Songs.tap(view.app, view.playlist.songs, index)
+                view.played()
+            }
             trailing: Row {
                 HeartButton {
                     app: view.app

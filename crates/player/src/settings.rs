@@ -64,6 +64,8 @@ pub struct Settings {
     /// Beside the seek line stands the time left, not the length; the window's, nothing
     /// here reads it.
     pub time_left: bool,
+    /// A song tapped in a list is played alone, not the list from there; the window's too.
+    pub tap_plays_one: bool,
     /// The yes to asking Radio Browser for the internet radios of the world; without it
     /// nothing is asked.
     pub radio_browser: bool,
@@ -94,6 +96,7 @@ impl Default for Settings {
             dj_mode: DjMode::default(),
             tempo_button: false,
             time_left: false,
+            tap_plays_one: false,
             radio_browser: false,
             kept: Kept::default(),
             seen: merge::Seen::default(),

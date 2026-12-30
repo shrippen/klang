@@ -182,6 +182,7 @@ fn settings() -> Settings {
     settings.dj_mode = DjMode::SameTime;
     settings.tempo_button = true;
     settings.time_left = true;
+    settings.tap_plays_one = true;
     settings.radio_browser = true;
     settings
 }
@@ -191,6 +192,7 @@ fn settings() -> Settings {
 fn settings_file_of_0_1() {
     let mut expected = settings();
     expected.time_left = false;
+    expected.tap_plays_one = false;
     expected.theme.scheme.clear();
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);

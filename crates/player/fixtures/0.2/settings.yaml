@@ -84,4 +84,5 @@ dj: often
 dj-mode: same-time
 tempo-button: true
 time-left: true
+tap-plays-one: true
 radio-browser: true

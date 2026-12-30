@@ -492,6 +492,20 @@ Kirigami.ScrollablePage {
                     onMoved: page.set("mix.crossfade-s", value)
                 }
             }
+            KanteSettingRow {
+                id: tapRow
+                Layout.fillWidth: true
+                narrow: width < KanteStyle.unit(480)
+                title: page.t("Tippen auf einen Song", "Tapping a song")
+                hint: page.t("In Alben, Playlists und Songlisten. Die Knöpfe zum Abspielen nehmen weiter alles.", "In albums, playlists and song lists. The play buttons still take all.")
+                KanteSegmented {
+                    objectName: "tapSong"
+                    Accessible.name: tapRow.title
+                    model: [page.t("Liste ab hier", "List from here"), page.t("Nur diesen", "Only this one")]
+                    currentIndex: page.get("tap-plays-one", false) ? 1 : 0
+                    onActivated: function (index) { page.set("tap-plays-one", index === 1) }
+                }
+            }
             LastRow {
                 KanteSettingRow {
                     width: parent.width

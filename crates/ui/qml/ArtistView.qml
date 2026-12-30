@@ -4,6 +4,7 @@ import Kante
 import "lang.js" as Lang
 import "albums.js" as Albums
 import "time.js" as Time
+import "songs.js" as Songs
 
 // An artist: the name, picture and biography, the popular songs, similar artists and the albums.
 ColumnLayout {
@@ -28,7 +29,7 @@ ColumnLayout {
     readonly property int bioLines: 4
 
     function playTop(index) {
-        app.playFrom(Albums.ids(artist.top), index, "next", "welcome")
+        Songs.tap(app, artist.top, index)
         played()
     }
 
