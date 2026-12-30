@@ -96,7 +96,7 @@ fn a_list_of_200_000_songs() {
     let file = File {
         owner: 0,
         fetched_s: 0,
-        scanned: None,
+        song_count: None,
         songs: gathered.rows,
         albums: Vec::new(),
         artists: Vec::new(),

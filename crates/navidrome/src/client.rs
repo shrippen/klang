@@ -131,12 +131,14 @@ impl Client {
         self.search3("", size, from)
     }
 
-    /// When the server last scanned its files, if it says (Navidrome does).
-    pub fn last_scan(&self) -> Result<Option<String>, Error> {
+    /// How many songs the server holds; none if it does not say, or while it scans: its
+    /// `count` is then how far the scan got (Navidrome 0.64, `scanner/controller.go`).
+    pub fn song_count(&self) -> Result<Option<u64>, Error> {
         let answer = self.call("getScanStatus", &[])?;
         let status: Value = wire::field(&answer, "scanStatus")?;
+        let scanning = status["scanning"].as_bool().unwrap_or_default();
 
-        Ok(status["lastScan"].as_str().map(str::to_string))
+        Ok(status["count"].as_u64().filter(|_| !scanning))
     }
 
     fn search3(&self, query: &str, limit: usize, from: [usize; 3]) -> Result<Hits, Error> {

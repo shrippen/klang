@@ -65,8 +65,8 @@ pub(crate) trait Source: Send + Sync {
         Ok(Hits::default())
     }
 
-    /// When the server last scanned its files, if it says.
-    fn last_scan(&self) -> Result<Option<String>, Error> {
+    /// How many songs there are, if the server can say it now.
+    fn song_count(&self) -> Result<Option<u64>, Error> {
         Ok(None)
     }
 
@@ -258,8 +258,8 @@ impl Source for Servers {
         self.navidrome.listing(size, from).map_err(nd)
     }
 
-    fn last_scan(&self) -> Result<Option<String>, Error> {
-        self.navidrome.last_scan().map_err(nd)
+    fn song_count(&self) -> Result<Option<u64>, Error> {
+        self.navidrome.song_count().map_err(nd)
     }
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {

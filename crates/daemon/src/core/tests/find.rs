@@ -110,6 +110,30 @@ fn a_search_without_names_and_server_fails_with_the_reason() {
 
     let failed = report(id, Kind::Find, Outcome::Failed("away".into()));
     assert_eq!(reports(&updates), [failed]);
+    // The banner said why when the check failed: not again at every letter.
+    assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
+}
+
+/// A search typed while the server is checked, and the check fails: klang answers it.
+#[cfg(feature = "demo")]
+#[test]
+fn a_search_waiting_for_a_check_that_fails_is_answered() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+    core.origin = Origin::Demo;
+    let id = core.load_found("nebelhorn", 5);
+    let checks = Checks {
+        navidrome: Check::Failed(Problem::Unreachable),
+        audiomuse: Check::Off,
+    };
+    let mut updates = core.checked(checks);
+    updates.extend(poll_reports(&mut core, 1));
+
+    let found: Vec<_> = reports(&updates)
+        .into_iter()
+        .filter(|report| report.ticket.id == id)
+        .collect();
+    assert_eq!(found, [report(id, Kind::Find, Outcome::Ok)]);
 }
 
 /// The playlists come as a list; one opens with its songs in order.

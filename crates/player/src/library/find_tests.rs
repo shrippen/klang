@@ -14,6 +14,8 @@ struct Server {
     /// (id, title) of every song.
     songs: Vec<(String, String)>,
     scan: String,
+    /// A scan runs: the count of getScanStatus is then how far it got.
+    scanning: bool,
     down: bool,
     /// Every page begins at the start, whatever is asked.
     no_offsets: bool,
@@ -82,7 +84,16 @@ fn replied(line: &str, form: &str, server: &mut Server) -> (u16, String) {
     let number = |name: &str| param(name).and_then(|value| value.parse::<usize>().ok());
 
     let what = if line.contains("getScanStatus") {
-        json!({"scanStatus": {"lastScan": server.scan}})
+        // As Navidrome 0.64 answers: `count` is all songs it holds, else, while
+        // `scanning`, those the scan has passed.
+        let count = if server.scanning {
+            1
+        } else {
+            server.songs.len()
+        };
+        json!({"scanStatus": {
+            "scanning": server.scanning, "count": count, "lastScan": server.scan,
+        }})
     } else if line.contains("search3") {
         // Only one word without spaces or umlauts is typed here.
         let query = param("query").unwrap_or_default().to_lowercase();
@@ -235,27 +246,35 @@ fn every_page_is_fetched_and_a_server_without_offsets_ends() {
     let mut fake = server.lock().unwrap();
     fake.down = false;
     fake.no_offsets = true;
-    fake.scan = "tuesday".into();
+    fake.songs.push(("new".into(), "Song new".into()));
     drop(fake);
     renew(&library);
     assert_eq!(listings(&server), 4 + 2);
 }
 
 #[test]
-fn the_list_is_fetched_anew_after_a_scan_or_a_day() {
+fn the_list_is_fetched_anew_after_new_songs_or_a_day() {
     let dir = tempfile::tempdir().unwrap();
     let (address, server) = serve(&SONGS);
     renew(&opened(dir.path(), &address, "ada"));
     let library = opened(dir.path(), &address, "ada");
     let first = listings(&server);
 
-    renew(&library);
-    assert_eq!(listings(&server), first, "nothing new");
-
     server.lock().unwrap().scan = "tuesday".into();
     renew(&library);
+    assert_eq!(listings(&server), first, "a scan without new music");
+
+    server.lock().unwrap().scanning = true;
+    renew(&library);
+    assert_eq!(listings(&server), first, "a scan under way says no number");
+
+    let mut fake = server.lock().unwrap();
+    fake.scanning = false;
+    fake.songs.push(("c".into(), "Nebel".into()));
+    drop(fake);
+    renew(&library);
     let second = listings(&server);
-    assert!(second > first, "a newer scan");
+    assert!(second > first, "another number of songs");
 
     let file = dir.path().join("names-1.yaml");
     let text = std::fs::read_to_string(&file).unwrap();
@@ -264,6 +283,25 @@ fn the_list_is_fetched_anew_after_a_scan_or_a_day() {
     std::fs::write(&file, kept.to_string()).unwrap();
     renew(&opened(dir.path(), &address, "ada"));
     assert!(listings(&server) > second, "a day old");
+}
+
+/// A list fetched while the server scanned may be half: fetched once more after it.
+#[test]
+fn a_list_of_a_running_scan_is_fetched_once_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    server.lock().unwrap().scanning = true;
+    let library = opened(dir.path(), &address, "ada");
+    renew(&library);
+    let first = listings(&server);
+
+    server.lock().unwrap().scanning = false;
+    renew(&library);
+    let second = listings(&server);
+    renew(&library);
+
+    assert!(second > first);
+    assert_eq!(listings(&server), second);
 }
 
 #[test]
@@ -297,7 +335,8 @@ fn a_heart_stays_until_a_newer_list_came() {
     assert!(hearted(&library));
 
     server.lock().unwrap().down = false;
-    server.lock().unwrap().scan = "tuesday".into();
+    let new = ("c".to_string(), "Nebel".to_string());
+    server.lock().unwrap().songs.push(new);
     renew(&library);
     // The fake server keeps no hearts: the newer list counts.
     assert!(!hearted(&library));

@@ -341,7 +341,8 @@ apostrophes do not count. A whole name typed stands first. At most 8 words.
   `failed`, as before. Without a list the server's search alone.
 - The list is fetched from the server in the background (`search3` for nothing, 500 at a
   time, one after the other), 10 s after the player opened at the earliest, and anew when it is
-  a day old or the server tells of another scan (`getScanStatus`), looked at every hour. It is
+  a day old or the server holds another number of songs (`count` of `getScanStatus`, not while
+  it scans), looked at every hour. It is
   kept as `names-1.yaml` in the cache (at most 256 MB; a damaged or larger file is dropped) and
   used at once at the next start. It belongs to server and user; another one never sees it.
 - Hearts, stars and plays the library hears later lie over the list. A song deleted at the

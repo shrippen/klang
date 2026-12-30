@@ -237,6 +237,15 @@ impl Book {
         same.into_iter().map(|(old, _)| old).collect()
     }
 
+    /// Takes out the loads of `kind` that wait.
+    pub(super) fn take_waiting_of(&mut self, kind: Kind) -> Vec<(Ticket, Waiting)> {
+        let (of_kind, rest) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition(|(ticket, _)| ticket.kind == kind);
+        self.waiting = rest;
+        of_kind
+    }
+
     pub(super) fn take_waiting(&mut self) -> Vec<(Ticket, Waiting)> {
         std::mem::take(&mut self.waiting)
     }

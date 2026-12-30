@@ -142,8 +142,8 @@ impl Part {
 
 struct List {
     fetched_s: u64,
-    /// The server's time of its last scan when the list was fetched.
-    scanned: Option<String>,
+    /// The server's number of songs when the list was fetched; none while it scanned.
+    song_count: Option<u64>,
     songs: Part,
     albums: Part,
     artists: Part,
@@ -155,7 +155,7 @@ struct File<R> {
     /// Whose names these are, not told in clear.
     owner: u64,
     fetched_s: u64,
-    scanned: Option<String>,
+    song_count: Option<u64>,
     songs: R,
     albums: R,
     artists: R,
@@ -323,11 +323,12 @@ impl Names {
         let Some(owner) = self.owner else {
             return;
         };
-        // No word of a scan: the age alone counts.
-        let scanned = source.last_scan().unwrap_or_default();
+        // No number: the age alone counts. A list fetched while the server scanned has
+        // none, so it is fetched once more after the scan.
+        let song_count = source.song_count().unwrap_or_default();
         let due = self.state().list.as_ref().is_none_or(|list| {
             let age = now_s().saturating_sub(list.fetched_s);
-            age >= KEEP_FOR.as_secs() || (scanned.is_some() && scanned != list.scanned)
+            age >= KEEP_FOR.as_secs() || (song_count.is_some() && song_count != list.song_count)
         });
         if !due {
             return;
@@ -339,7 +340,7 @@ impl Names {
             since.era += 1;
             since.era
         };
-        match fetch(source, scanned, wanted) {
+        match fetch(source, song_count, wanted) {
             Ok(file) => {
                 self.adopt(file, owner);
                 self.since().heard.retain(|_, heard| heard.era >= era);
@@ -371,7 +372,7 @@ impl Names {
 /// Every page, one after the other.
 fn fetch(
     source: &dyn Source,
-    scanned: Option<String>,
+    song_count: Option<u64>,
     wanted: &dyn Fn() -> bool,
 ) -> Result<File<Vec<Box<RawValue>>>, String> {
     let mut songs = Gathered::default();
@@ -393,7 +394,7 @@ fn fetch(
     Ok(File {
         owner: 0,
         fetched_s: now_s(),
-        scanned,
+        song_count,
         songs: songs.rows,
         albums: albums.rows,
         artists: artists.rows,
@@ -444,7 +445,7 @@ fn row<T: Serialize>(record: &T) -> Option<Box<RawValue>> {
 fn list(file: File<Vec<Box<RawValue>>>) -> Option<List> {
     Some(List {
         fetched_s: file.fetched_s,
-        scanned: file.scanned,
+        song_count: file.song_count,
         songs: Part::new::<Song>(file.songs)?,
         albums: Part::new::<Album>(file.albums)?,
         artists: Part::new::<Artist>(file.artists)?,
