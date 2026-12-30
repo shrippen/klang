@@ -39,6 +39,7 @@ const CHUNK_BYTES: usize = 64 * 1024;
 /// Largest song and cover: a server that never ends must not fill the disk. Half a day of
 /// lossless music is about 4 GB.
 const MAX_SONG: u64 = 4 * 1024 * 1024 * 1024;
+const BYTES_PER_GB: f64 = (1024 * 1024 * 1024) as f64;
 const MAX_COVER: u64 = 32 * 1024 * 1024;
 const REDACTED: &str = "***";
 /// The parameter a server takes the program's name from.
@@ -599,7 +600,8 @@ fn fill(
         }
         total += read as u64;
         if total > most {
-            return Err(Error::Malformed);
+            let gb = most as f64 / BYTES_PER_GB;
+            return Err(Error::Io(format!("it is larger than {gb:.2} GB")));
         }
         file.write_all(&chunk[..read])?;
         file.flush()?;
@@ -634,7 +636,7 @@ mod part_tests {
         let whole = fill(&mut std::io::repeat(1).take(most), &to, most, &mut |_| {});
         assert_eq!(whole, Ok(()));
         let endless = fill(&mut std::io::repeat(1), &to, most, &mut |_| {});
-        assert_eq!(endless, Err(Error::Malformed));
+        assert_eq!(endless, Err(Error::Io("it is larger than 0.00 GB".into())));
         assert!(fs::metadata(&to).unwrap().len() <= most);
     }
 }

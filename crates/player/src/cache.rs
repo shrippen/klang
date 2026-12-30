@@ -154,6 +154,9 @@ impl AudioCache {
     /// `forget` while holding the song's flight.
     fn forget_in_flight(&self, flight: &Mutex<()>, key: &str) {
         let _waits = flight.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.dir.is_absolute() {
+            return;
+        }
         let Ok(entries) = std::fs::read_dir(&self.dir) else {
             return;
         };
@@ -249,6 +252,7 @@ mod tests {
 
         let cache = AudioCache::new(near.clone(), 1);
         cache.trim(&near.join("new.flac"));
+        cache.forget("old");
         assert_eq!(std::fs::read_dir(&near).unwrap().count(), 3);
     }
 

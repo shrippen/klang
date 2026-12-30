@@ -89,17 +89,13 @@ fn escaped(body: &str) -> String {
 
 async fn serve(bus: Connection, told: async_channel::Receiver<Message>) -> zbus::Result<()> {
     let server = Proxy::new(&bus, SERVICE, PATH, SERVICE).await?;
-    // Asked before the first message, and again until the server answers.
-    let mut markup = None;
     // The last song's notice, closed before the next: Plasma updates a replaced one that
     // has expired silently, with no popup and the old picture.
     let mut last_song = None;
     while let Ok(mut message) = told.recv().await {
-        if markup.is_none() {
-            markup = reads_markup(&server).await;
-        }
-        // Unknown counts as yes: `&amp;` is ugly, a foreign picture is worse.
-        if markup.unwrap_or(true) {
+        // Asked each time: another server may have taken over. No answer counts as yes:
+        // `&amp;` is ugly, a foreign picture is worse.
+        if reads_markup(&server).await {
             message.body = escaped(&message.body);
         }
         let about = message.about;
@@ -117,9 +113,9 @@ async fn serve(bus: Connection, told: async_channel::Receiver<Message>) -> zbus:
     Ok(())
 }
 
-async fn reads_markup(server: &Proxy<'_>) -> Option<bool> {
+async fn reads_markup(server: &Proxy<'_>) -> bool {
     let able: zbus::Result<Vec<String>> = server.call("GetCapabilities", &()).await;
-    able.ok().map(|able| able.iter().any(|one| one == MARKUP))
+    able.map_or(true, |able| able.iter().any(|one| one == MARKUP))
 }
 
 async fn close(server: &Proxy<'_>, id: u32) {

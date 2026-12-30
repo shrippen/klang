@@ -9,8 +9,13 @@ const TEXTS: &[&str] = &[
     "Text",
     "TextEdit",
     "Kirigami.Heading",
+    "Kirigami.LinkButton",
 ];
 const FORMAT: &str = "textFormat:";
+/// These take no format: their text goes through `tipText`.
+const GUESSING: &[&str] = &["Kirigami.InlineMessage"];
+const HARMLESS: &str = "KanteStyle.tipText(";
+const TIP: &str = "QQC2.ToolTip.text:";
 
 /// What stands in the element that opens at the end of `head`, without its children.
 fn own(rest: &str) -> String {
@@ -37,11 +42,21 @@ fn guessed(qml: &str) -> Vec<usize> {
         let line = qml[..at].rsplit('\n').next().unwrap_or_default();
         let kind = line.rsplit(' ').next().unwrap_or_default();
         let comment = line.trim_start().starts_with("//");
-        if !comment && TEXTS.contains(&kind) && !own(&qml[at + 2..]).contains(FORMAT) {
+        let own = || own(&qml[at + 2..]);
+        let bare = TEXTS.contains(&kind) && !own().contains(FORMAT)
+            || GUESSING.contains(&kind) && !own().contains(HARMLESS);
+        if !comment && bare {
             lines.push(qml[..at].matches('\n').count() + 1);
         }
     }
     lines
+}
+
+/// Whether the line gives a tool tip words as they are. Its own `text` is a button's, which
+/// is a fixed word.
+fn tips_as_is(line: &str) -> bool {
+    line.split_once(TIP)
+        .is_some_and(|(_, words)| words.trim() != "text" && !words.contains(HARMLESS))
 }
 
 #[test]
@@ -49,6 +64,9 @@ fn a_text_without_a_format_is_found() {
     let bare = "Item {\n  Text { text: a }\n  component Row: QQC2.Label {\n  Item { textFormat: b }\n  }\n}";
     assert_eq!(guessed(bare), [2, 3]);
     assert!(guessed("Text { textFormat: Text.PlainText; text: a }").is_empty());
+    assert_eq!(guessed("Kirigami.InlineMessage {\n text: a\n}"), [1]);
+    assert!(tips_as_is("    QQC2.ToolTip.text: song.title"));
+    assert!(!tips_as_is("    QQC2.ToolTip.text: text"));
 }
 
 #[test]
@@ -61,12 +79,10 @@ fn no_text_leaves_its_format_to_a_guess() {
             if path.extension().is_none_or(|ext| ext != "qml") {
                 continue;
             }
-            let lines = guessed(&std::fs::read_to_string(&path).unwrap());
-            bare.extend(
-                lines
-                    .into_iter()
-                    .map(|line| format!("{}:{line}", path.display())),
-            );
+            let qml = std::fs::read_to_string(&path).unwrap();
+            let tips = (1..).zip(qml.lines()).filter(|(_, line)| tips_as_is(line));
+            let lines = guessed(&qml).into_iter().chain(tips.map(|(at, _)| at));
+            bare.extend(lines.map(|line| format!("{}:{line}", path.display())));
         }
     }
     bare.sort();

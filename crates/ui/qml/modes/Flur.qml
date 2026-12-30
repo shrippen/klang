@@ -458,7 +458,7 @@ ModePage {
                 onMoved: page.walk(value)
                 Accessible.name: page.t("Im Flur gehen: Jahr", "Walk the hall: year")
                 QQC2.ToolTip.visible: hovered || pressed
-                QQC2.ToolTip.text: Math.round(page.at)
+                QQC2.ToolTip.text: KanteStyle.tipText(Math.round(page.at))
             }
             KanteSectionLabel { text: page.t("Heute", "Today") }
         }
