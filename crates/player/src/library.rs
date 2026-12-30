@@ -7,6 +7,7 @@
 //! ```
 
 mod cuts;
+mod diary;
 mod playqueue;
 mod radios;
 mod smart;

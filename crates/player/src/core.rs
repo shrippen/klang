@@ -74,6 +74,11 @@ const PLAN_MARGIN_S: f64 = 2.0;
 /// A song counts as played after this much of it (Last.fm's rule: half, or 4 minutes).
 const PLAYED_SHARE: f64 = 0.5;
 const PLAYED_MAX_S: f64 = 240.0;
+
+/// Whether a song of `duration_s` of which `reached_s` were heard counts as played.
+pub(crate) fn plays(reached_s: f64, duration_s: u32) -> bool {
+    reached_s >= (f64::from(duration_s) * PLAYED_SHARE).min(PLAYED_MAX_S)
+}
 /// Picks in a row that could not be fetched before the player gives up asking while
 /// nothing plays (the server may be gone).
 const PICK_TRIES: u32 = 3;

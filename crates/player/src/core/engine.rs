@@ -6,9 +6,7 @@ use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
-use super::{
-    Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Piece, Want,
-};
+use super::{Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, Pick, Piece, Want, plays};
 use crate::Event;
 use crate::fetches::Unplayable;
 
@@ -341,7 +339,7 @@ impl Core {
             true => heard,
             false => furthest,
         };
-        reached >= (f64::from(song.duration_s) * PLAYED_SHARE).min(PLAYED_MAX_S)
+        plays(reached, song.duration_s)
     }
 
     pub(super) fn listen(&mut self, id: &str, song: Song) {

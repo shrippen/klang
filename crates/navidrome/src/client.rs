@@ -24,7 +24,7 @@ use crate::wire::{
 mod native;
 mod report;
 
-pub use native::SmartList;
+pub use native::{Scrobbled, SmartList};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;

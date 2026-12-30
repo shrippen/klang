@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
-    Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, InternetRadio, KeyStore, Line,
-    Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioFound, RadioKind,
-    RadioPlace, RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
+    Album, Artist, ArtistInfo, Diary, DiaryDay, DiarySong, Genre, HeardHour, HeardSong, Hits,
+    InternetRadio, KeyStore, Line, Listed, LookBack, Lyrics, OnlyKlang, OutputDevice, Playlist,
+    RadioDirectory, RadioFound, RadioKind, RadioPlace, RadioStation, RadioWire, Reason, RulesPage,
+    Run, RunKind, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -192,6 +193,34 @@ fn on_day_case() -> Case {
     let empty = Ok(Brought::on_day(Vec::new()));
     let told = told("onday", json, Value::Array(Vec::new()));
     case(Kind::OnDay, full, empty, told)
+}
+
+fn diary_case() -> Case {
+    let day = DiaryDay {
+        from: 3600,
+        runs: vec![Run {
+            kind: RunKind::Radio,
+            songs: vec![DiarySong {
+                song: song("s1"),
+                at: 3700,
+            }],
+        }],
+    };
+    let diary = Diary {
+        days: vec![day],
+        only_klang: Some(OnlyKlang::TooOld),
+    };
+    let nothing = Diary::default();
+    let told = told(
+        "diary",
+        views::diary(&diary),
+        views::diary(&Diary::default()),
+    );
+    let full = Ok(Brought::diary(diary));
+    let mut case = case(Kind::Diary, full, Ok(Brought::diary(nothing)), told);
+    case.songs = &["s1"];
+    case.hearts = &["s1"];
+    case
 }
 
 fn described_case() -> Case {
@@ -590,6 +619,7 @@ fn cases() -> Vec<Case> {
         history_case(),
         heard_case(),
         on_day_case(),
+        diary_case(),
         described_case(),
         found_case(),
         genres_case(),

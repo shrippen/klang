@@ -22,6 +22,7 @@ ColumnLayout {
     property bool onTop: true
     signal back()
     signal played()
+    signal diaryWanted()
     signal albumPicked(string id)
     signal artistPicked(string id)
 
@@ -109,6 +110,11 @@ ColumnLayout {
             level: 2
             elide: Text.ElideRight
             text: Lang.t("Rückblick", "Looking back")
+        }
+        KanteButton {
+            objectName: "diary"
+            text: Lang.t("Hörverlauf", "Listening history")
+            onClicked: view.diaryWanted()
         }
     }
     Flow {

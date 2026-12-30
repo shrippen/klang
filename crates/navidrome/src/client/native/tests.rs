@@ -279,3 +279,76 @@ fn incomplete_rules_ask_nothing_of_the_server() {
     assert_eq!(written, Err(Error::BadRules));
     assert!(lines(&seen).is_empty());
 }
+
+const SCROBBLES: &str = include_str!("../../../tests/fixtures/scrobbles.json");
+
+#[test]
+fn the_plays_of_a_span_are_asked_with_the_token() {
+    let (client, seen) = client(vec![ok(LOGIN), ok(SCROBBLES)]);
+
+    let heard = client.scrobbled(100, 200).unwrap();
+
+    let play = |song_id: &str, at| Scrobbled {
+        song_id: song_id.to_string(),
+        at,
+    };
+    assert_eq!(
+        heard,
+        [play("so-1", 1_793_650_000), play("so-2", 1_793_650_200)]
+    );
+    let sent = lines(&seen);
+    assert_eq!(
+        sent[1].line,
+        "GET /api/scrobble?from=100&to=200&_start=0&_end=5000&_sort=id&_order=ASC HTTP/1.1"
+    );
+    assert!(
+        sent[1]
+            .headers
+            .contains("x-nd-authorization: bearer first-token")
+    );
+}
+
+/// A page that comes full is followed by the next one.
+#[test]
+fn a_full_page_leads_to_the_next() {
+    let row = r#"{"id":1,"mediaFileId":"so-1","submissionTime":5}"#;
+    let full = format!("[{}]", vec![row; 5000].join(","));
+    let full: &'static str = full.leak();
+    let (client, seen) = client(vec![ok(LOGIN), ok(full), ok(SCROBBLES)]);
+
+    assert_eq!(client.scrobbled(0, 9).unwrap().len(), 5002);
+
+    let sent = lines(&seen);
+    assert!(
+        sent[2].line.contains("_start=5000&_end=10000"),
+        "{}",
+        sent[2].line
+    );
+    assert_eq!(sent.len(), 3);
+}
+
+/// Before 0.64 the address is not there; that is not a server out of reach.
+#[test]
+fn an_older_server_says_not_found() {
+    let gone = status("404 Not Found", "404 page not found");
+    let (client, _seen) = client(vec![ok(LOGIN), gone]);
+    assert_eq!(client.scrobbled(0, 9), Err(Error::NotFound));
+
+    // Nothing listens on port 1.
+    let config = Config {
+        url: "https://127.0.0.1:1".to_string(),
+        user: "ada".to_string(),
+        password: PASSWORD.to_string(),
+    };
+    let away = Client::new(&config).unwrap();
+    assert_eq!(away.scrobbled(0, 9), Err(Error::Unreachable));
+}
+
+#[test]
+fn over_http_nothing_is_asked_without_a_yes() {
+    let (client, seen) = client_of(vec![status("405 Method Not Allowed", "")]);
+
+    assert_eq!(client.scrobbled(0, 9), Err(Error::PlainLogin));
+
+    assert!(seen.try_iter().all(|sent| !sent.body.contains(PASSWORD)));
+}

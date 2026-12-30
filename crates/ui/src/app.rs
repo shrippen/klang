@@ -93,6 +93,9 @@ pub mod qobject {
         #[qproperty(QString, heard)]
         /// What the last `loadOnDay` brought: one entry as `heard` per span with an album.
         #[qproperty(QString, on_day, cxx_name = "onDay")]
+        /// What the last `loadDiary` brought: {days: [{from, runs: [{kind, songs}]}],
+        /// onlyKlang: null or {why, detail}}; `songs` as in the catalog, each with `at`.
+        #[qproperty(QString, diary)]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
@@ -225,6 +228,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadOnDay"]
         fn load_on_day(self: Pin<&mut KlangApp>, spans: &QString, named: i32) -> i32;
+
+        /// The history of each of `spans` (JSON `[[from, to]]`, the days, newest first),
+        /// into `diary`.
+        #[qinvokable]
+        #[cxx_name = "loadDiary"]
+        fn load_diary(self: Pin<&mut KlangApp>, spans: &QString) -> i32;
 
         /// Songs for a description, into `described`.
         #[qinvokable]
@@ -739,16 +748,11 @@ pub mod qobject {
     }
 }
 
-use std::pin::Pin;
-
-use cxx_qt::CxxQtType;
-use cxx_qt_lib::QString;
-use klang_wire::{Command, Query, Reply};
-
-use crate::link::Link;
+use helpers::{list, s};
 use state::KlangAppRust;
 
 mod eq;
+mod helpers;
 mod loads;
 mod marks;
 mod queue;
@@ -761,31 +765,3 @@ mod updates;
 mod wired;
 
 pub(crate) use wired::{Meeting, meet};
-
-fn s(text: &QString) -> String {
-    text.to_string()
-}
-
-/// A JSON array from QML; empty if it is none.
-fn list(json: &QString) -> Vec<String> {
-    serde_json::from_str(&s(json)).unwrap_or_default()
-}
-
-impl qobject::KlangApp {
-    fn link(self: Pin<&mut Self>) -> &mut Link {
-        &mut self.rust_mut().get_mut().link
-    }
-
-    fn tell(self: Pin<&mut Self>, command: Command) {
-        self.link().send(command);
-    }
-
-    /// The text of the reply; `none` if no reply comes.
-    fn ask(self: Pin<&mut Self>, query: Query, none: &str) -> QString {
-        match self.link().ask(query) {
-            Some(Reply::Text(text)) => QString::from(&text),
-            Some(Reply::Json(json)) => QString::from(json.text()),
-            _ => QString::from(none),
-        }
-    }
-}

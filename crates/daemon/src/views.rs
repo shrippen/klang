@@ -19,9 +19,11 @@ use serde_json::{Value, json};
 
 use crate::lang::Lang;
 
+mod diary;
 mod lookback;
 mod song_pages;
 
+pub(crate) use diary::diary;
 pub(crate) use lookback::look_back;
 pub(crate) use song_pages::{grid, lyrics, wave};
 

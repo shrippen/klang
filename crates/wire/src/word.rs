@@ -176,6 +176,7 @@ pub enum Kind {
     History,
     Heard,
     OnDay,
+    Diary,
     Describe,
     Find,
     Albums,
@@ -208,13 +209,14 @@ pub enum Kind {
 }
 
 /// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 35] = [
+const NAMES: [(Kind, &str); 36] = [
     (Kind::Catalog, "catalog"),
     (Kind::Shelf, "shelf"),
     (Kind::Album, "album"),
     (Kind::History, "history"),
     (Kind::Heard, "heard"),
     (Kind::OnDay, "onDay"),
+    (Kind::Diary, "diary"),
     (Kind::Describe, "describe"),
     (Kind::Find, "find"),
     (Kind::Albums, "albums"),

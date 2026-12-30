@@ -1,10 +1,11 @@
-//! Navidrome's own API, for what Subsonic cannot: the rules of smart playlists.
+//! Navidrome's own API, for what Subsonic cannot: the rules of smart playlists, and when each
+//! song was heard (`native/listens.rs`).
 //!
 //! ```text
 //!  GET  /auth/login                               only over http, without a secret:
 //!                                                 ◀── maybe 301 to https, used from then on
 //!  POST /auth/login {username, password}          ──▶ {token}
-//!  GET|POST|PUT /api/playlist…                        x-nd-authorization: Bearer <token>
+//!  GET|POST|PUT /api/playlist…, GET /api/scrobble    x-nd-authorization: Bearer <token>
 //!                                                 ◀── maybe a newer token in the same header
 //! ```
 //! Signing in waits until rules are asked for; a token that no longer counts is renewed
@@ -21,6 +22,10 @@ use serde_json::{Value, json};
 use super::Client;
 use crate::error::Error;
 use crate::rules::Rules;
+
+mod listens;
+
+pub use listens::Scrobbled;
 
 const TOKEN_HEADER: &str = "x-nd-authorization";
 const LOGIN_PATH: &str = "/auth/login";

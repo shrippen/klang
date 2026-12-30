@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, SmartList, Song,
+    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, Scrobbled, SmartList, Song,
 };
 
 mod company;
@@ -100,6 +100,10 @@ pub(crate) trait Source: Send + Sync {
         Ok(None)
     }
 
+    /// The plays the server counted from `from` to `to` (Unix seconds). `NotFound`: it does
+    /// not tell them (Navidrome before 0.64).
+    fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error>;
+
     /// Fails if smart playlists cannot be written (no sign-in).
     fn check_rules_access(&self) -> Result<(), Error>;
 
@@ -147,6 +151,11 @@ pub(crate) trait Source: Send + Sync {
 
     /// A past to look back on in place of klang's own log: only the demo has one.
     fn made_past(&self) -> Option<Vec<Listen>> {
+        None
+    }
+
+    /// A log to tell day by day in place of klang's own: only the demo has one.
+    fn made_diary(&self) -> Option<Vec<Listen>> {
         None
     }
 
@@ -303,6 +312,10 @@ impl Source for Servers {
 
     fn login_needs_yes(&self) -> Result<Option<String>, Error> {
         self.navidrome.login_needs_yes().map_err(nd)
+    }
+
+    fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
+        self.navidrome.scrobbled(from, to).map_err(nd)
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {

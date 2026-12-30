@@ -413,6 +413,7 @@ fn history_file() {
         song_id: Some("so-1".into()),
         artist: Some("Die Laternen".into()),
         at: Some(1_793_650_000),
+        radio: true,
     };
     let plain = Listen {
         year: 0,
@@ -421,9 +422,10 @@ fn history_file() {
         song_id: Some(String::new()),
         artist: Some(String::new()),
         at: Some(0),
+        radio: false,
     };
     holds(
-        WRITTEN,
+        SETTINGS_WRITTEN,
         &name_of(&crate::history::path()),
         vec![
             listen.clone(),
@@ -440,6 +442,27 @@ fn history_file() {
                 crate::history::append(path, listen.clone());
             }
         },
+    );
+}
+
+/// 0.1 did not say which songs a radio chose.
+#[test]
+fn history_file_of_0_1() {
+    let listen = |album_id: &str| Listen {
+        year: 2026,
+        album_id: album_id.into(),
+        seconds: 188.5,
+        song_id: Some("so-1".into()),
+        artist: Some("Die Laternen".into()),
+        at: Some(1_793_650_000),
+        radio: false,
+    };
+    let name = name_of(&crate::history::path());
+    reads(
+        WRITTEN,
+        &name,
+        &vec![listen("al-1"), listen("al-2")],
+        |path| crate::history::read(path).unwrap(),
     );
 }
 

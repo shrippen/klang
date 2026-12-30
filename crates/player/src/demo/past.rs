@@ -55,6 +55,69 @@ fn listen(song: &Song, year: i32, at: i64) -> Listen {
     Listen::of(song, seconds, year, at + i64::from(song.duration_s))
 }
 
+/// The days told day by day, today included.
+const DIARY_DAYS: i64 = 90;
+/// Every so many days nothing was heard.
+const QUIET_EVERY: i64 = 5;
+/// When the sittings of a day begin (seconds after midnight UTC), and what they are.
+const SITTINGS: [(i64, Sitting); 3] = [
+    (7 * 3600, Sitting::Songs),
+    (12 * 3600, Sitting::Radio),
+    (17 * 3600, Sitting::Album),
+];
+/// Songs of one sitting: two apart from the album, which is told as one from three on.
+const FEW: usize = 2;
+const MANY: usize = 4;
+
+#[derive(Clone, Copy)]
+enum Sitting {
+    /// Single songs from here and there.
+    Songs,
+    Radio,
+    /// An album from its first song on.
+    Album,
+}
+
+/// The last `DIARY_DAYS` up to `today` as someone would have spent them, oldest first: some
+/// songs, a stretch of radio, an album. The same day always reads the same.
+pub(super) fn diary(songs: &[&Song], today: i64) -> Vec<Listen> {
+    let mut log = Vec::new();
+    for day in (0..DIARY_DAYS).rev() {
+        if day % QUIET_EVERY == QUIET_EVERY - 1 {
+            continue;
+        }
+        let date = today - day;
+        let mut dice = Dice(date as u64);
+        for (begins, sitting) in SITTINGS {
+            let mut at = date * DAY_S + begins + dice.below(HOUR_S as usize) as i64;
+            for song in sat(songs, sitting, &mut dice) {
+                log.push(Listen {
+                    radio: matches!(sitting, Sitting::Radio),
+                    ..listen(song, civil_from_days(date).0 as i32, at)
+                });
+                at += i64::from(song.duration_s);
+            }
+        }
+    }
+    log
+}
+
+fn sat<'a>(songs: &[&'a Song], sitting: Sitting, dice: &mut Dice) -> Vec<&'a Song> {
+    if songs.is_empty() {
+        return Vec::new();
+    }
+    let mut any = || songs[dice.below(songs.len())];
+    match sitting {
+        Sitting::Songs => (0..FEW).map(|_| any()).collect(),
+        Sitting::Radio => (0..MANY).map(|_| any()).collect(),
+        Sitting::Album => {
+            let album = &any().album_id;
+            let of_it = songs.iter().filter(|song| &song.album_id == album);
+            of_it.take(MANY).copied().collect()
+        }
+    }
+}
+
 /// Splitmix64: the same throws in every run.
 struct Dice(u64);
 

@@ -17,7 +17,7 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark, Markable,
-    PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
+    PlayQueue, Playlist, Rules, Scrobble, Scrobbled, SmartList, Song,
 };
 
 use super::Library;
@@ -171,6 +171,10 @@ impl Source for Held {
 
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
         Source::set_playlist_songs(&self.demo, id, song_ids)
+    }
+
+    fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
+        Source::scrobbled(&self.demo, from, to)
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {

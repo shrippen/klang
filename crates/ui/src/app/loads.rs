@@ -66,6 +66,11 @@ impl qobject::KlangApp {
         }))
     }
 
+    pub(super) fn load_diary(self: Pin<&mut Self>, spans: &QString) -> i32 {
+        let spans = serde_json::from_str(&s(spans)).unwrap_or_default();
+        self.id_of(Load::Past(Past::Diary { spans }))
+    }
+
     pub(super) fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
         let count = count.max(1) as usize;
         self.id_of(Load::Describe {

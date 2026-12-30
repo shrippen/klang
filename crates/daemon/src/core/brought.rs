@@ -3,7 +3,7 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist,
+    Album, Diary, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist,
     RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason, RulesPage, Song, SongBeats,
     Sound, Station,
 };
@@ -113,6 +113,24 @@ impl Brought {
             // Albums only: no song to remember or to show a heart for.
             said: Vec::new(),
             songs: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// Day by day; empty without a day that had a play.
+    pub(super) fn diary(diary: Diary) -> Brought {
+        let songs: Vec<Song> = diary
+            .days
+            .iter()
+            .flat_map(|day| &day.runs)
+            .flat_map(|run| &run.songs)
+            .map(|heard| heard.song.clone())
+            .collect();
+        Brought {
+            told: told(Property::Page(Page::Diary), views::diary(&diary)),
+            outcome: filled(diary.days.len()),
+            said: songs.iter().map(Said::from).collect(),
+            songs,
             then: Then::Nothing,
         }
     }
