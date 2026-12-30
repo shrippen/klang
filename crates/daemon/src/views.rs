@@ -485,6 +485,10 @@ pub(crate) fn place_hits(directory: &RadioDirectory, text: &str, found: &RadioFo
 /// meet the station by, those the list has for it now.
 pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: Lang) -> Value {
     let german = lang == Lang::German;
+    // The stations an entry has its own id at: its row is theirs, not one's that only another
+    // id leads there, so that dropping the row drops what it shows.
+    let own = |kept: &KeptStation| list?.first_of([kept.id.as_str()]).map(|s| s.id);
+    let owned: Vec<String> = kept.iter().filter_map(own).collect();
     let mut rows: Vec<Value> = Vec::new();
     for kept in kept {
         let place = kept.place_german.as_ref().filter(|_| german);
@@ -500,7 +504,8 @@ pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: La
         });
         let found = list.and_then(|list| list.first_of(kept.ids()).map(|s| (list, s)));
         if let Some((list, station)) = found {
-            if rows.iter().any(|row| row["id"] == station.id.as_str()) {
+            let taken = own(kept).is_none() && owned.contains(&station.id);
+            if taken || rows.iter().any(|row| row["id"] == station.id.as_str()) {
                 continue;
             }
             let place = &list.places[station.place];

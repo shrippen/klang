@@ -35,6 +35,9 @@ const EVERY: Duration = Duration::from_secs(30);
 /// Ending a file gets that cannot be read.
 const ASIDE: &str = "yaml.unreadable";
 
+/// Links followed to a target at most, as the kernel does.
+const MOST_LINKS: usize = 40;
+
 /// The file of the queues laid aside, beside the queue's.
 const BEGUN_FILE: &str = "begun.yaml";
 
@@ -133,14 +136,30 @@ pub(crate) fn write_state(file: &Path, state: &State) {
     let _ = write(file, state);
 }
 
-/// What is written for `file`: a link (dotfiles) stays a link, so what it points to. One
-/// that leads nowhere (not mounted, say) is not replaced.
+/// What is written for `file`: a link (dotfiles) stays a link, so what it points to, there
+/// yet or not. One into a folder that is not there (not mounted, say) is not replaced.
 fn target(file: &Path) -> Result<PathBuf, String> {
     let link = file.symlink_metadata().is_ok_and(|at| at.is_symlink());
-    match std::fs::canonicalize(file) {
-        Ok(target) => Ok(target),
-        Err(why) if link => Err(format!("the link leads nowhere: {why}")),
-        Err(_) => Ok(file.to_path_buf()),
+    let why = match std::fs::canonicalize(file) {
+        Ok(target) => return Ok(target),
+        Err(why) => why,
+    };
+    if !link {
+        return Ok(file.to_path_buf());
+    }
+
+    let mut target = file.to_path_buf();
+    for _ in 0..MOST_LINKS {
+        let Ok(next) = std::fs::read_link(&target) else {
+            break;
+        };
+        // A relative one starts beside the link; an absolute one replaces the path.
+        target = target.parent().unwrap_or(Path::new("")).join(next);
+    }
+    let still = target.symlink_metadata().is_ok_and(|at| at.is_symlink());
+    match target.parent() {
+        Some(folder) if !still && folder.is_dir() => Ok(target),
+        _ => Err(format!("the link leads nowhere: {why}")),
     }
 }
 

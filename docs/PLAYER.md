@@ -25,7 +25,7 @@ plays on (`docs/SERVICE.md`).
 | `loadRadios()` | `radios`: the internet radios the server keeps, `[{id, name, cover, homePage}]`, never their addresses. Returns a load id (kind `radios`). |
 | `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. Returns a load id (kind `tune`; `failed` for an unknown id or without a server; a wish that failed is forgotten, it never starts later). The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. The stations tab and the command palette offer it. |
 | `loadPlaces()` | `places`: the places of the world's internet radios (below), `[{id, name, country, kind, lat, lon, stations}]`, the most stations first. `id` stays the same when the list is renewed; `name` is German for a German locale where the list knows it; `kind` `"town"` (a point: that town's) or `"area"` (only a country, state or region: `lat`, `lon` its middle); `stations` their number. Kind `places`, only the last one asked fills it. Without the setting `radio-browser` it is `failed` with `no-consent` (no `trouble`), and nothing goes out. |
-| `loadKept()`, `keepStation(id)`, `dropStation(id)` | `kept`: the stations of the world's radios the person keeps, newest first, `[{id, kept, ids, name, placeId, place, country, gone}]`, never an address. `ids`: the ids the list has the station under now (without a list, or `gone`: `kept`); one that plays is found by any of them. Two entries that are one station in the list are one row; dropping it drops both. `keepStation` takes a station of the list at hand by any of its ids (nothing without a list); `dropStation` takes `kept`, the id it is kept under, which after a renewal of the list may differ from `id`, the one it plays by now. `gone`: the list at hand has it no more. Without the setting `radio-browser` they are told as the file has them, none `gone`, and nothing goes out. `loadKept` reads the list on disk for them and asks nobody (without one, none is `gone`) and returns a load id (kind `kept`); the other two tell `kept` at once. What cannot be written does not change and is said (`trouble`). |
+| `loadKept()`, `keepStation(id)`, `dropStation(id)` | `kept`: the stations of the world's radios the person keeps, newest first, `[{id, kept, ids, name, placeId, place, country, gone}]`, never an address. `ids`: the ids the list has the station under now (without a list, or `gone`: `kept`); one that plays is found by any of them. Two entries that are one station in the list are one row; dropping it drops those whose own id is of that station, and the one kept under the id asked. One that only another id leads there stays and then shows. The window knows the station on by `id`, `kept` or `ids`, and tunes a row by `kept`; so is the station left for the next `klangd`. `keepStation` takes a station of the list at hand by any of its ids (nothing without a list); `dropStation` takes `kept`, the id it is kept under, which after a renewal of the list may differ from `id`, the one it plays by now. `gone`: the list at hand has it no more. Without the setting `radio-browser` they are told as the file has them, none `gone`, and nothing goes out. `loadKept` reads the list on disk for them and asks nobody (without one, none is `gone`) and returns a load id (kind `kept`); the other two tell `kept` at once. What cannot be written does not change and is said (`trouble`). |
 | `loadPlace(id)` | `place`: `{id, stations: [{id, name, tags, codec, bitrate, secure}]}`, never addresses; encrypted stations (`secure`) first, each half the busiest first. `failed` for an unknown id and as `loadPlaces` without consent. Kind `place`, only the last one asked fills it. |
 | `findPlaces(text)` | `placeHits`: `{text, places: [id], stations: [{id, name, tags, codec, bitrate, secure, placeId}]}`, the places (by town or country) and stations (by name, genre, town or country) that hold every word of `text`, at most 50 of each, the busiest first; 100 characters of `text` are read. `empty` where nothing does; as `loadPlaces` without consent. Kind `findPlaces`, only the last one asked fills it. |
 | `tuneStation(id)` | As `tuneLive`, for a station of `place`; `status.onAir` (and `airWaits`) then name it in `station` (its id) and its place in `placeId`, both null for a server's radio. Returns a load id (kind `tune`; `failed` for an unknown id, or `no-consent`). |
@@ -162,15 +162,16 @@ The stations kept are in `stations.yaml` in klang's data folder (beside the list
 readable by the owner only: `version: 1` and `stations`, newest first, each `{id, other-ids,
 name, place-id, place, place-german, country}`, no address. `id` is the entry of the list the
 person kept and stays it; `other-ids` (left out when empty) are further ids seen for that
-station, at most 16, only ever added. An entry is the station of the list that has `id`; only
+station, at most 16; one the list has at another station by now is taken out. An entry is the station of the list that has `id`; only
 where none has, the first of `other-ids` that one has (`Directory::first_of`). A station is
 kept where an entry is it by that rule, and the file never joins two entries. Each write brings
-names up to the list at hand; a field changes only where the value klang reads does. The file is
+the entries whose `id` the list has up to it (names, `other-ids`); one whose `id` is missing is
+not rewritten. A field changes only where the value klang reads does. The file is
 read before every use, so a change from outside stays. What klang does not know there (any
 `version`, fields, YAML tags, entries it cannot read) stays when it writes; comments are lost
 and an unknown number is written as YAML reads it (`1.10` becomes `1.1`). A number beyond 64
-bits or a name twice makes the file unreadable. A link stays a link, and one that leads
-nowhere is not replaced but the write fails (`later.yaml` and the queue's files too).
+bits or a name twice makes the file unreadable. A link stays a link, also to a file not there yet; one into
+a folder that is not there is not replaced but the write fails (`later.yaml` and the queue's files too).
 
 A file klang cannot read is set aside (`….yaml.unreadable`, a further one with its time in the
 name), never over one set aside before.
@@ -360,8 +361,8 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
   others, `first_of(ids)` gives the station of the first id the list has, playing that entry);
   entries are one only with the same name (in
   doubt it is listed twice). It plays the address best to play among the most played entry,
-  its address over https (only without a port or on 443) and those with at least a tenth of its
-  plays and 100 of their own; where none was played, the best of all. A kept station plays the
+  its address over https (only without a port or on 443), those with half its plays, and those
+  with at least a tenth of them and 100 of their own; where none was played, the best of all. A kept station plays the
   entry it is kept under while the list has that one. `wire` `Plain`: http, readable on the way. HLS and video are left out (klang plays
   neither), and so are addresses into one's own network; `klang_live::tune` with `Reach::Outside` asks
   that again of every address on the way (list entry, redirect, what DNS says; also a

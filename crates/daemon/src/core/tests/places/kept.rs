@@ -341,3 +341,21 @@ fn a_station_merged_for_a_while_loses_no_entry() {
     core.drop_station("one").unwrap();
     assert_eq!(kept_ids(&core), ["z", "two"]);
 }
+
+/// "twin" leads the station "real" was kept of: a restart still asks for "real".
+#[test]
+fn the_note_for_the_next_klangd_names_the_kept_id() {
+    let (dir, mut core) = consenting();
+    // The demo plays only its own made-up host.
+    let real = said("real", "Hafenfunk", "real", "hafen", 400)
+        .replace("https://real.invalid/s", "http://radio.invalid/real");
+    renewed(dir.path(), &mut core, std::slice::from_ref(&real));
+    core.keep_station("real").unwrap();
+    let twin = said("twin", "Hafenfunk", "twin", "hafen", 500);
+    renewed(dir.path(), &mut core, &[real, twin]);
+
+    let load = core.tune_station("real");
+    assert_eq!(ended(&mut core, load).1, Outcome::Ok);
+    assert_eq!(playing(&mut core).on_air.unwrap().id, "twin");
+    assert_eq!(core.note().unwrap().on_air.as_deref(), Some("real"));
+}
