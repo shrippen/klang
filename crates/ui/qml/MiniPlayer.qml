@@ -199,6 +199,7 @@ Item {
             length: mini.air ? 0 : mini.heard.length
             playable: mini.heard.sounding
             live: mini.air !== null
+            air: mini.air
         }
         Controls {
             visible: mini.on

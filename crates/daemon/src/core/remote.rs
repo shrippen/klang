@@ -27,11 +27,15 @@ struct Shown<'a> {
     path: String,
     position_s: f64,
     length_s: f64,
+    /// The position the player's seek counts from.
+    seek_from_s: f64,
 }
 
-/// There is a song to seek in: one is heard, and it is no voice of a mode.
+/// There is something to seek in: a song heard that is no voice of a mode, or a station
+/// held on tape.
 fn seekable(status: &Status) -> bool {
-    status.song.is_some() && !status.scene
+    let taped = status.on_air.as_ref().is_some_and(|air| air.tape.is_some());
+    taped || (status.song.is_some() && !status.scene)
 }
 
 fn of_song(song: &Song, path: String, position_s: f64, length_s: f64) -> Shown<'_> {
@@ -43,11 +47,15 @@ fn of_song(song: &Song, path: String, position_s: f64, length_s: f64) -> Shown<'
         path,
         position_s,
         length_s,
+        seek_from_s: 0.0,
     }
 }
 
-/// A station has no length: nothing to seek in.
+/// A station has no length. Held on tape, its place is the second of the tape, which only
+/// runs forward; the player seeks from the oldest held. Else it is as `position_s` says.
 fn of_station(air: &OnAir, position_s: f64) -> Shown<'_> {
+    let held = air.tape.as_ref();
+    let position_s = held.map_or(position_s, |tape| tape.from_s + tape.held_s - tape.behind_s);
     let title = match air.title.as_str() {
         "" => &air.name,
         title => title,
@@ -60,6 +68,7 @@ fn of_station(air: &OnAir, position_s: f64) -> Shown<'_> {
         path: format!("{RADIO_PATH}{}", hex(&air.id)),
         position_s,
         length_s: 0.0,
+        seek_from_s: held.map_or(0.0, |tape| tape.from_s),
     }
 }
 
@@ -147,16 +156,17 @@ enum Leap {
 fn leap(shown: &Shown, wish: &Wish) -> Option<Leap> {
     match wish {
         Wish::SeekBy(by_s) => {
-            let to_s = (shown.position_s + by_s).max(0.0);
+            let to_s = (shown.position_s + by_s).max(shown.seek_from_s);
             match shown.length_s > 0.0 && to_s > shown.length_s {
                 true => Some(Leap::Next),
-                false => Some(Leap::To(to_s)),
+                false => Some(Leap::To(to_s - shown.seek_from_s)),
             }
         }
         // The spec: another track's, or a place outside, is ignored.
         Wish::SeekTo { track, at_s } => {
             let inside = *at_s >= 0.0 && (shown.length_s <= 0.0 || *at_s <= shown.length_s);
-            (inside && *track == shown.path).then_some(Leap::To(*at_s))
+            let to_s = (at_s - shown.seek_from_s).max(0.0);
+            (inside && *track == shown.path).then_some(Leap::To(to_s))
         }
         _ => None,
     }

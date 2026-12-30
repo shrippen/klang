@@ -28,7 +28,6 @@ use crate::history::{self, Listen};
 use crate::keep::Keeper;
 use crate::library::Library;
 use crate::mixer::Mixer;
-use crate::on_air;
 use crate::pool::{Lane, Pool};
 use crate::serverqueue::Sound;
 use crate::settings::{Settings, SettingsCell};
@@ -38,6 +37,7 @@ use crate::{Command, Event, Haptics, Status, Transport};
 mod heard;
 mod next;
 mod openings;
+mod radio;
 mod refusal;
 mod reopen;
 mod report;
@@ -92,7 +92,7 @@ struct Runner {
     /// The share of the volume the sleep timer leaves.
     hush: f32,
     /// The station being received; dropping it stops, without waiting for the network.
-    tuner: Option<on_air::Reception>,
+    tuner: Option<crate::on_air::Reception>,
     /// Writes the queue for the next run, if the app wants it kept.
     keeper: Option<Keeper>,
     /// The queue on the server; only for a queue that is kept.
@@ -383,9 +383,12 @@ impl Runner {
             } => self.ask(ask, queued, current, history),
             Effect::Company { ask, wish } => self.look_for_company(ask, wish),
             Effect::Output(outlet) => self.output(outlet),
-            station @ (Effect::Tune { .. } | Effect::Untune | Effect::Search { .. }) => {
-                self.station_effect(station)
-            }
+            station @ (Effect::Tune { .. }
+            | Effect::Untune
+            | Effect::Replay { .. }
+            | Effect::Hangup
+            | Effect::Redial { .. }
+            | Effect::Search { .. }) => self.station_effect(station),
             Effect::Resume => self.awake(),
             Effect::Pause => self.pause(),
             Effect::Hush(share) => {
@@ -419,24 +422,6 @@ impl Runner {
             Effect::Scene(scene) => self.parts.engine.set(scene),
             Effect::Seek(seconds) => self.parts.engine.seek(seconds),
             Effect::Tempo(tempo) => self.parts.engine.set_tempo(tempo.ratio()),
-            _ => {}
-        }
-    }
-
-    fn station_effect(&mut self, effect: Effect) {
-        match effect {
-            Effect::Tune {
-                take,
-                radio,
-                origin,
-                stream,
-            } => {
-                let facts = self.facts.0.clone();
-                let tuner = on_air::tune(&self.parts.library, &radio, &origin, take, stream, facts);
-                self.tuner = Some(tuner);
-            }
-            Effect::Untune => self.tuner = None,
-            Effect::Search { radio, title } => self.search(radio, title),
             _ => {}
         }
     }

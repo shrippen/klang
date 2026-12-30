@@ -6,20 +6,28 @@
 //!  queue ──────────▶ connecting ───────────────────▶ playing ◀─▶ retrying (says why, goes on)
 //!    ▲                  ▲   │ gave up, or the stream      │ pause
 //!    │ toQueue, stop    │   ▼ lost thrice                 ▼
-//!    └──────────────────┴─ failed ◀──── resume ────▶  paused     (both disconnected)
+//!    └──────────────────┴─ failed ◀──── resume ────▶  paused     (disconnected; with a tape
+//!                                                                 only after two hours)
 //!
 //!  a mode's scene takes the station's place; its end connects anew
 //! ```
 //! Each connection has a take, a stream and a source of its own; news of an older take is
 //! dropped. What the station sends never passes through here: the runner's receiver fills
-//! the stream.
+//! its tape, and a reader the stream. With a tape, a pause keeps the reception (`rewind`).
 
-use klang_engine::{STREAM_LOST, Source, Stream, Track};
+use klang_engine::{STREAM_LOST, Source, Stream};
 use klang_navidrome::{InternetRadio, Song};
 
 use super::ambience::Before;
 use super::{Core, Effect, Input, Owed, Pause, Piece, Sleep, Timer, Want};
 use crate::{Event, Start};
+
+mod rewind;
+
+#[cfg(test)]
+pub(crate) use rewind::PAUSE_MOST;
+use rewind::{Rewind, track};
+pub use rewind::{Taped, TitleMark};
 
 /// Streams lost in a row before the station counts as failed.
 const LOST_MOST: u32 = 3;
@@ -39,7 +47,7 @@ pub enum AirState {
     Buffering,
     /// The connection is lost: asked again.
     Retrying,
-    /// Disconnected: the station and its last title stay.
+    /// The station and its title stay; disconnected unless a tape holds it.
     Paused,
     /// Disconnected for good, until the person asks again.
     Failed,
@@ -70,6 +78,8 @@ pub struct OnAir {
     pub song: Option<Song>,
     /// Why nothing more comes; empty while all is well. Without the address.
     pub why: String,
+    /// How far it can be wound back; none without a tape.
+    pub tape: Option<Taped>,
 }
 
 /// What a reception says.
@@ -139,6 +149,7 @@ pub(super) struct Air {
     complained: bool,
     /// The connection's take and source id; none while disconnected.
     link: Option<(u64, String)>,
+    rewind: Rewind,
 }
 
 impl Air {
@@ -165,6 +176,7 @@ impl Air {
             tried_at: 0.0,
             complained: false,
             link: None,
+            rewind: Rewind::default(),
         }
     }
 
@@ -180,6 +192,7 @@ impl Air {
             title: self.title.clone(),
             song: self.song.clone(),
             why: self.why.clone(),
+            tape: None,
         }
     }
 }
@@ -286,14 +299,7 @@ impl Core {
         let piece = Piece::live(&air.radio);
         let id = format!("{}#{take}", piece.id());
         let stream = Stream::new();
-        let track = Track {
-            id: piece.id().to_string(),
-            path: Default::default(),
-            gain_db: 0.0,
-            length_s: None,
-            growing: None,
-            stream: Some(stream.clone()),
-        };
+        let track = track(&piece, &stream);
         air.link = Some((take, id.clone()));
         air.state = AirState::Connecting;
         air.why = String::new();
@@ -332,13 +338,16 @@ impl Core {
         };
         self.effects.push(Effect::Untune);
         self.note_stretch(&id);
+        if let Some(air) = self.air.as_mut() {
+            air.rewind = Rewind::default();
+        }
         self.heard.remove(&id);
         let sources = self.scene.len();
         self.scene.retain(|source| source.id != id);
         self.dirty |= self.scene.len() != sources;
     }
 
-    /// The person or the timer paused: nothing is received while it lasts.
+    /// The person or the timer paused: without a tape nothing is received while it lasts.
     pub(super) fn hold_air(&mut self) {
         // A song to come does not end this pause.
         if let Some(air) = self.air.as_mut()
@@ -350,17 +359,23 @@ impl Core {
         if !linked {
             return;
         }
+        if self.rewinds() {
+            return self.leave_edge();
+        }
         self.unplug();
         if let Some(air) = self.air.as_mut() {
             air.state = AirState::Paused;
         }
     }
 
-    /// Play again, after a pause or a failure: the current broadcast.
+    /// Play again, after a pause or a failure: the place held, else the current broadcast.
     pub(super) fn resume_air(&mut self) {
-        let Some(air) = self.air.as_mut().filter(|air| air.link.is_none()) else {
+        let Some(air) = self.air.as_mut() else {
             return;
         };
+        if air.link.is_some() {
+            return self.resume_tape();
+        }
         air.losses = 0;
         air.tries = 0;
         self.connect(0.0);
@@ -427,6 +442,9 @@ impl Core {
         if air.losses >= LOST_MOST {
             return self.give_up(KEEPS_BREAKING);
         }
+        if self.reread() {
+            return;
+        }
         self.unplug();
         self.connect(0.0);
     }
@@ -436,6 +454,7 @@ impl Core {
         match input {
             Input::OnAir { take, news } => self.air_news(take, news),
             Input::Found { radio, title, song } => self.air_found(&radio, &title, song),
+            Input::Tape { take, held } => self.air_tape(take, held),
             _ => {}
         }
     }
@@ -447,24 +466,29 @@ impl Core {
         if air.link.as_ref().is_none_or(|(linked, _)| *linked != take) {
             return;
         }
-        let title = match news {
-            News::Title(title) => title,
-            News::State(klang_live::State::GaveUp(why)) => return self.give_up(&why.to_string()),
-            News::State(klang_live::State::Retrying(why)) => return self.air_broke(why),
+        match news {
+            // Named once it is heard: `settle_title`.
+            News::Title(title) => air.rewind.arrived(title),
+            News::State(klang_live::State::GaveUp(why)) => self.air_gone(why.to_string()),
+            News::State(klang_live::State::Retrying(why)) => self.air_broke(why),
             News::State(klang_live::State::Connecting) => {
                 // Trying again is still retrying.
                 if air.state != AirState::Retrying {
                     air.state = AirState::Connecting;
                 }
-                return;
             }
             News::State(klang_live::State::Playing) => {
                 air.state = AirState::Playing;
                 air.why = String::new();
-                return;
             }
-        };
+        }
+    }
 
+    /// The station names `title` from now on.
+    fn name_title(&mut self, title: String) {
+        let Some(air) = self.air.as_mut() else {
+            return;
+        };
         if title == air.title {
             return;
         }
@@ -580,8 +604,12 @@ impl Core {
     pub(super) fn settle_air(&mut self) {
         match self.want {
             // A station has no song to end at, also one back from a mode.
-            Want::Live if matches!(self.sleep, Timer::SongEnd) => self.sleep = Timer::Off,
-            Want::Live => {}
+            Want::Live => {
+                if matches!(self.sleep, Timer::SongEnd) {
+                    self.sleep = Timer::Off;
+                }
+                self.settle_title();
+            }
             Want::Scene { .. } => {
                 let link = self.air.as_ref().and_then(|air| air.link.as_ref());
                 let sounds =
@@ -658,6 +686,8 @@ impl Core {
             (AirState::Playing, Heard::Nothing) => AirState::Buffering,
             (state, _) => state,
         };
-        Some(air.shown(state))
+        let mut shown = air.shown(state);
+        self.show_tape(&mut shown, heard);
+        Some(shown)
     }
 }

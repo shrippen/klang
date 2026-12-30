@@ -84,6 +84,28 @@ fn troubles(updates: &[Update]) -> Vec<&str> {
         .collect()
 }
 
+/// The window reads how far a station can be wound back, and its seek goes there.
+#[test]
+fn a_station_is_wound_back_by_seek() {
+    let (_dir, mut core) = core();
+    tuned(&mut core);
+    let tape = |status: &Status| status.on_air.as_ref()?.tape.clone();
+    until(&mut core, |status, _| {
+        tape(status).is_some_and(|tape| tape.held_s > 5.0)
+    });
+
+    core.player.as_ref().unwrap().seek(0.0);
+    until(&mut core, |status, _| {
+        tape(status).is_some_and(|tape| tape.behind_s > 4.0)
+    });
+
+    let shown = on_air(&mut core);
+    let air = &shown["onAir"];
+    assert!(air["held"].as_f64().unwrap() > 5.0, "{air}");
+    assert!(air["behind"].as_f64().unwrap() > 4.0, "{air}");
+    assert!(air["marks"][0]["title"].is_string(), "{air}");
+}
+
 #[test]
 fn the_radios_are_listed_without_their_addresses() {
     let (_dir, mut core) = core();

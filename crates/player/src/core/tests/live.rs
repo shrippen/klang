@@ -10,6 +10,7 @@ use crate::Rest;
 
 mod comeback;
 mod leaving;
+mod rewind;
 
 const SECRET: &str = "s3cret";
 /// The second the queue's song is at as the station comes.

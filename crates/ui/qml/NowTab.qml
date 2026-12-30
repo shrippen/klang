@@ -460,6 +460,7 @@ FocusScope {
                         length: page.length
                         playable: page.sounding
                         live: page.air !== null
+                        air: page.air
                         // The list scrolls, over the slider too.
                         onWheeled: function (wheel) { pager.turn(wheel) }
                     }
