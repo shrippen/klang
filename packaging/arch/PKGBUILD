@@ -18,6 +18,9 @@ optdepends=('kwallet: keeps the password (or another Secret Service)'
 options=(!lto !debug)
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
+# Steam Audio 4.8.1's library, which a crate's build script fetches unchecked: from
+# steamaudio_4.8.1.zip (sha256 4a0aa5ec..., as its release on GitHub names it).
+_phonon=faf7c4d69e0f104366f6553cda38d3f946f761f7db223baf12663f6fbf2387da
 
 prepare() {
   cd "$pkgname-$pkgver"
@@ -38,6 +41,7 @@ package() {
   cd "$pkgname-$pkgver"
   local phonon
   phonon=$(find target/release/build -path '*audionimbus-sys*/out/lib/libphonon.so' -print -quit)
+  echo "$_phonon  $phonon" | sha256sum -c -
   install -Dm755 -t "$pkgdir/usr/lib/klang" target/release/klang-ui target/release/klangd "$phonon"
   install -d "$pkgdir/usr/bin"
   ln -s ../lib/klang/klang-ui "$pkgdir/usr/bin/klang-ui"
