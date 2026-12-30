@@ -117,6 +117,9 @@ impl Settings {
     }
 }
 
+/// The rights of a file only its owner reads.
+pub(crate) const OWNER_ONLY: u32 = 0o600;
+
 /// [`write_private`] to a file whose folder may not be there yet.
 pub(crate) fn put(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
@@ -129,7 +132,6 @@ pub(crate) fn put(path: &Path, text: &str) -> std::io::Result<()> {
 /// The folder must be there.
 pub fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    const OWNER_ONLY: u32 = 0o600;
 
     let temp = path.with_added_extension("tmp");
     let mut file = std::fs::OpenOptions::new()

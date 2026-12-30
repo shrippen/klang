@@ -18,6 +18,7 @@ ColumnLayout {
         indeterminate: true
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "readCount"
         Layout.alignment: Qt.AlignHCenter
         text: Lang.t("%1 Alben gelesen", "%1 albums read").arg(Number(line.read).toLocaleString(Qt.locale(), "f", 0))

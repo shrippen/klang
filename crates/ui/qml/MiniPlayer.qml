@@ -173,6 +173,7 @@ Item {
                         live: mini.air !== null
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "sleepText"
                         visible: text !== ""
                         Layout.fillWidth: true
@@ -218,6 +219,7 @@ Item {
             app: mini.app
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "nothing"
             visible: !mini.on
             Layout.fillWidth: true

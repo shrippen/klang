@@ -31,6 +31,7 @@ Item {
         property Component nowMaker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
         property Component miniMaker: Qt.createComponent(Qt.resolvedUrl("../MiniPlayer.qml"))
         property Component troubleMaker: Qt.createComponent(Qt.resolvedUrl("../TroubleMessage.qml"))
+        property Component noticeMaker: Qt.createComponent(Qt.resolvedUrl("../RadioNotice.qml"))
         property Component barMaker: Qt.createComponent(Qt.resolvedUrl("../ModePage.qml"))
 
         readonly property var radios: [{ id: "r1", name: "Welle Eins", cover: null }, { id: "r2", name: "Zwei", cover: null }]
@@ -330,6 +331,20 @@ Item {
             var dead = gone + ": klangd did not answer"
             compare(message.told(dead, true), message.told(gone, true) + ": klangd did not answer")
             compare(message.told(dead, false), dead)
+        }
+
+        // Kirigami's bars guess the format: a name in them must not be carried out.
+        function test_a_name_in_a_bar_is_no_markup() {
+            var name = "<b>Nord</b>"
+            var app = createTemporaryObject(fakeMaker, root)
+            var message = createTemporaryObject(troubleMaker, root, { app: app })
+            app.trouble = name + ": Navidrome does not have that item"
+            var notice = createTemporaryObject(noticeMaker, root, { air: { id: "r-1", name: name } })
+            var bars = [message, notice]
+            for (var i = 0; i < bars.length; i++) {
+                verify(bars[i].text.indexOf("Nord") > 0, bars[i].text)
+                verify(bars[i].text.indexOf("<b>") < 0, bars[i].text)
+            }
         }
 
         // As large as on main, where the dial has the whole tab's height.

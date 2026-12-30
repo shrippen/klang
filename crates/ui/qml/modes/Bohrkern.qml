@@ -263,6 +263,7 @@ ModePage {
             color: KanteStyle.mutedTextColor
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             x: 0
             y: KanteStyle.unit(4)
             text: row.stratum.year
@@ -425,6 +426,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             anchors { fill: parent; margins: KanteStyle.unit(6) }
             visible: !bandItem.band.rest && bandItem.width > bandItem.host.labelRoom
             text: bandItem.band.name
@@ -484,6 +486,7 @@ ModePage {
                     glow: page.alive ? 0.3 + page.app.level * 0.6 : 0.3
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: page.pick !== null
                     text: page.pick
@@ -494,6 +497,7 @@ ModePage {
                     font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, false)
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.pick ? (page.pick.band.rest ? page.t("Viele kleine Alben", "Many small albums") : page.pick.band.name)
                         : page.t((page.newestYear - page.oldestYear + 1) + " Jahre, von oben nach unten",
@@ -503,6 +507,7 @@ ModePage {
                     wrapMode: Text.WordWrap
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: !page.pick
                         ? page.t("Jede Schicht ist ein Jahr deines Hörens. Tippe auf ein Band im Kern: du hörst, was dort liegt, und siehst, wie viel davon.",
@@ -516,6 +521,7 @@ ModePage {
                     wrapMode: Text.WordWrap
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: page.pick !== null && page.pick.found === false && !page.pick.band.rest
                     text: page.t("Dieses Album liegt nicht mehr in der Bibliothek.", "This album is no longer in the library.")
@@ -523,6 +529,7 @@ ModePage {
                     wrapMode: Text.WordWrap
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: page.pick !== null && page.neighbours(page.pick.layer, page.pick.band) !== ""
                     text: page.pick ? page.t("Daneben: ", "Beside: ") + page.neighbours(page.pick.layer, page.pick.band) : ""

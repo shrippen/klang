@@ -571,6 +571,7 @@ ModePage {
             spacing: Kirigami.Units.largeSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 text: page.t("Farbe = Stimmung", "Colour = mood")
                 color: KanteStyle.mutedTextColor
             }
@@ -585,6 +586,7 @@ ModePage {
                 }
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 text: page.t("traurig → hell · Größe = Energie · Linie = Überblendung in Sekunden",
                              "sad → bright · size = energy · line = crossfade in seconds")
                 color: KanteStyle.mutedTextColor
@@ -594,6 +596,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: page.statusText
             color: KanteStyle.textColor
@@ -633,6 +636,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: page.kept.length > 0 ? page.t("Gesammelte Sternbilder", "Kept constellations") : page.hearingNote
             color: KanteStyle.mutedTextColor
@@ -703,6 +707,7 @@ ModePage {
                         }
                         // Text, not Label: Plasma's takes the pointer from the card below.
                         Text {
+                            textFormat: Text.PlainText
                             text: card.label
                             color: KanteStyle.textColor
                             font: Kirigami.Theme.defaultFont

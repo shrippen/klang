@@ -370,6 +370,7 @@ ModePage {
                 Behavior on x { NumberAnimation { duration: page.voiceMs } }
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     anchors.centerIn: parent
                     width: Math.max(parent.width * 1.6, KanteStyle.unit(90))
                     opacity: Math.max(sky.titled.indexOf(cloud.modelData.id) >= 0 ? 0.7 : 0, Math.min(1, cloud.level * 3))
@@ -472,6 +473,7 @@ ModePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.report
                     color: sky.ink
@@ -479,6 +481,7 @@ ModePage {
                     font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 2.2)
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.current
                         ? page.current.title + " · " + page.current.artist + " · " + page.current.bpm + " bpm"
@@ -487,6 +490,7 @@ ModePage {
                     elide: Text.ElideRight
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     visible: page.gusts.length > 0
                     text: page.t("Im Wind: ", "On the wind: ") + page.gusts.map(function (g) { return g.song.title }).join(" · ")
@@ -494,6 +498,7 @@ ModePage {
                     elide: Text.ElideRight
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.t("Du stellst das Wetter ein, nicht das Lied.", "You set the weather, not the song.")
                     color: page.stageMutedColor

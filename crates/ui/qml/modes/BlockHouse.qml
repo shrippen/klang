@@ -179,6 +179,7 @@ FocusScope {
             // Further storeys of a decade: its number small, so that a scrolled house still says
             // where one is.
             Text {
+                textFormat: Text.PlainText
                 visible: !storey.modelData.sign && storey.modelData.decade !== Block.ATTIC
                 width: house.signWidth
                 height: parent.height
@@ -194,6 +195,7 @@ FocusScope {
 
             // The decade, painted on the wall.
             Text {
+                textFormat: Text.PlainText
                 objectName: "sign-" + storey.modelData.decade
                 visible: storey.modelData.sign
                 width: house.signWidth
@@ -324,6 +326,7 @@ FocusScope {
             Repeater {
                 model: ["K", "L", "A", "N", "G"]
                 delegate: Text {
+                    textFormat: Text.PlainText
                     required property string modelData
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: modelData

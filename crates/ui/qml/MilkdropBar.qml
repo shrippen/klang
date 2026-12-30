@@ -100,7 +100,7 @@ FocusScope {
             text: bar.name
             Accessible.name: Lang.t("Preset: %1", "Preset: %1").arg(bar.name)
             HoverHandler { id: over }
-            QQC2.ToolTip.text: bar.name
+            QQC2.ToolTip.text: KanteStyle.tipText(bar.name)
             QQC2.ToolTip.visible: over.hovered && truncated
         }
     }

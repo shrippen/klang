@@ -314,6 +314,7 @@ ModePage {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 x: page.cx - width / 2
                 y: page.cy - height / 2
                 text: page.word
@@ -351,6 +352,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing / 2
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: page.calm ? page.calm.title + " · " + page.calm.artist : ""
@@ -359,6 +361,7 @@ ModePage {
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
@@ -371,6 +374,7 @@ ModePage {
             }
             // The readings: the measured breath, and what it does to the song.
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 color: KanteStyle.textColor
@@ -382,6 +386,7 @@ ModePage {
                     + "   " + page.t("Tiefpass ", "Low-pass ") + (page.lowpass / 1000).toFixed(1) + " kHz"
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
@@ -409,6 +414,7 @@ ModePage {
             border.color: parent.dot
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             text: parent.label
             color: KanteStyle.textColor
             font: Kirigami.Theme.smallFont

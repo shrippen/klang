@@ -392,6 +392,7 @@ ModePage {
             Repeater {
                 model: page.alphabet
                 delegate: QQC2.Label {
+                    textFormat: Text.PlainText
                     required property string modelData
                     required property int index
                     x: page.letterX(index, board.width) - width / 2
@@ -404,6 +405,7 @@ ModePage {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 x: board.width * 0.1
                 y: board.height * 0.08
                 text: page.t("JA", "YES")
@@ -412,6 +414,7 @@ ModePage {
                 font.pixelSize: KanteStyle.unit(18)
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 x: board.width * 0.9 - width
                 y: board.height * 0.08
                 text: page.t("NEIN", "NO")
@@ -420,6 +423,7 @@ ModePage {
                 font.pixelSize: KanteStyle.unit(18)
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: KanteStyle.unit(24) }
                 text: page.t("Wenn du fragst, antworte ich mit Musik", "Ask, and I answer with music")
                 color: page.dimColor
@@ -454,6 +458,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             text: page.word === "" ? page.t("Lass den Zeiger auf Buchstaben ruhen.", "Let the planchette rest on letters.") : page.word
@@ -522,6 +527,7 @@ ModePage {
                 visible: running
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 visible: !page.hasMuse || page.askFailed || (page.asked !== "" && !page.waiting && page.answers.length === 0)
@@ -552,12 +558,14 @@ ModePage {
                         opacity: 0.2 + Math.min(1, line.level * 4) * 0.8
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         text: page.seatName(line.modelData.seat)
                         color: KanteStyle.mutedTextColor
                         font: KanteStyle.smallFont
                         Layout.preferredWidth: KanteStyle.unit(130)
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         text: line.modelData.song.title + " · " + line.modelData.song.artist
                         color: KanteStyle.textColor

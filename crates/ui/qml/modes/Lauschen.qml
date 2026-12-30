@@ -383,6 +383,7 @@ ModePage {
                             HoverHandler { id: hover }
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             // Above the dot in the upper half of the room, below in the lower.
                             x: -width / 2
                             y: spot.place && spot.place.y > 0 ? -height - spot.size / 2 - KanteStyle.unit(4) : spot.size / 2 + KanteStyle.unit(4)
@@ -395,7 +396,7 @@ ModePage {
                             font.bold: spot.lit
                         }
                         QQC2.ToolTip.visible: hover.hovered
-                        QQC2.ToolTip.text: spot.modelData.song.title + " · " + spot.modelData.song.artist
+                        QQC2.ToolTip.text: KanteStyle.tipText(spot.modelData.song.title + " · " + spot.modelData.song.artist)
                     }
                 }
 
@@ -427,6 +428,7 @@ ModePage {
 
             // The radius of the circle, written at its edge.
             QQC2.Label {
+                textFormat: Text.PlainText
                 x: stage.px(0) + page.radiusM * stage.scale + KanteStyle.unit(6)
                 y: stage.py(0) - height / 2
                 text: page.radiusM.toLocaleString(Qt.locale(), "f", 1) + " m"
@@ -444,6 +446,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.front ? page.front.title : page.t("Zwischen zwei Gesprächen", "Between two conversations")
                 elide: Text.ElideRight
@@ -451,6 +454,7 @@ ModePage {
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.6)
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.front
                     ? page.front.artist + " · " + page.t("vor dir", "in front")
@@ -482,6 +486,7 @@ ModePage {
                     Accessible.name: page.t("Neuer Kreis um das Stück vor dir", "New circle round the song in front")
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     text: page.t("Ziehen oder ← → drehen den Kopf · Doppelklick oder Eingabe: hingehen",
                                  "Drag or ← → turn the head · double click or Enter: step closer")
                     width: Math.min(implicitWidth, parent.width)

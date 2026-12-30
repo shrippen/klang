@@ -26,6 +26,7 @@ RowLayout {
     spacing: Kirigami.Units.smallSpacing
 
     QQC2.Label {
+        textFormat: Text.PlainText
         visible: text !== ""
         text: Connection.failed(address.check) ? "✕" : address.check && address.check.state === "ok" ? "✓" : ""
         color: Connection.failed(address.check) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor

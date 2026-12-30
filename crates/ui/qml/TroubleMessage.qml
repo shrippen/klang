@@ -1,5 +1,6 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import Kante
 import "lang.js" as Lang
 import "radio.js" as Radio
 import "troubles.js" as Troubles
@@ -37,7 +38,8 @@ Kirigami.InlineMessage {
 
     // "": nothing to show of it.
     readonly property string words: told(trouble, Lang.de)
-    text: words
+    // Kirigami guesses the format; a song's name or a server's word may be in it.
+    text: KanteStyle.tipText(words)
     showCloseButton: true
 
     // Set, not bound: the close button sets `visible` too, which would end a binding, and no

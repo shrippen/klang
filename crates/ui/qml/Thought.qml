@@ -17,6 +17,7 @@ KanteDialog {
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: dialog.thought
             wrapMode: Text.WordWrap
@@ -27,6 +28,7 @@ KanteDialog {
             text: Lang.t("Braucht", "Needs")
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: dialog.needs
             wrapMode: Text.WordWrap

@@ -103,6 +103,7 @@ ColumnLayout {
             color: rows.host.lineColor
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             x: rows.lineX + KanteStyle.unit(24)
             anchors.verticalCenter: parent.verticalCenter
             text: rows.host.t("Endstation ", "Terminus ")
@@ -139,6 +140,7 @@ ColumnLayout {
         }
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         Layout.leftMargin: rows.host.margin
         Layout.rightMargin: rows.host.margin
@@ -185,6 +187,7 @@ ColumnLayout {
         opacity: gone ? 0.3 : halt.state === Line.State.Passed ? 0.45 : 1
 
         QQC2.Label {
+            textFormat: Text.PlainText
             x: rows.host.margin
             anchors.verticalCenter: parent.verticalCenter
             text: rows.host.clockAt(stop.halt.start || 0)

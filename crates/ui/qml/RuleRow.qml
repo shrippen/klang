@@ -121,6 +121,7 @@ Flow {
         Accessible.name: Lang.t("Bis", "To")
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "backwards"
         visible: row.backwards
         height: KanteStyle.heightMedium
@@ -129,6 +130,7 @@ Flow {
         color: KanteStyle.negativeTextColor
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         visible: row.kind === Rules.KIND.days || row.kind === Rules.KIND.stars
         height: KanteStyle.heightMedium
         verticalAlignment: Text.AlignVCenter

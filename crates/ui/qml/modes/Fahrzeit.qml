@@ -352,11 +352,13 @@ ModePage {
             spacing: Kirigami.Units.largeSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 text: page.t("Ankunft ca. ", "Arrival about ") + page.clockText(page.arrival)
                 color: KanteStyle.strongTextColor
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.8)
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
@@ -529,7 +531,7 @@ ModePage {
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
 
-            QQC2.Label { text: page.t("Fahrzeit", "Journey") }
+            QQC2.Label { textFormat: Text.PlainText; text: page.t("Fahrzeit", "Journey") }
             QQC2.Slider {
                 id: slider
                 enabled: !page.running
@@ -543,6 +545,7 @@ ModePage {
                 Accessible.name: page.t("Fahrzeit in Minuten", "Journey time in minutes")
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 4
                 text: page.minutes + " min"
                 font: KanteStyle.monoFont(Kirigami.Theme.defaultFont.pointSize, true)
@@ -553,7 +556,7 @@ ModePage {
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
 
-            QQC2.Label { text: page.t("Bogen", "Arc") }
+            QQC2.Label { textFormat: Text.PlainText; text: page.t("Bogen", "Arc") }
             KanteSegmented {
                 enabled: !page.running
                 model: page.arcs.map(function (a) { return page.t(a.de, a.en) })
@@ -565,6 +568,7 @@ ModePage {
             }
             Item { Layout.fillWidth: true }
             QQC2.Label {
+                textFormat: Text.PlainText
                 visible: page.running
                 color: KanteStyle.mutedTextColor
                 text: Time.clock(page.elapsed) + " / " + Time.clock(page.span)

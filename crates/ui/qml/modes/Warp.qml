@@ -360,6 +360,7 @@ ModePage {
         // Text, not Label: Plasma's takes the pointer from the rings around.
         // Above the ring; just inside it where the stage's edge leaves no room above.
         Text {
+            textFormat: Text.PlainText
             anchors.horizontalCenter: parent.horizontalCenter
             y: ring.y >= height ? -height : hoop.border.width + KanteStyle.unit(2)
             opacity: Math.max(ring.titleFade, ring.fade)
@@ -466,6 +467,7 @@ ModePage {
                 Repeater {
                     model: page.stops
                     delegate: Text {
+                        textFormat: Text.PlainText
                         required property var modelData
                         required property int index
                         width: parent.width
@@ -478,6 +480,7 @@ ModePage {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 anchors { left: parent.left; bottom: parent.bottom; margins: KanteStyle.unit(12) }
                 visible: page.launched
                 text: page.t("Flugtempo ", "Flight speed ") +Math.round(page.speedNow / page.ringsPerSec120 * 120) + " bpm"
@@ -509,6 +512,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             visible: page.stops.length > 1
@@ -517,6 +521,7 @@ ModePage {
             elide: Text.ElideRight
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             visible: page.note !== ""
