@@ -92,3 +92,13 @@ fn a_hanging_fetch_is_stopped_at_once_and_can_be_asked_again() {
     until(&mut core, "loading", SOON);
     drop(server);
 }
+
+/// The demo's presets never land in the person's data.
+#[cfg(feature = "demo")]
+#[test]
+fn the_demo_fetches_into_its_own_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = Core::scratch(dir.path(), super::super::Scratch::Demo);
+
+    assert_eq!(core.preset_home(), core.cache_dir().join("milkdrop"));
+}

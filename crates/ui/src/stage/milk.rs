@@ -11,7 +11,7 @@
 //! ```
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use klang_buehne::gpu::Gpu;
@@ -54,6 +54,9 @@ struct Report {
     cut: bool,
     /// Of the preset shown.
     preset: String,
+    fingerprint: String,
+    /// Only favorites are wanted and the folder holds none.
+    no_favorite: bool,
     /// At rest and black.
     dark: bool,
     /// The preset to follow that cannot be shown.
@@ -492,6 +495,13 @@ impl Milk {
         picture.drawn = true;
     }
 
+    /// Of the preset shown at `path`. One of another folder keeps what was said of it.
+    fn fingerprint(&self, path: &Path, preset: &str) -> String {
+        let known = self.dance.fingerprint(path);
+        let before = || (self.said.preset == preset).then(|| self.said.fingerprint.clone());
+        known.or_else(before).unwrap_or_default()
+    }
+
     /// The same to every item; true when the others have to be drawn to hear it.
     fn tell(&mut self, dancer: &mut Dancer) -> bool {
         let none = State::Empty;
@@ -502,11 +512,17 @@ impl Milk {
             Some(painter) => painter.asked.to_string_lossy().into(),
             None => self.said.preset.clone(),
         };
+        let fingerprint = match shown {
+            Some(painter) => self.fingerprint(&painter.asked, &preset),
+            None => self.said.fingerprint.clone(),
+        };
         let report = Report {
             status: self.dance.status(state),
             presets: self.dance.presets(),
             cut: self.dance.cut(),
             preset,
+            fingerprint,
+            no_favorite: self.dance.no_favorite(),
             dark: self.dance.blank(),
             missing: self.dance.missing().to_owned(),
         };
@@ -573,10 +589,12 @@ struct Properties {
 struct Said {
     preset: Utf8,
     missing: Utf8,
+    fingerprint: Utf8,
     status: i32,
     presets: i32,
     cut: bool,
     dark: bool,
+    no_favorite: bool,
 }
 
 #[unsafe(no_mangle)]
@@ -657,10 +675,12 @@ unsafe extern "C" fn klang_dancer_said(dancer: *const Dancer, said: &mut Said) {
     *said = Said {
         preset: Utf8::of(&report.preset),
         missing: Utf8::of(&report.missing),
+        fingerprint: Utf8::of(&report.fingerprint),
         status: report.status as i32,
         presets: i32::try_from(report.presets).unwrap_or(i32::MAX),
         cut: report.cut,
         dark: report.dark,
+        no_favorite: report.no_favorite,
     };
 }
 

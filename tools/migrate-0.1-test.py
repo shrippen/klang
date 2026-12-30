@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests of `migrate-0.1.py`, on throwaway files only: `python3 tools/migrate-0.1-test.py`."""
 
+import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -10,6 +12,8 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("migrate-0.1.py")
+# The fingerprint of the preset text `zoom=3\n`.
+ZOOM_3 = "3a087d7e5f524da0"
 
 OLD_SETTINGS = """\
 # haptik: my toys, preamp_db: by ear
@@ -214,6 +218,95 @@ class Migration(unittest.TestCase):
 
         self.assertTrue(link.is_symlink())
         self.assertEqual(aim.read_text(), NEW_SETTINGS)
+
+    def favorites(self, *paths):
+        """A `[ui]` section with the favorites as Qt writes them."""
+        listed = json.dumps(list(paths), ensure_ascii=False, separators=(",", ":"))
+        quoted = listed.replace("\\", "\\\\").replace('"', '\\"')
+        return f'[ui]\nmode=feuer\nmilkFavorites="{quoted}"\n'
+
+    def preset(self, name, text):
+        path = self.root / "data" / name
+        path.write_bytes(text)
+        return str(path)
+
+    def kept(self):
+        """The list in window.conf."""
+        text = (self.root / "config/window.conf").read_text()
+        value = next(line for line in text.splitlines() if line.startswith("milkFavorites="))
+        value = value.split("=", 1)[1]
+        if value.startswith('"'):
+            value = re.sub(r"\\(.)", r"\1", value[1:-1])
+        return json.loads(value)
+
+    def test_favorites_become_fingerprints(self):
+        # As `Preset::fingerprint` in crates/milkdrop: FNV-1a 64, CRLF as LF.
+        one = self.preset('ä "1".milk', b"zoom=3\n")
+        two = self.preset("two.milk", b"zoom=3\r\n")
+        gone = str(self.root / 'data/gone "ö".milk')
+        (self.root / "shrippen").mkdir()
+        self.write("shrippen/klang.conf", self.favorites(one, gone, two))
+
+        ran = self.run_script()
+
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(self.kept(), [ZOOM_3, gone])
+
+    def test_favorites_already_in_the_window_file_move_too(self):
+        path = self.preset("one.milk", b"foobar")
+        window = self.write("config/window.conf", self.favorites(path))
+
+        self.assertEqual(self.run_script().returncode, 0)
+
+        self.assertEqual(self.kept(), ["85944171f73967e8"])
+        self.assertEqual((self.root / "config/window.conf.bak").read_text(), self.favorites(path))
+        self.assertEqual(stat.S_IMODE(window.stat().st_mode), 0o600)
+        before = window.read_text(), sorted(os.listdir(self.root / "config"))
+        self.assertEqual(self.run_script().stdout, "")
+        self.assertEqual((window.read_text(), sorted(os.listdir(self.root / "config"))), before)
+
+    def test_a_surrogate_pair_is_one_sign(self):
+        # An emoji as a file written by hand may spell it.
+        one = self.preset("one\U0001F3B5.milk", b"zoom=3\n")
+        spelled = one.replace("\U0001F3B5", "\\xd83c\\xdfb5")
+        (self.root / "shrippen").mkdir()
+        gone = "/gone \\xd83c\\xdfb5.milk"
+        self.write("shrippen/klang.conf", f'[ui]\nmilkFavorites="[\\"{spelled}\\",\\"{gone}\\"]"\n')
+
+        ran = self.run_script()
+
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(self.kept(), [ZOOM_3, "/gone \U0001F3B5.milk"])
+        self.assertEqual(os.listdir(self.root / "config"), ["window.conf"])
+
+    def test_bad_favorites_do_not_stop_the_rest(self):
+        one = self.preset("one.milk", b"zoom=3\n")
+        for bad in ("/\\xd83c.milk", "/\\xffffffffff.milk", "/\\x0.milk", "/\\x110000.milk"):
+            with self.subTest(bad=bad):
+                (self.root / "shrippen").mkdir(exist_ok=True)
+                value = f'"[\\"{one}\\",\\"{bad}\\"]"'
+                self.write("shrippen/klang.conf", f"[ui]\nmode=feuer\nmilkFavorites={value}\n")
+
+                ran = self.run_script()
+
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                window = self.root / "config/window.conf"
+                self.assertIn("mode=feuer", window.read_text())
+                self.assertEqual(os.listdir(self.root / "config"), ["window.conf"])
+                window.unlink()
+                for left in (self.root / "shrippen").iterdir():
+                    left.unlink()
+
+    def test_what_cannot_be_read_as_favorites_stays(self):
+        for value in ('"[\\"/a.milk"', "nonsense", '"{}"', "[]"):
+            with self.subTest(value=value):
+                old = f"[ui]\nmilkFavorites={value}\n"
+                window = self.write("config/window.conf", old)
+                self.service_runs() if not (self.root / "proc/42").exists() else None
+
+                ran = self.run_script()
+
+                self.assertEqual((ran.returncode, window.read_text()), (0, old), ran.stderr)
 
 
 if __name__ == "__main__":

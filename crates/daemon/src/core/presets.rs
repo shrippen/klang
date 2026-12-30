@@ -11,7 +11,7 @@ use klang_player::{
 use klang_wire::{Collection, Live, Update};
 use serde_json::{Value, json};
 
-use super::{Core, live};
+use super::{Core, Origin, live};
 
 /// Where the collection comes from and goes to, and the fetch under way.
 pub(super) struct Presets {
@@ -40,8 +40,9 @@ impl Core {
         match wish {
             // one at a time
             Collection::Fetch if self.presets.fetch.is_none() => {
+                let home = self.preset_home();
                 let presets = &mut self.presets;
-                let (from, home) = (presets.from.clone(), presets.home.clone());
+                let from = presets.from.clone();
                 presets.fetch = Some(PresetFetch::start(from, home));
                 presets.run += 1;
             }
@@ -54,12 +55,22 @@ impl Core {
         }
     }
 
+    /// Where a fetch goes: the demo's into its own cache, never into the person's data.
+    fn preset_home(&self) -> PathBuf {
+        match self.origin {
+            Origin::Servers => self.presets.home.clone(),
+            #[cfg(feature = "demo")]
+            Origin::Demo => self.cache_dir().join("milkdrop"),
+        }
+    }
+
     /// What has changed of the fetch.
     pub(super) fn presets_news(&mut self) -> Option<Update> {
+        let home = self.preset_home();
         let presets = &mut self.presets;
         let fetch = presets.fetch.as_ref()?;
         let state = fetch.state();
-        let mut collection = presets.home.join(PRESET_NAME);
+        let mut collection = home.join(PRESET_NAME);
         let (word, why) = match &state {
             PresetState::Running => ("loading", ""),
             PresetState::Ended(Ok(PresetsCame { folder, how })) => {
