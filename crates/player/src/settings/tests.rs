@@ -652,3 +652,5 @@ fn a_relative_folder_variable_counts_as_unset() {
     assert_eq!(cache(None), Path::new("/home/ada/.cache/klang"));
     assert_eq!(cache(Some("/tmp/c")), Path::new("/tmp/c/klang"));
 }
+
+mod unknown;

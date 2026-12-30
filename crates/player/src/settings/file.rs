@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use super::merge::Seen;
 use super::{Kept, Settings};
 use crate::secrets::{self, KeyStore, Secret};
 
@@ -44,6 +45,7 @@ impl Settings {
         };
         let mut settings: Settings = serde_norway::from_str(&text)
             .map_err(|e| format!("{}: {}", path.display(), reason(&e)))?;
+        settings.seen = Seen::of(&text, &settings);
 
         // A secret in the file moves to the key store; one not in the file stays as kept.
         let found = [
@@ -91,8 +93,9 @@ impl Settings {
     }
 
     /// Keeps the secrets in the key store and writes the rest to the file, readable by
-    /// its owner only. Goes through a temp file next to it, so a crash leaves the old
-    /// file whole and an existing file with wider rights ends up 0600 too.
+    /// its owner only. What the file held and this klang does not know stays (`merge.rs`).
+    /// Goes through a temp file next to it, so a crash leaves the old file whole and an
+    /// existing file with wider rights ends up 0600 too.
     /// Only a secret that changed goes to the key store, after the file: a locked store
     /// does not stop a change of the volume, it is only reported.
     pub fn save(&mut self, path: &Path, store: KeyStore) -> Result<(), String> {
@@ -109,11 +112,14 @@ impl Settings {
     }
 
     /// The file without secrets; an error names the file it could not write.
-    fn write(&self, path: &Path) -> Result<(), String> {
-        let text = serde_norway::to_string(self).map_err(|e| e.to_string())?;
+    fn write(&mut self, path: &Path) -> Result<(), String> {
+        let (merged, seen) = self.seen.merged(self).map_err(|e| e.to_string())?;
+        let text = serde_norway::to_string(&merged).map_err(|e| e.to_string())?;
         // A link (dotfiles) stays a link: what it points to is written.
         let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        put(&path, &text).map_err(|e| format!("{}: {e}", path.display()))
+        put(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+        self.seen = seen;
+        Ok(())
     }
 }
 

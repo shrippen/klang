@@ -101,6 +101,8 @@ Steht in `settings.yaml` ein Name, den diese Version nicht kennt, fehlt er nach 
 
 **Beleg:** `crates/player/src/settings.rs:34`, `crates/player/src/settings/file.rs` (`write`), `crates/dsp/src/known.rs`
 
+Behoben: #NR
+
 ## Funde: können warten
 
 ### 6. Fehlermeldungen werden an ihrem englischen Wortlaut erkannt
