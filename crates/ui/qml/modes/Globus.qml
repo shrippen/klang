@@ -40,7 +40,7 @@ ModePage {
     // window, how it draws is not known, and `pageStack.push` makes it before that.
     readonly property bool flat: !vulkan && GraphicsInfo.api !== GraphicsInfo.Unknown
     property url stageFile: "GlobusStage.qml"
-    property url memoryFile: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/globus.conf"
+    property url memoryFile: app.memoryFile
     readonly property alias memory: seen
     readonly property var stage: loader.item
     readonly property bool motion: KanteStyle.motion && Kirigami.Units.longDuration > 0

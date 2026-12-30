@@ -353,6 +353,8 @@ ModePage {
     // The collection, kept between runs.
     Settings {
         id: keep
+        objectName: "memory"
+        location: page.app.memoryFile
         category: "sternbild"
         property string sky: "[]"
     }

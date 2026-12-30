@@ -554,7 +554,8 @@ Kirigami.ScrollablePage {
             y: cards.under(cards.two ? notices : milkdrop)
             title: page.t("Darstellung", "Look")
             // The rows below belong to the style "own" (`theme` in the settings file).
-            readonly property bool own: !!page.window && page.window.uiStyle === Theme.OWN
+            readonly property int style: Theme.look(page.get("theme.style", "kante"))
+            readonly property bool own: style === Theme.OWN
             readonly property bool light: page.get("theme.brightness", "dark") === "light"
             // Four choices beside a title do not fit a narrower card: the control goes below.
             readonly property bool stacked: width < KanteStyle.unit(480)
@@ -567,8 +568,8 @@ Kirigami.ScrollablePage {
                     KanteSegmented {
                         objectName: "styleChoice"
                         model: ["System", "Kante", page.t("Kante Hell", "Kante Light"), page.t("Eigenes", "Own")]
-                        currentIndex: page.window ? page.window.uiStyle : 1
-                        onActivated: function (index) { page.window.uiStyle = index }
+                        currentIndex: look.style
+                        onActivated: function (index) { page.set("theme.style", Theme.STYLES[index]) }
                     }
                 }
             }

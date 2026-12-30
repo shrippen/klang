@@ -1,10 +1,11 @@
 //! What `KlangApp` holds: a slot per property, the value it has before anything is
 //! loaded, and the link to the service. What a page may use is listed in `app.rs`.
 
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QString, QUrl};
 
 use super::{samples, wired};
 use crate::link::Link;
+use crate::memory;
 
 /// What was heard and added lately before it is loaded.
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
@@ -71,6 +72,7 @@ pub struct KlangAppRust {
     pub(super) ready: bool,
     pub(super) muse: bool,
     pub(super) demo_build: bool,
+    pub(super) memory_file: QUrl,
     pub(super) settings: QString,
     pub(super) connection: QString,
     pub(super) presets: QString,
@@ -126,10 +128,16 @@ impl Default for KlangAppRust {
             ready: false,
             muse: false,
             demo_build: cfg!(feature = "demo"),
+            memory_file: memory_file(),
             settings: QString::from(&settings),
             connection: QString::from("{}"),
             presets: QString::from("{}"),
             link,
         }
     }
+}
+
+fn memory_file() -> QUrl {
+    let file = memory::own(wired::world());
+    QUrl::from_local_file(&QString::from(&*file.to_string_lossy()))
 }

@@ -10,7 +10,6 @@ Item {
 
     QtObject {
         id: fakeWindow
-        property int uiStyle: 1
         function closeSettings() {}
         function quit() {}
     }

@@ -186,6 +186,7 @@ const SHELL: &[&str] = &[
     "qml/PrismDisplay.qml",
     "qml/ClockDisplay.qml",
     "qml/MilkdropState.qml",
+    "qml/VisualMirror.qml",
     "qml/MilkdropDisplay.qml",
     "qml/MilkdropStage.qml",
     "qml/MilkdropBar.qml",

@@ -9,7 +9,7 @@ const DESKTOP_ID: &str = "org.shrippen.klang";
 
 /// To be called once the application is there, before anything reads a setting.
 pub(crate) fn name(mut app: Pin<&mut QGuiApplication>) {
-    // QML's Settings store under these names (mode, style, per-mode state).
+    // Qt's names for klang's folders (cache). QML's Settings name their own file (`memory.rs`).
     app.as_mut()
         .set_organization_name(&QString::from("shrippen"));
     app.as_mut().set_application_name(&QString::from("klang"));

@@ -13,6 +13,7 @@ mod icons;
 mod identity;
 mod journey;
 mod link;
+mod memory;
 mod offline;
 mod pictures;
 mod stage;

@@ -1,10 +1,17 @@
 .pragma library
 
-// The style choice of the settings (`ui.style`): 0 System, 1 Kante, 2 Kante Light are Kante's
-// kinds; "own" is Kante in the colours of the `theme` setting.
+// The style choice of the settings (`theme.style`), as a number: 0 System, 1 Kante, 2 Kante
+// Light are Kante's kinds; "own" is Kante in the colours of the `theme` setting.
 
 var KANTE = 1
 var OWN = 3
+var STYLES = ["system", "kante", "kante-light", "own"]
+
+// The number of the setting's word; an unknown one is Kante.
+function look(word) {
+    var at = STYLES.indexOf(word)
+    return at < 0 ? KANTE : at
+}
 
 function kind(style) {
     return style === OWN ? KANTE : style

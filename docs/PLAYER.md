@@ -48,7 +48,7 @@ plays on (`docs/SERVICE.md`).
 | `repeat(mode)` | `"off"`, `"one"` (the song is lined up behind itself like any next song (same transition); a skip still goes on to the next entry; the sleep timer's song end wins and pauses) or `"all"` (after the last entry the queue goes on at its first, not the chooser). If the song's copy cannot be fetched (with `"one"`, or `"all"` on a one-song queue), the repeat turns off and what follows comes; the failure is reported. Kept over a restart with the queue. `status.repeat` is the mode. `NowTab` has both buttons beside the playback controls (repeat goes off, all, one). |
 | `setWindowActive(active)` | `Main.qml` tells whether the window is the active one (`onActiveChanged`). While it is not, a new song gives a desktop notification (see Notification below). Until told, the window counts as active. |
 | `setWindowMini()` | `Windows.qml` tells that the miniplayer is the only window (beside the big one that one counts): no notice for a new song while it is open, none that klang plays on when it closes. |
-| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: output device, sharing and layout (the song plays on), volume, sound, loudness (the song plays on, its level glides there), mix, haptics prefs (servers and cache on the next start). Transfer: `transcode` is `{format: original|opus|mp3, kbps}` (default original; a missing key keeps it): the stream call then carries Subsonic `format` and `maxBitRate`, the original sends neither. It applies to songs fetched after the change; files kept stay. A transcode is cached under its own key (`<id>~opus128.opus`), so it is never taken for the original and back. `output.sharing` is `"shared"` (default; a missing key too) or `"exclusive"`: the chosen device is opened alone, as `reopenOutput` and the start do. The default device (`output.device` null) is always shared; the value is kept. `output.rates` is `"follow"` (default; a missing key too) or `"fixed"` and counts only for a card had alone: with `follow` it takes each song's rate between two songs, with `fixed` it keeps one and the others are converted. A change opens a card had alone anew (a short silence, also mid-song; to `follow` it keeps the rate it runs at until the next song); a card refused or given to another program is not asked for again. The settings page has the switch "Always convert" under "Exclusive", only while that is on (test `tst_exclusive.qml`). The settings page row "Transfer" offers Original, Opus 128, Opus 192, MP3 320 (`SettingsPage.qml`, test `tst_settings.qml`). The demo ignores it. `theme.*` colours the style "Own" (below, "Look"); the player ignores it. `output.heard` follows by itself: the last volume above silence, what unmuting goes back to. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
+| `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: output device, sharing and layout (the song plays on), volume, sound, loudness (the song plays on, its level glides there), mix, haptics prefs (servers and cache on the next start). Transfer: `transcode` is `{format: original|opus|mp3, kbps}` (default original; a missing key keeps it): the stream call then carries Subsonic `format` and `maxBitRate`, the original sends neither. It applies to songs fetched after the change; files kept stay. A transcode is cached under its own key (`<id>~opus128.opus`), so it is never taken for the original and back. `output.sharing` is `"shared"` (default; a missing key too) or `"exclusive"`: the chosen device is opened alone, as `reopenOutput` and the start do. The default device (`output.device` null) is always shared; the value is kept. `output.rates` is `"follow"` (default; a missing key too) or `"fixed"` and counts only for a card had alone: with `follow` it takes each song's rate between two songs, with `fixed` it keeps one and the others are converted. A change opens a card had alone anew (a short silence, also mid-song; to `follow` it keeps the rate it runs at until the next song); a card refused or given to another program is not asked for again. The settings page has the switch "Always convert" under "Exclusive", only while that is on (test `tst_exclusive.qml`). The settings page row "Transfer" offers Original, Opus 128, Opus 192, MP3 320 (`SettingsPage.qml`, test `tst_settings.qml`). The demo ignores it. `theme.*` is the window's look: its style and the colours of "Own" (below, "Look"); the player ignores it. `output.heard` follows by itself: the last volume above silence, what unmuting goes back to. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
 library does not know are left out without a word: `play` and `playList` with none left stop the music, `fadeTo` does
@@ -588,6 +588,13 @@ paging with Ctrl or Shift), and the command palette's list is Kante's own.
 
 ## One window
 
+The window keeps what it remembers (last mode, visualizer, lyrics lines, album filters, Milkdrop's choices,
+what modes keep) in `window.conf` beside `settings.yaml` (`$XDG_CONFIG_HOME/klang`, else
+`~/.config/klang`; an empty or relative value counts as unset), the demo in `window-demo.conf`
+(`crates/ui/src/memory.rs`; tests `tst_memory.qml`, `memory/tests.rs`). `KlangApp.memoryFile`
+names it; every QML `Settings` takes it as `location`. Coming from a build before 0.1:
+`tools/migrate-0.1.py`, which `start.sh` calls.
+
 klang opens once: starting it again raises the open window and ends. The demo counts for itself. The player runs in
 `klangd`, which the window starts (`docs/SERVICE.md`). Closing the window keeps the music
 playing. klang ends on "Quit" (`quit()`: the settings' button, Ctrl+Q, the command
@@ -630,11 +637,12 @@ the big window and close the miniplayer. Tests: `tst_mini.qml`, `tst_mini_window
 ## Look
 
 Settings → Look → Style: System, Kante, Kante Light (Kante's shapes in the desktop's colours) or
-Own. The window keeps the choice (`ui/style`: 0 to 3). Own is Kante in the person's colours,
+Own. The choice is `theme.style` (below; one unknown shows as Kante and stays as written). Own is Kante in the person's colours,
 `theme` in the settings file, applied at once in the big window and the miniplayer:
 
 | Key | Values (first: default) |
 |---|---|
+| `theme.style` | `system`, `kante` (default), `kante-light`, `own` |
 | `theme.brightness` | `dark`, `light`; holds whatever the desktop's scheme is |
 | `theme.accent` | `yellow`, `orange`, `red`, `violet`, `blue`, `turquoise`, `green` (Kante's; one unknown shows Kante's own) |
 | `theme.tone` | `warm`, `neutral`, `cool`, `green`: tints the surfaces |
@@ -858,7 +866,7 @@ station is, and Esc in the search brings the mode's bar.
 
 The first view is the middle of the computer's time zone; in the south the town
 the zone is named after, if the list has it under that name (else 45° north of the zone's
-longitude). Later it is the last view (`globus.conf`). The mode shows no notice that an internet
+longitude). Later it is the last view (kept by the window). The mode shows no notice that an internet
 radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent`). Silent, it sounds the hiss of a receiver. The
 reduced-motion setting of the desktop stops glide, flight and breathing rings. Not yet: keeping stations. Tests: `tst_globus.qml`,
 `tst_globus_list.qml`, `tst_globus_wish.qml`, `atlas/tests.rs`, `globe_test.rs` (a real window).

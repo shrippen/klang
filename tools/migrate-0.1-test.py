@@ -90,7 +90,7 @@ class Migration(unittest.TestCase):
         return path
 
     def run_script(self):
-        args = [sys.executable, "-I", str(SCRIPT)]
+        args = [sys.executable, "-B", str(SCRIPT)]
         for name in ("config", "data", "proc"):
             args += [f"--{name}", str(self.root / name)]
         return subprocess.run(args, capture_output=True, text=True)
@@ -182,6 +182,28 @@ class Migration(unittest.TestCase):
         self.assertEqual(ran.returncode, 1)
         self.assertIn("haptik and haptics", ran.stderr)
         self.assertEqual(settings.read_text(), old)
+
+    def test_the_windows_memory_moves_and_the_style_with_it(self):
+        settings = self.write("config/settings.yaml", "haptik: {url: x}\ntheme:\n  accent: red\n")
+        (self.root / "shrippen").mkdir()
+        old = self.write("shrippen/klang.conf", "[ui]\nmode=feuer\nstyle=3\n")
+
+        ran = self.run_script()
+
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual((self.root / "config/window.conf").read_text(), "[ui]\nmode=feuer\n")
+        self.assertEqual(settings.read_text(), "haptics: {url: x}\ntheme:\n  style: own\n  accent: red\n")
+        self.assertEqual(sorted(os.listdir(self.root / "config")), ["settings.yaml", "window.conf"])
+        self.assertFalse(old.exists())
+        self.assertEqual(self.run_script().stdout, "")
+
+    def test_the_windows_memory_stays_while_klangd_runs(self):
+        (self.root / "shrippen").mkdir()
+        old = self.write("shrippen/klang.conf", "[ui]\nmode=feuer\n")
+        self.service_runs()
+
+        self.assertEqual(self.run_script().returncode, 1)
+        self.assertTrue(old.exists())
 
     def test_a_link_stays_a_link(self):
         aim = self.write("data/dotfile.yaml", OLD_SETTINGS)

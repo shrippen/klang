@@ -225,6 +225,7 @@ ModePage {
 
     Settings {
         id: keep
+        location: page.app.memoryFile
         category: "webstuhl"
         property string cells: ""
     }
