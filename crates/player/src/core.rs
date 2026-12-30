@@ -220,6 +220,15 @@ pub(crate) enum Input {
     },
 }
 
+/// Where a song heard had begun.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Began {
+    /// At its start, or where the person or a transition put it.
+    Anew,
+    /// Where it was left: by a restart, or from a queue laid aside.
+    Resumed,
+}
+
 #[derive(Debug)]
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -256,7 +265,7 @@ pub(crate) enum Effect {
     Hush(f32),
     Scrobble(Song, Scrobble),
     /// A song left the scene after `seconds` heard: one line in the listening log.
-    Listen(Song, f64),
+    Listen(Song, f64, Began),
     /// Receive `radio` into `stream`; what was received before ends.
     Tune {
         take: u64,
@@ -365,6 +374,8 @@ pub(crate) struct Core {
     /// it: those count again only for what is heard anew.
     counted: Option<u32>,
     recounted: HashSet<String>,
+    /// The sources whose song went on where it was left.
+    resumed: HashSet<String>,
     /// The source ids the scene's parts sound under.
     parts: Vec<String>,
     /// Songs of parts that played once to their end, while the mode still lists them.
@@ -418,6 +429,7 @@ impl Core {
             begun: HashMap::new(),
             counted: None,
             recounted: HashSet::new(),
+            resumed: HashSet::new(),
             parts: Vec::new(),
             over: Vec::new(),
             loudest: None,
@@ -663,6 +675,9 @@ impl Core {
             self.keep_level(&mut lead);
             if self.counted == self.queue.playing() {
                 self.recounted.insert(id.clone());
+            }
+            if lead.start_s > 0.0 {
+                self.resumed.insert(id.clone());
             }
         }
         let position_s = lead.start_s;

@@ -6,7 +6,7 @@ use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
-use super::{Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, Pick, Piece, Want, plays};
+use super::{Began, Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, Pick, Piece, Want, plays};
 use crate::Event;
 use crate::fetches::Unplayable;
 
@@ -348,6 +348,10 @@ impl Core {
         self.heard.remove(id);
         self.begun.remove(id);
         let before = self.recounted.remove(id);
+        let began = match self.resumed.remove(id) {
+            true => Began::Resumed,
+            false => Began::Anew,
+        };
         if counts || before {
             let waiting = self.queue.waits().and(self.queue.playing());
             let at = waiting.and_then(|key| self.queue.song(key));
@@ -363,7 +367,7 @@ impl Core {
         }
         // Cut before a moment of it was heard: nobody listened to it.
         if heard > 0.0 {
-            self.effects.push(Effect::Listen(song, heard));
+            self.effects.push(Effect::Listen(song, heard, began));
         }
     }
 }

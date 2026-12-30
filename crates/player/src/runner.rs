@@ -22,7 +22,9 @@ use klang_navidrome::{Scrobble, Song};
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Heard, Input, Outlet, Piece, Tuning, Wish, find_song, heard_on};
+use crate::core::{
+    Began, Core, Effect, Heard, Input, Outlet, Piece, Tuning, Wish, find_song, heard_on,
+};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -402,10 +404,11 @@ impl Runner {
                 let _ = self.wires.events.send(event);
             }
             Effect::Scrobble(song, kind) => self.scrobble(song, kind),
-            Effect::Listen(song, seconds) => {
+            Effect::Listen(song, seconds, began) => {
                 self.parts.library.heard_later(&song.album_id, seconds);
                 let listen = Listen {
                     radio: self.origin.radio(&song.id),
+                    resumed: began == Began::Resumed,
                     ..Listen::of(&song, seconds, history::this_year(), clock_now())
                 };
                 history::append(self.parts.library.history_file(), listen);

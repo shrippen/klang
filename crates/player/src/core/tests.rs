@@ -248,7 +248,7 @@ fn the_next_song_starting_becomes_the_lead_and_the_old_one_is_logged() {
     assert!(
         effects
             .iter()
-            .any(|e| matches!(e, Effect::Listen(song, _) if song.id == "a"))
+            .any(|e| matches!(e, Effect::Listen(song, ..) if song.id == "a"))
     );
     assert!(
         !effects.iter().any(|e| matches!(e, Effect::Scene(_))),
@@ -636,7 +636,7 @@ fn a_song_cut_away_is_logged_and_kept_in_the_history() {
     assert!(
         effects
             .iter()
-            .any(|e| matches!(e, Effect::Listen(song, _) if song.id == "a"))
+            .any(|e| matches!(e, Effect::Listen(song, ..) if song.id == "a"))
     );
     assert!(
         effects

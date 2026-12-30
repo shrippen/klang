@@ -5,6 +5,7 @@
   artist: Die Laternen
   at: 1793650000
   radio: true
+  resumed: true
 - year: 2026
   album-id: al-2
   seconds: 188.5
@@ -12,3 +13,4 @@
   artist: Die Laternen
   at: 1793650000
   radio: true
+  resumed: true

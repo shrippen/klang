@@ -36,7 +36,7 @@ fn logged(effects: &[Effect]) -> Vec<&str> {
     effects
         .iter()
         .filter_map(|effect| match effect {
-            Effect::Listen(song, _) => Some(song.id.as_str()),
+            Effect::Listen(song, ..) => Some(song.id.as_str()),
             _ => None,
         })
         .collect()

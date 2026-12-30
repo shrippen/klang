@@ -9,7 +9,7 @@
 //!           album (3 or more in a row) │ radio (chosen by klang) │ single songs
 //! ```
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use klang_navidrome::{Scrobbled, Song};
 
@@ -84,48 +84,96 @@ pub struct Diary {
     pub only_klang: Option<OnlyKlang>,
 }
 
-/// klang's log and the server's plays, oldest first. A song klang was quit in and took up
-/// again is two entries in a row and one play. A server play of the same song within
-/// `SAME_PLAY_S` of an entry's end is that entry again: one for one, in the order of both, and
-/// klang's is kept. Entries without a time or a song id cannot be shown and are left out.
+/// klang's log and the server's plays, oldest first. A song taken up where it was left is one
+/// play with what was heard before. A server play of the same song within `SAME_PLAY_S` of an
+/// entry's end is that entry again (`pairs`), and klang's is kept. Entries without a time or a
+/// song id cannot be shown and are left out.
 pub(crate) fn merge(
     log: &[Listen],
     server: &[Scrobbled],
     songs: &HashMap<String, Song>,
 ) -> Vec<Play> {
     let (mut plays, ends): (Vec<Play>, Vec<i64>) = own(log, songs).into_iter().unzip();
-    // Per song: the ends of klang's entries not yet matched, with their place in `plays`.
-    let mut open: HashMap<String, Vec<(i64, usize)>> = HashMap::new();
+    // Per song: the ends of klang's entries with their place in `plays`, and the server's times.
+    let mut logged: HashMap<String, Vec<(i64, usize)>> = HashMap::new();
     for (i, (play, end)) in plays.iter().zip(ends).enumerate() {
-        open.entry(play.song_id.clone()).or_default().push((end, i));
+        logged
+            .entry(play.song_id.clone())
+            .or_default()
+            .push((end, i));
+    }
+    let mut counted: BTreeMap<&str, Vec<i64>> = BTreeMap::new();
+    for one in server {
+        counted.entry(&one.song_id).or_default().push(one.at);
     }
 
-    let mut server: Vec<&Scrobbled> = server.iter().collect();
-    server.sort_by_key(|one| one.at);
-    for one in server {
-        let ends = open.entry(one.song_id.clone()).or_default();
-        let first = ends
-            .iter()
-            .position(|end| (one.at - end.0).abs() <= SAME_PLAY_S);
-        match first {
+    for (id, mut times) in counted {
+        let mut ours = logged.remove(id).unwrap_or_default();
+        ours.sort_unstable();
+        times.sort_unstable();
+        let ends: Vec<i64> = ours.iter().map(|one| one.0).collect();
+        let mut taken = vec![false; times.len()];
+        for (end, time) in pairs(&ends, &times) {
             // The server counted it: shown however short klang's part was.
-            Some(i) => plays[ends.remove(i).1].heard_s = None,
-            None => plays.push(Play {
-                song_id: one.song_id.clone(),
-                album_id: None,
-                at: one.at,
-                heard_s: None,
-                radio: false,
-            }),
+            plays[ours[end].1].heard_s = None;
+            taken[time] = true;
         }
+        let alone = times.into_iter().zip(taken).filter(|one| !one.1);
+        plays.extend(alone.map(|(at, _)| Play {
+            song_id: id.to_string(),
+            album_id: None,
+            at,
+            heard_s: None,
+            radio: false,
+        }));
     }
 
     plays.sort_by_key(|play| play.at);
     plays
 }
 
-/// klang's own plays with the second each ended, oldest first. Entries of one song in a row
-/// that together are no longer than it are one: `a 120 s, a 80 s` of a song of 200 s.
+/// Which of the server's `times` of a song each of klang's `ends` is, as `(end, time)`
+/// places; both ascending. Each in one pair at most, none crossing another, none more than
+/// `SAME_PLAY_S` apart: as many pairs as that allows, and of those the nearest in sum.
+///
+/// ```text
+///  ends   20          135        ends   200   400   600
+///                     │ 0 s                 ╲     ╲     ╲  each 101 s off: three pairs
+///  times              135        times        301   501   701
+/// ```
+fn pairs(ends: &[i64], times: &[i64]) -> Vec<(usize, usize)> {
+    // `best[i][j]`: the pairs of `ends[i..]` and `times[j..]`, and their distances, negated.
+    let mut best = vec![vec![(0, 0); times.len() + 1]; ends.len() + 1];
+    let paired = |best: &[Vec<(usize, i64)>], i: usize, j: usize| {
+        let off = (times[j] - ends[i]).abs();
+        let (count, sum) = best[i + 1][j + 1];
+        (off <= SAME_PLAY_S).then_some((count + 1, sum - off))
+    };
+    for i in (0..ends.len()).rev() {
+        for j in (0..times.len()).rev() {
+            let passed = best[i + 1][j].max(best[i][j + 1]);
+            best[i][j] = paired(&best, i, j).map_or(passed, |pair| pair.max(passed));
+        }
+    }
+
+    let mut chosen = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < ends.len() && j < times.len() {
+        if paired(&best, i, j) == Some(best[i][j]) {
+            chosen.push((i, j));
+            (i, j) = (i + 1, j + 1);
+        } else if best[i + 1][j] == best[i][j] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    chosen
+}
+
+/// klang's own plays with the second each ended, oldest first. A resumed entry goes on the
+/// last one of its song before it, whatever came between, if both fit into the song once:
+/// they are one play, standing where the later part was heard.
 fn own(log: &[Listen], songs: &HashMap<String, Song>) -> Vec<(Play, i64)> {
     let mut log: Vec<&Listen> = log.iter().collect();
     log.sort_by_key(|listen| listen.at);
@@ -135,25 +183,23 @@ fn own(log: &[Listen], songs: &HashMap<String, Song>) -> Vec<(Play, i64)> {
         let (Some(at), Some(id)) = (listen.at, &listen.song_id) else {
             continue;
         };
-        let end = at + listen.seconds.round() as i64;
-        let length_s = songs.get(id).map_or(0, |song| song.duration_s);
-        if let Some((play, ended)) = plays.last_mut() {
-            let heard = play.heard_s.unwrap_or(0.0) + listen.seconds;
-            let fits = length_s > 0 && heard <= f64::from(length_s) + TAKEN_UP_SLACK_S;
-            if play.song_id == *id && fits {
-                play.heard_s = Some(heard);
-                *ended = end;
-                continue;
-            }
-        }
-        let play = Play {
+        let mut play = Play {
             song_id: id.clone(),
             album_id: Some(listen.album_id.clone()),
             at,
             heard_s: Some(listen.seconds),
             radio: listen.radio,
         };
-        plays.push((play, end));
+        let length_s = songs.get(id).map_or(0, |song| song.duration_s);
+        let before = plays.iter().rposition(|(one, _)| one.song_id == *id);
+        if let Some(before) = before.filter(|_| listen.resumed && length_s > 0) {
+            let heard = plays[before].0.heard_s.unwrap_or(0.0) + listen.seconds;
+            if heard <= f64::from(length_s) + TAKEN_UP_SLACK_S {
+                plays.remove(before);
+                play.heard_s = Some(heard);
+            }
+        }
+        plays.push((play, at + listen.seconds.round() as i64));
     }
     plays
 }

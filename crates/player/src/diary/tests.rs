@@ -15,11 +15,20 @@ fn listen(song: &str, at: i64, seconds: f64) -> Listen {
         artist: None,
         at: Some(at),
         radio: false,
+        resumed: false,
     }
 }
 
 fn full(song: &str, at: i64) -> Listen {
     listen(song, at, f64::from(LENGTH_S))
+}
+
+/// An entry that went on where the song was left.
+fn rest(song: &str, at: i64, seconds: f64) -> Listen {
+    Listen {
+        resumed: true,
+        ..listen(song, at, seconds)
+    }
 }
 
 fn play(song: &str, at: i64) -> Scrobbled {
@@ -187,7 +196,7 @@ fn days_come_newest_first() {
 /// server counted at its end.
 #[test]
 fn a_song_taken_up_again_is_told_once() {
-    let log = [listen("a1", DAY, 120.0), listen("a1", DAY + 600, 80.0)];
+    let log = [listen("a1", DAY, 120.0), rest("a1", DAY + 600, 80.0)];
     assert_eq!(
         told(&log, &[play("a1", DAY + 680)]),
         [(RunKind::Song, vec!["a1".to_string()])]
@@ -211,5 +220,64 @@ fn a_song_heard_whole_twice_stays_two() {
     assert_eq!(
         merged(&[full("a1", DAY), full("a1", DAY + 200)], &[]).len(),
         2
+    );
+}
+
+/// Quit in the evening after 20 s, the rest and the album's next songs in the morning.
+#[test]
+fn a_song_resumed_next_day_stands_where_it_was_finished() {
+    let morning = DAY + 8 * 3600;
+    let log = [
+        listen("a1", DAY - 3600, 20.0),
+        rest("a1", morning, 180.0),
+        full("a2", morning + 180),
+        full("a3", morning + 380),
+    ];
+    let album = ["a1", "a2", "a3"].map(String::from).to_vec();
+    assert_eq!(told(&log, &[]), [(RunKind::Album, album)]);
+    let before = days(&merged(&log, &[]), &songs(), &[(DAY - DAY_S, DAY)]);
+    assert!(before.is_empty(), "{before:?}");
+}
+
+/// Not marked as resumed: two hearings, also where both would fit into the song once.
+#[test]
+fn two_hearings_that_both_count_stay_two() {
+    let log = [listen("a1", DAY, 102.0), listen("a1", DAY + 40_000, 101.0)];
+    assert_eq!(merged(&log, &[]).len(), 2);
+}
+
+#[test]
+fn a_song_skipped_three_times_is_not_told() {
+    let log = [0, 1, 2].map(|hour| listen("a1", DAY + hour * 3600, 35.0));
+    assert!(told(&log, &[]).is_empty());
+}
+
+/// Skipped, another song, then heard past its half and counted at exactly its end.
+#[test]
+fn the_server_play_goes_to_the_end_it_fits() {
+    let log = [
+        listen("a1", DAY, 20.0),
+        listen("b1", DAY + 20, 5.0),
+        listen("a1", DAY + 25, 110.0),
+    ];
+    assert_eq!(
+        told(&log, &[play("a1", DAY + 135)]),
+        [(RunKind::Song, vec!["a1".to_string()])]
+    );
+}
+
+#[test]
+fn a_song_resumed_after_another_is_one_play() {
+    let log = [
+        listen("a1", DAY, 120.0),
+        full("b1", DAY + 300),
+        rest("a1", DAY + 600, 80.0),
+    ];
+    assert_eq!(
+        told(&log, &[play("a1", DAY + 680)]),
+        [
+            (RunKind::Song, vec!["a1".to_string()]),
+            (RunKind::Song, vec!["b1".to_string()]),
+        ]
     );
 }

@@ -414,6 +414,7 @@ fn history_file() {
         artist: Some("Die Laternen".into()),
         at: Some(1_793_650_000),
         radio: true,
+        resumed: true,
     };
     let plain = Listen {
         year: 0,
@@ -423,6 +424,7 @@ fn history_file() {
         artist: Some(String::new()),
         at: Some(0),
         radio: false,
+        resumed: false,
     };
     holds(
         SETTINGS_WRITTEN,
@@ -456,6 +458,7 @@ fn history_file_of_0_1() {
         artist: Some("Die Laternen".into()),
         at: Some(1_793_650_000),
         radio: false,
+        resumed: false,
     };
     let name = name_of(&crate::history::path());
     reads(
