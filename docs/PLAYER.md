@@ -593,7 +593,7 @@ what modes keep) in `window.conf` beside `settings.yaml` (`$XDG_CONFIG_HOME/klan
 `~/.config/klang`; an empty or relative value counts as unset), the demo in `window-demo.conf`
 (`crates/ui/src/memory.rs`; tests `tst_memory.qml`, `memory/tests.rs`). `KlangApp.memoryFile`
 names it; every QML `Settings` takes it as `location`. Coming from a build before 0.1:
-`tools/migrate_window.py` (its head says how).
+`tools/migrate-0.1.py`, which `start.sh` calls.
 
 klang opens once: starting it again raises the open window and ends. The demo counts for itself. The player runs in
 `klangd`, which the window starts (`docs/SERVICE.md`). Closing the window keeps the music

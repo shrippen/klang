@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """python3 tools/test_migrate_window.py: migrate_window on throwaway files."""
 
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +77,33 @@ class Migration(unittest.TestCase):
 
         self.assertEqual(self.snapshot(), {})
 
+    # An older build started once more writes its defaults to the old place.
+    def test_moved_once_what_is_new_stays(self):
+        self.put(self.old / "klang.conf", MAIN)
+        self.run_it()
+        moved = self.window.read_text()
+        self.put(self.old / "klang.conf", "[ui]\nmode=jetzt\nstyle=1\n")
+        self.run_it()
+
+        self.assertEqual(self.window.read_text(), moved)
+        self.assertIn("style: own", self.settings.read_text())
+        self.assertFalse((self.old / "klang.conf").exists())
+
+    def test_a_line_separator_does_not_part_a_value(self):
+        self.put(self.old / "klang.conf", '[a]\nname="x\u2028y"\n\n[ui]\nmode=feuer\n')
+        self.run_it()
+
+        self.assertEqual(self.window.read_text(), '[a]\nname="x\u2028y"\n\n[ui]\nmode=feuer\n')
+
+    def test_settings_that_are_no_text_are_left(self):
+        self.put(self.old / "klang.conf", MAIN)
+        self.settings.parent.mkdir()
+        self.settings.write_bytes(b"theme: \xff\n")
+        self.run_it()
+
+        self.assertEqual(self.settings.read_bytes(), b"theme: \xff\n")
+        self.assertIn("mode=feuer", self.window.read_text())
+
     # A start of the new klang before the migration writes defaults: the old values are the person's.
     def test_the_old_value_wins_over_a_new_default(self):
         self.put(self.old / "klang.conf", MAIN)
@@ -99,11 +127,14 @@ class Migration(unittest.TestCase):
             ("theme: {}\n", "theme: {style: own}\n"),
             ("theme:\nnotify: false\n", "theme:\n  style: own\nnotify: false\n"),
             ("theme: pink\n", "theme:\n  style: own\n"),
-            # A word the person or a newer klang already wrote stays.
+            # A new klang's default gives way, another word stays.
+            ("theme:\n  style: kante\n  accent: red\n", "theme:\n  style: own\n  accent: red\n"),
+            ("theme: {accent: red, style: kante}\n", "theme: {accent: red, style: own}\n"),
             ("theme:\n  style: neon\n", "theme:\n  style: neon\n"),
         ]
         for before, after in cases:
             with self.subTest(before=before):
+                shutil.rmtree(self.old, ignore_errors=True)
                 self.put(self.old / "klang.conf", "[ui]\nstyle=3\n")
                 self.settings.unlink(missing_ok=True)
                 if before is not None:
@@ -114,6 +145,7 @@ class Migration(unittest.TestCase):
 
     def test_each_number_has_its_word(self):
         for number, word in enumerate(["system", "kante", "kante-light", "own"]):
+            shutil.rmtree(self.old, ignore_errors=True)
             self.put(self.old / "klang.conf", f"[ui]\nstyle={number}\n")
             self.settings.unlink(missing_ok=True)
             self.run_it()

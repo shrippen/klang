@@ -17,6 +17,8 @@ OLD_FILES = ["klang.conf", "klang/bonsai.conf", "klang/dieeine.conf", "klang/glo
 STYLES = ["system", "kante", "kante-light", "own"]
 STYLE_SECTION = "ui"
 STYLE_KEY = "style"
+# What a new klang writes unasked.
+DEFAULT = re.compile(rf"(\b{STYLE_KEY}\s*:\s*)kante(?=\s*(?:[,}}#]|$))")
 BACKUP = ".bak"
 OWNER_ONLY = 0o600
 INDENT = "  "
@@ -25,7 +27,7 @@ INDENT = "  "
 def read_ini(path, into):
     """Adds `path`'s lines to `into` ({section: {key: line}}). Values stay as Qt wrote them."""
     section = None
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").split("\n"):
         if line.startswith("[") and line.endswith("]"):
             section = into.setdefault(line[1:-1], {})
             continue
@@ -65,8 +67,9 @@ def written(lines):
 
 
 def with_style(text, word):
-    """`text` of settings.yaml with `theme.style: word`, unless it names a style already."""
-    lines = text.splitlines()
+    """`text` of settings.yaml with `theme.style: word`, unless it names a style other than the default."""
+    # Not `splitlines`, which parts at more than a line's end.
+    lines = text.removesuffix("\n").split("\n") if text else []
     at = next((i for i, line in enumerate(lines) if re.match(r"theme\s*:", line)), None)
     if at is None:
         return written([*lines, "theme:", f"{INDENT}{STYLE_KEY}: {word}"])
@@ -83,7 +86,9 @@ def with_style(text, word):
 def in_braces(lines, at, word):
     """For `theme: {accent: red}` in line `at`."""
     value = lines[at].split(":", 1)[1].strip()
-    if not re.search(rf"\b{STYLE_KEY}\s*:", value):
+    if re.search(rf"\b{STYLE_KEY}\s*:", value):
+        lines[at] = DEFAULT.sub(rf"\g<1>{word}", lines[at])
+    else:
         comma = "" if value[1:].strip() == "}" else ", "
         lines[at] = lines[at].replace("{", f"{{{STYLE_KEY}: {word}{comma}", 1)
     return written(lines)
@@ -100,7 +105,10 @@ def in_block(lines, at, word):
         children.append(line)
 
     indent = children[0][: -len(children[0].lstrip())] if children else INDENT
-    if not any(line.startswith(f"{indent}{STYLE_KEY}:") for line in children):
+    named = next((line for line in children if line.startswith(f"{indent}{STYLE_KEY}:")), None)
+    if named is not None:
+        lines[lines.index(named, at)] = DEFAULT.sub(rf"\g<1>{word}", named)
+    else:
         lines.insert(at + 1, f"{indent}{STYLE_KEY}: {word}")
     return written(lines)
 
@@ -108,7 +116,13 @@ def in_block(lines, at, word):
 def move_style(number, settings_file):
     if number not in {str(i) for i in range(len(STYLES))}:
         return
-    before = settings_file.read_text(encoding="utf-8") if settings_file.exists() else ""
+    try:
+        before = settings_file.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        before = ""
+    except UnicodeDecodeError:
+        # klang cannot read it either, and says so.
+        return
     after = with_style(before, STYLES[int(number)])
     if after != before:
         replace(settings_file, after)
@@ -119,9 +133,19 @@ def due(old_dir):
     return [old_dir / name for name in OLD_FILES if (old_dir / name).is_file()]
 
 
+def put_aside(old):
+    for path in old:
+        backup(path)
+        path.unlink()
+
+
 def migrate(old_dir, window_file, settings_file):
     old = due(old_dir)
     if not old:
+        return
+    # Moved before: an older build has written its defaults since.
+    if any(path.with_name(path.name + BACKUP).exists() for path in (old_dir / name for name in OLD_FILES)):
+        put_aside(old)
         return
 
     # What was there before wins over a new klang's defaults: the person made it.
@@ -140,6 +164,4 @@ def migrate(old_dir, window_file, settings_file):
     replace(window_file, written_ini(kept))
 
     # Last: interrupted before this, the next run does it all again.
-    for path in old:
-        backup(path)
-        path.unlink()
+    put_aside(old)
