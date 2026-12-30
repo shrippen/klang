@@ -1,7 +1,8 @@
 use klang_player::DiscTitle;
 use klang_player::history::{Found, YearShare};
 use klang_player::{
-    Contributor, Denied, FadeStyle, Format, Movement, NotAlone, OutputDevice, ReplayGain, Sharing,
+    Change, Contributor, Denied, FadeStyle, FileFormat, Format, Movement, NotAlone, Origin,
+    OutputDevice, ReplayGain, Samples, Sharing, SoundPath, Transcode,
 };
 
 use super::*;
@@ -154,6 +155,36 @@ fn the_status_says_what_output_is_open() {
         json!({"id": "alsa:default", "held": "fallback", "sharing": "shared", "rate": 48000, "format": "f32"})
     );
     assert_eq!(super::status(&Status::default())["output"], Value::Null);
+}
+
+/// The names are those `signalpath.js` reads.
+#[test]
+fn the_status_says_the_way_of_the_sound() {
+    let path = SoundPath {
+        origin: Origin::Song,
+        file: FileFormat {
+            codec: "FLAC",
+            samples: Samples::Int(24),
+            channels: 2,
+            rate: 96_000,
+        },
+        transfer: Transcode::default(),
+        volume: 0.5,
+        correction: 1.0,
+        changes: vec![Change::Limiter, Change::SleepTimer],
+    };
+    let status = Status {
+        path: Some(path),
+        ..Status::default()
+    };
+
+    assert_eq!(
+        super::status(&status)["path"],
+        json!({"origin": "song", "volume": 0.5, "levelDb": 0.0, "changes": ["limiter", "sleep"],
+            "file": {"codec": "FLAC", "samples": "int", "bits": 24, "channels": 2, "rate": 96000},
+            "transfer": {"format": "original", "kbps": Transcode::default().kbps}})
+    );
+    assert_eq!(super::status(&Status::default())["path"], Value::Null);
 }
 
 #[test]

@@ -408,11 +408,22 @@ FocusScope {
                         onBookletWanted: page.bookletWanted(page.song)
                     }
                 }
-                StarPicker {
+                // The stars, and whether it arrives unchanged. A station has no row for them:
+                // its badge stands among `HeadKeys`.
+                RowLayout {
                     visible: page.song !== null
-                    Layout.leftMargin: -inset
-                    app: page.app
-                    item: page.song
+                    Layout.fillWidth: true
+                    StarPicker {
+                        Layout.leftMargin: -inset
+                        app: page.app
+                        item: page.song
+                    }
+                    Item { Layout.fillWidth: true }
+                    PathBadge {
+                        app: page.app
+                        status: page.air ? ({}) : page.status
+                        song: page.song
+                    }
                 }
                 AirLine {
                     id: airLine

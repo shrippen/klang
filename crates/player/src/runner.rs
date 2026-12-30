@@ -22,7 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Heard, Input, Outlet, Piece, Tuning, Wish, find_song, heard_on};
+use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song, heard_on};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -35,6 +35,7 @@ use crate::settings::{Settings, SettingsCell};
 use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
+mod heard;
 mod next;
 mod openings;
 mod refusal;
@@ -656,6 +657,7 @@ impl Runner {
         let chosen = crate::output_device(self.applied.output.device.clone());
         let output = engine
             .output
+            .clone()
             .map(|open| heard_on(open, chosen.as_deref(), self.outlet));
         let wanted = self.applied.output.asked();
         let not_alone = self.refusal.now(output.as_ref(), wanted);
@@ -666,12 +668,9 @@ impl Runner {
             .unheard(engine.playing.as_deref())
             .unwrap_or((engine.position_s, engine.length_s));
 
-        let sounds = self.core.air_source() == engine.playing.as_deref() && !engine.waiting;
-        let heard = match sounds {
-            true => Heard::Sound,
-            false => Heard::Nothing,
-        };
-        let on_air = self.core.on_air(heard);
+        let on_air = self.on_air(engine.playing.as_deref(), engine.waiting);
+        let song = self.core.named(engine.playing.as_deref());
+        let path = self.sound_path(&engine, output.as_ref(), song.as_ref(), on_air.is_some());
 
         // A mode's scene and an internet radio play other music; back from them the
         // station goes on.
@@ -681,7 +680,7 @@ impl Runner {
             return;
         };
         *status = Status {
-            song: self.core.named(engine.playing.as_deref()),
+            song,
             scene: self.core.in_scene(),
             ambience: self.core.ambient().map(str::to_string),
             rests: self.core.rests(),
@@ -702,6 +701,7 @@ impl Runner {
             layout: engine.layout,
             binaural: engine.binaural,
             output,
+            path,
             not_alone,
             haptik: self.haptik().map(|haptik| haptik.status()),
             voices: self.core.voices(engine.voices),

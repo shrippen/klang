@@ -928,6 +928,35 @@ radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent
 reduced-motion setting of the desktop stops glide, flight and breathing rings. Tests: `tst_globus.qml`,
 `tst_globus_list.qml`, `tst_globus_wish.qml`, `tst_kept.qml`, `atlas/tests.rs`, `globe_test.rs` (a real window).
 
+## Signal path
+
+While something is heard and decoded, `status.path` is `{origin: "song" | "radio" | "mode",
+file: {codec, samples: "int" | "float" | "lossy" | "unknown", bits, channels, rate},
+transfer: {format: "original" | "opus" | "mp3", kbps}, volume, levelDb, changes: [name]}`,
+else null. `file` is what arrived and was decoded, `transfer` what the server was asked for.
+`changes` empty: the file's values reach the output (lossy: the decoder's). Decided in
+`crates/player/src/path.rs` from what the engine reports (`Status::signal`), the settings and
+the output. Names: `transcoded` (asked converted, or another codec, rate, depth or channels
+than listed), `unknown`, `mode`, `channels` (mono, or folded to stereo), `precision` (above 24
+bit integer or 32 bit float), `resampled`, `interpolated` (after a mix at another speed or a
+change of output rate), `tempo`, `mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
+bands), `width`, `crossfeed`, `compressor`, `upmix`, `limiter` (it turned peaks of this song
+down, also while still recovering from the song before; held until another song or a jump, or
+until it is switched off; a peak in the few milliseconds of a change of song is not counted), `volume`, `sleep`, `shared` (a sound server: what it
+does, klang does not know), `dither` (16-bit output), `rounded` (float file to a whole-number
+output). So "unchanged" needs exclusive output at the file's rate, full volume and a neutral
+chain; the limiter may be on. Not seen: a card's own mixer; the short glide after a setting
+changes, and up to about 2 s of a compressor switched off.
+
+In `NowTab` a badge beside the stars (`PathBadge.qml`, words in `signalpath.js`; on a station
+its icon among the keys beside the name) says
+"Unchanged", "Unchanged from decoder", "Changed" or, under a mode, "Mixed"; a tap, Enter or
+Space opens a card with file, transfer, klang and output, a "≠" line per change. Test:
+`tst_signalpath.qml`.
+
+Under a mode's voices the badge shows only where "Jetzt" shows the waiting song, and says
+"Mixed"; without a song there is none.
+
 ## Booklet
 
 In the wide window, "Now playing" has a "Booklet" button for the song on (`Booklet.qml`): its

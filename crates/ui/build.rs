@@ -168,6 +168,8 @@ const SHELL: &[&str] = &[
     "qml/PageRowKeys.qml",
     "qml/NowTab.qml",
     "qml/HeadKeys.qml",
+    "qml/PathBadge.qml",
+    "qml/signalpath.js",
     "qml/LyricsView.qml",
     "qml/Waveform.qml",
     "qml/Displays.qml",

@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    AirState, Event, InternetRadio, Library, OnAir, Player, RadioStation, RadioWire, Settings,
-    SettingsCell, Status,
+    AirState, Change, Event, InternetRadio, Library, OnAir, Origin, Player, RadioStation,
+    RadioWire, Settings, SettingsCell, Status,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -176,6 +176,11 @@ fn a_station_plays_reconnects_pauses_and_stops() {
     player.tune_live(radio(url));
     heard(&player, "Vane - Road 1");
     assert_eq!(player.status().length_s, None);
+    until("the station's sound path", || {
+        player.status().path.is_some_and(|path| {
+            path.origin == Origin::Radio && !path.changes.contains(&Change::Transcoded)
+        })
+    });
 
     station.cut.store(1, Ordering::SeqCst);
     heard(&player, "Vane - Road 2");

@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use crate::lang::Lang;
 
 mod lookback;
+mod path;
 mod song_pages;
 
 pub(crate) use lookback::look_back;
@@ -375,6 +376,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
         "binaural": status.binaural,
         "output": status.output.as_ref().map(opened),
+        "path": status.path.as_ref().map(path::path),
         "notExclusive": status.not_alone.map(not_alone),
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level, heard)| json!({"id": id, "level": level, "heard": heard})).collect::<Vec<_>>(),

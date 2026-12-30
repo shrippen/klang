@@ -195,6 +195,11 @@ impl Library {
         delivery
     }
 
+    /// How song `id` came from the server.
+    pub(crate) fn delivered(&self, id: &str) -> Delivery {
+        self.delivery_of(id)
+    }
+
     /// What song `id` was fetched with; the delivery now if it never was.
     fn delivery_of(&self, id: &str) -> Delivery {
         let fetched = self.fetched.lock().unwrap_or_else(PoisonError::into_inner);
