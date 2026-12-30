@@ -27,7 +27,7 @@ use serde_json::value::RawValue;
 use crate::find::{FIELDS, Index, Query};
 use crate::kept;
 use crate::settings::put;
-use crate::source::Source;
+use crate::source::{NoNames, Source};
 
 mod fetch;
 
@@ -41,7 +41,8 @@ const VERSION: u32 = 1;
 const KEEP_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 /// How often it is looked whether the list is due.
 const CHECK_EVERY: Duration = Duration::from_secs(60 * 60);
-/// After a fetch that failed: a server restarting is back by then.
+/// After a fetch that failed: a server restarting is back by then. Doubled with every
+/// further failure, up to `CHECK_EVERY`.
 const RETRY_SOON: Duration = Duration::from_secs(5 * 60);
 /// A larger file is not read: 200 000 songs are about a third of it.
 const MOST_BYTES: u64 = 256 * 1024 * 1024;
@@ -166,14 +167,26 @@ struct File<R> {
     artists: R,
 }
 
+/// A value and the fetch it was heard during or after.
+type Dated<T> = Option<(T, u32)>;
+
 /// What was heard of a record after the list was fetched.
 #[derive(Default, Clone, Copy)]
 struct Heard {
-    starred: Option<bool>,
-    rating: Option<u8>,
-    plays: Option<u32>,
-    /// The fetch of the list it was heard during or after.
-    era: u32,
+    starred: Dated<bool>,
+    rating: Dated<u8>,
+    plays: Dated<u32>,
+}
+
+impl Heard {
+    /// Without what was heard before the fetch `era`.
+    fn since(self, era: u32) -> Heard {
+        Heard {
+            starred: self.starred.filter(|(_, heard)| *heard >= era),
+            rating: self.rating.filter(|(_, heard)| *heard >= era),
+            plays: self.plays.filter(|(_, heard)| *heard >= era),
+        }
+    }
 }
 
 /// Lies over the list until a newer one has it.
@@ -192,14 +205,27 @@ pub(crate) enum Renewed {
     Done,
     /// The list was due and did not come.
     Failed,
+    /// The sign-in was refused: nothing more was asked.
+    Refused,
 }
 
 impl Renewed {
-    /// How long until the next look.
-    fn pause(self) -> Duration {
+    /// How long until the next look; `soon` is that after a failure, longer each time.
+    fn pause(self, soon: &mut Duration) -> Duration {
         match self {
-            Renewed::Done => CHECK_EVERY,
-            Renewed::Failed => RETRY_SOON,
+            Renewed::Done => {
+                *soon = RETRY_SOON;
+                CHECK_EVERY
+            }
+            Renewed::Failed => {
+                let pause = *soon;
+                *soon = (pause * 2).min(CHECK_EVERY);
+                pause
+            }
+            Renewed::Refused => {
+                log::warn!("names not renewed: the server refused the sign-in");
+                CHECK_EVERY
+            }
         }
     }
 }
@@ -297,10 +323,9 @@ impl Names {
             let mut record = record.clone();
             let (starred, rating, plays) = record.state();
             let heard = Heard {
-                starred: Some(*starred),
-                rating: Some(*rating),
-                plays: plays.map(|plays| *plays),
-                era,
+                starred: Some((*starred, era)),
+                rating: Some((*rating, era)),
+                plays: plays.map(|plays| (*plays, era)),
             };
             since
                 .heard
@@ -313,11 +338,10 @@ impl Names {
         let mut since = self.since();
         let era = since.era;
         let heard = since.heard.entry((what, id.to_string())).or_default();
-        heard.era = era;
         match mark {
-            Mark::Starred => heard.starred = Some(true),
-            Mark::Unstarred => heard.starred = Some(false),
-            Mark::Rated(stars) => heard.rating = Some(stars),
+            Mark::Starred => heard.starred = Some((true, era)),
+            Mark::Unstarred => heard.starred = Some((false, era)),
+            Mark::Rated(stars) => heard.rating = Some((stars, era)),
         }
     }
 
@@ -349,17 +373,25 @@ impl Names {
             return Renewed::Done;
         };
         let renewed = self.renew_list(owner, source, wanted);
-        if wanted() && self.state().list.is_some() {
-            self.renew_stars(source);
+        let ask_stars = renewed != Renewed::Refused && wanted() && self.state().list.is_some();
+        if !ask_stars {
+            return renewed;
         }
 
-        renewed
+        match self.renew_stars(source) {
+            Renewed::Refused => Renewed::Refused,
+            _ => renewed,
+        }
     }
 
     fn renew_list(&self, owner: u64, source: &dyn Source, wanted: &dyn Fn() -> bool) -> Renewed {
         // No number: the age alone counts. A list fetched while the server scanned has
         // none, so it is fetched once more after the scan.
-        let song_count = source.song_count().unwrap_or_default();
+        let song_count = match source.song_count() {
+            Ok(count) => count,
+            Err(NoNames::Refused) => return Renewed::Refused,
+            Err(NoNames::Failed(_)) => None,
+        };
         let due = self.state().list.as_ref().is_none_or(|list| {
             let age = now_s().saturating_sub(list.fetched_s);
             age >= KEEP_FOR.as_secs() || (song_count.is_some() && song_count != list.song_count)
@@ -374,11 +406,14 @@ impl Names {
             Ok(file) => {
                 self.adopt(file, owner);
                 let mut since = self.since();
-                since.heard.retain(|_, heard| heard.era >= era);
+                for heard in since.heard.values_mut() {
+                    *heard = heard.since(era);
+                }
                 since.stars = None;
                 Renewed::Done
             }
-            Err(why) if wanted() => {
+            Err(NoNames::Refused) => Renewed::Refused,
+            Err(NoNames::Failed(why)) if wanted() => {
                 log::warn!("names not renewed: {why}");
                 Renewed::Failed
             }
@@ -387,14 +422,15 @@ impl Names {
     }
 
     /// One request: hearts given or taken elsewhere, without fetching the list.
-    fn renew_stars(&self, source: &dyn Source) {
+    fn renew_stars(&self, source: &dyn Source) -> Renewed {
         let era = self.new_era();
         let hits = match source.stars() {
             Ok(Some(hits)) => hits,
-            Ok(None) => return,
-            Err(why) => {
+            Ok(None) => return Renewed::Done,
+            Err(NoNames::Refused) => return Renewed::Refused,
+            Err(NoNames::Failed(why)) => {
                 log::debug!("hearts not renewed: {why}");
-                return;
+                return Renewed::Done;
             }
         };
         let mut stars = HashSet::new();
@@ -404,10 +440,12 @@ impl Names {
 
         let mut since = self.since();
         // Hearts heard before the request are older than its answer, those since newer.
-        for heard in since.heard.values_mut().filter(|heard| heard.era < era) {
-            heard.starred = None;
+        for heard in since.heard.values_mut() {
+            heard.starred = heard.since(era).starred;
         }
         since.stars = Some(stars);
+
+        Renewed::Done
     }
 
     fn new_era(&self) -> u32 {
@@ -475,6 +513,7 @@ fn renewing(names: &Weak<Names>, source: &dyn Source, ended: &Receiver<()>, wait
         drop(names.state());
     }
     let mut pause = wait;
+    let mut soon = RETRY_SOON;
     // Nothing is ever sent: the channel closes with the list.
     while ended.recv_timeout(pause) == Err(RecvTimeoutError::Timeout) {
         let Some(names) = names.upgrade() else {
@@ -483,7 +522,7 @@ fn renewing(names: &Weak<Names>, source: &dyn Source, ended: &Receiver<()>, wait
         // Only this thread still holds the list: its library is gone, the fetch is over.
         pause = names
             .renew(source, &|| Arc::strong_count(&names) > 1)
-            .pause();
+            .pause(&mut soon);
     }
 }
 
@@ -502,10 +541,11 @@ fn lay_over<T: Listed>(since: &Since, records: &mut [T]) {
         let heard = since.heard.get(&key).copied().unwrap_or_default();
         let listed = since.stars.as_ref().map(|stars| stars.contains(&key));
         let (starred, rating, plays) = record.state();
-        *starred = heard.starred.or(listed).unwrap_or(*starred);
-        *rating = heard.rating.unwrap_or(*rating);
+        let kept = heard.starred.map(|(starred, _)| starred).or(listed);
+        *starred = kept.unwrap_or(*starred);
+        *rating = heard.rating.map_or(*rating, |(rating, _)| rating);
         if let Some(plays) = plays {
-            *plays = heard.plays.unwrap_or(*plays);
+            *plays = heard.plays.map_or(*plays, |(heard, _)| heard);
         }
     }
 }

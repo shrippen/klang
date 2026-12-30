@@ -50,9 +50,16 @@ fn a_guess_of_the_own_list_stands_behind_the_server() {
 }
 
 #[test]
-fn after_a_failed_fetch_the_next_look_comes_soon() {
-    assert_eq!(Renewed::Failed.pause(), Duration::from_secs(5 * 60));
-    assert_eq!(Renewed::Done.pause(), Duration::from_secs(60 * 60));
+fn after_failed_fetches_the_looks_grow_apart() {
+    const MINUTE: u64 = 60;
+    let mut soon = RETRY_SOON;
+    let mut minutes = |renewed: Renewed| renewed.pause(&mut soon).as_secs() / MINUTE;
+
+    let failing = [(); 6].map(|()| minutes(Renewed::Failed));
+    assert_eq!(failing, [5, 10, 20, 40, 60, 60]);
+    assert_eq!(minutes(Renewed::Refused), 60);
+    assert_eq!(minutes(Renewed::Done), 60);
+    assert_eq!(minutes(Renewed::Failed), 5);
 }
 
 /// A record says as little as it can, and reads back the same.

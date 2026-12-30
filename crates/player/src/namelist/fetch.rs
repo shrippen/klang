@@ -9,7 +9,7 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use super::{File, Listed, now_s};
-use crate::source::Source;
+use crate::source::{NoNames, Source};
 
 /// Songs, albums and artists asked for in one request.
 const PAGE: usize = 500;
@@ -32,7 +32,7 @@ pub(super) fn fetch(
     source: &dyn Source,
     song_count: Option<u64>,
     wanted: &dyn Fn() -> bool,
-) -> Result<File<Vec<Box<RawValue>>>, String> {
+) -> Result<File<Vec<Box<RawValue>>>, NoNames> {
     let mut songs = Gathered::default();
     let mut albums = Gathered::default();
     let mut artists = Gathered::default();
@@ -63,15 +63,16 @@ pub(super) fn fetch(
     })
 }
 
-fn page(source: &dyn Source, at: [usize; 3], wanted: &dyn Fn() -> bool) -> Result<Hits, String> {
+fn page(source: &dyn Source, at: [usize; 3], wanted: &dyn Fn() -> bool) -> Result<Hits, NoNames> {
     let mut pauses = RETRY_PAUSES.iter();
     loop {
         if !wanted() {
-            return Err("no longer wanted".into());
+            return Err(NoNames::Failed("no longer wanted".into()));
         }
         let why = match source.listing(PAGE, at) {
             Ok(page) => return Ok(page),
-            Err(why) => why.to_string(),
+            Err(NoNames::Refused) => return Err(NoNames::Refused),
+            Err(why) => why,
         };
         let Some(pause) = pauses.next() else {
             return Err(why);

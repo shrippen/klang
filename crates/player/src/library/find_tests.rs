@@ -28,6 +28,11 @@ struct Server {
     hearts: Vec<String>,
     stars_delay: Duration,
     stars_asked: usize,
+    /// The sign-in is refused for every call whose request line holds this.
+    refuses: Option<&'static str>,
+    /// Calls refused so far, and all calls.
+    refused: usize,
+    calls: Vec<String>,
     /// The query of every `search3`.
     searched: Vec<String>,
 }
@@ -97,6 +102,13 @@ fn answer(mut socket: TcpStream, server: &Shared) {
 }
 
 fn replied(line: &str, form: &str, server: &mut Server) -> (u16, String) {
+    server.calls.push(line.to_string());
+    if server.refuses.is_some_and(|what| line.contains(what)) {
+        server.refused += 1;
+        // Subsonic code 40: wrong user name or password.
+        let failed = json!({"status": "failed", "error": {"code": 40, "message": "no"}});
+        return (200, json!({"subsonic-response": failed}).to_string());
+    }
     if server.down {
         return (500, String::new());
     }
@@ -508,4 +520,58 @@ fn a_heart_given_while_the_hearts_come_stays() {
 
     let hits = library.names.find("hafen", 12).unwrap();
     assert!(hits.songs[0].starred);
+}
+
+/// A wrong password must not be tried again and again: the server may lock the account.
+#[test]
+fn a_refused_sign_in_is_tried_once_a_look() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+    renew(&library);
+    // Each call in turn is the first one refused.
+    for (what, calls) in [("/rest/", 1), ("search3", 2), ("getStarred2", 3)] {
+        let mut fake = server.lock().unwrap();
+        fake.songs.push((what.to_string(), "Nebel".into()));
+        fake.refuses = Some(what);
+        fake.refused = 0;
+        fake.calls.clear();
+        drop(fake);
+
+        renew(&library);
+
+        let fake = server.lock().unwrap();
+        assert_eq!(fake.refused, 1, "{what}: {:?}", fake.calls);
+        if what != "getStarred2" {
+            assert_eq!(fake.calls.len(), calls, "{what}: {:?}", fake.calls);
+        }
+    }
+}
+
+/// A heart given during a fetch does not make the stars heard before it new again.
+#[test]
+fn a_heart_during_a_fetch_leaves_older_stars_old() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+    renew(&library);
+    library.names.marked(Markable::Song, "b", Mark::Rated(3));
+    let mut fake = server.lock().unwrap();
+    fake.songs.push(("c".into(), "Nebel".into()));
+    fake.page_delay = Duration::from_millis(200);
+    fake.hearts = vec!["b".into()];
+    drop(fake);
+    let before = listings(&server);
+
+    std::thread::scope(|scope| {
+        scope.spawn(|| renew(&library));
+        while listings(&server) == before {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        library.names.marked(Markable::Song, "b", Mark::Starred);
+    });
+
+    let hits = library.names.find("hafen", 12).unwrap();
+    // The newer list has no stars for it.
+    assert_eq!((hits.songs[0].rating, hits.songs[0].starred), (0, true));
 }

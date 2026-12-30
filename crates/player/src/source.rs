@@ -34,6 +34,23 @@ fn am(error: klang_audiomuse::Error) -> Error {
     Error::AudioMuse(error.to_string())
 }
 
+/// Why the calls for the names brought nothing.
+#[derive(Debug)]
+pub(crate) enum NoNames {
+    /// The sign-in was refused: asking again could lock the account.
+    Refused,
+    Failed(String),
+}
+
+impl From<klang_navidrome::Error> for NoNames {
+    fn from(error: klang_navidrome::Error) -> NoNames {
+        match error {
+            klang_navidrome::Error::Auth => NoNames::Refused,
+            other => NoNames::Failed(other.to_string()),
+        }
+    }
+}
+
 /// The hours per year and album in klang's own history file.
 pub(crate) fn own_history(log: &Path) -> Result<Vec<YearShare>, String> {
     history::read(log).map(|log| history::shares(&log))
@@ -61,17 +78,17 @@ pub(crate) trait Source: Send + Sync {
 
     /// Everything there is, up to `size` each of songs, albums and artists from the places
     /// `from` on.
-    fn listing(&self, _size: usize, _from: [usize; 3]) -> Result<Hits, Error> {
+    fn listing(&self, _size: usize, _from: [usize; 3]) -> Result<Hits, NoNames> {
         Ok(Hits::default())
     }
 
     /// Everything with a heart, if the source keeps hearts beyond its records.
-    fn stars(&self) -> Result<Option<Hits>, Error> {
+    fn stars(&self) -> Result<Option<Hits>, NoNames> {
         Ok(None)
     }
 
     /// How many songs there are, if the server can say it now.
-    fn song_count(&self) -> Result<Option<u64>, Error> {
+    fn song_count(&self) -> Result<Option<u64>, NoNames> {
         Ok(None)
     }
 
@@ -259,16 +276,16 @@ impl Source for Servers {
         Some(self.owner.clone())
     }
 
-    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, Error> {
-        self.navidrome.listing(size, from).map_err(nd)
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, NoNames> {
+        Ok(self.navidrome.listing(size, from)?)
     }
 
-    fn stars(&self) -> Result<Option<Hits>, Error> {
-        self.navidrome.stars().map(Some).map_err(nd)
+    fn stars(&self) -> Result<Option<Hits>, NoNames> {
+        Ok(Some(self.navidrome.stars()?))
     }
 
-    fn song_count(&self) -> Result<Option<u64>, Error> {
-        self.navidrome.song_count().map_err(nd)
+    fn song_count(&self) -> Result<Option<u64>, NoNames> {
+        Ok(self.navidrome.song_count()?)
     }
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {

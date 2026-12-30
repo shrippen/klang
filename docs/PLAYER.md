@@ -346,9 +346,11 @@ apostrophes do not count. A whole name typed stands first. At most 8 words.
   time, one after the other), 10 s after the player opened at the earliest, and anew when it is
   a day old or the server holds another number of songs (`count` of `getScanStatus`, not while
   it scans), looked at every hour. A page that fails is asked three more times (after 2, 10 and
-  30 s); then the next look is 5 minutes away. It is kept as `names-1.yaml` in the cache (at
-  most 256 MB; a damaged or larger file is dropped) and used at once at the next start. It
-  belongs to server and user; another one never sees it.
+  30 s); then the next look is 5 minutes away, doubled with each further failure up to an
+  hour. A refused sign-in is not tried again: nothing more is asked until the next hourly look.
+  The list is kept as `names-1.yaml` in the cache (at most 256 MB; a damaged or larger file is
+  dropped) and used at once at the next start. It belongs to server and user; another one never
+  sees it.
 - Hearts are asked for at every look (`getStarred2`) and lie over the list, so those given or
   taken elsewhere count. Stars and play counts heard since the list was fetched lie over it only
   while `klangd` runs: after a restart they are the list's until it is fetched again. A song
