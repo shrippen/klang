@@ -149,17 +149,43 @@ class Migration(unittest.TestCase):
         self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "", ""))
         self.assertEqual(os.listdir(self.root / "config"), [])
 
-    def test_the_copy_holds_no_secret(self):
-        old = "navidrome: {password: 'hunter2', plain_login: x}\naudiomuse:\n  token: t0ken # mine\n"
-        settings = self.write("config/settings.yaml", old)
+    def test_a_file_with_a_secret_is_not_copied(self):
+        for secret in (
+            "  password: hun,ter}2#x",
+            "  password :  hunter2",
+            "  password:\n    hunter2",
+            "  password: |-\n    hunter2",
+            '  "password":"hunter2"',
+            "  {'token': hunter2}",
+        ):
+            with self.subTest(secret):
+                old = f"navidrome:\n{secret}\nhaptik: {{url: x}}\n"
+                settings = self.write("config/settings.yaml", old)
+
+                ran = self.run_script()
+
+                self.assertEqual(settings.read_text(), old.replace("haptik", "haptics"))
+                self.assertEqual(os.listdir(self.root / "config"), ["settings.yaml"])
+                self.assertIn("no copy", ran.stdout)
+
+    def test_json_without_spaces_is_renamed(self):
+        settings = self.write("config/settings.yaml", '{"haptik":{"url":"ws://x"},"dsp":{"preamp_db":-3}}\n')
+        queue = self.write("data/queue.yaml", '- "why": alike\n- {"why":"same-era"}\n')
 
         self.run_script()
 
-        kept = (self.root / "config/settings.yaml.before-0.1").read_text()
-        self.assertNotIn("hunter2", kept)
-        self.assertNotIn("t0ken", kept)
-        # klang itself moves them to the key store.
-        self.assertIn("password: 'hunter2'", settings.read_text())
+        self.assertEqual(settings.read_text(), '{"haptics":{"url":"ws://x"},"dsp":{"preamp-db":-3}}\n')
+        self.assertEqual(queue.read_text(), '- "why": similar\n- {"why":"same-time"}\n')
+
+    def test_a_file_with_both_names_is_left(self):
+        old = "haptik: {url: a}\nhaptics: {url: b}\n"
+        settings = self.write("config/settings.yaml", old)
+
+        ran = self.run_script()
+
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("haptik and haptics", ran.stderr)
+        self.assertEqual(settings.read_text(), old)
 
     def test_a_link_stays_a_link(self):
         aim = self.write("data/dotfile.yaml", OLD_SETTINGS)
