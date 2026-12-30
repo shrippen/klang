@@ -8,7 +8,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Begun, Event, Haptics, KeyStore, Library, Muse, Part, Player, Queue, SettingsCell, Song, Sound,
+    Begun, Event, Haptics, Hits, KeyStore, Library, Muse, Part, Player, Queue, SettingsCell, Song,
+    Sound,
 };
 use klang_wire::{Feed, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
@@ -98,6 +99,8 @@ enum Arrived {
     Checked(u32, Checks),
     Cover(covers::Done),
     Marked(marks::Done),
+    /// klang's own answer to a search whose server is away, and why it is.
+    Own(Ticket, String, Box<Hits>),
     /// Of which `connect`, the load's number, and the song playing as the server has it now.
     Playing(u32, i32, Box<Song>),
 }
@@ -136,6 +139,8 @@ pub(crate) struct Core {
     reads: u32,
     player: Option<Player>,
     songs: HashMap<String, Song>,
+    /// What the last search asked for, and up to how many of each.
+    searched: (String, usize),
     sounds: Vec<Sound>,
     loads: (Sender<Arrived>, Receiver<Arrived>),
     /// Updates made outside `poll`, handed out by the next one.
@@ -219,6 +224,7 @@ impl Core {
             reads: 0,
             player: None,
             songs: HashMap::new(),
+            searched: (String::new(), 0),
             sounds: Vec::new(),
             covers: Covers::new(loads.0.clone()),
             marks: Marks::new(loads.0.clone()),
@@ -341,7 +347,8 @@ impl Core {
             if self.live_again.take().is_some() {
                 log::info!("the internet radio does not come back: {why}");
             }
-            updates.extend(self.book.give_up(&why));
+            self.answer_waiting_finds(&why);
+            updates.extend(self.book.give_up(&why, Some(Kind::Find)));
             self.covers.give_up(&why);
             return updates;
         }
@@ -388,7 +395,7 @@ impl Core {
                 let why = why.to_string();
                 self.standing = format!("{NO_PLAYER}: {why}");
                 self.pending.push(Update::Trouble(self.standing.clone()));
-                self.pending.extend(self.book.give_up(&self.standing));
+                self.pending.extend(self.book.give_up(&self.standing, None));
                 self.covers.give_up(&self.standing);
                 return Err(why);
             }
@@ -589,6 +596,7 @@ impl Core {
                 }
                 Vec::new()
             }
+            Arrived::Own(ticket, why, hits) => self.own_found(ticket, why, *hits),
             Arrived::Load(..) => Vec::new(),
         }
     }

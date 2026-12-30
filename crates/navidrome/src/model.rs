@@ -203,7 +203,8 @@ pub struct Song {
 }
 
 /// What an album says about itself as a release; OpenSubsonic, all of it optional.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct Release {
     /// The edition, e.g. "Deluxe Edition"; empty if not told.
     pub version: String,
@@ -220,13 +221,16 @@ pub struct Release {
 }
 
 /// The name of one disc of an album.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct DiscTitle {
     pub disc: u32,
     pub title: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+/// Written as it is into the player's kept names, as `Artist` is.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct Album {
     pub id: String,
     pub name: String,
@@ -247,7 +251,8 @@ pub struct Album {
     pub release: Release,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct Artist {
     pub id: String,
     pub name: String,

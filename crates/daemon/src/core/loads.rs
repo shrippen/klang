@@ -237,6 +237,20 @@ impl Book {
         same.into_iter().map(|(old, _)| old).collect()
     }
 
+    pub(super) fn waiting_of(&self, kind: Kind) -> Vec<Ticket> {
+        let tickets = self.waiting.iter().map(|(ticket, _)| *ticket);
+        tickets.filter(|ticket| ticket.kind == kind).collect()
+    }
+
+    pub(super) fn waits(&self, ticket: Ticket) -> bool {
+        self.waiting.iter().any(|(waiting, _)| *waiting == ticket)
+    }
+
+    /// The load of `ticket` was answered otherwise: it waits no longer.
+    pub(super) fn answered(&mut self, ticket: Ticket) {
+        self.waiting.retain(|(waiting, _)| *waiting != ticket);
+    }
+
     pub(super) fn take_waiting(&mut self) -> Vec<(Ticket, Waiting)> {
         std::mem::take(&mut self.waiting)
     }
@@ -251,11 +265,13 @@ impl Book {
     }
 
     /// No player opens, for `why`: every waiting load fails with it, and keeps waiting.
-    pub(super) fn give_up(&mut self, why: &str) -> Vec<Update> {
+    /// Those of the kind `spared` are answered otherwise and not told here.
+    pub(super) fn give_up(&mut self, why: &str, spared: Option<Kind>) -> Vec<Update> {
         self.no_player = Some(why.to_string());
         let failed = self
             .waiting
             .iter()
+            .filter(|(ticket, _)| Some(ticket.kind) != spared)
             .map(|(ticket, _)| tell::loaded(*ticket, Outcome::Failed(why.to_string())))
             .collect();
         self.drop_wish();

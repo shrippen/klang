@@ -122,22 +122,43 @@ impl Client {
 
     /// Songs, albums and artists, up to `limit` of each.
     pub fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
-        let params = [
+        self.search3(query, limit, [0; 3])
+    }
+
+    /// Everything the server has, up to `size` each of songs, albums and artists from the
+    /// places `from` (in that order) on: a search for nothing finds all.
+    pub fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, Error> {
+        self.search3("", size, from)
+    }
+
+    /// How many songs the server holds; none if it does not say, or while it scans: its
+    /// `count` is then how far the scan got (Navidrome 0.64, `scanner/controller.go`).
+    pub fn song_count(&self) -> Result<Option<u64>, Error> {
+        let answer = self.call("getScanStatus", &[])?;
+        let status: Value = wire::field(&answer, "scanStatus")?;
+        let scanning = status["scanning"].as_bool().unwrap_or_default();
+
+        Ok(status["count"].as_u64().filter(|_| !scanning))
+    }
+
+    fn search3(&self, query: &str, limit: usize, from: [usize; 3]) -> Result<Hits, Error> {
+        let [songs, albums, artists] = from;
+        let mut params = vec![
             ("query", query.to_string()),
             ("songCount", limit.to_string()),
             ("albumCount", limit.to_string()),
             ("artistCount", limit.to_string()),
         ];
+        let offsets = [
+            ("songOffset", songs),
+            ("albumOffset", albums),
+            ("artistOffset", artists),
+        ];
+        let offsets = offsets.into_iter().filter(|(_, at)| *at > 0);
+        params.extend(offsets.map(|(key, at)| (key, at.to_string())));
         let answer = self.call("search3", &params)?;
-        let found: Value = wire::field(&answer, "searchResult3")?;
-        let albums: Vec<RawAlbum> = wire::field(&found, "album")?;
-        let artists: Vec<RawArtist> = wire::field(&found, "artist")?;
 
-        Ok(Hits {
-            songs: songs_in(&answer, "searchResult3")?,
-            albums: albums.into_iter().map(Album::from).collect(),
-            artists: artists.into_iter().map(Artist::from).collect(),
-        })
+        hits_in(&answer, "searchResult3")
     }
 
     /// An artist with their albums.
@@ -362,9 +383,14 @@ impl Client {
     }
 
     pub fn starred(&self) -> Result<Vec<Song>, Error> {
+        Ok(self.stars()?.songs)
+    }
+
+    /// The songs, albums and artists with a heart.
+    pub fn stars(&self) -> Result<Hits, Error> {
         let answer = self.call("getStarred2", &[])?;
 
-        songs_in(&answer, "starred2")
+        hits_in(&answer, "starred2")
     }
 
     /// The words of a song: of several texts the first that is timed, with its words'
@@ -558,6 +584,19 @@ fn songs_in(answer: &Value, key: &str) -> Result<Vec<Song>, Error> {
     let raw: Vec<RawSong> = wire::field(&result, "song")?;
 
     Ok(raw.into_iter().map(Song::from).collect())
+}
+
+/// Songs, albums and artists under `result`, as search3 and getStarred2 put them.
+fn hits_in(answer: &Value, key: &str) -> Result<Hits, Error> {
+    let found: Value = wire::field(answer, key)?;
+    let albums: Vec<RawAlbum> = wire::field(&found, "album")?;
+    let artists: Vec<RawArtist> = wire::field(&found, "artist")?;
+
+    Ok(Hits {
+        songs: songs_in(answer, key)?,
+        albums: albums.into_iter().map(Album::from).collect(),
+        artists: artists.into_iter().map(Artist::from).collect(),
+    })
 }
 
 fn is_document(content_type: &str) -> bool {
