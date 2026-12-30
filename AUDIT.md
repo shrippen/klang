@@ -108,6 +108,8 @@ Was nicht in der Liste steht, erscheint in der deutschen Oberfläche auf Englisc
 
 Zwei Sätze fehlen in der Übersetzung und erscheinen auch auf Deutsch englisch: „klang's player stopped; start klang again“ und „klang's player does not answer“ (`crates/ui/src/link.rs:20`, `:22`). Das ist ein eigener kleiner Fix, unabhängig vom Umbau.
 
+Teilweise behoben: #326 (Meldungsband, `LoadState`, `Haut`, Begrüßung der `Theke`). Weiter englisch, weil sie den Grund ohne Übersetzung zeigen: unter `crates/ui/qml/` `SearchTab`, `StationsTab`, `RadioList`, `OutputRow`, `AlbumFilterPopup`, `CoverDisplay`, `Waveform`, `MixPage`, `PlaylistRules`, unter `modes/` `Theke`, `ThekeSearch`, `Deck`, `Haiku`, `Linie`, `Geiger`, `Block`.
+
 **Was es teurer macht:** jede neue oder umformulierte Meldung. `TroubleMessage.qml` wurde seit dem letzten Audit zehnmal geändert, `troubles.js` achtmal.
 
 **Vorschlag:** Der Dienst schickt eine Kennung und die Einzelheiten. Das Fenster hat eine einzige Liste mit beiden Sprachen. Für die Serverprüfung ist es schon so gebaut.

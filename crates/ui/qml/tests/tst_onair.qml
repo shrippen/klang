@@ -313,6 +313,25 @@ Item {
             }
         }
 
+        // The window's end of the wire: its player is gone or silent.
+        function test_the_link_sentences_are_translated() {
+            var source = text("ui/src/link.rs")
+            var message = createTemporaryObject(troubleMaker, root, { app: null })
+            verify(message, troubleMaker.errorString())
+            var names = ["GONE", "SILENT"]
+            for (var i = 0; i < names.length; i++) {
+                var said = new RegExp("const " + names[i] + ': &str = "([^"]+)"').exec(source)[1]
+                verify(message.told(said, true) !== said, "not translated: " + said)
+                compare(message.told(said, false), said)
+                compare(Troubles.told(said, "", true), message.told(said, true))
+            }
+            // `Link::dead` appends the reason.
+            var gone = /const GONE: &str = "([^"]+)"/.exec(source)[1]
+            var dead = gone + ": klangd did not answer"
+            compare(message.told(dead, true), message.told(gone, true) + ": klangd did not answer")
+            compare(message.told(dead, false), dead)
+        }
+
         // As large as on main, where the dial has the whole tab's height.
         function test_the_dial_does_not_shrink_on_a_low_window_data() {
             return [{ tag: "low", width: 444, height: 500, radios: true },

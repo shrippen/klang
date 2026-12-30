@@ -18,11 +18,16 @@ var UNREAD = "Settings file not read: "
 // `NEWER_SERVICE` and `OLDER_SERVICE` in the window's app/wired.rs.
 var NEWER_PLAYER = "klang's player is newer than this window. Close the window and start the newly installed klang, or quit klang from its panel symbol (or end the process klangd) and start it again."
 var OLDER_PLAYER = "klang's player is older than this window and cannot be replaced. Quit klang from its panel symbol (or end the process klangd) and start it again; if that does not help, install klang again."
+// `GONE` and `SILENT` in the window's link.rs; after `GONE` a reason may follow (`Link::dead`).
+var GONE = "klang's player stopped; start klang again"
+var SILENT = "klang's player does not answer"
 
 // What is worded here: [German, English].
 var WORDS = {}
 WORDS[NEWER_PLAYER] = ["Der Player von klang ist neuer als dieses Fenster. Fenster schließen und das neu installierte klang starten, oder klang über das Symbol in der Leiste beenden (oder den Prozess klangd) und neu starten.", NEWER_PLAYER]
 WORDS[OLDER_PLAYER] = ["Der Player von klang ist älter als dieses Fenster und lässt sich nicht ersetzen. klang über das Symbol in der Leiste beenden (oder den Prozess klangd) und neu starten; hilft das nicht, klang neu installieren.", OLDER_PLAYER]
+WORDS[GONE] = ["Der Player von klang ist beendet; starte klang neu", GONE]
+WORDS[SILENT] = ["Der Player von klang antwortet nicht", SILENT]
 WORDS[NOT_SET_UP] = ["Noch kein Server eingerichtet; siehe Einstellungen.", NOT_SET_UP]
 WORDS[NO_KEY_STORE] = ["Das Passwort braucht einen Schlüsselspeicher, z. B. KWallet oder GNOME Keyring; keiner antwortet. Entsperre ihn, beende klang (Strg+Q) und starte es neu. Ein eingegebenes Passwort dann noch einmal eingeben.", NO_KEY_STORE]
 WORDS[NO_ANSWER] = ["Navidrome antwortet nicht; siehe Einstellungen.", NO_ANSWER]
@@ -39,6 +44,9 @@ function told(said, connection, german) {
     }
     if (WORDS.hasOwnProperty(said)) {
         return WORDS[said][german ? 0 : 1]
+    }
+    if (said.indexOf(GONE + ": ") === 0) {
+        return WORDS[GONE][german ? 0 : 1] + said.slice(GONE.length)
     }
     var start = NOT_OPENED.filter(function (start) { return said.indexOf(start) === 0 })[0]
     if (start) {
