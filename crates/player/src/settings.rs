@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use crate::secrets::KeyStore;
 
 mod file;
+mod merge;
 
 pub use file::write_private;
 pub(crate) use file::{OWNER_ONLY, put};
@@ -66,6 +67,9 @@ pub struct Settings {
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
+    /// The file these settings are from, so a save keeps what is unknown in it.
+    #[serde(skip)]
+    seen: merge::Seen,
 }
 
 impl Default for Settings {
@@ -88,6 +92,7 @@ impl Default for Settings {
             tempo_button: false,
             radio_browser: false,
             kept: Kept::default(),
+            seen: merge::Seen::default(),
         }
     }
 }
@@ -539,12 +544,13 @@ impl Settings {
         }
     }
 
-    /// These settings with the secrets of `other`, and what it knows of the key store:
-    /// for settings made anew from their file form, which holds no secrets.
+    /// These settings with the secrets of `other`, and what it knows of the key store and
+    /// the file: for settings made anew from their file form, which holds neither.
     pub fn with_secrets_of(mut self, other: &Settings) -> Settings {
         self.navidrome.password = other.navidrome.password.clone();
         self.audiomuse.token = other.audiomuse.token.clone();
         self.kept = other.kept.clone();
+        self.seen = other.seen.clone();
         self
     }
 }

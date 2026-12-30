@@ -681,3 +681,5 @@ fn debug_shows_no_secret() {
     );
     assert!(shown.contains("***"), "{shown}");
 }
+
+mod unknown;

@@ -117,6 +117,20 @@ fn a_missing_settings_file_is_fine_and_gets_written() {
     assert!(exists);
 }
 
+#[test]
+fn a_setting_of_a_later_klang_survives_a_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
+    std::fs::write(&file, "later: 1\ndj-mode: a-later-one\n").unwrap();
+
+    let mut core = Core::at(file.clone(), KeyStore::Memory);
+    core.set_setting("output.volume", "0.5").unwrap();
+
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(written.contains("later: 1"), "{written}");
+    assert!(written.contains("dj-mode: a-later-one"), "{written}");
+}
+
 #[cfg(feature = "demo")]
 fn shelf_told(brought: Brought) -> Value {
     let told = brought.told.expect("no shelf told");
