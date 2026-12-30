@@ -1,11 +1,11 @@
 # Code-Audit klang, 30.12.2026, Stand 1045f2d1
 
-Drei Prüfer haben das Repo geteilt gelesen: einer die Oberfläche (`crates/ui`, `crates/wire`), einer die 3D-Bühne mit Milkdrop und Presets, einer alles Übrige. Der Overseer hat die Berichte zusammengeführt, doppelte Funde vereint und neu nummeriert. Der geprüfte Stand ist `main` samt Globus-Modus (#320), vor der ersten Veröffentlichung.
+Drei Prüfer haben das Repo geteilt gelesen: einer die Oberfläche (`crates/ui`, `crates/wire`), einer die 3D-Bühne mit Milkdrop und Presets, einer alles Übrige. Die leitende Sitzung hat die Berichte zusammengeführt, doppelte Funde vereint und neu nummeriert. Der geprüfte Stand ist `main` samt Globus-Modus (#320), vor der ersten Veröffentlichung.
 
 ## Urteil
 klang ist wartbar und etwas besser als beim letzten Audit: Alle Funde von damals sind bearbeitet, die Bausteine halten ihre Grenzen ein, und Weltkugel und Milkdrop benutzen die gemeinsame Verbindung zum Fenster, statt sie zu kopieren. Teurer geworden sind Fehlermeldungen, Internetradio und die Sonderregeln einzelner Welten der Zugfahrt; zwei Dateien der Oberfläche laufen wieder voll.
 
-Vor 0.1 zählt, was danach auf fremden Rechnern liegt (Funde 1 bis 5): Namen in der Einstellungsdatei, Speicherorte, Milkdrop-Favoriten, der Programmname und Tests für die Dateiformate. Alles andere ist innerer Aufbau und kann warten.
+Vor 0.1 zählt, was danach auf fremden Rechnern liegt (Funde 1 bis 5 und 22): Namen in der Einstellungsdatei, Speicherorte, Milkdrop-Favoriten, der Programmname, Tests für die Dateiformate und der Umgang mit unbekannten Einstellungen. Alles andere ist innerer Aufbau und kann warten.
 
 ## Kennzahlen
 | | letztes Audit | jetzt |
@@ -14,6 +14,8 @@ Vor 0.1 zählt, was danach auf fremden Rechnern liegt (Funde 1 bis 5): Namen in 
 | Einträge in der Bestandsliste | 0 | 0 |
 | größte Datei (Zeilen) | 800 (`crates/ui/src/app.rs`) | 799 (`crates/player/src/core/tests.rs`, Test); im Programm 782 (`crates/ui/src/app.rs`) |
 | längste Funktion (Zeilen) | 89 (`main`, `crates/ui/qml/shaders/garten-plant.frag`) | 89 (dieselbe); in Rust 80 (`tick`, `crates/player/src/runner.rs:631`) |
+
+Erlaubt sind 800 Zeilen je Datei und 80 je Funktion. Grafikprogramme (Shader) misst die Strukturprüfung nicht: Dort liegen `main` (89) und `house` in `crates/buehne/shaders/city.wgsl` (83, damals 81) darüber.
 
 ## Funde: vor 0.1, weil sie sich mit der Veröffentlichung festlegen
 
@@ -31,7 +33,7 @@ Die README fordert dazu auf, `settings.yaml` von Hand zu bearbeiten. Die Namen d
 
 **Beleg:** `crates/dsp/src/settings.rs:12`, `:59`, `:75-79`, `:139-144`, `:166-167`; `crates/player/src/settings.rs:43`, `:127`, `:147`, `:273`, `:292`; `crates/player/src/core/queue.rs:60-62`; `crates/ui/qml/eq.js:34`; Test `crates/daemon/src/core/tests.rs:119`
 
-Auch vom zweiten Prüfer gefunden: `crates/player/src/settings.rs:34`, `:141-147`, `:266-270`; `crates/dsp/src/settings.rs:9-12`, `:59`, `:75-79`; `crates/ui/qml/SettingsPage.qml:180`, `:361`, `:487`; `crates/ui/qml/PlaylistRules.qml:121`
+Zwei Prüfer haben das unabhängig gefunden, weitere Belege: `crates/player/src/settings.rs:34`, `:141-147`, `:266-270`; `crates/dsp/src/settings.rs:9-12`, `:59`, `:75-79`; `crates/ui/qml/SettingsPage.qml:180`, `:361`, `:487`; `crates/ui/qml/PlaylistRules.qml:121`
 
 ### 2. Was das Fenster sich merkt, liegt an drei Orten
 - Die Einstellungen stehen in `~/.config/klang/settings.yaml`.
@@ -65,7 +67,7 @@ Ein Favorit wird als vollständiger Dateipfad gespeichert. Der Ordner der herunt
 ### 4. Das Programm „klang“ ist nicht der Player
 Wer `klang` startet, bekommt das Testwerkzeug für die Kommandozeile. Das Fenster heißt `klang-ui`, der Dienst `klangd`. Die Meldungen sagen dem Nutzer aber „start klang again“. Eine Kennung für den Desktop (Name der Starter-Datei) setzt der Code nirgends.
 
-**Was es teurer macht:** Starter, Autostart, Tastenkürzel und Paketnamen hängen ab 0.1 an diesen Namen.
+**Was es teurer macht:** Starter, Autostart, Tastenkürzel und Paketnamen hängen ab 0.1 an diesen Namen. Das Testwerkzeug schreibt außerdem mit `klang play` in das echte Hörprotokoll.
 
 **Vorschlag:** Das Fenster heißt `klang`, das Testwerkzeug bekommt einen anderen Namen und kommt nicht ins Paket. Die Desktop-Kennung wird einmal festgelegt, passend zum schon benutzten `org.shrippen.klang`.
 
@@ -73,7 +75,7 @@ Wer `klang` startet, bekommt das Testwerkzeug für die Kommandozeile. Das Fenste
 
 **Beleg:** `crates/ui/Cargo.toml:11`; `crates/klang/Cargo.toml:2`; `crates/daemon/src/host.rs:41`; `start.sh:27`; `crates/ui/src/link.rs:20`; `docs/PLAYER.md:466`
 
-Auch vom zweiten Prüfer gefunden: `crates/klang/Cargo.toml:2`, `crates/klang/src/main.rs:5-11`, `:60`; `crates/ui/Cargo.toml:11`; `crates/daemon/src/host.rs:41`; `crates/ui/src/app/wired.rs:35`; Hörprotokoll `crates/player/src/runner.rs:423-427`
+Zwei Prüfer haben das unabhängig gefunden, weitere Belege: `crates/klang/Cargo.toml:2`, `crates/klang/src/main.rs:5-11`, `:60`; `crates/ui/Cargo.toml:11`; `crates/daemon/src/host.rs:41`; `crates/ui/src/app/wired.rs:35`; Hörprotokoll `crates/player/src/runner.rs:410`
 
 ### 5. Kein Test hält die Dateiformate als Ganzes fest
 Die Tests schreiben eine Datei und lesen sie mit demselben Programm zurück. Wird ein Feld umbenannt, bleiben sie grün, und die alte Datei verliert diesen Wert still. Festgehalten sind nur einzelne Teile, etwa die Namen der DJ-Arten und Einträge des Hörprotokolls. Die Warteschlange speichert die Lieder in der Form, die der Navidrome-Baustein intern benutzt. Eine Umbenennung dort ändert also die Datei.
@@ -86,12 +88,25 @@ Die Tests schreiben eine Datei und lesen sie mit demselben Programm zurück. Wir
 
 **Beleg:** `crates/player/src/keep.rs:177`, `:231`; `crates/player/src/settings/tests.rs:284`, `:429`; `crates/player/src/history.rs:384`; `crates/navidrome/src/model.rs:165-168`
 
+### 22. klang wirft Einstellungen weg, die es nicht kennt
+Steht in `settings.yaml` ein Name, den diese Version nicht kennt, fehlt er nach dem nächsten Speichern. Wer eine spätere Version ausprobiert und zu 0.1 zurückkehrt, verliert so deren neue Einstellungen.
+
+**Was es teurer macht:** Nachholen geht nicht. Nur 0.1 selbst kann sie bewahren.
+
+**Vorschlag:** Unbekannte Namen beim Lesen aufheben und beim Speichern unverändert zurückschreiben.
+
+**Aufwand:** klein. **Risiko:** gering, das Lesen und Schreiben der Datei ist getestet.
+
+**Beleg:** `crates/player/src/settings.rs:34`, `crates/player/src/settings/file.rs` (`write`)
+
 ## Funde: können warten
 
 ### 6. Fehlermeldungen werden an ihrem englischen Wortlaut erkannt
 Der Dienst schickt einen fertigen englischen Satz. Das Fenster vergleicht ihn Wort für Wort und ersetzt ihn durch den deutschen. Die Sätze stehen deshalb doppelt, im Fenster auf drei Dateien verteilt. Auch der Dienst erkennt Meldungen des Schlüsselspeichers am Satzanfang.
 
 Was nicht in der Liste steht, erscheint in der deutschen Oberfläche auf Englisch. Das betrifft etwa „the chosen output did not open“ und die meisten Meldungen der Server. Manche nennen den Namen doppelt: „Navidrome: Navidrome did not answer“.
+
+Zwei Sätze fehlen in der Übersetzung und erscheinen auch auf Deutsch englisch: „klang's player stopped; start klang again“ und „klang's player does not answer“ (`crates/ui/src/link.rs:20`, `:22`). Das ist ein eigener kleiner Fix, unabhängig vom Umbau.
 
 **Was es teurer macht:** jede neue oder umformulierte Meldung. `TroubleMessage.qml` wurde seit dem letzten Audit zehnmal geändert, `troubles.js` achtmal.
 
@@ -101,7 +116,7 @@ Was nicht in der Liste steht, erscheint in der deutschen Oberfläche auf Englisc
 
 **Beleg:** `crates/ui/qml/troubles.js:6-34`, `crates/ui/qml/TroubleMessage.qml:21-34`, `crates/ui/qml/radio.js:13-28`; `crates/daemon/src/core/settings.rs:15-27`; `crates/player/src/core/engine.rs:76`; `crates/player/src/source.rs:25-34` mit `library.rs:75`; Vorbild `crates/daemon/src/views.rs`, Funktion `check`
 
-Auch vom zweiten Prüfer gefunden: `crates/ui/qml/troubles.js:5-34`; `crates/ui/qml/radio.js:14-29`; `crates/ui/qml/TroubleMessage.qml:20-38`; `crates/ui/src/link.rs:20-22`; `crates/wire/src/message.rs` (`Update::Trouble`), `crates/wire/src/word.rs` (`Outcome::Failed`); Tests `crates/ui/qml/tests/tst_onair.qml:264-310`, `crates/daemon/src/core/tests/first_run.rs:229-237`
+Zwei Prüfer haben das unabhängig gefunden, weitere Belege: `crates/ui/qml/troubles.js:5-34`; `crates/ui/qml/radio.js:14-29`; `crates/ui/qml/TroubleMessage.qml:20-38`; `crates/ui/src/link.rs:20-22`; `crates/wire/src/message.rs` (`Update::Trouble`), `crates/wire/src/word.rs` (`Outcome::Failed`); Tests `crates/ui/qml/tests/tst_onair.qml:264-310`, `crates/daemon/src/core/tests/first_run.rs:229-237`
 
 ### 7. „Sender“ meint zwei Dinge, und jede Herkunft hat eigene Wege
 Das letzte Audit riet zu einem eigenen Wort für das Internetradio. Das ist nicht durchgehalten:
@@ -113,13 +128,13 @@ Dazu gibt es für „vom Server“ und „aus der Weltliste“, jeweils neu gew�
 
 **Was es teurer macht:** Jede weitere Herkunft eines Senders bringt zwei neue Fälle auf jeder Ebene. Wer einen Namen falsch versteht, ändert das falsche Radio.
 
-**Vorschlag:** Ein Typ „Sender mit Herkunft“ und ein Befehl mit der Angabe „neu“ oder „zurück“; in den Nachrichten ein festes Wort für Internetsender. Erst nach dem laufenden Zweig `globus-liste2`.
+**Vorschlag:** Ein Typ „Sender mit Herkunft“ und ein Befehl mit der Angabe „neu“ oder „zurück“; in den Nachrichten ein festes Wort für Internetsender. Erst nach der Senderliste des Globus.
 
 **Aufwand:** mittel. **Risiko:** gering, das Radio ist in Player und Dienst gut getestet.
 
 **Beleg:** `crates/wire/src/message.rs:353-376`; `crates/player/src/lib.rs:457-474`; `crates/daemon/src/core.rs:518-533`; `crates/daemon/src/core/brought.rs:358-391`; `crates/daemon/src/views.rs:363`, `:486`
 
-Auch vom zweiten Prüfer gefunden: `crates/wire/src/message.rs:351-392`; `crates/ui/src/app/loads.rs:236-270`; `docs/PLAYER.md:22-29`
+Zwei Prüfer haben das unabhängig gefunden, weitere Belege: `crates/wire/src/message.rs:351-392`; `crates/ui/src/app/loads.rs:236-270`; `docs/PLAYER.md:22-29`
 
 ### 8. Der Ablauf des Players ist an der Grenze
 Die Funktion `tick` hat genau 80 Zeilen. Sie meldet die Stelle im Lied, speichert die Warteschlange, gleicht mit dem Server ab und stellt den Status für das Fenster zusammen. Drei Hauptdateien des Players haben 764 bis 778 Zeilen.
@@ -155,7 +170,7 @@ Die Funktion `tick` hat genau 80 Zeilen. Sie meldet die Stelle im Lied, speicher
 **Beleg:** `crates/ui/qml/NowTab.qml:303-653` (Kopf), darin `:516-651` (Warteschlange); `:133-235` (Listenlogik)
 
 ### 11. Was Fenster und Engine austauschen, ist zweimal von Hand beschrieben
-Die Bild-Elemente sind in C++ gebaut, die Engine in Rust. Die Liste der übergebenen Werte steht auf beiden Seiten und muss in Reihenfolge und Art gleich sein. Bei Milkdrop sind es 14 Werte. Kein Übersetzer und kein eigener Test vergleicht die Listen; nur Kommentare („The same layouts as in …“) verbinden sie. Der kleine Baustein für Texte steht viermal in C++, und der Kommentar auf der Rust-Seite nennt dafür eine Datei, in der er nicht steht.
+Die Bild-Elemente sind in C++ gebaut, die Engine in Rust. Die Liste der übergebenen Werte steht auf beiden Seiten und muss in Reihenfolge und Art gleich sein. Bei Milkdrop sind es 14 Werte. Kein Compiler und kein eigener Test vergleicht die Listen; nur Kommentare („The same layouts as in …“) verbinden sie. Der kleine Baustein für Texte steht viermal in C++, und der Kommentar auf der Rust-Seite nennt dafür eine Datei, in der er nicht steht.
 
 **Was es teurer macht:** jeden neuen Wert für Zug, Weltkugel oder Milkdrop. Zwei vertauschte Ja/Nein-Werte lassen sich übersetzen und wirken dann falsch.
 
@@ -165,14 +180,14 @@ Die Bild-Elemente sind in C++ gebaut, die Engine in Rust. Die Liste der übergeb
 
 **Beleg:** `crates/ui/src/milkdrop_item.cpp:8-10` und `crates/ui/src/stage/milk.rs:554`, `:573`; `train_ride.cpp:12-14` und `stage/train.rs:96-106`; `globe_item.cpp:14-16` und `stage/globe.rs:105-114`; `preset_folder.cpp:9-10` und `stage/folder.rs:11`; falscher Verweis `crates/ui/src/stage.rs:104`
 
-Auch vom zweiten Prüfer gefunden: Textform `crates/ui/src/globe_item.cpp:14`, `milkdrop_item.cpp:8`, `preset_folder.cpp:9`, `train_ride.cpp:12`, Gegenstück in `stage.rs` (`struct Utf8`); weitere Formen `milkdrop_item.cpp:9-10` neben `stage/milk.rs` (`Properties`, `Said`), `vulkan_item.h:13-15` neben `stage.rs`
+Zwei Prüfer haben das unabhängig gefunden, weitere Belege: Textform `crates/ui/src/globe_item.cpp:14`, `milkdrop_item.cpp:8`, `preset_folder.cpp:9`, `train_ride.cpp:12`, Gegenstück in `stage.rs` (`struct Utf8`); weitere Formen `milkdrop_item.cpp:9-10` neben `stage/milk.rs` (`Properties`, `Said`), `vulkan_item.h:13-15` neben `stage.rs`
 
 ### 12. Eine vergessene Zuordnung beim Radio bliebe wieder stumm
 Das letzte Audit hatte Stellen bemängelt, die alles Unbekannte still übergehen (damals Fund 4). Mit dem Radio ist im Fenster eine neue entstanden: Stationen, Radios und Orte laufen durch einen Helfer, der am Ende „alles andere: nichts tun“ sagt.
 
 **Was es teurer macht:** die nächste Liste dieser Art. Trägt man sie in der Verteilung ein, aber nicht im Helfer, bleibt die Seite leer, ohne Meldung.
 
-**Vorschlag:** Diese vier Werte werden in der Leitung eine eigene Gruppe, wie es die drei vorhandenen schon sind. Dann prüft der Compiler die Vollständigkeit.
+**Vorschlag:** Diese vier Werte werden in der Verbindung zwischen Fenster und Dienst (`crates/wire`) eine eigene Gruppe, wie es die drei vorhandenen schon sind. Dann prüft der Compiler die Vollständigkeit.
 
 **Aufwand:** klein. **Risiko:** gering.
 
@@ -258,7 +273,7 @@ Bühne und Milkdrop messen beide, wie lange ein Bild dauert, mit fast gleichem C
 
 **Aufwand:** klein. **Risiko:** gering bis mittel, betrifft den Ausfall der Karte; dafür gibt es Tests.
 
-**Beleg:** `crates/milkdrop/src/pace.rs:56-160`, `crates/milkdrop/src/glance.rs:58`, `:165-200`, `crates/buehne/src/timer.rs:8-110`
+**Beleg:** `crates/milkdrop/src/pace.rs:56-160`, `crates/milkdrop/src/glance.rs:58`, `:165-200`, `crates/buehne/src/timer.rs:8-105`
 
 ### 20. Ob die Demo läuft, entscheidet der Dienst an zwei Stellen
 Das Startprogramm liest den Schalter `--demo` und wählt danach die Verbindung zum Fenster. Der Kern liest den Schalter später selbst noch einmal und wählt danach die Bibliothek. Die erste Entscheidung wird nicht weitergereicht.
@@ -300,14 +315,14 @@ Für Tests gibt es einen gemeinsamen Server, der Anfragen beantwortet. Navidrome
 - **Bildformat DDS:** Der Download behält solche Dateien, Milkdrop liest sie nicht (`player/src/presets.rs:47`, `milkdrop/src/textures.rs:16`). Ob die Sammlung welche enthält, habe ich nicht geprüft.
 
 ### Dateien nahe der Grenze
-Über 700 Zeilen und oft geändert: `crates/ui/src/app.rs` (782, Fund 9), `crates/ui/qml/NowTab.qml` (745, Fund 10), `crates/player/src/runner.rs` (770, Fund 8), `crates/player/src/core.rs` (778), `crates/engine/src/decode.rs` (771). Die Testdateien `crates/player/src/core/tests.rs` (799), `crates/navidrome/src/tests.rs` (793) und `crates/buehne/tests/water.rs` (793) beim nächsten Test teilen.
+Über 700 Zeilen und oft geändert: `crates/ui/src/app.rs` (782, Fund 9), `crates/ui/qml/NowTab.qml` (745, Fund 10), `crates/player/src/runner.rs` (770, Fund 8), `crates/player/src/core.rs` (778), `crates/player/src/lib.rs` (764), `crates/engine/src/decode.rs` (771). Die Testdateien `crates/player/src/core/tests.rs` (799), `crates/navidrome/src/tests.rs` (793) und `crates/buehne/tests/water.rs` (793) beim nächsten Test teilen.
 
 ## Sicherheit
-Entfällt nach der Regel, weil klang keine Verbindungen von anderen Geräten annimmt. Wegen der ersten Veröffentlichung trotzdem geprüft am 30.12.2026, Stand 1045f2d1: alle Eingänge (Unix-Socket, D-Bus, Antworten der Server, Radiosender, Mediendateien, Presets, Einstellungen), Geheimnisse in Dateien und Git-Geschichte, Auslieferung und Abhängigkeiten.
+Entfällt nach der Regel, weil klang keine Verbindungen von anderen Geräten annimmt. Wegen der ersten Veröffentlichung trotzdem geprüft am 30.12.2026, Stand 1045f2d1: alle Eingänge (darunter Unix-Socket, D-Bus, Antworten der Server, Radiosender, Mediendateien, Presets, Einstellungen), Geheimnisse in Dateien und Git-Geschichte, Auslieferung und Abhängigkeiten.
 
 Behoben: #323 (Bibliotheken mit bekannten Lücken).
 
 ## Seit dem letzten Audit
-Alle 17 Funde vom 27.12.2026 sind behoben (#225 bis #242) und halten am Code. Reste davon sind hier neu gemeldet: Fund 9 (damals 2), Fund 11 (damals 1), Fund 12 (damals 4), Fund 14 (damals 6) und Fund 15 (damals 10). Der damalige Hinweis „Vorrat in der Bühne“ ist jetzt Fund 16.
+Alle 17 Funde vom 27.12.2026 sind behoben (#225 bis #242) und halten am Code. Reste davon sind hier neu gemeldet: Fund 9 (damals 2), Fund 11 (damals 1), Fund 12 (damals 4), Fund 14 (damals 6) und Fund 15 (damals 10). Kleine Reste der damaligen Funde 9 (Abstand auf der Strecke) und 11 (Zeitanzeige der Uhr) stehen unter „Kleineres“. Der damalige Hinweis „Vorrat in der Bühne“ ist jetzt Fund 16.
 
 **Abgelehnt:** keine.
