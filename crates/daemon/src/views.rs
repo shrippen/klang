@@ -383,6 +383,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "output": status.output.as_ref().map(opened),
         "path": status.path.as_ref().map(path::path),
         "notExclusive": status.not_alone.map(not_alone),
+        "eqFor": status.eq_device.as_ref().map(|device| json!({"id": device.id, "name": device.name})),
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level, heard)| json!({"id": id, "level": level, "heard": heard})).collect::<Vec<_>>(),
     })

@@ -15,11 +15,13 @@
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use klang_dsp::settings::EqSettings;
 use klang_dsp::{DspSettings, Layout, Loose, known};
 use klang_navidrome::{Codec, Delivery};
 use serde::{Deserialize, Serialize};
@@ -69,6 +71,12 @@ pub struct Settings {
     /// The yes to asking Radio Browser for the internet radios of the world; without it
     /// nothing is asked.
     pub radio_browser: bool,
+    /// The equalizer and preamp follow the output device; off, one for all.
+    pub eq_per_device: bool,
+    /// What each output device heard so far sounds like, by its id or `sink:…`; `dsp`
+    /// holds that of the one open.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub device_eqs: BTreeMap<String, DeviceEq>,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -98,10 +106,20 @@ impl Default for Settings {
             time_left: false,
             tap_plays_one: false,
             radio_browser: false,
+            eq_per_device: true,
+            device_eqs: BTreeMap::new(),
             kept: Kept::default(),
             seen: merge::Seen::default(),
         }
     }
+}
+
+/// The sound one output device is heard with.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct DeviceEq {
+    pub preamp_db: f32,
+    pub eq: EqSettings,
 }
 
 /// How often the DJ brings a guest: every sixth, fourth or second song.
@@ -579,6 +597,19 @@ impl Settings {
             dsp: self.dsp.clone(),
             volume: self.output.volume,
         }
+    }
+
+    /// The equalizer and preamp heard now.
+    pub(crate) fn device_eq(&self) -> DeviceEq {
+        DeviceEq {
+            preamp_db: self.dsp.preamp_db,
+            eq: self.dsp.eq.clone(),
+        }
+    }
+
+    pub(crate) fn hear(&mut self, sound: DeviceEq) {
+        self.dsp.preamp_db = sound.preamp_db;
+        self.dsp.eq = sound.eq;
     }
 
     /// These settings with the secrets of `other`, and what it knows of the key store and

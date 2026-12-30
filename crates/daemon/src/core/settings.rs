@@ -167,6 +167,25 @@ impl Core {
         }
     }
 
+    /// The player changed a device's sound: saved, and the window told.
+    pub(super) fn keep_sound(&mut self) -> Vec<Update> {
+        let mut told = vec![live(Live::Settings, self.settings_json())];
+        // While the file is read, what is read stands.
+        let writes = !self.reading && self.file == SettingsFile::Read;
+        if !writes || self.origin != Origin::Servers {
+            return told;
+        }
+        match self.save() {
+            // Said at the secret, not over a change of device.
+            Err(why) if why != NO_KEY_STORE => {
+                self.unsaved.clone_from(&why);
+                told.push(Update::Trouble(why));
+            }
+            _ => {}
+        }
+        told
+    }
+
     /// Writes the settings and keeps the secrets that changed.
     pub(super) fn save(&mut self) -> Result<(), String> {
         let saved = self.settings.save(&self.settings_file, self.key_store);

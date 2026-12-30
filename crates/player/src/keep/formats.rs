@@ -39,8 +39,8 @@ use crate::radio_order::{RadioOrder, Shelf};
 use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
 use crate::settings::{
-    AccentFrom, AskServer, AudioMuse, Brightness, Cache, Dj, DjMode, Haptik, Loudness, Mix,
-    MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme, Transcode,
+    AccentFrom, AskServer, AudioMuse, Brightness, Cache, DeviceEq, Dj, DjMode, Haptik, Loudness,
+    Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme, Transcode,
     TransferFormat,
 };
 
@@ -189,7 +189,18 @@ fn settings() -> Settings {
     settings.time_left = true;
     settings.tap_plays_one = true;
     settings.radio_browser = true;
+    settings.eq_per_device = false;
+    settings.device_eqs = [(HEADSET.to_string(), headset())].into();
     settings
+}
+
+const HEADSET: &str = "sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output";
+
+fn headset() -> DeviceEq {
+    DeviceEq {
+        preamp_db: -6.0,
+        eq: dsp().eq,
+    }
 }
 
 /// What 0.1 did not say reads as the default.
@@ -201,6 +212,8 @@ fn settings_file_of_0_1() {
     expected.theme.scheme.clear();
     expected.navidrome.password_of.clear();
     expected.audiomuse.token_of.clear();
+    expected.eq_per_device = true;
+    expected.device_eqs.clear();
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
 }
@@ -256,6 +269,10 @@ fn plain_settings() -> Settings {
         q: 0.0,
     }];
     settings.haptik.prefs = serde_json::from_value(json!({"devices": {"Demo Toy": {}}})).unwrap();
+    let band = settings.dsp.eq.bands.clone();
+    let mut plain = DeviceEq::default();
+    plain.eq.bands = band;
+    settings.device_eqs.insert(HEADSET.into(), plain);
     settings
 }
 

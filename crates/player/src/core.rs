@@ -28,6 +28,7 @@ use crate::{Event, Part, Start};
 
 mod ambience;
 mod begun;
+mod device;
 mod dj;
 mod engine;
 mod lead;
@@ -47,6 +48,7 @@ mod undo;
 use ambience::Before;
 use begun::Aside;
 pub use begun::{Begun, What};
+pub(crate) use device::{DeviceSounds, Sync as SoundSync};
 use dj::Booth;
 #[cfg(test)]
 pub(crate) use dj::Taste;

@@ -17,6 +17,8 @@ ColumnLayout {
     property real preampDb: 0
     /** The limiter is on. */
     property bool limited: true
+    /** The output device the equalizer belongs to now; "" while there is one for all. */
+    property string device: ""
 
     signal enabledSet(bool on)
     signal bandsSet(var bands)
@@ -138,6 +140,8 @@ ColumnLayout {
 
     spacing: KanteStyle.unit(12)
     onEqChanged: follow()
+    // What a preset replaced is not for another device.
+    onDeviceChanged: replaced = null
     Component.onCompleted: follow()
 
     Timer {

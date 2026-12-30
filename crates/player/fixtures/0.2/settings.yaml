@@ -88,3 +88,14 @@ tempo-button: true
 time-left: true
 tap-plays-one: true
 radio-browser: true
+eq-per-device: false
+device-eqs:
+  sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output:
+    preamp-db: -6.0
+    eq:
+      enabled: true
+      bands:
+      - kind: low-shelf
+        hz: 120.0
+        gain-db: 3.5
+        q: 0.7

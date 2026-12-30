@@ -460,12 +460,14 @@ impl Core {
             updates.extend(wave.map(Update::Wave));
         }
         let mut titles = Vec::new();
+        let mut sounds_changed = false;
         for event in player.events().try_iter() {
             match event {
                 Event::Failed { song, why } => {
                     updates.push(Update::Trouble(format!("{}: {why}", song.title)))
                 }
                 Event::Trouble(why) => updates.push(Update::Trouble(why)),
+                Event::DeviceSound => sounds_changed = true,
                 Event::Title { radio, name, title } => {
                     let heading = Heading { radio, name, title };
                     titles.extend(self.herald.title(heading, Instant::now()));
@@ -473,6 +475,12 @@ impl Core {
                 _ => {}
             }
         }
+        if sounds_changed {
+            updates.extend(self.keep_sound());
+        }
+        let Some(player) = &self.player else {
+            return updates;
+        };
         for heading in &titles {
             self.show_title(heading);
         }

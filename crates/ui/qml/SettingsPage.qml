@@ -455,6 +455,12 @@ Kirigami.ScrollablePage {
                     onToggled: page.set("dsp.eq.enabled", checked)
                 }
             }
+            EqDeviceRow {
+                Layout.fillWidth: true
+                app: page.app
+                on: page.get("eq-per-device", true)
+                onToggled: function (on) { page.set("eq-per-device", on) }
+            }
             EqEditor {
                 objectName: "eqEditor"
                 Layout.fillWidth: true
@@ -463,6 +469,7 @@ Kirigami.ScrollablePage {
                 eq: page.get("dsp.eq", ({}))
                 preampDb: page.get("dsp.preamp-db", 0)
                 limited: page.get("dsp.limiter.enabled", true)
+                device: page.app ? (JSON.parse(page.app.status).eqFor || {}).id || "" : ""
                 onEnabledSet: function (on) { page.set("dsp.eq.enabled", on) }
                 onBandsSet: function (bands) { page.set("dsp.eq.bands", bands) }
             }

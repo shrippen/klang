@@ -44,6 +44,7 @@ after your system's language.
 - A **Secret Service** key store for the password (KWallet or another one).
 - Optional: `layer-shell-qt` (miniplayer beside the panel on Wayland), `libfdk-aac` (HE-AAC and
   AAC with more than two channels), `pipewire-alsa` (sound beside other programs),
+  `pactl` from `libpulse` (an equalizer for each output behind the default device),
   [Intiface Central](https://intiface.com/central/) (haptics).
 
 ## Install (Arch Linux)

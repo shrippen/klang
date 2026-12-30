@@ -95,7 +95,7 @@ pub use presets::{
 };
 pub use secrets::KeyStore;
 pub use settings::{
-    AccentFrom, AskServer, Brightness, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
+    AccentFrom, AskServer, Brightness, DeviceEq, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
     OutputSharing, Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir,
     path as settings_path, write_private,
 };
@@ -124,6 +124,8 @@ pub enum Event {
     Idle,
     /// Something that is not about one song went wrong (a server, the device).
     Trouble(String),
+    /// The settings' equalizer or preamp of an output device changed: to be saved.
+    DeviceSound,
     /// The internet radio `radio` (its id), called `name`, names a new title.
     Title {
         radio: String,
@@ -177,10 +179,22 @@ pub struct Status {
     pub path: Option<SoundPath>,
     /// Why the chosen device is not open alone though the settings ask for it.
     pub not_alone: Option<NotAlone>,
+    /// The output device the equalizer belongs to; none while there is one for all, or
+    /// it is not known.
+    pub eq_device: Option<EqDevice>,
     pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
     pub voices: Vec<(String, f32, f32)>,
+}
+
+/// An output device as far as its sound goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EqDevice {
+    /// Its id, or `sink:…` behind the default device.
+    pub id: String,
+    /// As a person reads it, where the list of outputs does not have it.
+    pub name: Option<String>,
 }
 
 /// Why a card asked for alone did not open.

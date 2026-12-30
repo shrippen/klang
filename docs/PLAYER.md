@@ -524,6 +524,22 @@ chosen. Without a station one list; so is the list in the modes' bar. Under the 
 rows do not move, and a heading that may no longer hold is hidden until they do.
 Tests: `tst_onair.qml`, `tst_rewind.qml`, `tst_ambience.qml`, `tst_modestab.qml`.
 
+**Equalizer per output device** (setting `eq-per-device`, default true; `core/device.rs`):
+`dsp.eq` and `dsp.preamp-db` are what is heard, `device-eqs` in `settings.yaml` keeps them for
+each device: `{<key>: {preamp-db, eq}}`, never removed. Another device open (chosen, unplugged,
+plugged in again) brings its own; one never heard takes what is there; changes go to the open
+one. Off: one sound for all, what was kept stays. The key is the open device's cpal id
+(`status.output.id`, e.g. `alsa:front:CARD=…,DEV=0`: by the card's name, so the same after a
+restart or replug; two cards of one name may swap). Behind the default device (`alsa:default`)
+the sound server is asked with `pactl` (`engine/src/output/sinks.rs`): `sink:<name>` or
+`sink:<name>:<active port>`, so speakers and a headphone jack differ; `pactl subscribe` tells of
+changes, gathered for 300 ms. It runs only while the default device is open and the setting is
+on. Without `pactl` or a server the default device is one device (`alsa:default`), said once in
+the log. A card chosen by itself and the same card as the default are two entries. A new start
+hears what the device kept, also over a `dsp.eq` changed without a player. The window has
+`status.eqFor` (`{id, name}` or null) for the line under the switch (`EqDeviceRow.qml`,
+`tst_eq_device.qml`). The player tells `Event::DeviceSound`; the service saves.
+
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 
 **Sound** (all modes share it, settings page): ReplayGain (`loudness`: `off`, `track`,
