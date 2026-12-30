@@ -26,7 +26,7 @@ use klang_radiobrowser::{Directory as RadioDirectory, Station as RadioStation};
 use klang_smartmix::SongBeats;
 
 use crate::cache::AudioCache;
-use crate::catalog::{self, Sound};
+use crate::catalog::{self, Sound, flow};
 use crate::core::Wish;
 use crate::favourites::{self, Favourites, KeptStation};
 use crate::grid;
@@ -565,6 +565,20 @@ impl Library {
         let ids: Vec<String> = songs.iter().map(|song| song.id.clone()).collect();
         let scores = self.scores(&ids)?;
         Ok(catalog::from_scores(songs, &scores))
+    }
+
+    /// `songs` in an order where each leads well into the next: the first stays first, those
+    /// AudioMuse-AI does not know or fails to score keep their order at the end. None if it
+    /// knows none, or once `wanted` says no. Fails after a few scores in a row that fail, or
+    /// if every one asked did. Blocking: one score request per song.
+    pub fn smoothed(
+        &self,
+        songs: Vec<Song>,
+        wanted: &dyn Fn() -> bool,
+    ) -> Result<Option<Vec<Song>>, Error> {
+        let ask = |id: &str| self.scores(&[id.to_string()]);
+        let scores = flow::gather(&songs, wanted, ask)?;
+        Ok(scores.map(|scores| flow::order(songs, &scores)))
     }
 
     /// Hours heard per year and album, from klang's own log (and the demo's past).

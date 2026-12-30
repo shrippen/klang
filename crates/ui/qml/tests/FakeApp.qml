@@ -31,6 +31,7 @@ QtObject {
     property string artist: '{"albums":[],"similar":[],"top":[]}'
     property string playlists: "[]"
     property string playlist: '{"songs":[]}'
+    property string suggestions: '{"id":"","songs":[]}'
     property string rules: "{}"
     property string picks: "[]"
     property string lately: '{"heard":[],"added":[]}'
@@ -153,6 +154,8 @@ QtObject {
     function leaveLive() { record("leaveLive", []) }
     function loadPlaylists() { return begin("playlists", []) }
     function loadPlaylist(id) { return begin("playlist", [id]) }
+    function smoothPlaylist(id) { return begin("smooth", [id]) }
+    function loadSuggestions(id) { return begin("suggestions", [id]) }
     function loadRules(id) { return begin("rules", [id]) }
     function saveRules(id, name, rules) { begin("toPlaylist", [id, name, rules]); record("saveRules", [id, name, rules]); return lastId }
     function addToPlaylist(id, ids) { begin("toPlaylist", [id, ids]); record("addToPlaylist", [id, ids]); return lastId }

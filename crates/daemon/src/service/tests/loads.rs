@@ -305,6 +305,12 @@ fn list_rows(world: &World) -> Vec<Row> {
             "rules",
             sets(page(Page::Rules), of("most-played")),
         ),
+        (json!({"Smooth": {"id": "late-night"}}), "smooth", None),
+        (
+            json!({"Suggest": {"id": "late-night"}}),
+            "suggestions",
+            sets(page(Page::Suggestions), of("late-night")),
+        ),
         (
             json!({"Radio": {"what": "Album", "id": album}}),
             "radio",

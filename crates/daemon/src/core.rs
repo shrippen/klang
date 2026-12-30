@@ -11,7 +11,7 @@ use klang_player::{
     Begun, Event, Haptics, Hits, KeyStore, Library, Muse, Part, Player, Queue, SettingsCell, Song,
     Sound,
 };
-use klang_wire::{Feed, Json, Levels, Live, Update, Wave};
+use klang_wire::{Feed, Guests, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
 
 use klang_player::connect::{self, Check, Checks, Problem};
@@ -71,7 +71,6 @@ use marks::Marks;
 #[cfg(any(test, feature = "testing"))]
 pub use opening::Scratch;
 use opening::Whose;
-#[cfg(test)]
 pub(crate) use queue::After;
 use reread::Edits;
 use scene::part;
@@ -282,6 +281,8 @@ impl Core {
     fn leave(&mut self) {
         self.player = None;
         self.book.hope();
+        // An order on its way asks the old server, and would find no player to play on.
+        self.book.drop_order();
         self.covers.reset();
         self.marks.reset();
         self.refreshed = None;
@@ -550,6 +551,11 @@ impl Core {
             Then::Nothing => {}
             Then::KeepSounds(sounds) => self.sounds = sounds,
             Then::StartRadio(seeds) => self.start_radio(&seeds),
+            // No guests: they would break the order just worked out.
+            Then::PlayOrder(ids) => {
+                self.play_from(&ids, 0, After::Next, Guests::Never);
+                self.hold_back(ticket.id);
+            }
             Then::Tune(station, pool) => self.with_player(|player| player.tune(station, pool)),
             Then::TuneLive(radio) => {
                 self.with_player(|player| player.tune_live(radio));

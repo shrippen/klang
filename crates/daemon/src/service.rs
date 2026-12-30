@@ -672,6 +672,8 @@ fn lists(core: &mut Core, wanted: Lists) -> i32 {
         Lists::Playlists => core.load_playlists(),
         Lists::Playlist { id } => core.load_playlist(&id),
         Lists::Rules { id } => core.load_rules(id),
+        Lists::Smooth { id } => core.smooth_playlist(&id),
+        Lists::Suggest { id } => core.load_suggestions(&id),
     }
 }
 

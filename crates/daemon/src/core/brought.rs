@@ -38,6 +38,8 @@ pub(super) enum Then {
     Nothing,
     KeepSounds(Vec<Sound>),
     StartRadio(Vec<Song>),
+    /// A playlist's songs, smoothed: their ids in the order to play.
+    PlayOrder(Vec<String>),
     Tune(Station, Vec<Song>),
     TuneLive(InternetRadio),
     LiveBack(InternetRadio),
@@ -448,6 +450,33 @@ impl Brought {
             // None: the song playing is asked anew.
             said: Vec::new(),
             then: Then::Tune(station, pool),
+        }
+    }
+
+    /// The songs of a playlist in their new order.
+    pub(super) fn smoothed(songs: Vec<Song>) -> Brought {
+        let ids = songs.iter().map(|song| song.id.clone()).collect();
+        Brought {
+            told: None,
+            outcome: filled(songs.len()),
+            songs,
+            // None: the song playing is asked anew.
+            said: Vec::new(),
+            then: Then::PlayOrder(ids),
+        }
+    }
+
+    /// Of which playlist, and the songs that would fit it.
+    pub(super) fn suggestions((id, songs): (String, Vec<Song>)) -> Brought {
+        Brought {
+            told: told(
+                Property::Page(Page::Suggestions),
+                views::suggestions(&id, &songs),
+            ),
+            outcome: filled(songs.len()),
+            said: songs.iter().map(Said::from).collect(),
+            songs,
+            then: Then::Nothing,
         }
     }
 

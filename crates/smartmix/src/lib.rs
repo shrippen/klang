@@ -24,6 +24,7 @@ use klang_dsp::Plan;
 use log::info;
 
 pub use analysis::{Clip, EXCERPT_SECONDS, SongBeats, Untrusted, analyse, whole};
+pub use key::{Key, Mode};
 pub use record::EndBeats;
 pub use style::Style;
 

@@ -48,6 +48,9 @@ struct Held {
     /// How long the DJ's question takes, and how many were put.
     company_takes: Duration,
     asked: Arc<AtomicUsize>,
+    /// Songs whose score the server fails to give, and how many scores were asked.
+    broken: Vec<String>,
+    scored: Arc<AtomicUsize>,
 }
 
 impl Source for Held {
@@ -231,6 +234,10 @@ impl Source for Held {
     }
 
     fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {
+        self.scored.fetch_add(ids.len(), Ordering::SeqCst);
+        if ids.iter().any(|id| self.broken.contains(id)) {
+            return Err(Error::AudioMuse("status 500".into()));
+        }
         Source::scores(&self.demo, ids)
     }
 
@@ -286,6 +293,8 @@ fn stage(aborts: bool) -> Stage {
         downloads: downloads.clone(),
         company_takes: Duration::ZERO,
         asked: Arc::default(),
+        broken: Vec::new(),
+        scored: Arc::default(),
     };
     let library = Library::with(
         Ok(Arc::new(held)),
@@ -432,6 +441,8 @@ fn a_server_slow_about_guests_holds_nothing_up() {
         downloads: Arc::default(),
         company_takes: Duration::from_secs(60),
         asked: asked.clone(),
+        broken: Vec::new(),
+        scored: Arc::default(),
     };
     let history = dir.path().join("history.yaml");
     let library = Library::with(Ok(Arc::new(slow)), dir.path(), u64::MAX, history).unwrap();
@@ -478,6 +489,8 @@ fn no_question_for_a_guest_between_two_songs_of_an_album() {
         downloads: Arc::default(),
         company_takes: Duration::ZERO,
         asked: asked.clone(),
+        broken: Vec::new(),
+        scored: Arc::default(),
     };
     let history = dir.path().join("history.yaml");
     let library = Library::with(Ok(Arc::new(held)), dir.path(), u64::MAX, history).unwrap();
@@ -518,6 +531,8 @@ fn slow_dj(dir: &Path, takes: Duration) -> (Player, Vec<Song>, Arc<AtomicUsize>)
         downloads: Arc::default(),
         company_takes: takes,
         asked: asked.clone(),
+        broken: Vec::new(),
+        scored: Arc::default(),
     };
     let history = dir.join("history.yaml");
     let library = Library::with(Ok(Arc::new(slow)), dir, u64::MAX, history).unwrap();
@@ -577,4 +592,92 @@ fn no_question_is_begun_once_the_player_is_gone() {
 
     std::thread::sleep(A_QUESTION * 2);
     assert_eq!(asked.load(Ordering::SeqCst), 1);
+}
+
+/// A library over the demo world whose scores fail for `broken`, with the count of scores
+/// asked and `count` of its songs.
+fn scoring(
+    count: usize,
+    broken: &[usize],
+) -> (tempfile::TempDir, Library, Arc<AtomicUsize>, Vec<Song>) {
+    let dir = tempfile::tempdir().unwrap();
+    let (half, _) = crossbeam_channel::unbounded();
+    let (_, release) = crossbeam_channel::unbounded();
+    let demo = Demo::load(Path::new(WORLD)).unwrap();
+    let songs = Source::random(&demo, count).unwrap();
+    let scored = Arc::new(AtomicUsize::new(0));
+    let held = Held {
+        demo,
+        half,
+        release,
+        aborts: false,
+        downloads: Arc::default(),
+        company_takes: Duration::ZERO,
+        asked: Arc::default(),
+        broken: broken.iter().map(|&at| songs[at].id.clone()).collect(),
+        scored: scored.clone(),
+    };
+    let history = dir.path().join("history.yaml");
+    let library = Library::with(Ok(Arc::new(held)), dir.path(), u64::MAX, history).unwrap();
+    (dir, library, scored, songs)
+}
+
+#[test]
+fn a_score_that_fails_leaves_that_song_at_the_end() {
+    let (_dir, library, _, songs) = scoring(8, &[2, 5]);
+    let broken = [songs[2].id.clone(), songs[5].id.clone()];
+
+    let ordered = library.smoothed(songs, &|| true).unwrap().unwrap();
+
+    let last: Vec<String> = ordered[6..].iter().map(|song| song.id.clone()).collect();
+    assert_eq!(last, broken);
+}
+
+#[test]
+fn scores_that_fail_in_a_row_fail_the_order() {
+    let (_dir, library, scored, songs) = scoring(8, &[2, 3, 4]);
+
+    let failed = library.smoothed(songs, &|| true).unwrap_err();
+
+    assert_eq!(failed.to_string(), "AudioMuse-AI: status 500");
+    assert_eq!(scored.load(Ordering::SeqCst), 5, "asked on after giving up");
+}
+
+#[test]
+fn no_score_at_all_fails_with_the_reason() {
+    let (_dir, library, _, songs) = scoring(2, &[0, 1]);
+
+    let failed = library.smoothed(songs, &|| true).unwrap_err();
+
+    assert_eq!(failed.to_string(), "AudioMuse-AI: status 500");
+}
+
+#[test]
+fn an_order_nobody_waits_for_stops_asking() {
+    let (_dir, library, scored, songs) = scoring(8, &[]);
+    let looked = std::cell::Cell::new(0);
+    let wanted = || {
+        looked.set(looked.get() + 1);
+        looked.get() <= 3
+    };
+
+    let ordered = library.smoothed(songs, &wanted).unwrap();
+
+    assert!(ordered.is_none());
+    assert_eq!(scored.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn only_the_first_two_thousand_songs_are_asked_about() {
+    let (_dir, library, scored, mut songs) = scoring(8, &[]);
+    let unknown = |n: usize| Song {
+        id: format!("unknown-{n}"),
+        ..Song::default()
+    };
+    songs.extend((0..2000).map(unknown));
+
+    let ordered = library.smoothed(songs, &|| true).unwrap().unwrap();
+
+    assert_eq!(ordered.len(), 2008);
+    assert_eq!(scored.load(Ordering::SeqCst), 2000);
 }
