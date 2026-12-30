@@ -105,8 +105,8 @@ pub(super) struct Book {
     comeback: Option<i32>,
     /// The last internet radio wished for: it does not wait for a server that failed.
     wish: Option<i32>,
-    /// The station or order load a pause was asked over: it comes paused.
-    held: Option<i32>,
+    /// The station and order loads a pause was asked over: they come paused.
+    held: [Option<i32>; 2],
     waiting: Vec<(Ticket, Waiting)>,
     /// Stays up while the order asked for last is waited for.
     smoothing: Arc<AtomicBool>,
@@ -200,24 +200,24 @@ impl Book {
     }
 
     /// Nobody waits for the order of a playlist any more: it stops asking.
-    fn drop_order(&mut self) {
+    pub(super) fn drop_order(&mut self) {
         self.newest.remove(&Kind::Smooth);
         self.smoothing.store(false, Ordering::Relaxed);
     }
 
-    /// The person paused: a station or an order still loading must not start playing. Other
-    /// music chosen drops either, so only the one asked last can be on its way.
+    /// The person paused: a station or an order still loading must not start playing. Both
+    /// may be on their way: a station refused for want of consent drops no order.
     pub(super) fn hold(&mut self) {
-        let tune = self.newest.get(&Kind::Tune);
-        self.held = tune.or_else(|| self.newest.get(&Kind::Smooth)).copied();
+        let asked = |kind| self.newest.get(&kind).copied();
+        self.held = [asked(Kind::Tune), asked(Kind::Smooth)];
     }
 
     pub(super) fn release(&mut self) {
-        self.held = None;
+        self.held = [None; 2];
     }
 
     pub(super) fn holds(&self, id: i32) -> bool {
-        self.held == Some(id)
+        self.held.contains(&Some(id))
     }
 
     /// The load `id` has arrived: a station coming back is no longer waited for.
@@ -373,7 +373,20 @@ mod tests {
 
     use std::sync::atomic::Ordering;
 
-    use super::{Book, every_kind};
+    use super::{Book, Kind, every_kind};
+
+    /// A station without the yes to Radio Browser drops nothing: a pause holds both.
+    #[test]
+    fn a_pause_holds_a_station_and_an_order() {
+        let mut book = Book::default();
+        let order = book.ticket(Kind::Smooth);
+        let station = book.ticket(Kind::Tune);
+
+        book.hold();
+
+        assert!(book.holds(order.id), "the order plays by itself");
+        assert!(book.holds(station.id), "the station plays by itself");
+    }
 
     /// An order overtaken by other music, a newer order included, stops asking for scores.
     #[test]

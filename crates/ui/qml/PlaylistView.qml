@@ -39,6 +39,8 @@ Item {
     property bool deleting: false
     // The smoothed playing that is waited for; the player is shown once it plays.
     property int smoothRequest: 0
+    // Where a moved song goes: the focus goes with it.
+    property int movedTo: -1
 
     function send(request, deleted) {
         deleting = deleted
@@ -49,22 +51,25 @@ Item {
         load.request = app.loadPlaylist(playlistId)
     }
 
-    // A list shown anew (after an edit) stays where it was scrolled to, and the focus where
-    // it was: the list would hand it to its first row. Under the list the items are new too,
-    // so the focus waits on the page until the suggestions take it back.
+    // A list shown anew (after an edit) stays where it was scrolled to. The list would hand
+    // the focus to its first row: it stays where it was, or goes with a moved song. Under the
+    // list the items are new too, so it waits on the page until the suggestions take it back.
     function show(fresh) {
         var shown = view.loaded
         var at = list.contentY
         var held = view.Window.activeFocusItem
         var keeper = isUnder(held, list.footerItem) ? view : held
+        list.footerItem.note(held)
         view.playlist = fresh
         if (shown) {
             list.forceLayout()
             list.contentY = at
             list.returnToBounds()
         }
-        if (keeper) {
-            keeper.forceActiveFocus()
+        var moved = movedTo >= 0 ? list.itemAtIndex(movedTo) : null
+        movedTo = -1
+        if (moved || keeper) {
+            (moved || keeper).forceActiveFocus()
         }
     }
 
@@ -159,14 +164,20 @@ Item {
                             icon.name: "go-up"
                             enabled: view.idle && row.index > 0
                             text: Lang.t("Nach oben", "Move up")
-                            onTriggered: view.send(view.app.movePlaylistSong(view.playlistId, row.index, row.index - 1, row.modelData.id), false)
+                            onTriggered: {
+                                view.movedTo = row.index - 1
+                                view.send(view.app.movePlaylistSong(view.playlistId, row.index, view.movedTo, row.modelData.id), false)
+                            }
                         }
                         KanteMenuItem {
                             objectName: "moveDown"
                             icon.name: "go-down"
                             enabled: view.idle && row.index < view.playlist.songs.length - 1
                             text: Lang.t("Nach unten", "Move down")
-                            onTriggered: view.send(view.app.movePlaylistSong(view.playlistId, row.index, row.index + 1, row.modelData.id), false)
+                            onTriggered: {
+                                view.movedTo = row.index + 1
+                                view.send(view.app.movePlaylistSong(view.playlistId, row.index, view.movedTo, row.modelData.id), false)
+                            }
                         }
                         KanteMenuItem {
                             objectName: "removeSong"
@@ -210,6 +221,7 @@ Item {
             view.writeRequest = 0
             // A refused edit (the list changed under it) shows the list as it is now.
             if (outcome !== "ok") {
+                view.movedTo = -1
                 load.request = view.app.loadPlaylist(view.playlistId)
                 return
             }

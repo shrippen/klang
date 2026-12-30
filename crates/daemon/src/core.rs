@@ -242,6 +242,8 @@ impl Core {
     pub(crate) fn connect(&mut self) {
         self.player = None;
         self.book.hope();
+        // An order on its way asks the old server, and would find no player to play on.
+        self.book.drop_order();
         self.covers.reset();
         self.marks.reset();
         self.refreshed = None;

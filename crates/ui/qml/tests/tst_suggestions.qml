@@ -190,6 +190,21 @@ Item {
             verify(other.activeFocus)
         }
 
+        // Else the space bar would add a song the person never chose.
+        function test_focus_on_another_control_of_the_suggestions_stays_there() {
+            var t = opened()
+            suggest(t, ["1", "2", "3"])
+            row(t, 0).addButton.forceActiveFocus()
+            row(t, 0).addButton.clicked()
+            findChild(row(t, 2), "heart").forceActiveFocus()
+            t.app.end("toPlaylist", "ok")
+            t.app.playlist = playlist(["a", "b", "1"])
+            t.app.end("playlist", "ok")
+            wait(50)
+            compare(row(t, 1).text, "Song 3")
+            verify(findChild(row(t, 1), "heart").activeFocus)
+        }
+
         function test_a_hidden_page_takes_no_focus() {
             var t = opened()
             suggest(t, ["1", "2"])

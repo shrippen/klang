@@ -199,6 +199,29 @@ Item {
             verify(!rowEntry(t, 2, "moveDown").enabled)
         }
 
+        function test_the_focus_goes_with_a_moved_song_data() {
+            return [
+                { tag: "down", from: 1, entry: "moveDown", to: 2, order: ["a", "c", "b"] },
+                { tag: "up", from: 2, entry: "moveUp", to: 1, order: ["a", "c", "b"] }
+            ]
+        }
+        function test_the_focus_goes_with_a_moved_song(data) {
+            var t = opened()
+            var entry = rowEntry(t, data.from, data.entry)
+            var list = findChild(t.view, "songs")
+            findChild(list.itemAtIndex(data.from), "songMenuButton").forceActiveFocus()
+            entry.triggered()
+            t.app.end("toPlaylist", "ok")
+            var moved = lists()[0]
+            moved.songs = data.order.map(song)
+            t.app.playlist = JSON.stringify(moved)
+            t.app.end("playlist", "ok")
+            tryVerify(function () {
+                var row = list.itemAtIndex(data.to)
+                return row !== null && row.activeFocus
+            })
+        }
+
         function test_edits_are_off_while_a_write_waits() {
             var t = opened()
             verify(rowEntry(t, 1, "removeSong").enabled)

@@ -30,8 +30,11 @@ ColumnLayout {
     property bool asked: false
     // The last answer is none to keep: it failed, or AudioMuse-AI was missing.
     property bool stale: false
-    // The row whose "+" was used: the focus returns there once the rows are new.
+    // The row whose "+" was used and its song: the focus returns there once the rows are new.
     property int focusAt: -1
+    property string addedId
+    // The song and control that had the focus as the list was about to change.
+    property var spot: null
     readonly property var shown: fresh().slice(0, sizes.rows)
 
     function fresh() {
@@ -60,18 +63,48 @@ ColumnLayout {
         return !held
     }
 
+    function rowOf(songId) {
+        for (var i = 0; i < rows.count; i++) {
+            if (rows.itemAt(i).modelData.id === songId) {
+                return rows.itemAt(i)
+            }
+        }
+        return null
+    }
+
+    // Called before the list changes, with the item that has the focus.
+    function note(held) {
+        spot = null
+        for (var up = held; up; up = up.parent) {
+            for (var i = 0; i < rows.count; i++) {
+                if (rows.itemAt(i) === up) {
+                    spot = { song: up.modelData.id, control: held.objectName }
+                }
+            }
+        }
+    }
+
+    // Back to the same control of the same song. On to the next "+" only where the focus was
+    // on what added the song: elsewhere the space bar would add one nobody chose.
     function refocus() {
-        var row = rows.itemAt(Math.min(focusAt, rows.count - 1))
+        var row = spot ? rowOf(spot.song) : null
+        var target = row ? row.control(spot.control) : null
+        var onAdded = !spot || (spot.song === addedId && spot.control !== "heart")
+        if (!row && focusAt >= 0 && onAdded) {
+            var next = rows.itemAt(Math.min(focusAt, rows.count - 1))
+            target = next ? next.addButton : null
+        }
+        spot = null
         focusAt = -1
-        if (row && view.visible && focusFree()) {
-            row.addButton.forceActiveFocus(Qt.TabFocusReason)
+        if (target && view.visible && focusFree()) {
+            target.forceActiveFocus(Qt.TabFocusReason)
         }
     }
 
     onActiveChanged: check()
     onSongsChanged: {
         check()
-        if (focusAt >= 0) {
+        if (focusAt >= 0 || spot) {
             Qt.callLater(refocus)
         }
     }
@@ -141,6 +174,9 @@ ColumnLayout {
             required property int index
             required property var modelData
             readonly property Item addButton: add
+            function control(name) {
+                return name === add.objectName ? add : (name === heart.objectName ? heart : row)
+            }
             objectName: "suggestion"
             Layout.fillWidth: true
             text: modelData.title
@@ -152,6 +188,7 @@ ColumnLayout {
             }
             trailing: Row {
                 HeartButton {
+                    id: heart
                     app: view.app
                     item: row.modelData
                 }
@@ -167,6 +204,7 @@ ColumnLayout {
                     QQC2.ToolTip.visible: hovered
                     onClicked: {
                         view.focusAt = row.index
+                        view.addedId = row.modelData.id
                         view.added(row.modelData)
                     }
                 }

@@ -116,6 +116,20 @@ fn a_pause_asked_while_ordering_holds_the_music() {
     assert!(status.paused, "the music began by itself");
 }
 
+/// A new connect leaves the order behind: it asks the old server no more, and no `ok` sends
+/// the window to a player that got nothing.
+#[test]
+fn a_new_connect_replaces_an_order_on_its_way() {
+    let (_dir, mut core) = demo_core();
+
+    core.smooth_playlist(EDITABLE);
+    core.connect();
+    let updates = poll_reports(&mut core, 1);
+    core.player = None;
+
+    assert_eq!(reports(&updates)[0].outcome, Outcome::Replaced);
+}
+
 #[test]
 fn suggestions_are_new_to_the_playlist_and_each_once() {
     let (_dir, mut core) = demo_core();
