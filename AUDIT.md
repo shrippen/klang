@@ -1,348 +1,313 @@
-# Code-Audit klang, 27.12.2026, Stand 6bcc204
+# Code-Audit klang, 30.12.2026, Stand 1045f2d1
 
-Drei Prüfer haben das Repo geteilt gelesen: einer die Oberfläche (`crates/ui`, `crates/wire`), einer die 3D-Bühne (`crates/buehne` und ihre Anbindung ans Fenster), einer alles Übrige. Der Overseer hat die Berichte zusammengeführt, doppelte Funde vereint und neu nummeriert.
+Drei Prüfer haben das Repo geteilt gelesen: einer die Oberfläche (`crates/ui`, `crates/wire`), einer die 3D-Bühne mit Milkdrop und Presets, einer alles Übrige. Der Overseer hat die Berichte zusammengeführt, doppelte Funde vereint und neu nummeriert. Der geprüfte Stand ist `main` samt Globus-Modus (#320), vor der ersten Veröffentlichung.
 
 ## Urteil
-klang ist wartbar, etwa so gut wie beim letzten Audit, obwohl das Repo seitdem stark gewachsen ist. Die Bausteine kennen nur, was sie kennen dürfen, und die Strukturprüfung meldet keinen Verstoß. Teuer wird es dort, wo die nächsten Vorhaben ansetzen: Milkdrop und Weltkugel brauchen eine Verbindung zum Fenster, die nicht nur den Zug kennt (Fund 1), jede neue Fähigkeit stößt an zwei volle Dateien (Funde 2 und 3), das Internetradio ist kein „Lied mit Datei“ (Fund 5), und die Zugfahrt fasst nur vier Welten (Fund 6). Die übrigen Funde sind Doppelungen.
+klang ist wartbar und etwas besser als beim letzten Audit: Alle Funde von damals sind bearbeitet, die Bausteine halten ihre Grenzen ein, und Weltkugel und Milkdrop benutzen die gemeinsame Verbindung zum Fenster, statt sie zu kopieren. Teurer geworden sind Fehlermeldungen, Internetradio und die Sonderregeln einzelner Welten der Zugfahrt; zwei Dateien der Oberfläche laufen wieder voll.
+
+Vor 0.1 zählt, was danach auf fremden Rechnern liegt (Funde 1 bis 5): Namen in der Einstellungsdatei, Speicherorte, Milkdrop-Favoriten, der Programmname und Tests für die Dateiformate. Alles andere ist innerer Aufbau und kann warten.
 
 ## Kennzahlen
 | | letztes Audit | jetzt |
 |---|---|---|
-| Quelldateien | 311 | 687 (Zählung der Strukturprüfung) |
+| Quelldateien | 687 | 909 (Zählung der Strukturprüfung) |
 | Einträge in der Bestandsliste | 0 | 0 |
-| größte Datei (Zeilen) | 800 (`crates/ui/src/core/tests.rs`) | 800 (`crates/ui/src/app.rs`) |
-| längste Funktion (Zeilen) | 76, dazu vier Zeichenblöcke bis 147 | 89 (`main`, `crates/ui/qml/shaders/garten-plant.frag:65`), in der Bühne 81 (`house`, `crates/buehne/shaders/city.wgsl:33`); in Rust 80 (`crates/buehne/src/pass/cloud.rs:328`) |
+| größte Datei (Zeilen) | 800 (`crates/ui/src/app.rs`) | 799 (`crates/player/src/core/tests.rs`, Test); im Programm 782 (`crates/ui/src/app.rs`) |
+| längste Funktion (Zeilen) | 89 (`main`, `crates/ui/qml/shaders/garten-plant.frag`) | 89 (dieselbe); in Rust 80 (`tick`, `crates/player/src/runner.rs:631`) |
 
-Shader misst die Strukturprüfung nicht, deshalb meldet sie die beiden nicht.
+## Funde: vor 0.1, weil sie sich mit der Veröffentlichung festlegen
 
-## Funde
+### 1. Die Namen in der Einstellungsdatei folgen keiner Regel
+Die README fordert dazu auf, `settings.yaml` von Hand zu bearbeiten. Die Namen darin sind also Teil des Produkts.
+- **Zwei Schreibweisen:** Meist steht ein Bindestrich (`crossfade-s`, `dj-mode`, `audio-gb`). Im Klangteil und bei `plain_login` steht ein Unterstrich (`preamp_db`, `gain_db`, `attack_ms`).
+- **Deutsch zwischen Englisch:** `haptik` steht neben lauter englischen Namen.
+- **Ein Begriff, zwei Namen:** Die Art des DJs heißt in den Einstellungen `same-time` und `similar`. Der Grund für den Gast heißt in der Warteschlange `same-era` und `alike`.
 
-### 1. Die Verbindung zwischen Engine und Fenster ist fest mit dem Zug verbaut
-Behoben: #232
-Das Bild-Element `TrainRide` erledigt zwei Aufgaben. Die eine braucht jedes 3D-Bild: die Grafikkarte von Qt (dem Baukasten der Oberfläche) übernehmen, das Bild ins Fenster legen, ruhen, wenn niemand hinsieht, und nach einem Ausfall der Karte neu beginnen. Die andere gehört nur dem Zug: Haltestellen, Bahnhofsschilder, Cover und die Welt des Lieds. Beide stehen in denselben Dateien und Funktionen. Auch die Engine-Seite baut immer eine Zugfahrt, und je Fenster gibt es nur einen Platz für eine Engine.
+**Was es teurer macht:** Nach dem Release braucht jede Umbenennung eine Übersetzung alter Dateien, die dauerhaft bleibt. Ein falsch geschriebener Name wird ohne Meldung übergangen.
 
-**Was es teurer macht:** Die Weltkugel braucht den allgemeinen Teil vollständig. Das Milkdrop-Element braucht mindestens den Qt-Teil. Ohne Trennung wird er kopiert, und jede Korrektur, etwa am Ruhen bei verdecktem Fenster, muss zwei- bis dreimal gemacht werden.
+**Vorschlag:** Überall Bindestriche, `haptics` statt `haptik`, je Begriff ein Wort; die vorhandenen Dateien einmal umstellen. Dabei entscheiden, ob `mix.style` und `haptik.prefs` zugesagt werden: Keine Seite kann sie ändern, sie gehen nur von Hand.
 
-**Vorschlag:** Ein allgemeines Bild-Element und eine allgemeine Engine-Hülle übernehmen den gemeinsamen Teil. Der Zug liefert nur Szene, Blick und Bilder. `ARCHITECTURE.md` beschreibt die Trennung im selben PR.
+**Aufwand:** mittel, weil auch die Einstellungsseite und der Equalizer die Namen benutzen. **Risiko:** mittel. Ein Test vergleicht die Namen von drei Seiten mit den Einstellungen, der Equalizer gehört nicht dazu.
 
-**Aufwand:** mittel. **Risiko:** mittel. Für Ausfall und Neubeginn der Karte gibt es Tests. Der Test, der Ruhen und Weiterzeichnen im echten Fenster prüft, läuft nur auf Verlangen und muss vorher und nachher von Hand gestartet werden.
+**Beleg:** `crates/dsp/src/settings.rs:12`, `:59`, `:75-79`, `:139-144`, `:166-167`; `crates/player/src/settings.rs:43`, `:127`, `:147`, `:273`, `:292`; `crates/player/src/core/queue.rs:60-62`; `crates/ui/qml/eq.js:34`; Test `crates/daemon/src/core/tests.rs:119`
 
-**Beleg:**
-- Allgemeiner Teil in C++: `crates/ui/src/stage.cpp:56`, `stage.cpp:95-143`, `stage.cpp:227-280`; Zug-Teil: `stage.cpp:151-213`
-- Rust: `crates/ui/src/stage.rs:224` (ein Platz), `stage.rs:307-308` (baut immer den Zug), `stage.rs:369-480` (Zeichnen kennt nur die Zugfahrt), `stage.rs:606`
-- Eigenschaften des Elements: `crates/ui/src/stage.h:17-46`
-- Test auf Verlangen: `crates/ui/src/stage_test.rs:1-6`
+Auch vom zweiten Prüfer gefunden: `crates/player/src/settings.rs:34`, `:141-147`, `:266-270`; `crates/dsp/src/settings.rs:9-12`, `:59`, `:75-79`; `crates/ui/qml/SettingsPage.qml:180`, `:361`, `:487`; `crates/ui/qml/PlaylistRules.qml:121`
 
-### 2. Die zentrale Datei der Oberfläche ist voll
-Behoben: #226
-Jeder Befehl und jeder Wert, den eine Seite benutzt, wird in `app.rs` eingetragen. Die Datei hat genau 800 Zeilen, die Grenze. Ein neuer Wert braucht dort mindestens vier Zeilen an vier Stellen: Beschreibung, Eintrag, Speicherplatz, Anfangswert. Die nächste Fähigkeit scheitert also an der Strukturprüfung.
+### 2. Was das Fenster sich merkt, liegt an drei Orten
+- Die Einstellungen stehen in `~/.config/klang/settings.yaml`.
+- Stil, letzter Modus, Albumfilter und Milkdrop-Favoriten stehen in `~/.config/shrippen/klang.conf`, ebenso die Merker von Feuer, Sternbild und Webstuhl.
+- Bonsai, Die Eine und Globus haben je eine eigene Datei in `~/.config/shrippen/klang/`.
 
-**Was es teurer macht:** jede neue Seite, Liste oder Taste, die etwas Neues vom Dienst braucht. Seit dem 22.12. haben 20 Commits die Datei geändert. Sie stand schon mehrmals an der Grenze und wurde jedes Mal nur knapp darunter gebracht.
+Dazu kommen drei Eigenheiten:
+- Der Stil „Eigenes“ ist geteilt: die Wahl liegt in der einen Datei, seine Farben in der anderen.
+- Der Stil ist als Nummer 0 bis 3 gespeichert. Bekommt Kante einen weiteren Stil, verschiebt sich die Bedeutung.
+- Die Demo benutzt dieselben Merkdateien wie das echte klang. Ein im Demo-Betrieb gemerktes Sternbild landet beim Nutzer.
 
-**Vorschlag:** Speicherplätze und Anfangswerte (rund 110 Zeilen) in eine eigene Datei `app/state.rs` verschieben. In `app.rs` bleibt die Liste dessen, was die Seiten benutzen dürfen. Wächst diese Liste weiter, ist die nächste Naht eine Trennung in „Bibliothek laden“ und „Abspielen“. Das wäre ein großer Umbau und ist jetzt nicht nötig.
+**Was es teurer macht:** Sicherung, Umzug auf einen neuen Rechner und jeder Modus, der sich etwas merkt. Darunter sind Dinge, die der Nutzer selbst angelegt hat, etwa Sternbilder und Filter.
 
-**Aufwand:** klein bis mittel, fast nur Verschieben, aber mehr als 100 bewegte Zeilen. **Risiko:** gering, der Compiler findet jede vergessene Stelle. Der Test, der den Ersatz für Tests vergleicht, liest nur den Teil, der bleibt.
+**Vorschlag:** alles nach `~/.config/klang/`, eine Fensterdatei für alle Modi, der Stil als Wort neben seinen Farben, für die Demo eine eigene Datei.
 
-**Beleg:** `crates/ui/src/app.rs:619-729` (zu verschieben), `app.rs:23-115` (Werte), `app.rs:117-596` (Befehle), `crates/ui/src/fakeapp_test.rs:7`
+**Aufwand:** mittel. **Risiko:** mittel. Vorhandene Dateien müssen einmalig übernommen werden; einen Test für die Speicherorte habe ich nicht gefunden.
 
-### 3. Die Einstellungsdatei ist voll, und das sichere Speichern gibt es doppelt
-Behoben: #225
-`settings.rs` hat 798 von 800 erlaubten Zeilen. Darin stehen die Werte, das Laden und Speichern samt Schlüsselbund und gut 330 Zeilen Tests. Das sichere Schreiben (erst eine Zwischendatei, nur für den Eigentümer lesbar, dann umbenennen) ist im Dienst fast gleich noch einmal gebaut.
+**Beleg:** `crates/ui/src/main.rs:44-50`; `crates/ui/qml/Main.qml:35-45`; `crates/ui/qml/App.qml:27-31`; `crates/ui/qml/MilkdropState.qml:14-24`; `crates/ui/qml/theme.js:3-11`. Unter `crates/ui/qml/modes/`: `Bonsai.qml:365`, `DieEine.qml:148`, `Globus.qml:43`, `Feuer.qml:215`, `Sternbild.qml:354`, `Webstuhl.qml:226`
 
-**Was es teurer macht:** Schon die nächste Einstellung mit drei Zeilen bricht die Strukturprüfung. Eine Verbesserung am sicheren Schreiben muss an zwei Stellen gemacht werden.
+### 3. Milkdrop-Favoriten hängen am genauen Ordnerpfad
+Ein Favorit wird als vollständiger Dateipfad gespeichert. Der Ordner der heruntergeladenen Sammlung trägt die Versionsnummern der Sammlung im Namen. Liefert klang später eine neuere Sammlung aus und lädt der Nutzer sie, wählt klang den neuen Ordner. Dann passt kein alter Favorit mehr. Dasselbe geschieht, wenn der Nutzer seinen Ordner verschiebt. Eine Meldung gibt es nicht: Die Einstellungen zählen die alten Favoriten weiter mit, und „nur Favoriten“ spielt still alles.
 
-**Vorschlag:** Die Tests in `settings/tests.rs` und das Laden und Speichern in eine eigene Datei legen; der Dienst benutzt das Schreiben des Players mit.
+**Was es teurer macht:** jede neue Fassung der Sammlung. Nach 0.1 braucht eine Änderung am Format eine Umwandlung der gespeicherten Listen, vorher nicht.
 
-**Aufwand:** klein. **Risiko:** gering, das Speichern ist gut getestet. Passwörter hängen daran, deshalb nur verschieben und nichts umschreiben.
+**Vorschlag:** Den Favoriten am Inhalt des Presets erkennen. Den Fingerabdruck dafür berechnet klang beim Durchsuchen schon. Einfacher, aber schwächer wäre der Pfad innerhalb des Ordners.
 
-**Beleg:** `crates/player/src/settings.rs:340-458` (Laden und Speichern), `:461-798` (Tests), `:440-459` neben `crates/daemon/src/note.rs:49-62`.
+**Aufwand:** klein bis mittel. **Risiko:** gering. Setzen und Auswählen von Favoriten haben Tests; für einen gewechselten Ordner fehlt einer. Das Verhalten ändert sich, der PR muss das nennen.
 
-### 4. Eine falsch einsortierte Ladeart lädt still etwas anderes
-Behoben: #228
-Die Oberfläche bittet den Dienst um Daten, zum Beispiel Genres oder den Verlauf. Eine Stelle verteilt diese Bitten zuerst vollständig auf Gruppen. Fünf Helfer deuten sie danach noch einmal, mit einem „alles andere“ am Ende. Ein sechster gibt dann nur eine 0 zurück.
+**Beleg:** `crates/ui/qml/MilkdropState.qml:19`, `:52`, `:90-95`; `crates/ui/src/stage/dance.rs:441-450`; `crates/ui/qml/MilkdropSettings.qml:191`; `crates/player/src/presets.rs:20`; Fingerabdruck `crates/milkdrop/src/hash.rs:7`
 
-**Was es teurer macht:** Jede neue Ladeart, etwa „Radiosender suchen“. Wird sie einer Gruppe zugeordnet, aber im Helfer vergessen, lädt klang die Stationsliste oder die Genres. Weder der Compiler noch eine Meldung weist darauf hin.
+### 4. Das Programm „klang“ ist nicht der Player
+Wer `klang` startet, bekommt das Testwerkzeug für die Kommandozeile. Das Fenster heißt `klang-ui`, der Dienst `klangd`. Die Meldungen sagen dem Nutzer aber „start klang again“. Eine Kennung für den Desktop (Name der Starter-Datei) setzt der Code nirgends.
 
-**Vorschlag:** Jede Ladeart in `load()` direkt ihrer Funktion zuordnen und die sechs Helfer streichen; wird `load()` dafür zu lang, die Gruppen als eigene Typen führen, wie es bei Alben und Schreibaufträgen schon ist.
+**Was es teurer macht:** Starter, Autostart, Tastenkürzel und Paketnamen hängen ab 0.1 an diesen Namen.
 
-**Aufwand:** klein. **Risiko:** gering. Der Compiler prüft die Vollständigkeit, aber nur wenige Ladearten haben einen Test auf diesem Weg.
+**Vorschlag:** Das Fenster heißt `klang`, das Testwerkzeug bekommt einen anderen Namen und kommt nicht ins Paket. Die Desktop-Kennung wird einmal festgelegt, passend zum schon benutzten `org.shrippen.klang`.
 
-**Beleg:** `crates/daemon/src/service.rs:607-626` (Verteilung), „alles andere“ in `:567`, `:577`, `:586`, `:594`, `:602`, `:648`. Gutes Vorbild: `:628-642` und `:652-662`.
+**Aufwand:** klein bis mittel. **Risiko:** gering. Der Name steht in Dienst, Startskript, Prüfskripten und Doku; ein vergessener fällt beim Start auf.
 
-Die Leitung zum Fenster sortiert dieselben Gruppen ebenso, mit demselben „alles andere ist …“ am Ende (gemeldet vom Prüfer der Oberfläche): `crates/wire/src/message.rs:251-303`, Vorbild `message.rs:305-317`. Am besten beides zusammen beheben; dann ist der Aufwand mittel.
+**Beleg:** `crates/ui/Cargo.toml:11`; `crates/klang/Cargo.toml:2`; `crates/daemon/src/host.rs:41`; `start.sh:27`; `crates/ui/src/link.rs:20`; `docs/PLAYER.md:466`
 
-### 5. Alles Spielbare muss ein Lied mit Datei sein
-Behoben: #231 (erster Schritt; der Sender kommt mit #202)
-Der Player kennt nur Lieder aus der Bibliothek, die als Datei geladen werden. Der Klang eines Modus (Ambience) ist kein Lied und verkleidet sich deshalb als eines, mit einer erfundenen Kennung `ambience:…`. An sieben Stellen außerhalb seiner eigenen Datei fragt der Player darum: „Ist das wirklich ein Lied?“
+Auch vom zweiten Prüfer gefunden: `crates/klang/Cargo.toml:2`, `crates/klang/src/main.rs:5-11`, `:60`; `crates/ui/Cargo.toml:11`; `crates/daemon/src/host.rs:41`; `crates/ui/src/app/wired.rs:35`; Hörprotokoll `crates/player/src/runner.rs:423-427`
 
-**Was es teurer macht:** Livestreams. Ein Sender hat kein Ende, keine fertige Datei und kein Springen. Er gehört nicht in den Hörverlauf und nicht in die Warteschlange auf dem Server. Käme er auf demselben Weg, bräuchten alle diese Stellen eine zweite Ausnahme. Wer eine vergisst, meldet einen Sender als gehörtes Lied. Die Rechnung dafür ist bei Länge 0 sofort erfüllt (`crates/player/src/core/engine.rs:323`).
+### 5. Kein Test hält die Dateiformate als Ganzes fest
+Die Tests schreiben eine Datei und lesen sie mit demselben Programm zurück. Wird ein Feld umbenannt, bleiben sie grün, und die alte Datei verliert diesen Wert still. Festgehalten sind nur einzelne Teile, etwa die Namen der DJ-Arten und Einträge des Hörprotokolls. Die Warteschlange speichert die Lieder in der Form, die der Navidrome-Baustein intern benutzt. Eine Umbenennung dort ändert also die Datei.
 
-**Vorschlag:** Vor den Livestreams einen eigenen Typ „was spielt“ einführen (Lied, Ambience, später Sender), der an einer Stelle sagt, ob es zählt, endet und springen kann; die Ambience zieht als Erste um.
+**Was es teurer macht:** jede Aufräumarbeit an Einstellungen, Lied oder Warteschlange nach dem Release.
 
-**Aufwand:** groß, in Schritten möglich: erst die Ambience ohne sichtbare Änderung umziehen, dann den Sender ergänzen. **Risiko:** mittel, denn es betrifft den Kern des Players. Er ist gut getestet, die Ambience hat eigene Tests in Player und Dienst.
+**Vorschlag:** Nach Fund 1 je eine vollständige Beispieldatei von `settings.yaml`, `queue.yaml`, `begun.yaml`, `later.yaml` und `history.yaml` als „Stand 0.1“ ablegen. Ein Test liest sie und vergleicht jeden Wert.
 
-**Beleg:** Verkleidung `crates/player/src/core/ambience.rs:17-48`; Ausnahmen `crates/player/src/core.rs:544`, `:735`, `:756`, `core/engine.rs:329`, `core/parts.rs:200`, `runner.rs:372`, dazu die Regel für die Einstellung in `core.rs:672-673`.
+**Aufwand:** klein. **Risiko:** keins, es kommen nur Tests dazu.
 
-### 6. Die Zugfahrt fasst höchstens vier Welten, geplant sind zwölf
-Behoben: #238
-Wie stark jede Welt an einem Ort zu sehen ist, steht in einem Wert mit genau vier Plätzen. Drei sind belegt. Mit der fünften Welt bricht das Programm beim ersten Bild der Fahrt ab. Der Shader würde sie zusätzlich mit der vierten verwechseln.
+**Beleg:** `crates/player/src/keep.rs:177`, `:231`; `crates/player/src/settings/tests.rs:284`, `:429`; `crates/player/src/history.rs:384`; `crates/navidrome/src/model.rs:165-168`
 
-Außerdem stehen Himmel, Spiegelung und Funken aller Welten zusammen in gemeinsamen Funktionen. Regen, Glut und Staub sind dort ineinander verrechnet. Eine Welt ohne eigenen Fall wird im Shader still wie das Schwarze Loch bewegt. Die Namen der Welten für die Sprachausgabe stehen ein weiteres Mal in der Oberfläche, nur nach Reihenfolge. Fehlt dort einer, bleibt er ohne Meldung leer, und der Wegweiser in `ARCHITECTURE.md` nennt diese Stelle nicht.
+## Funde: können warten
 
-**Was es teurer macht:** jede der neun Welten. Wer eine hinzufügt, muss die Funken und den Himmel aller anderen mitlesen.
+### 6. Fehlermeldungen werden an ihrem englischen Wortlaut erkannt
+Der Dienst schickt einen fertigen englischen Satz. Das Fenster vergleicht ihn Wort für Wort und ersetzt ihn durch den deutschen. Die Sätze stehen deshalb doppelt, im Fenster auf drei Dateien verteilt. Auch der Dienst erkennt Meldungen des Schlüsselspeichers am Satzanfang.
 
-**Vorschlag:** Die Anteile werden eine Liste, die so lang ist wie die Zahl der Welten. Jede Welt bringt Bewegung, Himmel, Spiegelung und Funken in ihrer eigenen Datei mit, und die gemeinsame Datei ruft sie nur noch auf.
+Was nicht in der Liste steht, erscheint in der deutschen Oberfläche auf Englisch. Das betrifft etwa „the chosen output did not open“ und die meisten Meldungen der Server. Manche nennen den Namen doppelt: „Navidrome: Navidrome did not answer“.
 
-**Aufwand:** mittel. **Risiko:** gering bis mittel. Viele Tests laufen über alle Welten und würden den Abbruch zeigen. Ob das Bild gleich bleibt, zeigen Bilder vorher und nachher.
+**Was es teurer macht:** jede neue oder umformulierte Meldung. `TroubleMessage.qml` wurde seit dem letzten Audit zehnmal geändert, `troubles.js` achtmal.
 
-**Beleg:**
-- Vier Plätze: `crates/buehne/src/ride/world.rs:22-26`, `crates/buehne/src/ride/track.rs:90`, `track.rs:603`, `track.rs:624`, `crates/buehne/src/ride/mod.rs:235`, `mod.rs:251`
-- Im Shader: `crates/buehne/shaders/ride.wgsl:25`, `ride.wgsl:62`, `ride.wgsl:93-97`
-- Vermischte Welten: `ride.wgsl:307-310`, `ride.wgsl:316-320`, `ride.wgsl:334-356`
-- Namen: `crates/ui/qml/modes/LinieRide.qml:45-49`; Wegweiser: `ARCHITECTURE.md:115`
+**Vorschlag:** Der Dienst schickt eine Kennung und die Einzelheiten. Das Fenster hat eine einzige Liste mit beiden Sprachen. Für die Serverprüfung ist es schon so gebaut.
 
-### 7. Die Leiste über den Modi hat ihre Tasten wieder selbst aufgeschrieben
-Behoben: #227
-Seit dem letzten Audit gibt es eine Liste aller Tasten (Fund 8, behoben). Der Player liest seine Tasten daraus. Die einen Tag später gebaute Leiste über den Modi tut es nicht: Nächstes Lied, voriges Lied, lauter, leiser und Einstellungen stehen dort noch einmal fest, die Einstellungen zusätzlich im Text des Knopfs.
+**Aufwand:** groß, in Schritten möglich. **Risiko:** gering bis mittel; für die bekannten Sätze gibt es Tests.
 
-**Was es teurer macht:** Wer eine Taste umlegt, ändert die Liste und den Player. Im Modus gilt weiter die alte Taste, ohne Meldung.
+**Beleg:** `crates/ui/qml/troubles.js:6-34`, `crates/ui/qml/TroubleMessage.qml:21-34`, `crates/ui/qml/radio.js:13-28`; `crates/daemon/src/core/settings.rs:15-27`; `crates/player/src/core/engine.rs:76`; `crates/player/src/source.rs:25-34` mit `library.rs:75`; Vorbild `crates/daemon/src/views.rs`, Funktion `check`
 
-**Vorschlag:** Die Leiste liest diese fünf Tasten und den Knopftext aus `commands.js`, wie der Player.
+Auch vom zweiten Prüfer gefunden: `crates/ui/qml/troubles.js:5-34`; `crates/ui/qml/radio.js:14-29`; `crates/ui/qml/TroubleMessage.qml:20-38`; `crates/ui/src/link.rs:20-22`; `crates/wire/src/message.rs` (`Update::Trouble`), `crates/wire/src/word.rs` (`Outcome::Failed`); Tests `crates/ui/qml/tests/tst_onair.qml:264-310`, `crates/daemon/src/core/tests/first_run.rs:229-237`
 
-**Aufwand:** klein. **Risiko:** gering. Leiste und Befehlssuche haben Tests. Für diese fünf Tasten in der Leiste habe ich keinen gefunden; einer gehört dazu.
+### 7. „Sender“ meint zwei Dinge, und jede Herkunft hat eigene Wege
+Das letzte Audit riet zu einem eigenen Wort für das Internetradio. Das ist nicht durchgehalten:
+- `Stations` sind Ausschnitte der eigenen Bibliothek, `TuneStation` spielt aber einen Sender der Weltliste.
+- `Radio` sind ähnliche Lieder, `Radios` sind Internetsender.
+- Im Status steht `station` für beides, je nach Ebene.
 
-**Beleg:** `crates/ui/qml/ModeBar.qml:155-158`, `ModeBar.qml:161`, `ModeBar.qml:362`; Liste `crates/ui/qml/commands.js:17-25`; Vorbild `crates/ui/qml/PlayerPage.qml:111-115`
+Dazu gibt es für „vom Server“ und „aus der Weltliste“, jeweils neu gewählt oder nach einem Neustart, vier fast gleiche Befehle im Player und vier Fälle im Dienst.
 
-### 8. Das Laden ist im Dienst nur halb nach Themen geordnet
-Behoben: #236
-Alben, Wiedergabelisten, Stationen und „Später hören“ haben eigene Dateien. 14 weitere Ladefunktionen stehen noch in der Hauptdatei des Dienstes, darunter welche für einzelne Alben und Wiedergabelisten.
+**Was es teurer macht:** Jede weitere Herkunft eines Senders bringt zwei neue Fälle auf jeder Ebene. Wer einen Namen falsch versteht, ändert das falsche Radio.
 
-**Was es teurer macht:** Neue Listen. Wer etwas zu Alben oder Wiedergabelisten sucht, muss in zwei Dateien schauen. Die Hauptdatei hat 762 Zeilen, also noch Platz für etwa zwei Ladearten.
+**Vorschlag:** Ein Typ „Sender mit Herkunft“ und ein Befehl mit der Angabe „neu“ oder „zurück“; in den Nachrichten ein festes Wort für Internetsender. Erst nach dem laufenden Zweig `globus-liste2`.
 
-**Vorschlag:** Die 14 Funktionen in die vorhandenen Themendateien verschieben, für Suche und Verlauf je eine neue anlegen.
+**Aufwand:** mittel. **Risiko:** gering, das Radio ist in Player und Dienst gut getestet.
 
-**Aufwand:** klein. **Risiko:** sehr gering, es wird nur verschoben. Passt gut zusammen mit Fund 4.
+**Beleg:** `crates/wire/src/message.rs:353-376`; `crates/player/src/lib.rs:457-474`; `crates/daemon/src/core.rs:518-533`; `crates/daemon/src/core/brought.rs:358-391`; `crates/daemon/src/views.rs:363`, `:486`
 
-**Beleg:** `crates/daemon/src/core.rs:528-640`, zum Beispiel `load_album` (`:567`) neben `core/albums.rs:9-35` und `load_playlist` (`:617`) neben `core/playlists.rs:47`.
+Auch vom zweiten Prüfer gefunden: `crates/wire/src/message.rs:351-392`; `crates/ui/src/app/loads.rs:236-270`; `docs/PLAYER.md:22-29`
 
-### 9. Stadt und Bergwerk haben gleiche Bausteine je selbst gebaut
-Behoben: #240
-Beide Welten lassen bei einem Basston jede zweite Laterne aufleuchten und beim nächsten Schlag die anderen. Beide rechnen aus, wo ein Ding auf der sich wiederholenden Strecke steht und wie weit es auf dem kürzeren Weg vom Zug entfernt ist. Jede tut das mit eigenem Code. Auch die weiche Blende zwischen zwei Werten gibt es dreimal, obwohl eine gemeinsame Funktion vorhanden ist.
+### 8. Der Ablauf des Players ist an der Grenze
+Die Funktion `tick` hat genau 80 Zeilen. Sie meldet die Stelle im Lied, speichert die Warteschlange, gleicht mit dem Server ab und stellt den Status für das Fenster zusammen. Drei Hauptdateien des Players haben 764 bis 778 Zeilen.
 
-**Was es teurer macht:** Neun neue Welten werden von einer dieser beiden abgeschaut. Der Wechsel der Laternen sorgt auch dafür, dass das Bild nicht blitzt. Eine Korrektur daran müsste dann in jeder Welt einzeln gemacht werden.
+**Was es teurer macht:** Der nächste Wert im Status bricht die Strukturprüfung. `runner.rs` wurde seit dem letzten Audit 13-mal geändert.
 
-**Vorschlag:** „Wer ist bei diesem Schlag dran“, „Ort auf der Strecke“ und „kürzester Abstand“ kommen als Hilfen zu der vorhandenen Beschreibung, wo der Zug gerade ist. Alle Welten benutzen sie und die eine weiche Blende.
+**Vorschlag:** Das Zusammenstellen des Status zieht in eine eigene Datei `runner/status.rs`.
 
-**Aufwand:** klein. **Risiko:** gering. Tests prüfen für beide Welten, dass Lampen nicht springen, und für alle Welten, dass das Bild nicht blitzt.
+**Aufwand:** klein. **Risiko:** gering, es wird nur verschoben.
 
-**Beleg:**
-- Wechsel: `crates/buehne/src/ride/city.rs:61-63`, `crates/buehne/src/ride/mine.rs:69-75`, `mine.rs:119-121`
-- Ort und Abstand: `city.rs:105-106`, `mine.rs:96`, `mine.rs:131-132`
-- Weiche Blende: `crates/buehne/src/light.rs:64-67`, `crates/buehne/src/ride/track.rs:147-150`, `mine.rs:190-195`
-- Zielort: `crates/buehne/src/ride/world.rs:61-84`
+**Beleg:** `crates/player/src/runner.rs:631-710`; Größen `runner.rs` 770, `core.rs` 778, `lib.rs` 764
 
-### 10. Maße und Nummern stehen im Programm und im Shader doppelt, von Hand gleich gehalten
-Behoben: #241
-Länge einer Welt, Breite der Übergänge, Lage von Wand und Tasse, Größe der Schilder, Fahrspuren und Tempo der Autos sowie die Nummern aller Oberflächen stehen je einmal in Rust und einmal im Shader. Oft verbindet sie nur ein Kommentar wie „As in“. Kein Übersetzer bemerkt, wenn eine Seite geändert wird und die andere nicht. Dann fahren zum Beispiel die Spiegelungen auf der Straße neben den Autos.
+### 9. Die zentrale Datei der Oberfläche läuft wieder voll
+`app.rs` war nach dem letzten Audit auf 690 Zeilen geschrumpft. Zehn Änderungen später sind es 782 von 800. 218 Zeilen davon sind Erklärungen, die großenteils auch in `docs/PLAYER.md` stehen. Sie laufen schon auseinander: Den Werten `places` und `place` fehlt die Beschreibung, und in der Liste der Ladearten fehlen beide.
 
-Für das Wasser ist das schon besser gelöst: Dort schreibt das Programm die Werte selbst in den Shader.
+**Was es teurer macht:** die nächsten ein bis drei Fähigkeiten, dann meldet die Strukturprüfung einen Verstoß.
 
-**Was es teurer macht:** jede neue Welt mit eigenen Oberflächen und jede Änderung an Wagen, Bahnsteig oder Strecke.
+**Vorschlag:** In `app.rs` bleibt je Eintrag eine kurze Zeile, die Einzelheiten stehen nur in `docs/PLAYER.md`.
 
-**Vorschlag:** Die Zugfahrt schreibt ihre Maße und Nummern nach dem Vorbild des Wassers als feste Werte in den Shader. Dort steht dann der Name statt der Zahl.
+**Aufwand:** klein bis mittel. **Risiko:** sehr gering, nur Kommentare ändern sich.
 
-**Aufwand:** klein bis mittel. **Risiko:** gering, denn die Werte bleiben gleich, also auch das Bild.
+**Beleg:** `crates/ui/src/app.rs:26-124`, `:104-105`, `:369-374`
 
-**Beleg:**
-- Länge und Übergang: `crates/buehne/src/ride/world.rs:41` und `crates/buehne/src/ride/track.rs:26`, dagegen `crates/buehne/shaders/ride.wgsl:12`, `ride.wgsl:17`
-- Umlauf von Weg und Zeit: `crates/buehne/src/ride/mod.rs:36-37`, dagegen `crates/buehne/shaders/round.wgsl:5-6`
-- Wand und Tasse: `crates/buehne/src/ride/carriage.rs:39`, `crates/buehne/src/ride/carriage/table.rs:20`, dagegen `ride.wgsl:14-16`
-- Schild: `crates/buehne/src/ride/platform.rs:19`, dagegen `ride.wgsl:195`
-- Autos: `crates/buehne/src/ride/city.rs:81-99`, dagegen `crates/buehne/shaders/city.wgsl:193-207`
-- Oberflächen: `crates/buehne/src/ride/build.rs:57-78`, dagegen `ride.wgsl:198-229`
-- Vorbild: `crates/buehne/src/pass/water.rs:51`
+### 10. Die Seite „Jetzt“ ist von 465 auf 745 Zeilen gewachsen
+`NowTab.qml` zeigt Cover, Texte und Bedienung und verwaltet zugleich die Warteschlange: Ziehen, Entfernen, „Davor“, Sichern und Leeren. Seit dem letzten Audit haben 15 Änderungen die Datei berührt.
 
-### 11. Kleine Rechenhilfen baut fast jeder Modus selbst, die Zeitanzeige inzwischen sechsmal
-Behoben: #233
-Das letzte Audit nannte fünf Fassungen der Zeitanzeige „4:08“ und warnte, der nächste Modus baue die sechste. Das ist mit Block geschehen. Nur die Fassung des Players kennt Stunden: Ein Stück von 75 Minuten heißt im Player „1:15:00“, in Deck „75:00“. Die Fassungen runden auch verschieden.
+**Was es teurer macht:** jede Änderung an Player, Radio, DJ oder Warteschlange. Bis zur Grenze sind 55 Zeilen frei.
 
-Ebenso mehrfach vorhanden sind:
-- einen Wert in Grenzen halten: elfmal in Modi, dazu schon als gemeinsame Funktion in `visual.js:15` und `eq.js:54`; beim Beheben eine davon benutzen
-- zwei Farben mischen: viermal in Modi, dazu einmal bei den Liedtexten
-- ein Lied nach Kennung finden: viermal, dazu einmal in der gemeinsamen Grundseite
-- das Lied unter dem Mauszeiger finden: viermal
-- aus einer Kennung eine feste Farbe machen: zweimal
+**Vorschlag:** Die Kopfzeile der Warteschlange mit Umschalter, Sichern und Leeren wird eine eigene Datei, danach der Kopf mit Cover und Bedienung.
 
-**Was es teurer macht:** Jede Änderung an der Zeitanzeige betrifft sechs Dateien. Wer einen Modus schreibt, findet das Vorbild nicht oder keines und kopiert.
+**Aufwand:** mittel. **Risiko:** mittel, weil Tastaturfokus und Bildlauf daran hängen. Die Tests dafür sind da (`tst_now.qml`, `tst_now_past.qml`, `tst_tabkeys.qml`).
 
-**Vorschlag:** Eine Datei `time.js` für die Zeitanzeige und eine kleine Datei für Grenzen, Farbmischung und Suche, neben dem vorhandenen `labels.js`.
+**Beleg:** `crates/ui/qml/NowTab.qml:303-653` (Kopf), darin `:516-651` (Warteschlange); `:133-235` (Listenlogik)
 
-**Aufwand:** mittel, viele kleine Stellen; die Zeitanzeige allein ist klein. **Risiko:** gering. Die Anzeige einiger Modi ändert sich in Randfällen (Rundung, Stunden), das muss der PR nennen. Für die Zeitanzeige der Modi habe ich keinen Test gefunden; der käme zuerst.
+### 11. Was Fenster und Engine austauschen, ist zweimal von Hand beschrieben
+Die Bild-Elemente sind in C++ gebaut, die Engine in Rust. Die Liste der übergebenen Werte steht auf beiden Seiten und muss in Reihenfolge und Art gleich sein. Bei Milkdrop sind es 14 Werte. Kein Übersetzer und kein eigener Test vergleicht die Listen; nur Kommentare („The same layouts as in …“) verbinden sie. Der kleine Baustein für Texte steht viermal in C++, und der Kommentar auf der Rust-Seite nennt dafür eine Datei, in der er nicht steht.
 
-**Beleg** (unter `crates/ui/qml/`):
-- Zeitanzeige: `comingqueue.js:90`, `modes/BlockBoard.qml:34`, `modes/Deck.qml:89`, `modes/DieEine.qml:120`, `modes/Fahrzeit.qml:183`, `modes/Webstuhl.qml:227`
-- Grenzen: `modes/Bonsai.qml:83`, `modes/Bildhoeren.qml:66`, `Dirigent.qml:91`, `Echolot.qml:128`, `Flur.qml:92`, `Haut.qml:74`, `Schaerfe.qml:79`, `Sternbild.qml:115`, `Tusche.qml:89`, `Warp.qml:111`, `Wetter.qml:106`
-- Farben mischen: `modes/Echolot.qml:130`, `Garten.qml:90`, `Treppenhaus.qml:79`, `Wetter.qml:108`, `LyricsView.qml:62`
-- Lied nach Kennung: `modes/Bruecke.qml:130`, `Echolot.qml:134`, `Tusche.qml:91`, `Warp.qml:140`, `ModePage.qml:66`
-- Lied unter dem Zeiger: `modes/Bruecke.qml:117`, `Klangkarte.qml:373`, `Puls.qml:194`, `Wetter.qml:273`
-- Farbe aus Kennung: `modes/Schaerfe.qml:94`, `Webstuhl.qml:76`
+**Was es teurer macht:** jeden neuen Wert für Zug, Weltkugel oder Milkdrop. Zwei vertauschte Ja/Nein-Werte lassen sich übersetzen und wirken dann falsch.
 
-### 12. Taktanalysen werden zweimal fast gleich gebaut und abgelegt
-Behoben: #230
-klang analysiert den Takt eines ganzen Liedes und den Takt an Anfang und Ende für Übergänge. Beide Wege haben eigene Fassungen von drei Dingen: dem Ergebnis („Takt gefunden“ oder „nicht vertrauenswürdig, weil …“), der Vorbereitung und dem Ablegen auf der Platte. Die Wellenform legt ihre Werte auf eine dritte Art ab.
+**Vorschlag:** Den Textbaustein einmal in `vulkan_item.h` legen und die C++-Beschreibungen beim Bauen aus Rust erzeugen, oder wenigstens Größe und Lage der Werte beim Bauen vergleichen.
 
-**Was es teurer macht:** Änderungen an der Ablage, etwa eine Versionsnummer, damit alte Ergebnisse nach einer besseren Analyse verfallen. Sie wären an drei Stellen nötig. Vergisst man eine, benutzt klang dort weiter alte Werte.
+**Aufwand:** klein für Textbaustein und Vergleich, mittel für das Erzeugen. **Risiko:** gering.
 
-**Vorschlag:** Eine kleine gemeinsame Ablage „ein Ergebnis je Lied“ und ein gemeinsamer Ergebnistyp für beide Taktanalysen.
+**Beleg:** `crates/ui/src/milkdrop_item.cpp:8-10` und `crates/ui/src/stage/milk.rs:554`, `:573`; `train_ride.cpp:12-14` und `stage/train.rs:96-106`; `globe_item.cpp:14-16` und `stage/globe.rs:105-114`; `preset_folder.cpp:9-10` und `stage/folder.rs:11`; falscher Verweis `crates/ui/src/stage.rs:104`
 
-**Aufwand:** klein bis mittel. **Risiko:** gering. Raster und Wellenform haben Tests für Schreiben und Lesen. Für die Ablage der Übergänge fehlt ein solcher Test; er sollte zuerst kommen. Dateinamen und Format bleiben gleich.
+Auch vom zweiten Prüfer gefunden: Textform `crates/ui/src/globe_item.cpp:14`, `milkdrop_item.cpp:8`, `preset_folder.cpp:9`, `train_ride.cpp:12`, Gegenstück in `stage.rs` (`struct Utf8`); weitere Formen `milkdrop_item.cpp:9-10` neben `stage/milk.rs` (`Properties`, `Said`), `vulkan_item.h:13-15` neben `stage.rs`
 
-**Beleg:** `crates/player/src/grid.rs:14-68`, `crates/player/src/mixer.rs:126-132`, `:181-207`, `:261-276`, `crates/player/src/waveform.rs:12-30`.
+### 12. Eine vergessene Zuordnung beim Radio bliebe wieder stumm
+Das letzte Audit hatte Stellen bemängelt, die alles Unbekannte still übergehen (damals Fund 4). Mit dem Radio ist im Fenster eine neue entstanden: Stationen, Radios und Orte laufen durch einen Helfer, der am Ende „alles andere: nichts tun“ sagt.
 
-### 13. Der Kopfhörer-Hinweis wird in zehn Modi einzeln gezeichnet
-Behoben: #229
-Den Text liefert seit dem letzten Audit die gemeinsame Grundseite (Fund 5, behoben). Das Feld, das ihn zeigt, hat jeder der zehn Modi noch selbst: in fünf wortgleich, in zweien als dieselbe größere Fläche, in drei leicht abweichend.
+**Was es teurer macht:** die nächste Liste dieser Art. Trägt man sie in der Verteilung ein, aber nicht im Helfer, bleibt die Seite leer, ohne Meldung.
 
-**Was es teurer macht:** Soll der Hinweis anders aussehen, einen Knopf zu den Einstellungen bekommen oder sich wegklicken lassen, sind zehn Dateien zu ändern.
+**Vorschlag:** Diese vier Werte werden in der Leitung eine eigene Gruppe, wie es die drei vorhandenen schon sind. Dann prüft der Compiler die Vollständigkeit.
 
-**Vorschlag:** Ein kleiner Baustein `EarsHint.qml` neben der Grundseite. Der Modus bestimmt nur noch den Platz.
+**Aufwand:** klein. **Risiko:** gering.
 
-**Aufwand:** klein. **Risiko:** gering. Alle zehn Modi werden in Tests geladen, das Feld selbst prüft keiner; dazu Bildschirmfotos.
+**Beleg:** `crates/ui/src/app/updates.rs:103-119`; `crates/wire/src/message.rs` (`enum Page`)
 
-**Beleg** (unter `crates/ui/qml/modes/`):
-- wortgleich: `Echolot.qml:716`, `Flur.qml:461`, `Ouija.qml:571`, `Schaerfe.qml:441`, `Warp.qml:568`
-- größere Fläche: `Dirigent.qml:242-257`, `Lauschen.qml:245-260`
-- abweichend: `Klangkarte.qml:415`, `Pendel.qml:310`, `Treppenhaus.qml:369`
+### 13. Album- und Playlistseite haben Kopf und Liedknöpfe doppelt
+Der Seitenkopf mit Cover und Namen ist in beiden Dateien fast gleich. Die Knopfreihe je Lied (Herz, Hinzufügen, Playlist) steht wortgleich auf drei Seiten.
 
-### 14. Dasselbe Rauschen steht in 16 Grafikprogrammen
-Behoben: #235
-Feuer, Wasser, Stein, Himmel und Regen werden von kleinen Programmen auf der Grafikkarte gezeichnet. Sie brauchen ein Zufallsmuster. Die Formel dafür steht wortgleich in 16 Dateien, ihr Zufallskern in 22.
+**Was es teurer macht:** jeder neue Knopf an einem Lied und jede Änderung am Aussehen des Kopfs.
 
-**Was es teurer macht:** Zeigt das Muster auf einer Grafikkarte Streifen oder soll es schneller werden, sind 16 bis 22 Dateien zu ändern. Jedes neue Bild kopiert den Block noch einmal, zuletzt bei Block und Linie.
+**Vorschlag:** zwei kleine Bausteine, `SongActions.qml` und `PageHead.qml`.
 
-**Vorschlag:** Eine gemeinsame Datei `noise.glsl`, die die anderen einbinden. Qts Übersetzer enthält eine Unterstützung für solche Einbindungen; ob sie im Build ohne weitere Einstellung greift, ist vor dem Umbau an einer Datei zu prüfen.
+**Aufwand:** klein. **Risiko:** gering, alle drei Seiten haben Tests.
 
-**Aufwand:** klein bis mittel. **Risiko:** gering bei unveränderter Formel. Ein Fehler beim Übersetzen bricht den Build; dazu Bildschirmfotos vorher und nachher.
+**Beleg:** Knöpfe `crates/ui/qml/AlbumView.qml:114-125`, `PlaylistView.qml:84-95`, `ArtistView.qml:152-163`; Kopf `AlbumView.qml:168-196`, `PlaylistView.qml:196-224`
 
-**Beleg** (unter `crates/ui/qml/shaders/`):
-- Rauschen und Kern: `bohrkern-rock.frag:29`, `bruecke-stone.frag:25`, `bruecke-water.frag:25`, `dieeine-vinyl.frag:30`, `fenster-house.frag:33`, `fenster-night.frag:24`, `fenster-rain.frag:21`, `fenster-spill.frag:21`, `feuer-flame.frag:28`, `feuer-log.frag:23`, `garten-ground.frag:19`, `puff.frag:20`, `puls-field.frag:34`, `puls-heart.frag:25`, `satz-field.frag:28`, `sky.frag:23`
-- nur der Kern: `block-sky.frag:21`, `block-wall.frag:18`, `dieeine-cover.frag:17`, `fenster-lamp.frag:17`, `feuer-glow.frag:28`, `linie-land.frag:29`
-- Build: `crates/ui/build.rs:77-123`
+### 14. Die gemeinsamen Dateien der Zugfahrt kennen wieder einzelne Welten
+Die Küste brachte Regeln mit, die nun im gemeinsamen Teil stehen: wo Masten fehlen, wie der Bahnsteig am Meer aussieht, wo die Straße endet, wie dunkel das Bild entwickelt wird. Auch die Morgenstimmung der Küste läuft durch die Strecke aller Welten. Der PR der Küste änderte deshalb auch Stadt, Bahnsteig und Strecke.
 
-### 15. Die größte Datei der Engine baut Zeichenprogramme und leitet zugleich alle Zeichenschritte
-Behoben: #237
-`solid.rs` legt fest, wie feste Dinge und Figuren gezeichnet werden. Dieselbe Datei ruft auch Wolken, Wasser, Land und Schwärme an der richtigen Stelle auf. Jede dieser vier Arten ist dort in mehreren Funktionen eingetragen: anlegen, Qualität wechseln, vorbereiten, zeichnen, freigeben. Der Wegweiser in `ARCHITECTURE.md` nennt die Datei für eine neue Art von Ding nicht.
+**Was es teurer macht:** jede weitere Welt. Wer eine mit Wasser oder eigenem Boden baut, muss die Ausnahmen von Küste und Stadt verstehen und ergänzen. Der Wegweiser in `ARCHITECTURE.md` nennt diese Stellen nicht.
 
-**Was es teurer macht:** jede neue Art, die eine Welt oder die Weltkugel braucht. Bis zur Grenze von 800 Zeilen sind noch 61 frei.
+**Vorschlag:** Jede Welt sagt in ihrer eigenen Datei, was sie will (Masten ja/nein, Bahnsteig offen, Helligkeit, eigener Boden). Der gemeinsame Teil fragt nur noch diese Eigenschaften ab.
 
-**Vorschlag:** Die Zeichenprogramme für Dinge und Figuren ziehen unverändert in eine eigene Datei, die Leitung bleibt. Der Wegweiser nennt sie.
+**Aufwand:** mittel. **Risiko:** mittel. Für Übergänge und Sprünge gibt es Tests; zusätzlich Bilder vorher und nachher vergleichen. Am besten direkt vor der nächsten Welt.
 
-**Aufwand:** mittel, fast nur Verschieben, aber mehr als 100 bewegte Zeilen. **Risiko:** gering. Dinge, Figuren, Wasser, Wolken, Land und Schwärme haben Bildtests.
+**Beleg:** `crates/buehne/shaders/ride.wgsl:81`, `:94-95`, `:116`, `:200-203`; `crates/buehne/src/ride/mod.rs:215`, `:223`, `:287`, `:341`, `:360-364`; `crates/buehne/src/ride/track.rs:65`, `:98-100`, `:652-671`
 
-**Beleg:** Zeichenprogramme `crates/buehne/src/pass/solid.rs:24-42`, `solid.rs:99-309`; Leitung `solid.rs:343-739`; Wegweiser `ARCHITECTURE.md:118`
+### 15. Neue Maße stehen wieder doppelt in Programm und Grafikprogramm
+Das letzte Audit hat dafür einen Weg geschaffen: Rust schreibt die Maße in das Grafikprogramm. Neuere und übersehene Stellen nutzen ihn nicht:
+- die Küstenlinie, als ganze Formel
+- die Lage der Namen auf der Weltkugel
+- Lage und Form der Tischlampe, die sich in der Scheibe spiegelt
+- der Platz, den ein Bahnsteig freihält: 27, 27 und 24 Meter als bloße Zahlen
+- „Reichweite des Fadenkreuzes“: heißt auf beiden Seiten gleich, meint aber Verschiedenes (24 und 30)
 
-### 16. Jeder Test baut und löscht seinen Ordner selbst
-Behoben: #242
-Das stand in der letzten `AUDIT.md` unter „Kleineres“ und nicht zur Wahl. Es gilt weiter und ist gewachsen: Player, Dienst und Engine haben jetzt 55 solche Stellen in 40 Dateien, Oberfläche und Leitung weitere 8. Beim letzten Mal waren es zusammen 32.
+**Was es teurer macht:** Wer die Küste umformt, bekommt Gischt neben den Felsen. Wer die Lampe verschiebt, behält ihr Spiegelbild am alten Ort.
 
-**Was es teurer macht:** Änderungen am Ort der Testdateien. Wo erst am Ende aufgeräumt wird, bleibt der Ordner nach einem Fehlschlag liegen.
+**Vorschlag:** Die Zahlen auf dem vorhandenen Weg übergeben und eines der beiden Fadenkreuz-Maße umbenennen. Für die Küstenlinie gibt Rust die Faktoren der Formel mit.
 
-**Vorschlag:** Ein gemeinsamer Helfer legt den Ordner an und räumt ihn auch nach einem Fehlschlag weg.
+**Aufwand:** klein. **Risiko:** gering, die Werte bleiben gleich. Für die Namen prüft ein Test nur rechts und links.
 
-**Aufwand:** mittel wegen der vielen Stellen, aber in Schritten möglich. **Risiko:** sehr gering, nur Tests ändern sich.
+**Beleg:** `crates/buehne/src/ride/coast.rs:108` und `shaders/coast.wgsl:20`; `src/globe/labels.rs:128`, `:241` und `shaders/globe.wgsl:39`; `src/ride/carriage.rs:49`, `carriage/table.rs:118` und `shaders/ride.wgsl:296-298`; `ride.wgsl:114`, `coast.wgsl:46`, `mine.wgsl:33`; `src/globe/mod.rs:43` und `globe.wgsl:9`
 
-**Beleg:** zum Beispiel `crates/player/src/grid.rs:74-88`, `crates/player/src/waveform.rs:38-45`, `crates/player/src/settings.rs:466`; alle Stellen findet die Suche nach `env::temp_dir`.
+### 16. Ein großer Teil der Engine wird von klang nicht benutzt
+Wolken, Land mit Pflanzen, Schwärme, Figuren, Szenenwechsel und das Greifen mit Maus und Hand sind gebaut und getestet, aber keine Szene des Players benutzt sie. Das sind gut 8.000 von 28.500 Zeilen, dazu gut 8.000 Zeilen Tests und Beispiele. Das letzte Audit nannte das einen Vorrat, auch für die Weltkugel. Die Weltkugel ist jetzt da und braucht nichts davon; nur das Wasser fand mit der Küste einen Nutzer.
 
-### 17. Vier Beispielprogramme enthalten denselben Ablauf
-Behoben: #234
-Die Programme, die Wolken, Wasser, Schwärme und Land als Bilder ausgeben und ihre Kosten messen, haben denselben Ablauf: Lied abspielen, Bilder machen, Bögen speichern, Aufruf lesen. Bei Wolken und Wasser sind 202 von 217 Zeilen gleich. Eine gemeinsame Datei gibt es schon, sie enthält aber nur einen kleinen Teil davon.
+**Was es teurer macht:** jeden Umbau an den Zeichenschritten. Die Leitung muss alle Arten mitführen, und ihre Tests laufen jedes Mal mit.
 
-**Was es teurer macht:** Jede Änderung an der Bedienung der Engine muss in allen vier Programmen nachgezogen werden. Das nächste Beispiel wird die fünfte Kopie.
+**Vorschlag:** Der Eigentümer entscheidet je Art: Welche geplante Welt oder welches Vorhaben braucht sie? Was keinen Namen bekommt, wird entfernt; die Git-Geschichte behält es.
 
-**Vorschlag:** Der gemeinsame Ablauf zieht in die vorhandene Datei. Jedes Beispiel nennt nur noch seine Szenen und die Zeiten, die es ausgibt.
+**Aufwand:** mittel, je Art ein PR. **Risiko:** gering, der Compiler findet Reste.
 
-**Aufwand:** mittel. **Risiko:** sehr gering, der Player ist nicht betroffen.
+**Beleg:** Einzige Szenen des Players: `crates/buehne/src/ride/mod.rs:277`, `crates/buehne/src/globe/mod.rs:252`; ungenutzt `src/land.rs`, `src/pass/land.rs`, `src/pass/cloud.rs`, `src/pass/flock.rs`, `src/model/`, `src/stage/change.rs`, `src/glide.rs`, `src/hands.rs`; Leitung `src/pass/painter.rs:34-52`
 
-**Beleg:** `crates/buehne/examples/clouds.rs:36-217`, `water.rs:36-217`, `swarm.rs:38-205`, `land.rs:39-309`; gemeinsame Datei `crates/buehne/examples/shared/small.rs`
+### 17. Milkdrops Datei fürs Fenster tut drei Dinge
+Sie entscheidet, welches von mehreren Bildern führt, zeichnet und kopiert die Bilder und enthält die Schnittstelle zu C++. Wer führt, wird außerdem an zwei Orten entschieden: zwischen den Fenstern in der Oberfläche, innerhalb eines Fensters hier. Die Liste der Zustände steht dreimal, einmal mit anderem Namen für denselben Zustand (`Resting` und `Starting`).
+
+**Was es teurer macht:** jeden weiteren Ort, an dem Milkdrop erscheint. Diese Datei und ihre Nachbardatei `dance.rs` wurden seit dem letzten Audit je siebenmal geändert, so oft wie kaum etwas in diesem Teil.
+
+**Vorschlag:** Die Wahl des führenden Bildes in eine eigene Datei ohne Grafikkarte ziehen, die Schnittstelle in eine zweite, und den Zustand überall gleich nennen.
+
+**Aufwand:** mittel, meist Verschieben. **Risiko:** gering bis mittel; es gibt viele Tests, auch mit zufälligen Abläufen.
+
+**Beleg:** `crates/ui/src/stage/milk.rs:329` (`lead`), ab `:554` Schnittstelle; `crates/ui/qml/MilkdropState.qml` (`leader`), `MilkdropDisplay.qml:23`, `:54`; `crates/ui/src/milkdrop_item.h:55`; `crates/ui/src/stage/dance.rs` (`Status`)
+
+### 18. Zug und Weltkugel führen dieselbe Buchhaltung je selbst
+Beide merken sich, wann das letzte Bild kam, wie lange es dauerte, wie viele es waren und ob ein neues fällig ist. Mehrere Funktionen dafür sind wortgleich.
+
+**Was es teurer macht:** die dritte Szene, die alles noch einmal abschreibt, und jede Änderung am Ruhen des Bildes.
+
+**Vorschlag:** Ein kleiner gemeinsamer Baustein hält diese Werte; die Szene liefert nur, was sie zeigt.
+
+**Aufwand:** klein. **Risiko:** gering, das Ruhen des Zuges ist getestet. Kann bis zur dritten Szene warten.
+
+**Beleg:** `crates/ui/src/stage/train.rs:61-72` und `stage/globe.rs:70-81`; `crates/ui/src/journey.rs:24-27`, `:265` und `crates/ui/src/atlas.rs:35-39`, `:326`
+
+### 19. Das Lesen von der Grafikkarte ist dreimal gebaut
+Bühne und Milkdrop messen beide, wie lange ein Bild dauert, mit fast gleichem Code. Milkdrop fragt nach demselben Muster zusätzlich, ob ein Bild schwarz ist.
+
+**Was es teurer macht:** eine Korrektur für eine bestimmte Karte oder eine neue Fassung der Grafikbibliothek, an drei Stellen.
+
+**Vorschlag:** Innerhalb von Milkdrop die zwei Stellen zusammenlegen. Die dritte in der Bühne darf bleiben, weil sich beide laut `ARCHITECTURE.md` nicht kennen sollen.
+
+**Aufwand:** klein. **Risiko:** gering bis mittel, betrifft den Ausfall der Karte; dafür gibt es Tests.
+
+**Beleg:** `crates/milkdrop/src/pace.rs:56-160`, `crates/milkdrop/src/glance.rs:58`, `:165-200`, `crates/buehne/src/timer.rs:8-110`
+
+### 20. Ob die Demo läuft, entscheidet der Dienst an zwei Stellen
+Das Startprogramm liest den Schalter `--demo` und wählt danach die Verbindung zum Fenster. Der Kern liest den Schalter später selbst noch einmal und wählt danach die Bibliothek. Die erste Entscheidung wird nicht weitergereicht.
+
+**Was es teurer macht:** Wer die Demo anders startet oder den Schalter umbenennt, muss beide Stellen kennen. Vergisst er den Kern, öffnet die Demo die echte Bibliothek.
+
+**Vorschlag:** Die Entscheidung aus dem Startprogramm an den Kern weitergeben.
+
+**Aufwand:** klein. **Risiko:** gering, `crates/daemon/tests/process.rs` startet den echten Dienst mit der Demo.
+
+**Beleg:** `crates/daemon/src/main.rs:15`, `crates/daemon/src/listen.rs:55`, `crates/daemon/src/lib.rs:31`, `crates/daemon/src/core.rs:687-693`
+
+### 21. Der kleine Test-Server ist mehrfach gebaut
+Für Tests gibt es einen gemeinsamen Server, der Anfragen beantwortet. Navidrome-, AudioMuse- und Radio-Browser-Baustein benutzen ihn. Player und Dienst lesen Anfragen in mindestens vier Tests mit eigenem Code.
+
+**Was es teurer macht:** jeden neuen Test, der einen Server braucht.
+
+**Vorschlag:** Den gemeinsamen Server um „antwortet je nach Adresse“ erweitern und diese vier umstellen. Die Tests des Senderempfangs bleiben, sie brauchen einen endlosen Strom.
+
+**Aufwand:** klein bis mittel. **Risiko:** sehr gering, nur Tests.
+
+**Beleg:** gemeinsam `crates/http/src/testing.rs:31`; eigene `crates/player/src/source/tests.rs:65-82`, `crates/player/src/library/report_tests.rs:17`, `crates/player/tests/logging.rs:32`, `crates/daemon/src/core/way.rs:117-143`
 
 ### Kleineres
-- **Drei Werte, die niemand liest:** `crates/ui/qml/modes/Feuer.qml:32`, `Feuer.qml:59`, `crates/ui/qml/modes/Fenster.qml:33`. Einfach streichen.
-- **„Ist der Player da?“ steht zweimal gleich** in den Einstellungen: `crates/ui/qml/OutputRow.qml:38-39`, `crates/ui/qml/ExclusiveRow.qml:30-31`.
-- **Ein Kommentar ist veraltet:** Herzen gibt es auch für Künstler, `crates/ui/src/app.rs:368` nennt nur Lied und Album.
-- **Datum lesen, wieder doppelt:** Der Dienst zerlegt ein Datum selbst, obwohl der Player das schon kann (`crates/daemon/src/views.rs:534-539`, `crates/player/src/date.rs:33-43`).
-- **Irreführende Meldung:** Ist die Liste „Später hören“ nicht lesbar, steht im Protokoll „queue … not readable“ (`crates/player/src/keep.rs:131`, `:138`).
-- **Zufallsformel dreimal:** `crates/player/src/core/queue.rs:431-440`, `crates/player/src/chooser.rs:239-246`, `crates/player/src/demo/past.rs:58-65`.
-
-### Vorrat in der Bühne
-Rund ein Drittel der Engine (etwa 8.500 von 23.900 Zeilen) benutzt der Player heute nicht: Wolken, Wasser, Land, Schwärme, Figuren, Szenenwechsel, Greifen mit Maus und Hand. Sie sind Vorrat für Welten, Weltkugel und VR. Was davon am Ende keiner braucht, sollte wieder gehen.
-
-### Vor den kommenden Änderungen beachten
-- **Radio Browser:** Ein eigener Client passt in den Aufbau. Die Anbindung an `klang-http` und die Übersetzung der Fehler stehen heute in beiden Clients ähnlich (`crates/navidrome/src/http.rs:27-56`, `error.rs:71-79`; `crates/audiomuse/src/http.rs:34-60`, `error.rs:51-59`). Bei zweien ist das in Ordnung, weil sie verschieden senden. Beim dritten lohnt es sich, den gemeinsamen Teil herauszuziehen.
-- **`ARCHITECTURE.md:91`** erlaubt `klang-http` nur den „zwei Server-Clients“. Der PR für Radio Browser muss den Satz ändern.
-- **Namen:** „radio“ heißt im Code schon „ähnliche Lieder“, „station“ ein Ausschnitt der Bibliothek. Internetradio braucht von Anfang an ein anderes Wort.
+- **Datum lesen steht weiter doppelt:** `crates/daemon/src/views.rs:625`, `crates/player/src/date.rs:33`.
+- **Dieselbe Zufallsformel steht weiter dreimal:** `crates/player/src/core/queue.rs:667`, `chooser.rs:246`, `demo/past.rs:63`.
+- **Irreführende Meldung bleibt:** Auch bei „Später hören“ steht im Protokoll „queue … not readable“ (`crates/player/src/keep.rs:138`).
+- **Veralteter Kommentar:** `crates/ui/src/app/wired.rs:34` nennt `TroubleMessage.qml`, die Sätze stehen in `troubles.js`.
+- **`ARCHITECTURE.md:151`** verweist weiter auf Nummern des Audits vom 30.11.2026, die es dort nicht mehr gibt.
+- **Zeitanzeige, wieder eine eigene Fassung:** Die Uhr schreibt bei 75 Minuten „75:00“, der Player „1:15:00“ (`crates/ui/qml/ClockDisplay.qml:113-117` neben `time.js:6-14`).
+- **„Ist der Player da?“** steht weiter zweimal gleich (`OutputRow.qml:38-39`, `ExclusiveRow.qml:30-31`).
+- **Drei ungenutzte Werte** stehen noch da (`modes/Feuer.qml:32`, `:59`, `modes/Fenster.qml:33`).
+- **Der Taktschlag** (Wert springt auf 1 und fällt) ist in drei Modi gleich gebaut (`modes/Garten.qml:158-172`, `Bohrkern.qml:234-248`, `DieEine.qml:93-107`).
+- **Die Überblendung von 1,5 s** beim Verlassen und Öffnen eines Modus steht im Fenster viermal und im Dienst einmal (`Windows.qml:43`, `ShellWindow.qml:24`, `ModeBar.qml:59`, `PlayerPage.qml:328`; `crates/daemon/src/core/window.rs:13`).
+- **Veralteter Kommentar:** Herzen gibt es auch für Künstler (`crates/ui/src/app.rs:401`).
+- **„Motion“ heißt dreierlei:** zweimal „darf sich etwas bewegen“ (`ride/track.rs:84`, `atlas/motion.rs:29`), einmal „wie unruhig ist ein Preset“ (`milkdrop/src/shelf.rs:20`).
+- **Blick auf die Weltkugel doppelt:** Startblick und Grenzen stehen in Engine und Fenster, mit 88 und 85 Grad (`globe/mod.rs:52`, `atlas/motion.rs:14`).
+- **Kürzester Abstand auf der Strecke:** Die Küste hat dafür wieder eine eigene Rechnung (`coast.rs:98` neben `world.rs:124`).
+- **Bildformat DDS:** Der Download behält solche Dateien, Milkdrop liest sie nicht (`player/src/presets.rs:47`, `milkdrop/src/textures.rs:16`). Ob die Sammlung welche enthält, habe ich nicht geprüft.
 
 ### Dateien nahe der Grenze
-Kein Eintrag in der Bestandsliste, nur die Ausnahmen für die Skizzen und die Kante-Kopie.
-
-**Oberfläche**
-- `crates/ui/src/app.rs` (800): Fund 2.
-- `crates/ui/qml/modes/Sternbild.qml` (741): in Ordnung, die Zeichenschritte sind jetzt getrennt. Beim nächsten Wachsen das Zeichenfeld in eine eigene Datei legen, wie bei Echolot und Block.
-- `crates/ui/qml/modes/Echolot.qml` (728): in Ordnung.
-- `crates/ui/qml/modes/Theke.qml` (709): in Ordnung, Gespräch und Worte liegen schon in eigenen Dateien. Nächste Naht: „ruhiger / mehr Druck“ (`Theke.qml:247-320`).
-- `crates/ui/src/stage.rs` (668), `crates/ui/qml/modes/Deck.qml` (666), `crates/ui/qml/tests/tst_player.qml` (662), `crates/ui/qml/modes/Bonsai.qml` (660): kein Handlungsbedarf.
-- `crates/ui/qml/SettingsPage.qml` (621): in Ordnung, eine flache Liste von Zeilen. Wächst sie weiter, wird jede Karte eine eigene Datei.
-- `crates/ui/build.rs` (291): Jede QML-Datei wird von Hand eingetragen, deshalb haben 30 Commits seit dem 22.12. die Datei geändert. Ein Test meldet vergessene Einträge, daher kein Fund.
-
-**Bühne**
-- `crates/buehne/src/pass/solid.rs` (739): wird mit Fund 15 kürzer.
-- `crates/buehne/tests/xr.rs` (698), `tests/pictures.rs` (688), `tests/cloud.rs` (678), `tests/water.rs` (671): Tests, beim nächsten Wachsen nach Thema teilen.
-- `crates/buehne/examples/land/scenes.rs` (668), `examples/water/scenes.rs` (653): in Ordnung, Beschreibungen einzelner Beispielbilder.
-- `crates/ui/src/stage.rs` (668): wird mit Fund 1 geteilt.
-- `crates/buehne/src/model/load.rs` (654) und `crates/buehne/src/ride/track.rs` (640): in Ordnung, je eine Aufgabe.
-
-An der Grenze von 80 Zeilen je Funktion: `house` in `city.wgsl` (81), `Clouds::new` (80), `rails` in `mine.rs` (78), `pipeline` in `solid.rs` (77) und `Stage::lay` in `stage.rs` (76). `rails` baut Schienen und Loren in einem und lässt sich dort teilen.
-
-**Player, Dienst, Engine**
-
-| Datei | Zeilen | Einschätzung |
-|---|---|---|
-| `crates/player/src/settings.rs` | 798 | Fund 3 |
-| `crates/daemon/src/core/tests.rs` | 798 | Beim nächsten Test teilen; der Ordner `core/tests/` ist schon da. |
-| `crates/player/src/core/tests.rs` | 796 | Ebenso, neue Tests in `core/tests/`. |
-| `crates/player/src/core.rs` | 774 | Vor den Livestreams entlasten (Fund 5). |
-| `crates/navidrome/src/tests.rs` | 774 | Beim nächsten Wachsen nach Thema teilen. |
-| `crates/engine/src/behaviour.rs` | 768 | Testdatei, ebenso. |
-| `crates/daemon/src/core.rs` | 762 | Wird mit Fund 8 kürzer. |
-| `crates/engine/src/deck.rs` | 733 | Rund 200 Zeilen sind Tests (ab `:532`); bei Bedarf auslagern. |
-
-## Entscheidung
-Der Eigentümer hat am 27.12.2026 alle 17 Funde zum Beheben gewählt, und zwar bevor neue Funktionen begonnen werden. „Kleineres“ stand nicht zur Wahl.
+Über 700 Zeilen und oft geändert: `crates/ui/src/app.rs` (782, Fund 9), `crates/ui/qml/NowTab.qml` (745, Fund 10), `crates/player/src/runner.rs` (770, Fund 8), `crates/player/src/core.rs` (778), `crates/engine/src/decode.rs` (771). Die Testdateien `crates/player/src/core/tests.rs` (799), `crates/navidrome/src/tests.rs` (793) und `crates/buehne/tests/water.rs` (793) beim nächsten Test teilen.
 
 ## Sicherheit
-Entfällt: klang nimmt keine Verbindungen von anderen Geräten an. Es verbindet sich selbst mit den Servern, und Fenster und Dienst sprechen über einen Unix-Socket auf demselben Rechner.
+Entfällt nach der Regel, weil klang keine Verbindungen von anderen Geräten annimmt. Wegen der ersten Veröffentlichung trotzdem geprüft am 30.12.2026, Stand 1045f2d1: alle Eingänge (Unix-Socket, D-Bus, Antworten der Server, Radiosender, Mediendateien, Presets, Einstellungen), Geheimnisse in Dateien und Git-Geschichte, Auslieferung und Abhängigkeiten.
+
+Behoben: #323 (Bibliotheken mit bekannten Lücken).
 
 ## Seit dem letzten Audit
-Das letzte Audit (22.12.2026) hatte zehn Funde und einen Fehler. Alle elf sind behoben:
+Alle 17 Funde vom 27.12.2026 sind behoben (#225 bis #242) und halten am Code. Reste davon sind hier neu gemeldet: Fund 9 (damals 2), Fund 11 (damals 1), Fund 12 (damals 4), Fund 14 (damals 6) und Fund 15 (damals 10). Der damalige Hinweis „Vorrat in der Bühne“ ist jetzt Fund 16.
 
-| Fund damals | PR | Stand am Code |
-|---|---|---|
-| 1 Sichere Dateinamen | #123 | gemergt, nicht neu geprüft |
-| 2 Auswahlwörter | #132 | hält: Fenster `crates/wire/src/word.rs`, Dienst nimmt die feste Auswahl an (`crates/daemon/src/core/sleep.rs:13`, `repeat.rs:11`) |
-| 3 Was als Nächstes kommt | #126 | gemergt, nicht neu geprüft |
-| 4 Neue Art zu laden | #134 | hält; ein Rest ist Fund 4 oben |
-| 5 Kopfhörer-Hinweis, Lautheit | #129 | hält für Text und Rechnung (`crates/ui/qml/ModePage.qml:78-98`); das Zeichnen ist Fund 13 oben |
-| 6 „Kein Server eingerichtet“ | #128 | gemergt, nicht neu geprüft |
-| 7 Audiodatei durchlesen | #125 | gemergt, nicht neu geprüft |
-| 8 Tasten in einer Liste | #127 | hält im Player, nicht in der neuen Leiste (Fund 7 oben) |
-| 9 Zwei Serververbindungen | #131 | gemergt, nicht neu geprüft |
-| 10 Songtitel, lange Zeichenblöcke | #130 | hält: kein Block über 79 Zeilen |
-| Fehler: Herz in der Playlist | #124 | gemergt, nicht neu geprüft |
-
-Vom damaligen „Kleineres“:
-- **Zeitanzeige:** jetzt sechs statt fünf Fassungen (Fund 11 oben). Die drei ungenutzten Werte stehen noch da.
-- **Testordner:** 63 statt 32 Stellen (Fund 16 oben).
-- **Kalenderrechnen nur an einer Stelle:** gilt nicht mehr ganz, siehe „Kleineres“.
-- **Wetter rechnet Nähe selbst:** offen, unverändert klein (`crates/ui/qml/modes/Wetter.qml:112`, `:176-197`).
-- **Nummern in `ARCHITECTURE.md`:** offen. Zeile 126 verweist auf das Audit vom 30.11.2026, die Abweichungen darunter tragen keine Nummer.
-
-**Abgelehnte Funde:** keine. Die Kopien aus kopuz sind nicht gemeldet, weil der Eigentümer das in #63 entschieden hat.
+**Abgelehnt:** keine.
