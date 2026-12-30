@@ -32,7 +32,7 @@ after your system's language.
 - **Internet radios** kept on your Navidrome server, with the title the station names (no HLS).
 - **Milkdrop** visualizer, also full screen. klang ships no presets; it can download a
   collection after asking.
-- **Radio globe:** find radio stations of the world on a globe. Radio Browser is asked only
+- **Radio globe:** find radio stations of the world on a globe, search them, keep the good ones. Radio Browser is asked only
   after you agree; every station you listen to sees your IP address.
 
 ## What you need

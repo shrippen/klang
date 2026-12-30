@@ -18,7 +18,7 @@ library, for every day and with over 30 other ways of listening.
 - A DJ, off by default, puts guest songs into your queue, in six modes from Explorer to Bridge.
 - The internet radios of your Navidrome server, with the title the station names.
 - Milkdrop visualizations, also full screen.
-- Radio globe: find radio stations of the world on a globe. Radio Browser is asked only after you agree; every station you listen to sees your IP address.
+- Radio globe: find radio stations of the world on a globe, by search or at random, and keep the ones you like. Radio Browser is asked only after you agree; every station you listen to sees your IP address.
 
 #### Note
 
@@ -43,7 +43,7 @@ Navidrome-Sammlung, für jeden Tag und mit über 30 weiteren Arten zu hören.
 - Ein DJ, anfangs aus, setzt Gast-Songs in deine Schlange, in sechs Modi vom Entdecker bis zur Brücke.
 - Die Internetradios deines Navidrome-Servers, mit dem Titel, den der Sender nennt.
 - Milkdrop-Visualisierungen, auch als Vollbild.
-- Radio-Globus: Sender aus aller Welt auf einer Kugel finden. Radio Browser wird erst gefragt, wenn du zustimmst; jeder Sender, den du hörst, sieht deine IP-Adresse.
+- Radio-Globus: Sender aus aller Welt auf einer Kugel finden, auch per Suche oder Zufall, und die guten merken. Radio Browser wird erst gefragt, wenn du zustimmst; jeder Sender, den du hörst, sieht deine IP-Adresse.
 
 #### Hinweis
 
