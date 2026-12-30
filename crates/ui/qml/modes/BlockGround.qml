@@ -134,6 +134,7 @@ Item {
             }
         }
         Text {
+            textFormat: Text.PlainText
             anchors { top: parent.top; horizontalCenter: parent.horizontalCenter; topMargin: 4 * ground.u }
             text: ground.host.t("PLATTEN", "RECORDS")
             color: KanteStyle.stageLabelColor("cyan")

@@ -573,7 +573,7 @@ Kirigami.Page {
         text: Lang.t("Einstellungen", "Settings")
         focusPolicy: Qt.TabFocus
         Accessible.name: text
-        QQC2.ToolTip.text: text + " (" + Commands.keys("settings", Lang.t("de", "en")) + ")"
+        QQC2.ToolTip.text: KanteStyle.tipText(text + " (" + Commands.keys("settings", Lang.t("de", "en")) + ")")
         QQC2.ToolTip.visible: hovered
         onClicked: page.window.openSettings()
     }

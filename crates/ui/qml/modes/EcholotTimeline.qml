@@ -47,6 +47,7 @@ Item {
                 color: KanteStyle.mutedTextColor
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 x: -width / 2
                 y: axis.lineY + KanteStyle.unit(6)
                 text: parent.year
@@ -100,6 +101,7 @@ Item {
         color: KanteStyle.strongTextColor
     }
     QQC2.Label {
+        textFormat: Text.PlainText
         x: Math.max(0, Math.min(axis.width - width, axis.xOf(host.at) - width / 2))
         y: 0
         text: host.t("Du hörst in ", "You listen in ") + host.at

@@ -31,6 +31,7 @@ QQC2.AbstractButton {
         spacing: KanteStyle.unit(12)
 
         Text {
+            textFormat: Text.PlainText
             Layout.leftMargin: KanteStyle.unit(14)
             text: answer.number
             color: answer.lit ? answer.dark : answer.lamp

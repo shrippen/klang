@@ -34,6 +34,7 @@ Rectangle {
 
     QQC2.Label {
         id: words
+        textFormat: Text.PlainText
         anchors { fill: parent; leftMargin: hint.side; rightMargin: hint.side; topMargin: hint.above; bottomMargin: hint.below }
         text: hint.page.earsHint
         color: KanteStyle.mutedTextColor

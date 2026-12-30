@@ -652,3 +652,18 @@ fn a_relative_folder_variable_counts_as_unset() {
     assert_eq!(cache(None), Path::new("/home/ada/.cache/klang"));
     assert_eq!(cache(Some("/tmp/c")), Path::new("/tmp/c/klang"));
 }
+
+/// A log line with `{:?}` must not carry them.
+#[test]
+fn debug_shows_no_secret() {
+    let mut settings = Settings::default();
+    settings.navidrome.password = "hunter2".into();
+    settings.audiomuse.token = "t0ken".into();
+
+    let shown = format!("{settings:?}");
+    assert!(
+        !shown.contains("hunter2") && !shown.contains("t0ken"),
+        "{shown}"
+    );
+    assert!(shown.contains("***"), "{shown}");
+}

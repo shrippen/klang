@@ -595,6 +595,7 @@ ModePage {
 
             // The tool and the last thing that happened.
             Text {
+                textFormat: Text.PlainText
                 anchors { left: parent.left; top: parent.top; margins: page.margin; topMargin: page.headRoom }
                 text: KanteStyle.caps(page.shears ? page.t("Schere", "Shears") : page.t("Gießen", "Watering"), font)
                       + (page.note !== "" ? " · " + page.note : "")
@@ -636,6 +637,7 @@ ModePage {
                     onClicked: { page.fresh(); stage.forceActiveFocus() }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.t(page.cutIds.length + " Lieder abgeschnitten", page.cutIds.length + " songs cut")
                     color: KanteStyle.mutedTextColor

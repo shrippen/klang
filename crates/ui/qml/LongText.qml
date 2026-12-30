@@ -31,6 +31,7 @@ ColumnLayout {
         text: long.text
     }
     Kirigami.LinkButton {
+        textFormat: Text.PlainText
         objectName: long.name + "More"
         visible: body.truncated || long.open
         text: long.open ? Lang.t("weniger", "less") : Lang.t("mehr", "more")

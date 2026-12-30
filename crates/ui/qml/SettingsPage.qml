@@ -538,6 +538,7 @@ Kirigami.ScrollablePage {
                         ? page.t("Keine. In Intiface Central nach Geräten suchen lassen.", "None. Let Intiface Central scan for devices.")
                         : page.devices.map(function (d) { return d.name }).join(", ")
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         text: page.devices.length
                         color: KanteStyle.mutedTextColor
                     }
@@ -650,6 +651,7 @@ Kirigami.ScrollablePage {
                 onClicked: page.window.quit()
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "quitHint"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter

@@ -473,6 +473,7 @@ FocusScope {
                     pager: pager
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "sleepText"
                     visible: page.on && page.sleep.kind !== "off"
                     Layout.alignment: Qt.AlignHCenter
@@ -583,6 +584,7 @@ FocusScope {
                     }
                     QQC2.Label {
                         id: comingLabel
+                        textFormat: Text.PlainText
                         objectName: "comingText"
                         Layout.fillWidth: head.wraps
                         Layout.preferredHeight: head.wraps ? save.implicitHeight : implicitHeight
@@ -603,7 +605,7 @@ FocusScope {
                         visible: !page.showsPast && page.listed > 0
                         implicitWidth: save.implicitWidth
                         implicitHeight: save.implicitHeight
-                        QQC2.ToolTip.text: why
+                        QQC2.ToolTip.text: KanteStyle.tipText(why)
                         QQC2.ToolTip.visible: shown
                         HoverHandler { id: overSave }
 

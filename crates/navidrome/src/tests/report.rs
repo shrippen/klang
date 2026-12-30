@@ -24,7 +24,7 @@ fn a_playback_report_carries_no_scrobble() {
         position_s: 61.5,
         rate: 1.5,
     };
-    fake.client().report_playback(&playback, "geralt").unwrap();
+    fake.client().report_playback(&playback, "desk").unwrap();
     for (key, value) in [
         ("mediaId", "s-1"),
         ("mediaType", "song"),
@@ -32,7 +32,7 @@ fn a_playback_report_carries_no_scrobble() {
         ("state", "paused"),
         ("playbackRate", "1.5"),
         ("ignoreScrobble", "true"),
-        ("c", "klang (geralt)"),
+        ("c", "klang (desk)"),
     ] {
         assert_eq!(fake.param(key).as_deref(), Some(value), "{key}");
     }

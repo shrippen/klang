@@ -364,6 +364,7 @@ ModePage {
                             width: Math.min(KanteStyle.unit(130), stage.reach * 0.6,
                                             2 * (Math.min(seat.x, stage.width - seat.x) - page.margin))
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
@@ -372,6 +373,7 @@ ModePage {
                                 font.bold: seat.on
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 width: parent.width
                                 horizontalAlignment: Text.AlignHCenter
                                 elide: Text.ElideRight
@@ -445,6 +447,7 @@ ModePage {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         text: page.t("Takt ", "Beat ") + Math.round(page.conductedBpm) + " bpm"
                         color: stage.ink
                         font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize)
@@ -484,6 +487,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.chosen >= 0 ? page.seats[page.chosen].song.title : page.t("Der Taktstock ruht", "The baton rests")
                 elide: Text.ElideRight
@@ -491,6 +495,7 @@ ModePage {
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.6)
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.chosen >= 0
                     ? page.seats[page.chosen].song.artist + " · " + Math.round(page.levels[page.chosen] * 100) + " %"
@@ -500,6 +505,7 @@ ModePage {
                 color: KanteStyle.mutedTextColor
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t("Dein Strich zeigt den Takt; die Stücke behalten ihr Tempo.",
                              "Your stroke shows a beat; the songs keep their tempo.")

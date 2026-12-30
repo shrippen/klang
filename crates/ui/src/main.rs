@@ -24,6 +24,8 @@ mod fakeapp_test;
 #[cfg(test)]
 mod globe_test;
 #[cfg(test)]
+mod plain_test;
+#[cfg(test)]
 mod scroll_test;
 #[cfg(test)]
 mod stage_test;

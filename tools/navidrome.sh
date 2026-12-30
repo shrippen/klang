@@ -186,9 +186,9 @@ device_tests() {
             KLANG_TEST_NAVIDROME_URL="$URL" \
             KLANG_TEST_NAVIDROME_USER="$USER_NAME" \
             KLANG_TEST_NAVIDROME_PASSWORD="$PASSWORD"
-        device_part a geralt-a "${run[@]}"
-        device_part b geralt-b "${run[@]}"
-        device_part back geralt-a "${run[@]}"
+        device_part a desk-a "${run[@]}"
+        device_part b desk-b "${run[@]}"
+        device_part back desk-a "${run[@]}"
     )
     rm -rf "${dir:?}"
 }

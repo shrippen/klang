@@ -32,13 +32,13 @@ fn saving_names_the_device_and_the_place_in_ms() {
     let client = fake.client();
     let ids = ["s-1".to_string(), "s-2".to_string()];
     client
-        .save_play_queue(&ids, Some("s-2"), 63.5, "geralt")
+        .save_play_queue(&ids, Some("s-2"), 63.5, "desk")
         .unwrap();
 
     assert_eq!(fake.params("id"), ["s-1", "s-2"]);
     assert_eq!(fake.param("current").as_deref(), Some("s-2"));
     assert_eq!(fake.param("position").as_deref(), Some("63500"));
-    assert_eq!(fake.params("c"), ["klang (geralt)"]);
+    assert_eq!(fake.params("c"), ["klang (desk)"]);
 
     // Every other call stays plain "klang".
     client.ping().unwrap();

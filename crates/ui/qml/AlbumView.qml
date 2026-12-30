@@ -314,6 +314,7 @@ Item {
             }
         }
         Kirigami.LinkButton {
+            textFormat: Text.PlainText
             objectName: "creditsMore"
             visible: view.credits.length > sizes.creditRows
             text: view.creditsOpen ? Lang.t("weniger", "less") : Lang.t("mehr", "more")

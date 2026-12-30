@@ -335,6 +335,7 @@ ModePage {
                 spacing: Kirigami.Units.smallSpacing / 2
 
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
@@ -346,6 +347,7 @@ ModePage {
                     font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.8)
                 }
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
@@ -434,6 +436,7 @@ ModePage {
             spacing: 0
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: KanteStyle.caps(log.modelData.name, font)
                 color: log.free ? KanteStyle.textColor : KanteStyle.mutedTextColor
@@ -441,6 +444,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: log.phase === "ash" ? page.t("Asche", "Ash")
                     : log.phase === "burning" ? page.t("brennt", "burning")

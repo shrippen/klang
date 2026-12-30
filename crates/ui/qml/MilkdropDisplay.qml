@@ -230,6 +230,7 @@ Item {
     }
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "milkWord"
         anchors.centerIn: parent
         visible: square.previews && !square.wanted
@@ -313,6 +314,7 @@ Item {
                 }
                 QQC2.Label {
                     id: dampWord
+                    textFormat: Text.PlainText
                     text: Lang.t("Blitze dämpfen", "Soften flashes")
                 }
             }

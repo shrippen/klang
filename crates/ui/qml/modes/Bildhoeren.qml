@@ -345,6 +345,7 @@ ModePage {
 
             // Colours were found but none got a song: say why.
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 visible: page.colours.length > 0 && page.swatches.length === 0
                 text: !page.app.muse
@@ -355,6 +356,7 @@ ModePage {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 visible: page.note !== ""
                 text: page.note
@@ -372,6 +374,7 @@ ModePage {
                 ]
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t("Das Foto wird nur hier gelesen: nichts wird gesendet oder gespeichert.", "The photo is read here only: nothing is sent or stored.")
                 color: KanteStyle.mutedTextColor
@@ -425,6 +428,7 @@ ModePage {
             y: patch.height + Kirigami.Units.smallSpacing
             width: parent.width - Kirigami.Units.smallSpacing * 2
             QQC2.Label {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: swatch.index + 1 + " · " + swatch.modelData.song.title
                 color: KanteStyle.textColor
@@ -432,6 +436,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: "v " + swatch.modelData.v.toFixed(2) + " · e " + swatch.modelData.e.toFixed(2)
                 color: KanteStyle.mutedTextColor

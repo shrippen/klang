@@ -86,6 +86,7 @@ Item {
                 color: modelData === 0 ? KanteStyle.frameColor : KanteStyle.ruleColor
             }
             Text {
+                textFormat: Text.PlainText
                 x: graph.padLeft - width - KanteStyle.unit(6)
                 y: graph.yOf(modelData) - height / 2
                 text: (modelData > 0 ? "+" : "") + modelData
@@ -106,6 +107,7 @@ Item {
                 color: KanteStyle.ruleColor
             }
             Text {
+                textFormat: Text.PlainText
                 x: Math.min(graph.width - width, graph.xOf(modelData) - width / 2)
                 y: graph.handle / 2 + graph.plotH + KanteStyle.unit(6)
                 text: graph.axisText(modelData)
@@ -115,6 +117,7 @@ Item {
         }
     }
     Text {
+        textFormat: Text.PlainText
         objectName: "hzTitle"
         x: graph.padLeft + (graph.plotW - width) / 2
         y: graph.height - height
@@ -123,6 +126,7 @@ Item {
         font: KanteStyle.smallFont
     }
     Text {
+        textFormat: Text.PlainText
         objectName: "dbTitle"
         x: -width / 2 + height / 2
         y: graph.handle / 2 + (graph.plotH - height) / 2

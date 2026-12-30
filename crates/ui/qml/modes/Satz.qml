@@ -443,6 +443,7 @@ ModePage {
 
     // The small mono caption over a sentence.
     component Label: QQC2.Label {
+        textFormat: Text.PlainText
         color: page.inkColor
         font.family: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize).family
         font.pointSize: Kirigami.Theme.smallFont.pointSize
@@ -463,6 +464,7 @@ ModePage {
             implicitHeight: text.implicitHeight
             Text {
                 id: text
+                textFormat: Text.PlainText
                 y: page.breath(parent.parent.index)
                 text: parent.parent.modelData.text
                 color: page.inkColor
@@ -507,6 +509,7 @@ ModePage {
 
                     Text {
                         id: label
+                        textFormat: Text.PlainText
                         text: gap.shown
                         color: page.gapColor
                         font: page.sentenceFont(true)
@@ -527,6 +530,7 @@ ModePage {
                     }
                 }
                 Text {
+                    textFormat: Text.PlainText
                     text: gap.token.after
                     color: page.inkColor
                     font: page.sentenceFont(false)
@@ -581,6 +585,7 @@ ModePage {
 
         Text {
             id: plain
+            textFormat: Text.PlainText
             visible: !piece.isSong
             text: typeof piece.modelData === "string" ? piece.modelData : ""
             color: page.inkColor
@@ -617,6 +622,7 @@ ModePage {
 
                     Text {
                         id: titleText
+                        textFormat: Text.PlainText
                         anchors.centerIn: parent
                         width: Math.min(implicitWidth, parent.width - KanteStyle.unit(12))
                         text: piece.track ? piece.track.title : ""
@@ -629,6 +635,7 @@ ModePage {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 text: piece.track ? page.t("von ", "by ") + piece.track.artist + piece.modelData.tail : ""
                 color: page.inkColor
                 font: answerFont()

@@ -185,6 +185,7 @@ Item {
         rejectText: Lang.t("Behalten", "Keep")
         onAccepted: view.send(view.app.deletePlaylist(view.playlistId), true)
         QQC2.Label {
+            textFormat: Text.PlainText
             width: parent ? parent.width : implicitWidth
             wrapMode: Text.Wrap
             text: Lang.t("„%1“ wird vom Server gelöscht.", "“%1” is deleted from the server.")
@@ -223,6 +224,7 @@ Item {
                     text: view.playlist.name || ""
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "comment"
                     Layout.fillWidth: true
                     visible: text !== ""
@@ -230,6 +232,7 @@ Item {
                     text: view.playlist.comment || ""
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "facts"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
