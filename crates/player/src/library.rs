@@ -22,12 +22,15 @@ use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
     Markable, Playback, Playlist, Scrobble, Song,
 };
-use klang_radiobrowser::Directory as RadioDirectory;
+use klang_radiobrowser::{
+    Directory as RadioDirectory, Place as RadioPlace, Station as RadioStation,
+};
 use klang_smartmix::SongBeats;
 
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound};
 use crate::core::Wish;
+use crate::favourites::{self, Favourites, KeptStation};
 use crate::grid;
 use crate::history::{self, Heard, YearShare};
 use crate::keep;
@@ -98,6 +101,7 @@ pub struct Library {
     grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
     later: Arc<Later>,
+    favourites: Arc<Favourites>,
     radios: Arc<Radios>,
     /// How files are fetched from now on; shared by every clone.
     delivery: Arc<Mutex<Delivery>>,
@@ -157,6 +161,7 @@ impl Library {
             waves: Arc::new(wave_dir),
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
+            favourites: Arc::new(Favourites::open(history.with_file_name(favourites::FILE))),
             history: Arc::new(history),
             radios: Arc::new(Radios::browser(radios::file(cache))),
             delivery: Arc::default(),
@@ -266,6 +271,20 @@ impl Library {
 
         let records = self.radios.records(age, &allowed)?;
         Ok(RadioDirectory::arrange(records))
+    }
+
+    /// The stations of the world's radios the person keeps, newest first.
+    pub fn kept_stations(&self) -> Vec<KeptStation> {
+        self.favourites.kept()
+    }
+
+    /// Keeps a station of the list, at its place.
+    pub fn keep_station(&self, station: &RadioStation, place: &RadioPlace) {
+        self.favourites.keep(station, place);
+    }
+
+    pub fn drop_station(&self, id: &str) {
+        self.favourites.forget(id);
     }
 
     /// The internet radio stations of the server.

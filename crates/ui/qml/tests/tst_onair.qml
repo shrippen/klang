@@ -80,7 +80,7 @@ Item {
         }
         function sent(t) {
             return t.app.calls.map(function (c) { return (c.kind + " " + c.args.join(" ")).trim() })
-                .filter(function (c) { return !/^(cover|load|watch|unwatch)/.test(c) && c !== "radios" && c !== "stations" })
+                .filter(function (c) { return !/^(cover|load|watch|unwatch)/.test(c) && c !== "radios" && c !== "stations" && c !== "kept" })
         }
 
         function test_the_radios_are_asked_for_with_the_tab() {

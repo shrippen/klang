@@ -111,7 +111,14 @@ impl Atlas {
         }
     }
 
-    /// The station `id`, and the id of its place.
+    /// Reads the list now unless one is at hand; without it nothing is lost but the look-up.
+    pub(super) fn warm(&self, library: &Library, settings: &SettingsCell, age: RadioAge) {
+        if let Err(Refusal::Why(why)) = self.get(library, settings, age) {
+            log::info!("no radio list to look the kept stations up in: {why}");
+        }
+    }
+
+    /// The station `id`, which may be one of its other ids, and the id of its place.
     pub(super) fn station(
         &self,
         library: &Library,
@@ -120,7 +127,8 @@ impl Atlas {
         id: &str,
     ) -> Result<(RadioStation, String), Refusal> {
         let directory = self.get(library, settings, age)?;
-        let found = directory.stations.iter().find(|station| station.id == id);
+        let is = |station: &&RadioStation| station.id == id || station.also.iter().any(|a| a == id);
+        let found = directory.stations.iter().find(is);
         let station = found.ok_or_else(|| Refusal::Why("no such station".into()))?;
         let place = directory.places[station.place].id.clone();
         Ok((station.clone(), place))
@@ -130,6 +138,12 @@ impl Atlas {
 impl Core {
     pub(super) fn consented(&self) -> bool {
         self.settings.get().radio_browser
+    }
+
+    /// The list at hand, with the yes only.
+    pub(super) fn listed_now(&self) -> Option<Arc<RadioDirectory>> {
+        let list = self.atlas.kept().clone();
+        list.filter(|_| self.consented())
     }
 
     /// A load of `kind` that ends at once for want of the yes, server or no server.

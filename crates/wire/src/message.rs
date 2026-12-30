@@ -100,6 +100,13 @@ pub enum Command {
     UnnoteLater {
         id: String,
     },
+    /// Keeps a station of the list of the world's radios.
+    KeepStation {
+        id: String,
+    },
+    DropStation {
+        id: String,
+    },
     Play(Play),
     Transport(Transport),
     Queue(Change),
@@ -380,6 +387,8 @@ pub enum Endless {
     FindPlaces {
         text: String,
     },
+    /// The stations the person keeps.
+    KeptStations,
 }
 
 impl Endless {
@@ -393,6 +402,7 @@ impl Endless {
             Endless::Places => Kind::Places,
             Endless::Place { .. } => Kind::Place,
             Endless::FindPlaces { .. } => Kind::FindPlaces,
+            Endless::KeptStations => Kind::Kept,
         }
     }
 }
@@ -587,6 +597,8 @@ pub enum Page {
     Place,
     /// What `FindPlaces` found.
     PlaceHits,
+    /// The stations kept.
+    Kept,
 }
 
 /// How the music sounds now.

@@ -180,3 +180,21 @@ fn a_places_stations_come_busiest_first() {
         .collect();
     assert_eq!(order, ["b", "c", "a"]);
 }
+
+/// Which entry gives the id may change with the clicks: the others are named too.
+#[test]
+fn a_station_names_its_other_entries() {
+    let entry = |id: &str, clicks: u32| {
+        let mut record = station(id, "Hafenfunk");
+        record.url = "https://radio.invalid/hafen".into();
+        record.clicks = clicks;
+        record
+    };
+    let directory = crate::Directory::arrange(vec![entry("a", 1), entry("b", 9), entry("c", 3)]);
+
+    let [only] = &directory.stations[..] else {
+        panic!("{:?}", directory.stations);
+    };
+    assert_eq!(only.id, "b");
+    assert_eq!(only.also, ["a", "c"]);
+}

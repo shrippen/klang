@@ -15,6 +15,9 @@ pub enum Wire {
 pub struct Station {
     /// Radio Browser's `stationuuid`.
     pub id: String,
+    /// The ids of the other entries of the list that are this station. Which of them is
+    /// `id` may change when the list is renewed.
+    pub also: Vec<String>,
     pub name: String,
     pub url: String,
     pub wire: Wire,

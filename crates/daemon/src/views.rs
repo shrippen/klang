@@ -12,7 +12,8 @@ use klang_player::{
     What, days_from_civil, today,
 };
 use klang_player::{
-    RadioDirectory, RadioFound, RadioKind, RadioOrigin, RadioPlace, RadioStation, RadioWire,
+    KeptStation, RadioDirectory, RadioFound, RadioKind, RadioOrigin, RadioPlace, RadioStation,
+    RadioWire,
 };
 use serde_json::{Value, json};
 
@@ -475,6 +476,39 @@ pub(crate) fn place_hits(directory: &RadioDirectory, text: &str, found: &RadioFo
     };
     let stations: Vec<Value> = found.stations.iter().map(station).collect();
     json!({"text": text, "places": places.collect::<Vec<_>>(), "stations": stations})
+}
+
+/// [{id, kept, name, placeId, place, country, gone}] as `kept` has them. Against `list` a
+/// station takes the names and ids of now, `kept` stays the id it is dropped by; one the
+/// list no longer has is `gone`. Without a list the file's names stand.
+pub(crate) fn kept(kept: &[KeptStation], list: Option<&RadioDirectory>, lang: Lang) -> Value {
+    let german = lang == Lang::German;
+    let row = |kept: &KeptStation| {
+        let place = kept.place_german.as_ref().filter(|_| german);
+        let mut row = json!({
+            "id": kept.id,
+            "kept": kept.id,
+            "name": kept.name,
+            "placeId": kept.place_id,
+            "place": place.unwrap_or(&kept.place),
+            "country": kept.country,
+            "gone": list.is_some(),
+        });
+        let is = |s: &&RadioStation| s.id == kept.id || s.also.contains(&kept.id);
+        let found = list.and_then(|list| list.stations.iter().find(is).map(|s| (list, s)));
+        if let Some((list, station)) = found {
+            let place = &list.places[station.place];
+            let name = place.german.as_ref().filter(|_| german);
+            row["id"] = json!(station.id);
+            row["name"] = json!(station.name);
+            row["placeId"] = json!(place.id);
+            row["place"] = json!(name.unwrap_or(&place.name));
+            row["country"] = json!(place.country);
+            row["gone"] = json!(false);
+        }
+        row
+    };
+    Value::from(kept.iter().map(row).collect::<Vec<_>>())
 }
 
 /// {id, name, cover, homePage, state, title, song, why, station, placeId}; `why` is "" while all is well.

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Kante
 import ".."
+import "../kept.js" as Kept
 
 // The globe's side card, the way through it for keyboard and screen reader:
 //
@@ -9,8 +10,8 @@ import ".."
 //           Nordhafen  9 stations             Hafenfunk   MP3 · 128 kbit/s  ◄ on
 //           Südland    …                      Deichwelle  AAC
 //
-// With nothing typed every place, the busiest first; else what the service finds, places
-// before stations. One tab stop in the list, the arrows walk it.
+// With nothing typed the stations kept and then every place, the busiest first; else what the
+// service finds, places before stations. One tab stop in the list, the arrows walk it.
 KanteCard {
     id: panel
 
@@ -25,7 +26,10 @@ KanteCard {
         .map(function (id) { return page.named[id] })
         .filter(function (p) { return p !== undefined })
         .concat(hits.stations)
-    readonly property var rows: !finding ? page.held.stations : words === "" ? page.places : found
+    readonly property var rows: !finding ? page.held.stations
+        : words === "" ? page.kept.concat(page.places) : found
+    // The row that gets the focus once the one dropped is gone.
+    property int refocus: -1
 
     // Long enough that a word is typed before it is asked for.
     readonly property int typingMs: 200
@@ -91,7 +95,24 @@ KanteCard {
         return parts.filter(Boolean).join(" · ")
     }
 
+    // A station, not a place: it has a star.
+    function starred(row) {
+        return !finding || row.placeId !== undefined
+    }
+    function isKept(row) {
+        return Kept.find(page.kept, row.id) !== null
+    }
+    function keep(i) {
+        // Only there does the row leave with its star.
+        refocus = finding && words === "" ? i : -1
+        page.keep(rows[i].id)
+    }
+
     function about(row) {
+        if (row.kept !== undefined) {
+            var gone = row.gone ? page.t("Gibt es nicht mehr", "No longer exists") : ""
+            return [page.t("Gemerkt", "Kept"), row.place, gone].filter(Boolean).join(" · ")
+        }
         if (!finding) {
             return quality(row)
         }
@@ -111,6 +132,8 @@ KanteCard {
             if (page.sheet && !page.flat) {
                 page.back()
             }
+        } else if (row.gone) {
+            return
         } else if (row.placeId === undefined) {
             page.choose(row.id, "")
         } else {
@@ -279,11 +302,18 @@ KanteCard {
             Layout.fillHeight: true
             model: panel.rows
             Wheel { target: list }
+            onModelChanged: {
+                if (panel.refocus >= 0) {
+                    Qt.callLater(panel.focusRow, panel.refocus)
+                    panel.refocus = -1
+                }
+            }
             Accessible.role: Accessible.List
             Accessible.name: panel.finding ? panel.page.t("Orte und Sender", "Places and stations")
                                            : panel.page.t("Sender des Orts", "Stations of the place")
 
             delegate: KanteListRow {
+                id: entry
                 required property var modelData
                 required property int index
 
@@ -292,7 +322,7 @@ KanteCard {
                 text: modelData.name
                 subtitle: panel.about(modelData)
                 density: KanteListRow.Density.Comfortable
-                selected: !panel.finding && !!panel.page.listed && panel.page.listed.station === modelData.id
+                selected: !!panel.page.listed && panel.page.listed.station === modelData.id
                 activeFocusOnTab: index === ListView.view.currentIndex
                 onActiveFocusChanged: {
                     if (activeFocus) {
@@ -304,7 +334,27 @@ KanteCard {
                 Accessible.onPressAction: panel.take(index)
                 onClicked: panel.take(index)
                 Keys.onEnterPressed: panel.take(index)
-                Keys.onPressed: function (event) { event.accepted = panel.walk(event.key) }
+                Keys.onPressed: function (event) {
+                    if (event.key === Qt.Key_S && !event.modifiers) {
+                        // Not the station on the card, also on a place.
+                        if (panel.starred(modelData)) {
+                            panel.keep(index)
+                        }
+                        event.accepted = true
+                        return
+                    }
+                    event.accepted = panel.walk(event.key)
+                }
+                trailing: KeepButton {
+                    // Not `visible` itself for the width: the row hides what has none.
+                    readonly property bool wanted: panel.starred(entry.modelData)
+                    visible: wanted
+                    width: wanted ? implicitWidth : 0
+                    kept: panel.isKept(entry.modelData)
+                    // One Tab stop in the list: the star of the row the keys are on.
+                    focusPolicy: entry.activeFocusOnTab ? Qt.TabFocus : Qt.NoFocus
+                    onClicked: panel.keep(entry.index)
+                }
             }
         }
     }

@@ -106,6 +106,8 @@ pub mod qobject {
         #[qproperty(QString, places)]
         #[qproperty(QString, place)]
         #[qproperty(QString, place_hits, cxx_name = "placeHits")]
+        /// [{id, kept, name, placeId, place, country, gone}]: the stations kept, newest first.
+        #[qproperty(QString, kept)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -478,6 +480,21 @@ pub mod qobject {
         #[cxx_name = "findPlaces"]
         fn find_places(self: Pin<&mut KlangApp>, text: &QString) -> i32;
 
+        /// The stations kept into `kept`; without the yes as the file has them.
+        #[qinvokable]
+        #[cxx_name = "loadKept"]
+        fn load_kept(self: Pin<&mut KlangApp>) -> i32;
+
+        /// Keeps the station `id` of the list; `kept` follows.
+        #[qinvokable]
+        #[cxx_name = "keepStation"]
+        fn keep_station(self: Pin<&mut KlangApp>, id: &QString);
+
+        /// Drops a station kept, by its `kept`.
+        #[qinvokable]
+        #[cxx_name = "dropStation"]
+        fn drop_station(self: Pin<&mut KlangApp>, id: &QString);
+
         /// As `tuneLive`, for a station of `place`; `status.onAir` names it (`station`) and
         /// its place (`placeId`).
         #[qinvokable]
@@ -694,7 +711,7 @@ use std::pin::Pin;
 
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::QString;
-use klang_wire::{Collection, Command, Query, Reply, Window};
+use klang_wire::{Command, Query, Reply};
 
 use crate::link::Link;
 use state::KlangAppRust;
@@ -704,6 +721,7 @@ mod loads;
 mod marks;
 mod queue;
 mod samples;
+mod shell;
 mod sounds;
 mod state;
 mod transport;
@@ -736,57 +754,6 @@ impl qobject::KlangApp {
             Some(Reply::Text(text)) => QString::from(&text),
             Some(Reply::Json(json)) => QString::from(json.text()),
             _ => QString::from(none),
-        }
-    }
-
-    fn start(mut self: Pin<&mut Self>) {
-        self.as_mut().set_trouble(QString::default());
-        self.tell(Command::Start);
-    }
-
-    fn raised(self: Pin<&mut Self>) {
-        self.link().raised();
-    }
-
-    fn quit(self: Pin<&mut Self>) {
-        self.tell(Command::Quit);
-    }
-
-    fn reconnect(mut self: Pin<&mut Self>) {
-        self.as_mut().set_trouble(QString::default());
-        self.tell(Command::Reconnect);
-    }
-
-    fn connect_haptik(self: Pin<&mut Self>) {
-        self.tell(Command::ConnectHaptik);
-    }
-
-    fn fetch_presets(self: Pin<&mut Self>) {
-        self.tell(Command::Presets(Collection::Fetch));
-    }
-
-    fn stop_presets(self: Pin<&mut Self>) {
-        self.tell(Command::Presets(Collection::Stop));
-    }
-
-    fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {
-        QString::from(&self.link().cover(&s(id), size))
-    }
-
-    fn set_window_active(self: Pin<&mut Self>, active: bool) {
-        self.tell(Command::SetWindow(match active {
-            true => Window::Active,
-            false => Window::Inactive,
-        }));
-    }
-
-    fn set_window_mini(self: Pin<&mut Self>) {
-        self.tell(Command::SetWindow(Window::Mini));
-    }
-
-    fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {
-        if let Some(Reply::Json(json)) = self.as_mut().link().set_setting(s(key), s(value)) {
-            self.set_settings(QString::from(json.text()));
         }
     }
 }

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Kante
 import "../lang.js" as Lang
 import "../radio.js" as Radio
+import "../kept.js" as Kept
 
 // The place and its station: what plays where, to the next or the one before, and all of them.
 KanteCard {
@@ -77,6 +78,16 @@ KanteCard {
                 text: card.page.t("Nächster Sender", "Next station")
                 enabled: card.page.held.stations.length > 1
                 onClicked: card.page.step(1)
+            }
+            KanteButton {
+                readonly property bool kept: !!card.page.station
+                    && Kept.find(card.page.kept, card.page.station.id) !== null
+
+                objectName: "keep"
+                icon.name: kept ? "starred-symbolic" : "non-starred-symbolic"
+                text: kept ? card.page.t("Gemerkt", "Kept") : card.page.t("Merken", "Keep")
+                enabled: !!card.page.station
+                onClicked: card.page.keep(card.page.station.id)
             }
             KanteButton {
                 objectName: "allStations"

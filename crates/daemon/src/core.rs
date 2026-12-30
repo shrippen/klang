@@ -27,6 +27,7 @@ mod covers;
 mod handover;
 mod herald;
 mod history;
+mod kept;
 mod later;
 mod loads;
 mod marks;
@@ -510,6 +511,7 @@ impl Core {
 
         self.marks.loaded(ticket.id, &brought.said);
         self.remember_all(brought.songs);
+        let mut told = brought.told;
         match brought.then {
             Then::Nothing => {}
             Then::KeepSounds(sounds) => self.sounds = sounds,
@@ -531,8 +533,9 @@ impl Core {
                 self.with_player(|player| player.tune_listed_back(&station, place));
                 self.hold_back(ticket.id);
             }
+            Then::TellKept => told = Some(self.told_kept()),
         }
-        let mut updates: Vec<Update> = brought.told.into_iter().collect();
+        let mut updates: Vec<Update> = told.into_iter().collect();
         updates.push(tell::loaded(ticket, brought.outcome));
         updates
     }

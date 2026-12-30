@@ -25,6 +25,7 @@ plays on (`docs/SERVICE.md`).
 | `loadRadios()` | `radios`: the internet radios the server keeps, `[{id, name, cover, homePage}]`, never their addresses. Returns a load id (kind `radios`). |
 | `tuneLive(id)` | Plays the internet radio (below, "Internet radio"); the service asks the server for the list and takes the one with `id`. Returns a load id (kind `tune`; `failed` for an unknown id or without a server; a wish that failed is forgotten, it never starts later). The one on already goes on, also out of a pause. Only the last choice plays, as for `tune`. The stations tab and the command palette offer it. |
 | `loadPlaces()` | `places`: the places of the world's internet radios (below), `[{id, name, country, kind, lat, lon, stations}]`, the most stations first. `id` stays the same when the list is renewed; `name` is German for a German locale where the list knows it; `kind` `"town"` (a point: that town's) or `"area"` (only a country, state or region: `lat`, `lon` its middle); `stations` their number. Kind `places`, only the last one asked fills it. Without the setting `radio-browser` it is `failed` with `no-consent` (no `trouble`), and nothing goes out. |
+| `loadKept()`, `keepStation(id)`, `dropStation(id)` | `kept`: the stations of the world's radios the person keeps, newest first, `[{id, kept, name, placeId, place, country, gone}]`, never an address. `keepStation` takes a station's `id` out of the list at hand (nothing without one); `dropStation` takes `kept`, the id it is kept under, which after a renewal of the list may differ from `id`, the one it plays by now. `gone`: the list at hand has it no more. Without the setting `radio-browser` they are told as the file has them, none `gone`, and nothing goes out. `loadKept` reads the list on disk for them (asked for only where there is none) and returns a load id (kind `kept`); the other two tell `kept` at once. |
 | `loadPlace(id)` | `place`: `{id, stations: [{id, name, tags, codec, bitrate, secure}]}`, never addresses; encrypted stations (`secure`) first, each half the busiest first. `failed` for an unknown id and as `loadPlaces` without consent. Kind `place`, only the last one asked fills it. |
 | `findPlaces(text)` | `placeHits`: `{text, places: [id], stations: [{id, name, tags, codec, bitrate, secure, placeId}]}`, the places (by town or country) and stations (by name, genre, town or country) that hold every word of `text`, at most 50 of each, the busiest first. `empty` where nothing does; as `loadPlaces` without consent. Kind `findPlaces`, only the last one asked fills it. |
 | `tuneStation(id)` | As `tuneLive`, for a station of `place`; `status.onAir` (and `airWaits`) then name it in `station` (its id) and its place in `placeId`, both null for a server's radio. Returns a load id (kind `tune`; `failed` for an unknown id, or `no-consent`). |
@@ -156,6 +157,11 @@ band is unchanged and no other is its equal. Nothing that may hold a password or
 neither are tags on names, names that are no text, or comments, nor what stands in one section
 with them. An unknown number is written as YAML reads it (`1.10` becomes `1.1`); a number beyond 64 bits or a name
 twice loses everything unknown. The queue's files keep nothing unknown.
+
+The stations kept are in `stations.yaml` in klang's data folder (beside the listening log),
+readable by the owner only: `version: 1` and `stations`, newest first, each `{id, name,
+place-id, place, place-german, country}`, no address. What klang does not know there (fields, a
+higher version, entries it cannot read) stays when it writes.
 
 A file klang cannot read is set aside (`….yaml.unreadable`, a further one with its time in the
 name), never over one set aside before.
@@ -837,7 +843,10 @@ file with each step.
 
 The player's tab "Stations" (`StationsTab.qml`, `StationDial.qml`, names and places in `stations.js`): a knob with a pointer in a ring of detents, open below, grouped mixes, decades, moods; straight down is off. Drag round, wheel (a notch a detent, where the tab does not scroll), arrows, Home, End, or tap a detent or its name; it tunes 0.4 s after it rests. Enter and Space play or pause the station that runs, else tune at once. Other music turns it off. Names that would cover each other are left out (the chosen and the pointed one come first; its full name stands in the knob; decades are short, "90"). Tests: `tst_stations.qml`.
 
-Under the dial (from 700 units wide: beside it) stand the internet radios (`RadioList.qml`):
+Under the dial (from 700 units wide: beside it) stand the stations kept from the globe
+(`KeptList.qml`, only where there are any; a tap or Enter tunes in, on the one on it pauses or
+goes on; the star or `S` drops; without the yes to Radio Browser a note, and none plays; tests
+`tst_kept.qml`) and the internet radios (`RadioList.qml`):
 cover, name, the one on marked with its title and state. A tap or Enter tunes in; on the one
 on it pauses or goes on. They are asked for when the tab opens. The command palette lists them
 as "Internet radio: <name>". Above the list: "Tuning …", or why a station did not start, until another one gets going or
@@ -872,12 +881,17 @@ stands beside the globe, which moves over; below that it lies over it and goes o
 chosen. Without Vulkan the side card is the whole page: one line above the list says how the
 station is, and Esc in the search brings the mode's bar.
 
+A star keeps a station (`KeepButton.qml`): on the card, on every station row of the side card,
+and `S` (the station on the card, or the row the keys are on; Tab goes from a row to its star).
+The kept ones lead the side card's list while nothing is typed; one that is gone says so, does
+not play and leaves by its star. They also stand in the tab "Stations".
+
 The first view is the middle of the computer's time zone; in the south the town
 the zone is named after, if the list has it under that name (else 45° north of the zone's
 longitude). Later it is the last view (kept by the window). The mode shows no notice that an internet
 radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent`). Silent, it sounds the hiss of a receiver. The
-reduced-motion setting of the desktop stops glide, flight and breathing rings. Not yet: keeping stations. Tests: `tst_globus.qml`,
-`tst_globus_list.qml`, `tst_globus_wish.qml`, `atlas/tests.rs`, `globe_test.rs` (a real window).
+reduced-motion setting of the desktop stops glide, flight and breathing rings. Tests: `tst_globus.qml`,
+`tst_globus_list.qml`, `tst_globus_wish.qml`, `tst_kept.qml`, `atlas/tests.rs`, `globe_test.rs` (a real window).
 
 ## Booklet
 

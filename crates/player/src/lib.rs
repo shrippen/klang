@@ -17,6 +17,7 @@ mod core;
 mod date;
 #[cfg(feature = "demo")]
 mod demo;
+mod favourites;
 mod fetches;
 mod grid;
 pub mod history;
@@ -59,6 +60,7 @@ pub use core::{
     Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Tempo, Undo, What,
 };
 pub use date::{days_from_civil, today};
+pub use favourites::KeptStation;
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};

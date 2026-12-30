@@ -353,6 +353,12 @@ fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<
         let secure = station.best.url.starts_with("https://");
         out.push(Station {
             id: station.best.id.clone(),
+            also: station
+                .ids
+                .iter()
+                .filter(|&&id| id != station.best.id)
+                .map(|id| id.to_string())
+                .collect(),
             name: station.name.to_string(),
             url: station.best.url.clone(),
             wire: if secure { Wire::Secure } else { Wire::Plain },

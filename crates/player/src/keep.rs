@@ -24,6 +24,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::core::{Begun, Kept, Queue};
+use crate::favourites::Document;
 use crate::later::Noted;
 use crate::serverqueue::State;
 use crate::{history, settings};
@@ -112,6 +113,15 @@ pub(crate) fn read_list(file: &Path) -> Vec<Noted> {
 
 pub(crate) fn write_list(file: &Path, list: &[Noted]) {
     write(file, &list);
+}
+
+/// `stations.yaml`; none kept yet is empty.
+pub(crate) fn read_favourites(file: &Path) -> Document {
+    read(file).unwrap_or_default()
+}
+
+pub(crate) fn write_favourites(file: &Path, list: &Document) {
+    write(file, list);
 }
 
 /// What was kept of the server's queue; none yet is the default.

@@ -460,6 +460,7 @@ fn directory() -> RadioDirectory {
         stations: vec![0],
     });
     directory.stations.push(RadioStation {
+        also: Vec::new(),
         id: "u1".into(),
         name: "Harbour".into(),
         url: "https://radio.invalid/u1".into(),
@@ -508,6 +509,13 @@ fn hits_case() -> Case {
     let full = Ok(Brought::place_hits(&full, "u", &hit));
     let empty = Ok(Brought::place_hits(&empty, "u", &none));
     case(Kind::FindPlaces, full, empty, told)
+}
+
+/// Told by the core, as the list stands when it arrives.
+fn kept_case() -> Case {
+    let (full, empty) = (Ok(Brought::kept(1)), Ok(Brought::kept(0)));
+    let none = || serde_json::json!([]);
+    case(Kind::Kept, full, empty, told("kept", none(), none()))
 }
 
 #[test]
@@ -565,6 +573,7 @@ fn cases() -> Vec<Case> {
         places_case(),
         place_case(),
         hits_case(),
+        kept_case(),
     ];
     cases.extend(albums_cases());
     cases.extend(playlists_cases());

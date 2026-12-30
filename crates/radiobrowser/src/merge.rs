@@ -190,12 +190,15 @@ pub(crate) struct Merged<'a> {
     pub spot: Spot,
     pub name: &'a str,
     pub clicks: u32,
+    /// Of every entry, `best` among them.
+    pub ids: Vec<&'a str>,
     named_by: u32,
 }
 
 impl<'a> Merged<'a> {
     fn add(&mut self, record: &'a Record, spot: Spot) {
         self.clicks = self.clicks.saturating_add(record.clicks);
+        self.ids.push(&record.id);
         if worth(record) > worth(self.best) {
             self.best = record;
         }
@@ -270,6 +273,7 @@ pub(crate) fn merged(spotted: Vec<(&Record, Spot)>) -> Vec<Merged<'_>> {
                 spot,
                 name: bare_name(&record.name),
                 clicks: record.clicks,
+                ids: vec![&record.id],
                 named_by: record.clicks,
             }),
         }
