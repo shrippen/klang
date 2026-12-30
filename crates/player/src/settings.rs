@@ -385,12 +385,15 @@ impl Transcode {
     }
 }
 
-/// The colours of the style "own": which of them shows is the window's choice of style.
-/// Accent and tone are Kante's names; one it does not know shows as Kante's own. Anything
+/// The window's look: its style and the colours of the style "own".
+/// Style, accent and tone are the window's words (`theme.js`, Kante's names); one it does
+/// not know shows as Kante's own and stays as written. Anything
 /// else unknown here reads as the default, so a look never keeps the file from being read.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(from = "Loose")]
 pub struct Theme {
+    /// "system", "kante", "kante-light" or "own".
+    pub style: String,
     pub brightness: Brightness,
     /// Also what shows where the cover gives no colour.
     pub accent: String,
@@ -401,6 +404,7 @@ pub struct Theme {
 impl Default for Theme {
     fn default() -> Self {
         Theme {
+            style: "kante".into(),
             brightness: Brightness::Dark,
             accent: "yellow".into(),
             tone: "warm".into(),
@@ -443,6 +447,7 @@ impl From<Loose> for Theme {
             match key.as_str() {
                 "brightness" if text == "light" => theme.brightness = Brightness::Light,
                 "from" if text == "cover" => theme.from = AccentFrom::Cover,
+                "style" => theme.style = text,
                 "accent" => theme.accent = text,
                 "tone" => theme.tone = text,
                 _ => {}

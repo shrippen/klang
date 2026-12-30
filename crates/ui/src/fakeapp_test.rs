@@ -29,6 +29,7 @@ fn qml_type(rust: &str) -> &'static str {
         "f64" => "real",
         "i32" => "int",
         "bool" => "bool",
+        "QUrl" => "url",
         other => panic!("unknown property type {other}"),
     }
 }

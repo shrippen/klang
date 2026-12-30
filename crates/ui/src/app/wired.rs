@@ -76,11 +76,16 @@ enum Greeting {
     Ended,
 }
 
-pub(crate) fn meet() -> Meeting {
-    let world = match std::env::args().any(|arg| arg == DEMO_SWITCH) {
+/// The person's klang, or the demo's (`--demo`).
+pub(super) fn world() -> World {
+    match std::env::args().any(|arg| arg == DEMO_SWITCH) {
         true => World::Demo,
         false => World::Person,
-    };
+    }
+}
+
+pub(crate) fn meet() -> Meeting {
+    let world = world();
     let reached = klang_wire::socket(world).and_then(|socket| {
         let service = std::env::current_exe()?.with_file_name(SERVICE);
         reach(&socket, &service, world)

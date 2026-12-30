@@ -359,6 +359,7 @@ fn the_own_theme_is_kept_and_starts_dark_yellow_warm() {
         accent: "violet".into(),
         tone: "cool".into(),
         from: AccentFrom::Cover,
+        ..Theme::default()
     };
     set.save(&file, KeyStore::Memory).unwrap();
     let text = std::fs::read_to_string(&file).unwrap();
@@ -393,6 +394,19 @@ fn an_unknown_look_is_kantes_own_and_the_file_still_reads() {
         assert_eq!(read.theme, Theme::default(), "{theme}");
         assert!(!read.notify, "{theme}: the rest is read");
     }
+}
+
+// The style is the window's word, beside the colours of "own": kept even if unknown.
+#[test]
+fn the_style_is_a_word_and_stays_as_written() {
+    let (_dir, file) = file();
+    std::fs::write(&file, "theme: { style: neon, accent: red }\n").unwrap();
+    let mut read = Settings::load(&file, KeyStore::Memory).unwrap();
+    read.save(&file, KeyStore::Memory).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+
+    assert!(text.contains("style: neon"), "{text}");
+    assert!(text.contains("accent: red"), "{text}");
 }
 
 // The key as `docs/PLAYER.md` names it.

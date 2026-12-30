@@ -15,6 +15,8 @@ pub mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
     }
 
     extern "RustQt" {
@@ -115,6 +117,8 @@ pub mod qobject {
         #[qproperty(bool, muse)]
         /// A build with the demo; never a package.
         #[qproperty(bool, demo_build, cxx_name = "demoBuild")]
+        /// The file of the window's `Settings` objects (`memory.rs`).
+        #[qproperty(QUrl, memory_file, cxx_name = "memoryFile")]
         /// How each server answered the last connect: {navidrome, audiomuse, player}, each
         /// {state: checking|ok|off|failed, problem, detail}; haptik: {state: failed, problem}.
         #[qproperty(QString, connection)]

@@ -233,7 +233,7 @@ mod tests {
         let tree = serde_json::to_value(&cover).unwrap();
         assert_eq!(
             tree["theme"],
-            serde_json::json!({"brightness": "light", "accent": "yellow", "tone": "warm", "from": "cover"})
+            serde_json::json!({"style": "kante", "brightness": "light", "accent": "yellow", "tone": "warm", "from": "cover"})
         );
         let odd = apply(&cover, "theme.from", "\"moon\"").unwrap();
         assert_eq!(odd.theme.from, klang_player::AccentFrom::Chosen);

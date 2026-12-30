@@ -365,7 +365,7 @@ ModePage {
     Settings {
         id: store
         category: "bonsai"
-        location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/bonsai.conf"
+        location: page.app.memoryFile
         property string cut: "[]"
     }
 

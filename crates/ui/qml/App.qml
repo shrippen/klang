@@ -1,7 +1,7 @@
 import QtQuick
-import QtCore
 import Kante
 import org.shrippen.klang
+import "theme.js" as Theme
 
 // klang's window program: one link to the service, and its windows (`Windows.qml`): the big
 // one (`Main.qml`), the miniplayer (`--mini`, `--at x,y`: the click in the panel), or both.
@@ -23,14 +23,9 @@ QtObject {
             onRaiseAsked: function (show, at) { windows.raised(show, at) }
             onQuitAsked: Qt.quit()
         },
-        // The person's choice of look, as `Main.qml` keeps it.
-        Settings {
-            id: ui
-            category: "ui"
-            property int style: KanteStyle.Kind.Kante
-        },
         MilkdropState {
             id: milkdrop
+            memoryFile: app.memoryFile
             fetched: app.presets
         },
         Windows {
@@ -38,7 +33,8 @@ QtObject {
             klang: app
             milk: milkdrop
             bigForm: Component { Main {} }
-            style: ui.style
+            // The person's choice of look, as `Main.qml` shows it.
+            style: Theme.look((JSON.parse(app.settings).theme || {}).style)
             onDone: Qt.quit()
             onFailed: Qt.callLater(Qt.exit, 1)
         },

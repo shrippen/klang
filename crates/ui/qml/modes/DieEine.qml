@@ -148,7 +148,7 @@ ModePage {
     Settings {
         id: store
         category: "dieeine"
-        location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/dieeine.conf"
+        location: page.app.memoryFile
         property string day: ""
         property int done: 0
     }

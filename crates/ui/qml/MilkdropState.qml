@@ -10,9 +10,12 @@ import QtCore
 QtObject {
     id: milk
 
+    /** `KlangApp.memoryFile`. */
+    property url memoryFile
     // Kept where the window keeps its choices (Main.qml `ui`).
     property Settings store: Settings {
         id: kept
+        location: milk.memoryFile
         category: "ui"
         property string visual: "night"
         property string milkFolder: ""

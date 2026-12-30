@@ -17,6 +17,8 @@ QtObject {
     property string queue: '{"playing":null,"waits":null,"entries":[]}'
     property string begun: "[]"
     property string settings: "{}"
+    // "" is Qt's own place.
+    property url memoryFile
     property string shelf: "[]"
     property string catalog: "[]"
     property string history: "[]"

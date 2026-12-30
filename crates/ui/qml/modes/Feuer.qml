@@ -214,6 +214,7 @@ ModePage {
     // What has burned today; a new day starts with a full pile.
     Settings {
         id: keep
+        location: page.app.memoryFile
         category: "feuer"
         property string day: ""
         property string ids: "[]"

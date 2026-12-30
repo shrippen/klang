@@ -178,7 +178,6 @@ Item {
 
         QtObject {
             id: fakeWindow
-            property int uiStyle: 3
             property string uiDisplay: "wave"
             property string uiVisual: "night"
             property var modes: []
@@ -231,8 +230,7 @@ Item {
             return [{ tag: "wide", width: 900 }, { tag: "narrow", width: 460 }]
         }
         function test_the_settings_offer_it(data) {
-            fakeWindow.uiStyle = 3
-            var app = createTemporaryObject(fakeMaker, root, { settings: settings({}) })
+            var app = createTemporaryObject(fakeMaker, root, { settings: settings({ style: "own" }) })
             var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: data.width, height: 2000 })
             verify(page, pageMaker.errorString())
             wait(50)
@@ -263,7 +261,7 @@ Item {
             cover.toggled()
             compare(sets(app).join(" "), 'theme.brightness="light" theme.tone="green" theme.accent="red" theme.from="cover"')
 
-            fakeWindow.uiStyle = 1
+            app.settings = settings({ style: "kante" })
             tryCompare(light, "visible", false)
         }
 

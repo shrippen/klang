@@ -7,7 +7,8 @@ the new names, so `start.sh` runs this before it starts klang.
 Line by line, so comments and order stay. A queue that changes is copied to
 `<file>.before-0.1` first; settings.yaml is not, as a password may be in it. Only files as
 klang writes them, not JSON. A second run changes nothing. While a klangd runs, nothing is
-changed: it would write the old names over the new ones.
+changed: it would write the old names over the new ones. What the window remembered moves to
+one file (`migrate_window.py`).
 """
 
 import argparse
@@ -16,12 +17,17 @@ import re
 import sys
 from pathlib import Path
 
+import migrate_window
+
 BACKUP_ENDING = ".before-0.1"
 TEMP_ENDING = ".tmp"
 OWNER_ONLY = 0o600
 SERVICE = "klangd"
 EXIT_LEFT = 1
 SETTINGS = "settings.yaml"
+WINDOW = "window.conf"
+# Beside klang's config folder: where Qt kept the window's memory.
+OLD_WINDOW = "shrippen"
 
 # Settings names that had an underscore, and the one in German.
 KEYS = {
@@ -157,12 +163,14 @@ def main():
     given = args.parse_args()
 
     found = due({"config": given.config, "data": given.data})
-    if not found:
+    old_window = given.config.parent / OLD_WINDOW
+    moving = migrate_window.due(old_window)
+    if not found and not moving:
         return 0
     if runs(given.proc):
-        names = ", ".join(str(path) for path, _, _ in found)
+        names = ", ".join(str(path) for path in [*(path for path, _, _ in found), *moving])
         print(
-            f"klang's service ({SERVICE}) runs, and {names} must be renamed first.\n"
+            f"klang's service ({SERVICE}) runs, and {names} must change first.\n"
             "Quit klang (Ctrl+Q in its window), then start it again.",
             file=sys.stderr,
         )
@@ -173,6 +181,10 @@ def main():
             return EXIT_LEFT
     for path, old, new in found:
         migrate(path, old, new)
+    if moving:
+        window = given.config / WINDOW
+        migrate_window.migrate(old_window, window, given.config / SETTINGS)
+        print(f"{window}: what the window remembered, as before in {old_window}/*.bak")
     return 0
 
 

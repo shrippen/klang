@@ -34,9 +34,9 @@ ShellWindow {
 
     Settings {
         id: ui
+        location: root.klang.memoryFile
         category: "ui"
         property string mode: "jetzt"
-        property int style: KanteStyle.Kind.Kante
         property string display: "wave"
         property string visual: "night"
         property bool translation: true
@@ -45,17 +45,17 @@ ShellWindow {
     }
     property alias uiDisplay: ui.display
     property alias uiVisual: ui.visual
-    milk: MilkdropState {}
+    milk: MilkdropState { memoryFile: root.klang.memoryFile }
     // The miniplayer shows Milkdrop where this window does.
-    Binding { target: root.milk; property: "visual"; value: ui.visual; when: !!root.milk }
+    VisualMirror { target: root.milk; value: ui.visual; when: !!root.milk }
     // What stands under the lyrics' lines (LyricsView).
     property alias uiTranslation: ui.translation
     property alias uiPronunciation: ui.pronunciation
     // The album filters kept (AlbumsTab), as JSON.
     property alias uiAlbumFilters: ui.albumFilters
-    property alias uiStyle: ui.style
     // The style choice shown (`theme.js`); `Windows.qml` colours "own".
-    readonly property int look: arg("--kind", "") !== "" ? Number(arg("--kind", "1")) : ui.style
+    readonly property int look: arg("--kind", "") !== "" ? Number(arg("--kind", "1"))
+        : Theme.look((JSON.parse(klang.settings).theme || {}).style)
     Binding { target: KanteStyle; property: "kind"; value: Theme.kind(root.look) }
 
     // A screenshot or perf run (demo builds only): it ends with an exit code.
