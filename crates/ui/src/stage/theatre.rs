@@ -41,6 +41,14 @@ pub(super) trait Show: 'static {
 
     fn props(&self) -> &Props;
 
+    /// Which things `props` are: with another number the stage takes them all anew.
+    fn generation(&self) -> u64 {
+        0
+    }
+
+    /// The stage has just taken the things anew: the scene's own pictures are to come again.
+    fn renewed(&mut self) {}
+
     fn sound(&self) -> &Sound;
 
     /// Seconds since the start.
@@ -75,6 +83,8 @@ pub(super) struct Theatre<S> {
     target: Target,
     /// The stage is built for this show's scene.
     show: PhantomData<fn(S)>,
+    /// `Show::generation` of the things on the card.
+    things: u64,
 }
 
 /// Milliseconds the card may take for a frame of a screen with `refresh` a second.
@@ -117,6 +127,7 @@ impl<S: Show> Engine for Theatre<S> {
             governor,
             target: Target::default(),
             show: PhantomData,
+            things: 0,
         })
     }
 
@@ -137,6 +148,11 @@ impl<S: Show> Engine for Theatre<S> {
 impl<S: Show> Theatre<S> {
     pub(super) fn draw(&mut self, show: &mut S, size: [u32; 2], refresh: f32) -> Drawn {
         self.governor.aim(budget(refresh));
+        if show.generation() != self.things {
+            self.things = show.generation();
+            self.stage.renew(&self.gpu, show.props());
+            show.renewed();
+        }
         let fresh = self.target.fit(&self.gpu.device, size);
         let arrived = show.pictures().arrived();
         if fresh || !arrived.is_empty() {

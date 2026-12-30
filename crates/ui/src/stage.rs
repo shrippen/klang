@@ -5,6 +5,8 @@
 //!  VulkanItem (C++) ──► Slot (this thread's: the engine, kept while the window lives)
 //!   ├ TrainRide           ├──► Made<Theatre> ──► Stage, Governor, Target
 //!   │    └──► Journey (the item's: what is told, the ride) ── as the theatre's Show
+//!   ├ GlobeItem           ├──► Made<Theatre> of its own
+//!   │    └──► Atlas (the item's: eye, places, the globe) ── as the theatre's Show
 //!   └ MilkdropItem        └──► Made<Milk> ──► one Show, a Target each item
 //!        └──► Dancer (the item's: what is told)          └ Dance: which preset, when
 //! ```
@@ -17,6 +19,7 @@ use crate::pictures::Order;
 
 mod dance;
 mod folder;
+mod globe;
 mod made;
 mod milk;
 mod target;
@@ -146,6 +149,7 @@ unsafe extern "C" fn klang_order_fill(
 #[unsafe(no_mangle)]
 extern "C" fn klang_stage_forget(device: u64) {
     train::forget(device);
+    globe::forget(device);
     milk::forget(device);
 }
 

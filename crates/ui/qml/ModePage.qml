@@ -24,6 +24,9 @@ Kirigami.Page {
      *  the bar only at the very edge of the window. */
     property bool byPointer: false
 
+    /** Radio is what this mode is about: no notice that there is no song. */
+    property bool ofRadio: false
+
     /** The player's status, parsed once per change. */
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var song: status.song || null
@@ -133,7 +136,7 @@ Kirigami.Page {
     Component.onCompleted: Keys.pressed.connect(bar.keyPressed)
 
     footer: RadioNotice {
-        air: page.onAir
+        air: page.ofRadio ? null : page.onAir
     }
 
     TroubleMessage {

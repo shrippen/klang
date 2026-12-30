@@ -319,7 +319,7 @@ The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `al
 stays in the player, never in a log, the status or on the socket.
 
 **Internet radios of the world** (`Library::radio_directory(&settings, age)`, `loadPlaces`,
-`loadPlace`, `tuneStation`, #217; no page shows them yet). Answers only with `radio-browser: true` in the settings (off; else
+`loadPlace`, `tuneStation`, #217; the mode "Globe" shows them). Answers only with `radio-browser: true` in the settings (off; else
 `RadioNotAllowed`): then the whole list of [Radio Browser](https://www.radio-browser.info) is
 asked for, at most once a week, and kept as `radios-1.yaml` in the cache; an old one stands when
 asking fails or brings less than half as many, and asking waits a day then. Nothing is told back (no clicks, no votes), the User-Agent is `klang/<version>`.
@@ -526,7 +526,7 @@ begins with its ambience.
 
 | `opens` | A song plays, or waits under a mode's ambience or scene | Modes |
 |---|---|---|
-| `queue` | Song and queue (or internet radio) go on until one chooses something in the mode; a waiting queue comes back by `toQueue(1.5)`, paused if the person paused under the mode. | linie, theke, block, garten, haut, puls, deck, bruecke, bonsai, bohrkern, satz, haiku, tusche, bildhoeren, sternbild, fahrzeit, dieeine |
+| `queue` | Song and queue (or internet radio) go on until one chooses something in the mode; a waiting queue comes back by `toQueue(1.5)`, paused if the person paused under the mode. | linie, theke, block, garten, haut, puls, deck, bruecke, bonsai, bohrkern, satz, haiku, tusche, bildhoeren, sternbild, fahrzeit, dieeine, globus |
 | `song` | The song is the mode's first voice (`ModePage.carried`), the queue waits: the first `scene` names it, so it plays on without a restart. Under an ambience: `toQueue(1.5)` first; paused there: the ambience. If the song ends before the scene is ready, the next one is taken along (its neighbours are chance unless the catalog happens to hold it). | atemzug, lauschen, schaerfe, webstuhl, dirigent, pendel |
 | `ambience` | The ambience. | wetter, fenster, feuer, klangkarte, treppenhaus, flur, funkpeilung, ouija, warp, echolot, geiger |
 
@@ -553,7 +553,7 @@ edge and on Esc or F10 (focus on back; Esc again goes to the player); 2.5 s afte
 these it goes, unless the pointer or the focus is on it or its list or the idea is open. While
 a mouse button is held on the mode it is away. A mode the pointer plays, or with what one
 watches at the top (`byPointer: true` on its `ModePage`: Geiger, Ouija, Ink, Weather, Constellation,
-Bridge, Radio direction finder, Pulse, Journey time, Line, Bonsai, Tenement), gets it by mouse or
+Bridge, Radio direction finder, Pulse, Journey time, Line, Bonsai, Tenement, Globe), gets it by mouse or
 finger only at the very edge. What a mode says at its top starts at `headRoom`, below the bar. A mode that uses Esc keeps it (F10 brings the bar there too), except with the focus on the bar. A
 click or Tab never takes the keys from the mode for good. Narrow, the song's title goes first,
 then the buttons' names. Ctrl+Right/Left, Ctrl+Up/Down and Ctrl+, work in a mode as in the player.
@@ -826,6 +826,28 @@ on it pauses or goes on. They are asked for when the tab opens. The command pale
 as "Internet radio: <name>". Above the list: "Tuning …", or why a station did not start, until another one gets going or
 another wish. The dial keeps its size on a low window; the tab scrolls, by wheel (which
 then does not turn the dial), by finger and to what gets the focus.
+
+## Globe
+
+The mode "Globe" (`qml/modes/Globus.qml`, `GlobusStage.qml`, the item `globe_item.cpp` with
+`atlas.rs`) shows the places of `loadPlaces` as lights on the night earth (`klang-buehne`'s
+globe). Drag turns it (it glides on), wheel and two fingers zoom, a click or tap on a light
+flies there. Where the person has moved it and it rests 0.8 s, the place under the crosshair
+plays its first station (`loadPlace`, `tuneStation`); nothing plays before. The card says place
+and station and goes to the next or previous station of the place. A station that does not
+play (failed, or silent for 8 s) gives way to the next, once round the place; then the card says
+so. A place whose station failed is tried again by a click, Enter or Space. Where the yes is
+taken back meanwhile, the next ask shows `RadioConsent` again. A place known only as a country or region reads "…, exact place unknown". Where such an
+area lies exactly on a town, the town comes first; a click there again, or Enter, changes over.
+Keys: arrows turn, + and - zoom, Enter plays at once, Page Down and Page Up change the station,
+Space pauses. The first view is the middle of the computer's time zone; in the south the town
+the zone is named after, if the list has it under that name (else 45° north of the zone's
+longitude). Later it is the last view (`globus.conf`). The mode shows no notice that an internet
+radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent`); without
+Vulkan it only says that it needs it. Silent, it sounds the hiss of a receiver. The
+reduced-motion setting of the desktop stops glide, flight and breathing rings. Not yet: a list
+of places for screen readers, search, random place, keeping stations. Tests: `tst_globus.qml`,
+`atlas/tests.rs`, `globe_test.rs` (a real window).
 
 ## Booklet
 

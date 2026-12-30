@@ -251,6 +251,8 @@ const SHELL: &[&str] = &[
     "qml/Thought.qml",
     "qml/NowLine.qml",
     "qml/modes/EcholotTimeline.qml",
+    "qml/modes/GlobusStage.qml",
+    "qml/modes/globus.js",
     "qml/modes/EcholotEmpty.qml",
     "qml/modes/LinieSign.qml",
     "qml/modes/LinieRide.qml",
@@ -330,6 +332,8 @@ fn main() {
     .cpp_file("src/vulkan_item.cpp")
     .cpp_file("src/train_ride.h")
     .cpp_file("src/train_ride.cpp")
+    .cpp_file("src/globe_item.h")
+    .cpp_file("src/globe_item.cpp")
     .cpp_file("src/milkdrop_item.h")
     .cpp_file("src/milkdrop_item.cpp")
     .cpp_file("src/preset_folder.h")
