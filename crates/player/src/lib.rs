@@ -34,6 +34,7 @@ mod on_air;
 mod picks;
 mod pool;
 mod presets;
+mod radio_order;
 mod runner;
 mod secrets;
 mod serverqueue;

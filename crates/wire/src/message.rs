@@ -107,6 +107,14 @@ pub enum Command {
     DropStation {
         id: String,
     },
+    /// The person's order of the server's internet radios.
+    OrderRadios {
+        ids: Vec<String>,
+    },
+    /// The same of the stations kept.
+    OrderKept {
+        ids: Vec<String>,
+    },
     Play(Play),
     Transport(Transport),
     Queue(Change),

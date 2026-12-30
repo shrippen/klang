@@ -33,6 +33,7 @@ use super::*;
 use crate::core::{Guests, Repeat};
 use crate::favourites::{Favourites, KeptStation};
 use crate::history::Listen;
+use crate::radio_order::{RadioOrder, Shelf};
 use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
 use crate::settings::{
@@ -43,7 +44,7 @@ use crate::settings::{
 
 /// The version whose files klang writes now.
 const WRITTEN: &str = "0.1";
-/// The settings have grown since: their newest file.
+/// The settings have grown since, and files have joined them: where their newest lie.
 const SETTINGS_WRITTEN: &str = "0.2";
 
 fn fixture(version: &str, name: &str) -> PathBuf {
@@ -519,6 +520,26 @@ fn stations_file() {
     let kept = Favourites::open(written.clone());
     kept.keep(&station, &list).unwrap();
     assert_eq!(text(&written), text(&fixture(WRITTEN, name)));
+}
+
+/// New since 0.1: the person's order of the internet radios.
+#[test]
+fn the_radio_order_file() {
+    let name = crate::radio_order::FILE;
+    let dir = tempfile::tempdir().unwrap();
+    let written = dir.path().join(name);
+    let order = RadioOrder::open(written.clone());
+
+    order.set(Shelf::Server, &["rd-2".into()]).unwrap();
+    order.set(Shelf::Kept, &["st-1".into()]).unwrap();
+    assert_eq!(text(&written), text(&fixture(SETTINGS_WRITTEN, name)));
+
+    let read = |path: &Path| {
+        let mut ids = ["rd-1", "rd-2"];
+        RadioOrder::open(path.into()).sort(Shelf::Server, &mut ids, |id| id);
+        ids.to_vec()
+    };
+    reads(SETTINGS_WRITTEN, name, &vec!["rd-2", "rd-1"], read);
 }
 
 /// Where klang keeps them: renamed, it starts without them and says nothing.

@@ -37,6 +37,7 @@ use crate::later::{Later, Noted};
 use crate::lookback::{self, LookBack};
 use crate::mixer::may_join;
 use crate::names::safe;
+use crate::radio_order::{self, RadioOrder, Shelf};
 use crate::settings::Settings;
 use crate::source::Search;
 use crate::source::{Servers, Source, own_history};
@@ -100,6 +101,7 @@ pub struct Library {
     history: Arc<PathBuf>,
     later: Arc<Later>,
     favourites: Arc<Favourites>,
+    radio_order: Arc<RadioOrder>,
     radios: Arc<Radios>,
     /// How files are fetched from now on; shared by every clone.
     delivery: Arc<Mutex<Delivery>>,
@@ -160,6 +162,7 @@ impl Library {
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             favourites: Arc::new(Favourites::open(history.with_file_name(favourites::FILE))),
+            radio_order: Arc::new(RadioOrder::open(history.with_file_name(radio_order::FILE))),
             history: Arc::new(history),
             radios: Arc::new(Radios::browser(radios::file(cache))),
             delivery: Arc::default(),
@@ -271,9 +274,23 @@ impl Library {
         Ok(RadioDirectory::arrange(records))
     }
 
-    /// The stations of the world's radios the person keeps, newest first.
+    /// The stations of the world's radios the person keeps: in their order, else newest
+    /// first.
     pub fn kept_stations(&self) -> Vec<KeptStation> {
-        self.favourites.kept()
+        let mut kept = self.favourites.kept();
+        self.radio_order
+            .sort(Shelf::Kept, &mut kept, |station| &station.id);
+        kept
+    }
+
+    /// Keeps the person's order of the kept stations, by the ids they are kept under.
+    pub fn order_kept(&self, ids: &[String]) -> Result<(), String> {
+        self.radio_order.set(Shelf::Kept, ids)
+    }
+
+    /// Keeps the person's order of the server's internet radios.
+    pub fn order_radios(&self, ids: &[String]) -> Result<(), String> {
+        self.radio_order.set(Shelf::Server, ids)
     }
 
     /// Keeps a station of `list`, at its place there; those kept before are brought up to it.
@@ -291,9 +308,12 @@ impl Library {
         self.favourites.forget(id, list)
     }
 
-    /// The internet radio stations of the server.
+    /// The internet radio stations of the server, in the person's order.
     pub fn internet_radios(&self) -> Result<Vec<InternetRadio>, Error> {
-        self.source()?.internet_radios()
+        let mut radios = self.source()?.internet_radios()?;
+        self.radio_order
+            .sort(Shelf::Server, &mut radios, |radio| &radio.id);
+        Ok(radios)
     }
 
     /// The person's playlists, smart ones too.

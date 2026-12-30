@@ -22,7 +22,10 @@ Item {
     /** The id of a `tuneLive` asked elsewhere (the command palette): its failure shows here. */
     property int asked: 0
 
-    readonly property var stations: app ? JSON.parse(app.radios) : []
+    readonly property var told: app ? JSON.parse(app.radios) : []
+    // What is listed: `told`, or ahead of it the person's last move. Only another list
+    // makes the rows anew, which takes the keys off them.
+    property var stations: []
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var air: status.onAir || null
     readonly property string airId: air ? air.id : ""
@@ -64,6 +67,28 @@ Item {
         return [air.title, Radio.state(air, Lang.de) || "Live"].filter(Boolean).join(" · ")
     }
 
+    function take(list) {
+        if (JSON.stringify(list) !== JSON.stringify(stations)) {
+            stations = list
+        }
+    }
+    // The row `from` to `to`, kept by the service; the keys go with it.
+    function move(from, to) {
+        var next = Radio.moved(stations, from, to)
+        var scrolled = list.contentY
+        take(next)
+        app.orderRadios(JSON.stringify(next.map(function (station) { return station.id })))
+        // The command palette lists them from `app.radios`.
+        ask()
+        list.forceLayout()
+        list.contentY = scrolled
+        var row = list.itemAtIndex(Math.max(0, Math.min(next.length - 1, to)))
+        if (row) {
+            row.grip.forceActiveFocus(Qt.TabFocusReason)
+        }
+    }
+
+    onToldChanged: take(told)
     onAskedChanged: tuning.request = asked
     // Over once another station gets going.
     onAirIdChanged: {
@@ -72,6 +97,7 @@ Item {
         }
     }
     Component.onCompleted: {
+        take(told)
         tuning.request = asked
         ask()
     }
@@ -169,6 +195,20 @@ Item {
                     art: row.modelData.cover
                     note: Radio.ICON
                     pixels: sizes.coverPixels
+                }
+
+                readonly property Item grip: handle
+                // A dragged row follows the pointer, over the others.
+                z: handle.offset !== 0 ? 1 : 0
+                transform: Translate { y: handle.offset }
+                trailing: SortGrip {
+                    id: handle
+                    visible: radios.stations.length > 1
+                    index: row.index
+                    count: radios.stations.length
+                    name: row.modelData.name
+                    step: row.height
+                    onMoved: function (to) { Qt.callLater(radios.move, row.index, to) }
                 }
             }
         }

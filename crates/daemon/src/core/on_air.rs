@@ -15,6 +15,14 @@ impl Core {
         })
     }
 
+    /// An error: the order was not written.
+    pub(crate) fn order_radios(&self, ids: &[String]) -> Result<(), String> {
+        match self.library() {
+            Some(library) => library.order_radios(ids),
+            None => Ok(()),
+        }
+    }
+
     /// The list is asked for in the background; then the station plays. It counts as a
     /// station tuned to: only the last choice comes. The one on already goes on.
     /// Returns the id its report carries, as `tune`.

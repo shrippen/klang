@@ -148,6 +148,8 @@ QtObject {
     function loadKept() { return begin("kept", []) }
     function keepStation(id) { record("keepStation", [id]) }
     function dropStation(id) { record("dropStation", [id]) }
+    function orderRadios(ids) { record("orderRadios", [ids]) }
+    function orderKept(ids) { record("orderKept", [ids]) }
     function leaveLive() { record("leaveLive", []) }
     function loadPlaylists() { return begin("playlists", []) }
     function loadPlaylist(id) { return begin("playlist", [id]) }

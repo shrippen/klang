@@ -22,7 +22,9 @@ Column {
     /** The KlangApp object. */
     property var app
 
-    readonly property var rows: app ? JSON.parse(app.kept) : []
+    readonly property var told: app ? JSON.parse(app.kept) : []
+    // What is listed: `told`, or ahead of it the person's last move.
+    property var rows: []
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var air: status.onAir || null
     readonly property bool agreed: !!app && JSON.parse(app.settings)["radio-browser"] === true
@@ -75,6 +77,21 @@ Column {
         dropped = rows[i].kept
         app.dropStation(dropped)
     }
+    function take(list) {
+        if (JSON.stringify(list) !== JSON.stringify(rows)) {
+            rows = list
+        }
+    }
+    // The row `from` to `to`, kept by the service; the keys go with it.
+    function move(from, to) {
+        var next = Radio.moved(rows, from, to)
+        take(next)
+        app.orderKept(JSON.stringify(next.map(function (row) { return row.kept })))
+        var row = repeater.itemAt(Math.max(0, Math.min(next.length - 1, to)))
+        if (row) {
+            row.grip.forceActiveFocus(Qt.TabFocusReason)
+        }
+    }
     function about(row) {
         return [row.place, row.gone ? Lang.t("Gibt es nicht mehr", "No longer exists") : ""].filter(Boolean).join(" · ")
     }
@@ -88,6 +105,7 @@ Column {
         }
     }
 
+    onToldChanged: take(told)
     onRowsChanged: {
         if (refocus < 0) {
             return
@@ -108,6 +126,7 @@ Column {
     }
     Component.onCompleted: {
         made = true
+        take(told)
         ask()
     }
 
@@ -179,11 +198,26 @@ Column {
             }
             Accessible.onPressAction: list.press(modelData)
 
-            trailing: KeepButton {
-                kept: true
-                // A click leaves the keys where they are.
-                focusPolicy: Qt.TabFocus
-                onClicked: list.drop(row.index)
+            readonly property Item grip: handle
+            // A dragged row follows the pointer, over the others.
+            z: handle.offset !== 0 ? 1 : 0
+            transform: Translate { y: handle.offset }
+            trailing: Row {
+                KeepButton {
+                    kept: true
+                    // A click leaves the keys where they are.
+                    focusPolicy: Qt.TabFocus
+                    onClicked: list.drop(row.index)
+                }
+                SortGrip {
+                    id: handle
+                    visible: list.rows.length > 1
+                    index: row.index
+                    count: list.rows.length
+                    name: row.modelData.name
+                    step: row.height + list.spacing
+                    onMoved: function (to) { Qt.callLater(list.move, row.index, to) }
+                }
             }
         }
     }

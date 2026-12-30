@@ -503,6 +503,17 @@ pub mod qobject {
         #[cxx_name = "dropStation"]
         fn drop_station(self: Pin<&mut KlangApp>, id: &QString);
 
+        /// The person's order of the server's internet radios ([id]); the next
+        /// `loadRadios` brings them so.
+        #[qinvokable]
+        #[cxx_name = "orderRadios"]
+        fn order_radios(self: Pin<&mut KlangApp>, ids: &QString);
+
+        /// The same of the stations kept, by their `kept`; `kept` follows.
+        #[qinvokable]
+        #[cxx_name = "orderKept"]
+        fn order_kept(self: Pin<&mut KlangApp>, ids: &QString);
+
         /// As `tuneLive`, for a station of `place`; `status.onAir` names it (`station`) and
         /// its place (`placeId`).
         #[qinvokable]

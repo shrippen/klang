@@ -43,6 +43,14 @@ impl Core {
         }
     }
 
+    /// An error: the order was not written.
+    pub(crate) fn order_kept(&self, ids: &[String]) -> Result<(), String> {
+        match self.library() {
+            Some(library) => library.order_kept(ids),
+            None => Ok(()),
+        }
+    }
+
     pub(crate) fn told_kept(&self) -> Update {
         let library = self.library();
         let kept = library.map(|library| library.kept_stations());

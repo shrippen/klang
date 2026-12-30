@@ -22,6 +22,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_norway::Mapping;
 
 use crate::core::{Begun, Kept, Queue};
 use crate::favourites::Document;
@@ -125,6 +126,15 @@ pub(crate) fn read_favourites(file: &Path) -> Document {
 
 pub(crate) fn write_favourites(file: &Path, list: &Document) -> Result<(), String> {
     write(file, list)
+}
+
+/// `radio-order.yaml`, as the YAML it is; none yet is empty.
+pub(crate) fn read_order(file: &Path) -> Mapping {
+    read(file).unwrap_or_default()
+}
+
+pub(crate) fn write_order(file: &Path, order: &Mapping) -> Result<(), String> {
+    write(file, order)
 }
 
 /// What was kept of the server's queue; none yet is the default.

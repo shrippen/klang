@@ -281,6 +281,16 @@ impl qobject::KlangApp {
         self.tell(Command::DropStation { id: s(id) });
     }
 
+    pub(super) fn order_radios(self: Pin<&mut Self>, ids: &QString) {
+        let ids = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.tell(Command::OrderRadios { ids });
+    }
+
+    pub(super) fn order_kept(self: Pin<&mut Self>, ids: &QString) {
+        let ids = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.tell(Command::OrderKept { ids });
+    }
+
     pub(super) fn tune_station(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Endless(Endless::TuneStation { id: s(id) }))
     }
