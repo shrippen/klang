@@ -21,8 +21,8 @@ ModePage {
     title: t("Globus", "Globe")
     thought: t("Radio ist ein Ort: dreh die Erde, und wo sie ruht, hörst du, was dort gerade läuft.",
                "Radio is a place: turn the earth, and where it rests you hear what is on there.")
-    needs: t("Die Senderliste von Radio Browser, einem freien Verzeichnis (nach deinem Einverständnis), und eine Grafikkarte mit Vulkan.",
-             "The station list of Radio Browser, a free directory (after your yes), and a graphics card with Vulkan.")
+    needs: t("Die Senderliste von Radio Browser, einem freien Verzeichnis (nach deinem Einverständnis), und für die Erdkugel eine Grafikkarte mit Vulkan.",
+             "The station list of Radio Browser, a free directory (after your yes), and, for the globe, a graphics card with Vulkan.")
 
     readonly property int restMs: 800
     readonly property int sunMs: 60000
@@ -36,6 +36,9 @@ ModePage {
     readonly property int narrowBelow: KanteStyle.unit(560)
 
     property bool vulkan: GraphicsInfo.api === GraphicsInfo.Vulkan
+    // The window draws without it. Not the same as `!vulkan`: until the page stands in a
+    // window, how it draws is not known, and `pageStack.push` makes it before that.
+    readonly property bool flat: !vulkan && GraphicsInfo.api !== GraphicsInfo.Unknown
     property url stageFile: "GlobusStage.qml"
     property url memoryFile: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/globus.conf"
     readonly property alias memory: seen
@@ -86,37 +89,40 @@ ModePage {
         radio.refused()
     }
 
-    // The yes is there again. The keys go back to the globe: the button just pressed keeps them.
+    // The yes is there again, maybe given in the settings: the keys stay where they are.
     function allow() {
         radio.revoked = false
         if (load.phase !== "ok") {
             load.request = app.loadPlaces()
         }
-        takeKeys()
     }
 
     function takeKeys() {
-        if (vulkan) {
-            view.forceActiveFocus()
-        } else {
+        if (flat) {
             side.enter()
+        } else {
+            view.forceActiveFocus()
         }
     }
 
     // ---- the side card -------------------------------------------------------------------
 
-    // "" none, "find" the search, "place" the stations of the place held.
-    property string panel: ""
+    // "" none, "find" the search, "place" the stations of the place held. Without the globe
+    // the search is there unasked.
+    property string opened: ""
+    readonly property string panel: opened !== "" ? opened : flat ? "find" : ""
     // From here the card stands beside the globe, below it lies over it.
     readonly property int sheetBelow: KanteStyle.unit(840)
     readonly property bool sheet: width < sheetBelow || !vulkan
+    // What the card says of the station, for where the card cannot be.
+    readonly property string stateLine: card.line
     readonly property real panelWidth: KanteStyle.unit(360)
     // The share of the picture under the card: the globe stands in the rest.
     readonly property real beside: panel !== "" && !sheet ? panelWidth / width : 0
     property var dice: Math.random
 
     function show(view) {
-        panel = view
+        opened = view
         Qt.callLater(side.enter)
     }
     function find() {
@@ -126,14 +132,18 @@ ModePage {
         show("place")
     }
 
-    // Closed; without the globe the search is what is left.
+    // Closed; without the globe the search is what is left. False: nothing to close.
     function back() {
-        if (!vulkan) {
-            show("find")
-            return
+        if (flat && panel === "find") {
+            return false
         }
-        panel = ""
+        if (flat) {
+            show("find")
+            return true
+        }
+        opened = ""
         takeKeys()
+        return true
     }
 
     // Flies to the place and plays it, or the one station of it.
@@ -146,7 +156,7 @@ ModePage {
             stage.fly(id)
         }
         radio.choose(id, stationId)
-        if (!vulkan) {
+        if (flat) {
             show("place")
         } else if (sheet) {
             back()
@@ -174,7 +184,9 @@ ModePage {
     }
 
     function arrive() {
-        if (!stage || stage.moving || drag.active || pinch.active) {
+        // A drag or two fingers on a card do not hold the globe.
+        var held = (drag.active && !drag.off) || (pinch.active && !pinch.off)
+        if (!stage || stage.moving || held) {
             return
         }
         remember()
@@ -193,7 +205,7 @@ ModePage {
         rest.stop()
         steered = false
         aimed = ""
-        radio.play(other(stage.underCross(fingerReach)))
+        radio.go(other(stage.underCross(fingerReach)))
     }
 
     // A town and an area may share a spot: asked for again, the other one.
@@ -277,12 +289,7 @@ ModePage {
         }
     }
     onVulkanChanged: ask()
-    Component.onCompleted: {
-        ask()
-        if (!vulkan) {
-            panel = "find"
-        }
-    }
+    Component.onCompleted: ask()
 
     Connections {
         target: page.stage
@@ -335,9 +342,8 @@ ModePage {
     }
 
     function press(key) {
-        if (key === Qt.Key_Escape && panel !== "") {
-            back()
-            return true
+        if (key === Qt.Key_Escape) {
+            return panel !== "" && back()
         }
         switch (key) {
         case Qt.Key_Slash: find(); return true
@@ -556,7 +562,11 @@ ModePage {
             anchors.fill: parent
             anchors.margins: KanteStyle.unit(16)
             app: page.app
-            onAgreed: page.allow()
+            onAgreed: {
+                page.allow()
+                // The button just pressed keeps the keys.
+                page.takeKeys()
+            }
         }
     }
 

@@ -189,6 +189,88 @@ Item {
             compare(made.stage.calls[made.stage.calls.length - 1], "fly w")
         }
 
+        function typed(made, text) {
+            made.page.find()
+            var field = findChild(made.page, "words")
+            tryVerify(function () { return field.activeFocus })
+            field.text = text
+            return field
+        }
+        function hits(made, text, places) {
+            made.app.placeHits = JSON.stringify({ text: text, places: places, stations: [] })
+            made.app.end("findPlaces", "ok")
+        }
+
+        function test_a_search_refused_is_asked_again_after_the_yes() {
+            var made = globe({ settings: '{"radio-browser":true}' })
+            typed(made, "haf")
+            tryVerify(function () { return made.app.count("findPlaces") === 1 })
+            made.app.settings = '{"radio-browser":false}'
+            made.app.end("findPlaces", "failed", "no-consent")
+            made.app.settings = '{"radio-browser":true}'
+            tryVerify(function () { return made.app.count("findPlaces") === 2 })
+        }
+
+        function test_a_search_that_failed_says_so() {
+            var made = globe()
+            typed(made, "haf")
+            tryVerify(function () { return made.app.count("findPlaces") === 1 })
+            made.app.end("findPlaces", "failed", "the list is broken")
+            var line = findChild(made.page, "nothing")
+            verify(line.visible)
+            verify(line.text.indexOf(made.page.t("fehlgeschlagen", "failed")) >= 0, line.text)
+        }
+
+        function test_enter_before_the_hits_takes_the_first_one() {
+            var made = globe()
+            typed(made, "nord")
+            keyClick(Qt.Key_Return)
+            compare(made.app.count("findPlaces"), 1, "asked at once")
+            hits(made, "nord", ["n"])
+            compare(last(made.app, "place"), "n")
+        }
+
+        function test_more_typed_after_enter_takes_nothing() {
+            var made = globe()
+            var field = typed(made, "nord")
+            keyClick(Qt.Key_Return)
+            field.text = "nordx"
+            hits(made, "nord", ["n"])
+            compare(made.app.count("place"), 0)
+        }
+
+        function test_the_field_takes_only_so_much() {
+            var made = globe()
+            verify(typed(made, "a").maximumLength <= 200)
+        }
+
+        function test_narrow_the_sheet_leaves_after_a_station_is_taken() {
+            var made = globe({}, { width: 500 })
+            made.page.choose("n", "")
+            bring(made)
+            made.page.showPlace()
+            panel(made).take(1)
+            verify(!panel(made).visible)
+        }
+
+        function test_without_vulkan_a_line_says_how_the_station_is() {
+            var made = globe({}, { vulkan: false })
+            made.page.choose("n", "")
+            bring(made)
+            made.app.status = JSON.stringify({ onAir: { id: "live", name: "Hafenfunk", title: "",
+                why: "the station answers HTTP 404", station: "one", placeId: "n", state: "failed" } })
+            var line = findChild(made.page, "stationState")
+            verify(line && line.visible)
+            verify(line.text.indexOf("Hafenfunk") >= 0 && line.text.indexOf("404") >= 0, line.text)
+            verify(line.text.indexOf("answers HTTP") < 0, "the reason in the person's words: " + line.text)
+            compare(line.textFormat, Text.PlainText)
+        }
+
+        function test_without_vulkan_the_needs_name_it_for_the_globe_only() {
+            var made = globe()
+            verify(made.page.needs.indexOf(made.page.t("für die Erdkugel", "for the globe")) >= 0, made.page.needs)
+        }
+
         function test_without_vulkan_the_list_is_the_way() {
             var made = globe({}, { vulkan: false })
             compare(made.app.count("places"), 1)

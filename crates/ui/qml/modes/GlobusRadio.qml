@@ -69,6 +69,16 @@ Item {
         open(id, true)
     }
 
+    // As `play`, for a place asked for by hand: paused, it goes on.
+    function go(id) {
+        var here = listed && listed.placeId === id && !asked && !pending
+        if (here && (status.paused || listed.state === "paused")) {
+            app.resume()
+            return
+        }
+        play(id)
+    }
+
     // The place, or one station of it.
     function choose(id, stationId) {
         var here = held.id === id && !asked
@@ -79,14 +89,15 @@ Item {
             open(id, true)
             wanted = stationId
         } else {
-            play(id)
+            go(id)
         }
     }
 
     // The station `i` of the place held; the one that is on goes on.
     function pick(i) {
         var on = listed && listed.station === held.stations[i].id && listed.state !== "failed"
-        if (on && wish !== "given") {
+        // With another station on its way, the one still named gives way to it.
+        if (on && wish !== "given" && !pending) {
             app.resume()
             return
         }
@@ -108,6 +119,9 @@ Item {
 
     function round(i, direction) {
         stop()
+        // A station of the place held goes before a place still on its way.
+        asked = ""
+        request = 0
         way = direction
         tried = 1
         start(i)

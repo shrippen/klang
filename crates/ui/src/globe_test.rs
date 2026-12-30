@@ -54,9 +54,12 @@ Window {
         KanteStyle.preferDark = !LIGHT
         app = Qt.createComponent("file://QML/tests/FakeApp.qml").createObject(win, { places: JSON.stringify(places) })
         var maker = Qt.createComponent("file://QML/modes/Globus.qml")
-        page = maker.createObject(contentItem, { app: app, window: win,
+        // As `pageStack.push` does: made without a window, then put into one.
+        page = maker.createObject(null, { app: app, window: win,
             width: Qt.binding(function () { return win.width }), height: Qt.binding(function () { return win.height }) })
-        if (!page) {
+        if (page) {
+            page.parent = contentItem
+        } else {
             console.warn("globe: " + maker.errorString())
             Qt.exit(1)
         }
@@ -102,7 +105,8 @@ Window {
                 win.app.end("places", "ok")
                 win.next(true)
             } else if (win.at === 1) {
-                win.next(stage !== null && stage.ready)
+                // With Vulkan the search opens only when asked for.
+                win.next(stage !== null && stage.ready && win.page.panel === "")
             } else if (win.at === 2) {
                 // A click's way: fly to Auenfurt and rest there.
                 stage.look(48, 8, 0.6)

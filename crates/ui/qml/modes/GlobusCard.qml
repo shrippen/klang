@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
 import Kante
+import "../lang.js" as Lang
+import "../radio.js" as Radio
 
 // The place and its station: what plays where, to the next or the one before, and all of them.
 KanteCard {
@@ -9,6 +11,7 @@ KanteCard {
     required property var page
     readonly property alias placeText: placeName.text
     readonly property alias stationText: stationName.text
+    readonly property string line: stationName.text === "" ? "" : stationName.text + " · " + aboutText.text
 
     // Opaque: names lie on the picture beneath.
     color: KanteStyle.backgroundColor
@@ -51,6 +54,7 @@ KanteCard {
             }
         }
         Text {
+            id: aboutText
             objectName: "aboutStation"
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
@@ -99,7 +103,8 @@ KanteCard {
         if (page.silent) {
             words.push(page.t("Kein Sender dieses Orts spielt", "No station of this place plays"))
         } else if (listed && listed.station === station.id && states[listed.state]) {
-            words.push(states[listed.state] + (listed.why ? " (" + listed.why + ")" : ""))
+            var why = Radio.reason(listed.why, Lang.de)
+            words.push(states[listed.state] + (why ? " (" + why + ")" : ""))
         }
         if (!station.secure) {
             words.push(page.t("unverschlüsselt", "not encrypted"))

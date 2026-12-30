@@ -29,6 +29,12 @@ KanteCard {
 
     // Long enough that a word is typed before it is asked for.
     readonly property int typingMs: 200
+    // No name is longer; thousands of words would take seconds to search.
+    readonly property int mostTyped: 100
+    // The words last asked for, those that failed, and those Enter came for before their hits.
+    property string sent: ""
+    property string failed: ""
+    property string eager: ""
 
     color: KanteStyle.backgroundColor
 
@@ -101,6 +107,10 @@ KanteCard {
         var row = rows[i]
         if (!finding) {
             page.pick(i)
+            // The sheet lies over the card that says how the station is.
+            if (page.sheet && !page.flat) {
+                page.back()
+            }
         } else if (row.placeId === undefined) {
             page.choose(row.id, "")
         } else {
@@ -108,16 +118,55 @@ KanteCard {
         }
     }
 
+    function ask() {
+        typing.stop()
+        if (words === "") {
+            return
+        }
+        sent = words
+        failed = ""
+        request = page.app.findPlaces(words)
+    }
+
+    // Enter in the field: the first row, of hits still on their way too.
+    function accept() {
+        if (words === "" || hits.text === words) {
+            if (rows.length > 0) {
+                take(0)
+            }
+            return
+        }
+        eager = words
+        if (typing.running || failed === words) {
+            ask()
+        }
+    }
+
+    function brought() {
+        hits = JSON.parse(page.app.placeHits)
+        if (eager !== "" && eager === words && hits.text === words) {
+            eager = ""
+            accept()
+        }
+    }
+
     Timer {
         id: typing
         interval: panel.typingMs
-        onTriggered: {
-            if (panel.words !== "") {
-                panel.request = panel.page.app.findPlaces(panel.words)
-            }
+        onTriggered: panel.ask()
+    }
+    onWordsChanged: {
+        eager = ""
+        typing.restart()
+    }
+    // Shown again, e.g. after the yes: words without hits are asked for anew.
+    onVisibleChanged: {
+        if (!visible) {
+            eager = ""
+        } else if (hits.text !== words) {
+            ask()
         }
     }
-    onWordsChanged: typing.restart()
 
     Connections {
         target: panel.page.app
@@ -128,8 +177,10 @@ KanteCard {
             panel.request = 0
             if (reason === "no-consent") {
                 panel.page.refused()
-            } else if (outcome !== "failed") {
-                panel.hits = JSON.parse(panel.page.app.placeHits)
+            } else if (outcome === "failed") {
+                panel.failed = panel.sent
+            } else {
+                panel.brought()
             }
         }
     }
@@ -147,7 +198,7 @@ KanteCard {
                      Qt.Key_PageUp, Qt.Key_PageDown, Qt.Key_Return, Qt.Key_Enter]
         event.accepted = globe.indexOf(event.key) >= 0
     }
-    Keys.onEscapePressed: page.back()
+    Keys.onEscapePressed: function (event) { event.accepted = page.back() }
 
     ColumnLayout {
         anchors.fill: parent
@@ -156,7 +207,7 @@ KanteCard {
 
         Text {
             objectName: "noVulkan"
-            visible: !panel.page.vulkan
+            visible: panel.page.flat
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
@@ -164,6 +215,17 @@ KanteCard {
             font: KanteStyle.defaultFont
             text: panel.page.t("Ohne Vulkan kann klang die Erdkugel nicht zeichnen. Alle Orte stehen in dieser Liste.",
                                "Without Vulkan klang cannot draw the globe. Every place is in this list.")
+        }
+        // Without the globe there is no card: this line says how the station is.
+        Text {
+            objectName: "stationState"
+            visible: panel.page.flat && text !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            color: KanteStyle.textColor
+            font: KanteStyle.defaultFont
+            text: panel.page.stateLine
         }
         RowLayout {
             Layout.fillWidth: true
@@ -177,8 +239,8 @@ KanteCard {
             }
             KanteButton {
                 objectName: "closePanel"
-                visible: panel.page.vulkan || !panel.finding
-                text: panel.page.vulkan ? panel.page.t("Schließen", "Close") : panel.page.t("Zur Suche", "To the search")
+                visible: !panel.page.flat || !panel.finding
+                text: panel.page.flat ? panel.page.t("Zur Suche", "To the search") : panel.page.t("Schließen", "Close")
                 onClicked: panel.page.back()
             }
         }
@@ -190,21 +252,20 @@ KanteCard {
             placeholderText: panel.page.t("Ort, Land oder Sender", "Place, country or station")
             Accessible.name: panel.page.t("Ort, Land oder Sender suchen", "Search for a place, country or station")
             inputMethodHints: Qt.ImhNoPredictiveText
+            maximumLength: panel.mostTyped
             Keys.onDownPressed: panel.focusRow(0)
-            onAccepted: {
-                if (list.count > 0) {
-                    panel.take(0)
-                }
-            }
+            onAccepted: panel.accept()
         }
         Text {
             objectName: "nothing"
-            visible: panel.finding && panel.words !== "" && panel.hits.text === panel.words && list.count === 0
+            readonly property bool broken: panel.words === panel.failed
+            visible: panel.finding && panel.words !== "" && (broken || (panel.hits.text === panel.words && list.count === 0))
             Layout.fillWidth: true
             textFormat: Text.PlainText
             color: KanteStyle.mutedTextColor
             font: KanteStyle.defaultFont
-            text: panel.page.t("Nichts gefunden", "Nothing found")
+            text: broken ? panel.page.t("Die Suche ist fehlgeschlagen", "The search failed")
+                         : panel.page.t("Nichts gefunden", "Nothing found")
         }
         KanteListView {
             id: list

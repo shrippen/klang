@@ -77,3 +77,12 @@ fn a_search_finds_other_spellings() {
     assert_eq!(stations(&directory, "usa"), ["Harbor"]);
     assert!(stations(&directory, "deutschland").contains(&"Grenzfunk"));
 }
+
+#[test]
+fn a_comma_is_as_a_space() {
+    let directory = directory();
+    for words in ["münchen, deutschland", "münchen,deutschland"] {
+        assert_eq!(places(&directory, words), ["Munich"], "{words}");
+    }
+    assert!(places(&directory, ",").is_empty());
+}

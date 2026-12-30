@@ -830,15 +830,15 @@ then does not turn the dial), by finger and to what gets the focus.
 
 ## Globe
 
-The mode "Globe" (`qml/modes/Globus.qml`, `GlobusRadio.qml` (what was wished against what plays), `GlobusStage.qml`, the item `globe_item.cpp` with
-`atlas.rs`) shows the places of `loadPlaces` as lights on the night earth (`klang-buehne`'s
+The mode "Globe" (`qml/modes/Globus.qml`, `GlobusRadio.qml` (what was wished against what
+plays), `GlobusStage.qml`, the item `globe_item.cpp` with `atlas.rs`) shows the places of `loadPlaces` as lights on the night earth (`klang-buehne`'s
 globe). Drag turns it (it glides on), wheel and two fingers zoom, a click or tap on a light
 flies there. Where the person has moved it and it rests 0.8 s, the place under the crosshair
 plays its first station (`loadPlace`, `tuneStation`); nothing plays before. The card says place
 and station and goes to the next or previous station of the place. A station that does not
 play (failed, or silent for 8 s) gives way to the next, once round the place; then the card says
 so. A place given up, or whose station failed, is tried again by a click, Enter or Space. The place
-wished for last counts, whatever older status still comes. Where the yes is taken back meanwhile,
+wished for last counts, whatever older status still comes, also over a place still loading. Where the yes is taken back meanwhile,
 the next ask shows `RadioConsent` again; a yes given in the settings takes the question away. A place known only as a country or region reads "…, exact place unknown". Where such an
 area lies exactly on a town, the town comes first; a click there again, or Enter, changes over.
 Keys: arrows turn, + and - zoom, Enter plays at once, Page Down and Page Up change the station,
@@ -846,12 +846,15 @@ Space pauses.
 
 The side card (`GlobusPanel.qml`) is the way through the globe without seeing or pointing at it.
 "Search", `/` or Ctrl+F opens it, Esc closes: with nothing typed every place, the busiest first,
-else the places and stations `findPlaces` finds. Choosing one flies there and plays it. One Tab
+else the places and stations `findPlaces` finds (commas count as spaces, 100 characters at most;
+Enter before the answer takes its first row). Choosing one flies there and plays it; a paused
+one goes on. One Tab
 stop in the list; arrows, Page Up/Down, Home and End walk it, Enter or Space takes a row. "All
 stations" on the card lists the place's stations with format and bit rate, the one on marked.
 "Random place" or `Z` goes to another place, a town before an area. From 840 units wide the card
 stands beside the globe, which moves over; below that it lies over it and goes once something is
-chosen. Without Vulkan the side card is the whole page.
+chosen. Without Vulkan the side card is the whole page: one line above the list says how the
+station is, and Esc in the search brings the mode's bar.
 
 The first view is the middle of the computer's time zone; in the south the town
 the zone is named after, if the list has it under that name (else 45° north of the zone's
