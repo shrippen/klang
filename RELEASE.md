@@ -5,7 +5,7 @@ In this order (`X.Y.Z` the new version). A release is done only after step 11.
 1. Version: `crates/ui/Cargo.toml`, `crates/daemon/Cargo.toml` (then `cargo check`, for
    `Cargo.lock`), `pkgver` in `packaging/arch/PKGBUILD` and `packaging/aur-bin/PKGBUILD`, a new `<release>` at the top of
    `packaging/org.shrippen.klang.metainfo.xml`, `sha256sums=('SKIP')` in both, `pkgrel=1`, the
-   install commands in `README.md` and `docs/index.html`, the footer there. Check:
+   install commands in `README.md`, the download link and the footer in `docs/index.html`. Check:
    `scripts/check-version.sh X.Y.Z`.
 2. `CHANGELOG.md`: a section `## [X.Y.Z] — YYYY-MM-DD` at the top with `### English` and
    `### Deutsch`, each a lead, then `#### New`, `Improved`, `Fixed`, `Note` (`Neu`,
@@ -29,9 +29,9 @@ In this order (`X.Y.Z` the new version). A release is done only after step 11.
 10. AUR, both `klang` (from `packaging/arch`) and `klang-bin` (from `packaging/aur-bin`): clone
     `ssh://aur@aur.archlinux.org/<name>.git`, copy `PKGBUILD` and `LICENSE` there,
     `makepkg --printsrcinfo > .SRCINFO`, commit the three as
-    `shrippen <mail+r079aujl@arianw.de>`, push to `master`.
-11. Done when https://shrippen.github.io/klang/ shows X.Y.Z and the package installs from the
-   GitHub release.
+    `shrippen` with the address of the PKGBUILD's maintainer, push to `master`.
+11. Done when https://shrippen.github.io/klang/ shows X.Y.Z, the package installs from the
+    GitHub release, and `klang` and `klang-bin` install from the AUR as X.Y.Z.
 
 `scripts/release-notes.sh` is a copy of Kante's `tools/release-notes.sh`: change it only there,
 then `../Kante/tools/sync-release-notes.sh "$PWD"`.

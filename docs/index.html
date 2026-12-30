@@ -49,13 +49,13 @@
     <div class="install-card">
       <label><span lang="en">Arch Linux (x86_64)</span><span lang="de">Arch Linux (x86_64)</span></label>
       <div class="cmd-row">
-        <div class="cmd-box">curl -fL --remote-name-all &quot;https://github.com/shrippen/klang/releases/download/v0.1.0/{klang-0.1.0-1-x86_64.pkg.tar.zst,SHA256SUMS}&quot; &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; sudo pacman -U ./klang-0.1.0-1-x86_64.pkg.tar.zst</div>
+        <div class="cmd-box">paru -S klang-bin</div>
         <button class="copy-btn" type="button" title="Copy" aria-label="Copy">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
         </button>
       </div>
-      <p class="install-note" lang="en">You need a Navidrome server. No automatic update.</p>
-      <p class="install-note" lang="de">Du brauchst einen Navidrome-Server. Keine automatischen Updates.</p>
+      <p class="install-note" lang="en">From the <a href="https://aur.archlinux.org/packages/klang-bin">AUR</a>, also with <code>yay</code>. You need a Navidrome server.</p>
+      <p class="install-note" lang="de">Aus dem <a href="https://aur.archlinux.org/packages/klang-bin">AUR</a>, auch mit <code>yay</code>. Du brauchst einen Navidrome-Server.</p>
       <div class="install-links">
         <a class="btn btn-primary" href="https://github.com/shrippen/klang/releases/tag/v0.1.0">Download</a>
         <a class="btn btn-ghost" href="https://github.com/shrippen/klang">GitHub</a>
@@ -143,10 +143,10 @@
 
 <section class="section" id="install">
   <h2 lang="en">Install</h2><h2 lang="de">Installation</h2>
-  <ol class="steps" lang="en"><li>Run the command above: it fetches the package and its checksum, compares them and installs with <code>pacman -U</code>.</li><li>Start klang from the application menu.</li><li>On the first page enter the Navidrome address, user and password, then "Connect". AudioMuse-AI is optional.</li></ol>
-  <ol class="steps" lang="de"><li>Den Befehl oben ausführen: Er lädt Paket und Prüfsumme, vergleicht sie und installiert mit <code>pacman -U</code>.</li><li>klang aus dem Anwendungsmenü starten.</li><li>Auf der ersten Seite Navidrome-Adresse, Benutzer und Passwort eintragen, dann „Verbinden“. AudioMuse-AI ist freigestellt.</li></ol>
-  <p lang="en">To build it yourself, see the <a href="https://github.com/shrippen/klang#build-it-yourself">README</a>.</p>
-  <p lang="de">Selbst bauen: siehe <a href="https://github.com/shrippen/klang#build-it-yourself">README</a> (englisch).</p>
+  <ol class="steps" lang="en"><li>Run the command above: it installs the finished package from the <a href="https://aur.archlinux.org/packages/klang-bin">AUR</a>; updates come with your AUR helper. <a href="https://aur.archlinux.org/packages/klang"><code>klang</code></a> builds it on your computer instead.</li><li>Start klang from the application menu.</li><li>On the first page enter the Navidrome address, user and password, then "Connect". AudioMuse-AI is optional.</li></ol>
+  <ol class="steps" lang="de"><li>Den Befehl oben ausführen: Er installiert das fertige Paket aus dem <a href="https://aur.archlinux.org/packages/klang-bin">AUR</a>; Updates kommen mit deinem AUR-Helfer. <a href="https://aur.archlinux.org/packages/klang"><code>klang</code></a> baut es stattdessen auf deinem Rechner.</li><li>klang aus dem Anwendungsmenü starten.</li><li>Auf der ersten Seite Navidrome-Adresse, Benutzer und Passwort eintragen, dann „Verbinden“. AudioMuse-AI ist freigestellt.</li></ol>
+  <p lang="en">Without the AUR, or to build it from the repository, see the <a href="https://github.com/shrippen/klang#install-arch-linux">README</a>.</p>
+  <p lang="de">Ohne AUR oder aus dem Repository gebaut: siehe <a href="https://github.com/shrippen/klang#install-arch-linux">README</a> (englisch).</p>
 </section>
 
 <section class="section" id="privacy">
