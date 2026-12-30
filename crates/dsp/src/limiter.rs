@@ -19,9 +19,23 @@ use crate::util::{Glide, glide_frames};
 /// Look-ahead, and so the latency, in seconds.
 const LOOKAHEAD_SECONDS: f32 = 0.005;
 
+/// A gain closer to 1 than this (0.0001 dB) is 1: after a peak the signal is exact again.
+const UNHEARD: f64 = 1e-5;
+
 /// Frames of delay the limiter adds at `rate`.
 pub fn lookahead(rate: u32) -> usize {
     ((rate as f32 * LOOKAHEAD_SECONDS) as usize).max(1)
+}
+
+/// What the limiter did to a buffer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limiting {
+    /// Switched off and faded out: it only delays.
+    Off,
+    /// On, and all came out as it went in.
+    Kept,
+    /// The last frame of the buffer it altered, by gain or ceiling.
+    Altered(usize),
 }
 
 pub struct Limiter {
@@ -40,7 +54,10 @@ pub struct Limiter {
     q_head: usize,
     q_len: usize,
     n: u64,
-    follow: f32,
+    /// `f64`: in `f32` the release would stall short of 1.
+    follow: f64,
+    /// Frames since `follow` was last below 1.
+    whole: usize,
     boxed: Vec<f32>,
     box_pos: usize,
     box_sum: f64,
@@ -64,6 +81,7 @@ impl Limiter {
             q_len: 0,
             n: 0,
             follow: 1.0,
+            whole: look,
             boxed: vec![1.0; look],
             box_pos: 0,
             box_sum: look as f64,
@@ -114,16 +132,31 @@ impl Limiter {
         };
         let min = self.window_min(target);
         self.n += 1;
-        self.follow = min.min(self.follow + (1.0 - self.follow) * self.release);
-        self.box_sum += (self.follow - self.boxed[self.box_pos]) as f64;
-        self.boxed[self.box_pos] = self.follow;
+        let mut rise = self.follow + (1.0 - self.follow) * f64::from(self.release);
+        if 1.0 - rise < UNHEARD {
+            rise = 1.0;
+        }
+        self.follow = rise.min(f64::from(min));
+        let follow = self.follow as f32;
+        self.box_sum += f64::from(follow - self.boxed[self.box_pos]);
+        self.boxed[self.box_pos] = follow;
         self.box_pos = (self.box_pos + 1) % self.look;
+
+        // A box of ones sums to its length, whatever rounding the sum has gathered.
+        self.whole = match follow == 1.0 {
+            true => self.whole.saturating_add(1),
+            false => 0,
+        };
+        if self.whole == self.look {
+            self.box_sum = self.look as f64;
+        }
         (self.box_sum / self.look as f64) as f32
     }
 
     /// Limits interleaved frames in place, `latency()` frames late.
-    pub fn process(&mut self, buf: &mut [f32]) {
-        for frame in buf.chunks_exact_mut(self.channels) {
+    pub fn process(&mut self, buf: &mut [f32]) -> Limiting {
+        let mut altered = None;
+        for (at, frame) in buf.chunks_exact_mut(self.channels).enumerate() {
             let peak = frame.iter().fold(0.0_f32, |m, x| m.max(x.abs()));
             let limit = self.next_gain(peak);
             let share = self.share.next();
@@ -131,15 +164,25 @@ impl Limiter {
             let gain = 1.0 + (limit - 1.0) * share;
             let slot = &mut self.delay[self.delay_pos * self.channels..][..self.channels];
             for (x, old) in frame.iter_mut().zip(slot.iter_mut()) {
-                let out = *old * gain;
+                let old_in = *old;
+                let out = old_in * gain;
                 *old = *x;
                 // Only on and settled: clamping would cut the fade short.
                 *x = match share == 1.0 {
                     true => out.clamp(-self.ceiling, self.ceiling),
                     false => out,
                 };
+                if *x != old_in {
+                    altered = Some(at);
+                }
             }
             self.delay_pos = (self.delay_pos + 1) % self.look;
+        }
+
+        match altered {
+            Some(at) => Limiting::Altered(at),
+            None if self.share.settled() && self.share.value() == 0.0 => Limiting::Off,
+            None => Limiting::Kept,
         }
     }
 }
@@ -215,6 +258,45 @@ mod tests {
         let tail = &buf[buf.len() - 2000..];
         let peak = tail.iter().fold(0.0_f32, |m, x| m.max(x.abs()));
         assert!((peak - 0.1).abs() < 0.005, "{peak}");
+    }
+
+    /// After a peak the gain comes back to exactly 1, so the signal is the file's again.
+    #[test]
+    fn after_a_peak_values_come_out_as_they_went_in() {
+        for release_ms in [settings().release_ms, 1000.0] {
+            let long = LimiterSettings {
+                release_ms,
+                ..settings()
+            };
+            let mut l = Limiter::new(RATE, 2, &long);
+            let mut burst = hot_sine(4800, 4.0);
+            l.process(&mut burst);
+
+            let input = hot_sine(20 * RATE as usize, 0.3);
+            let mut out = input.clone();
+            l.process(&mut out);
+
+            let (from, delay) = (15 * 2 * RATE as usize, l.latency() * 2);
+            let off = (from..out.len())
+                .filter(|&at| out[at] != input[at - delay])
+                .count();
+            assert_eq!(off, 0, "release {release_ms} ms");
+        }
+    }
+
+    #[test]
+    fn it_tells_the_last_frame_it_altered() {
+        let mut l = Limiter::new(RATE, 2, &settings());
+        assert_eq!(l.process(&mut hot_sine(4800, 0.1)), Limiting::Kept);
+        let mut hot = hot_sine(4800, 4.0);
+        assert_eq!(l.process(&mut hot), Limiting::Altered(4799));
+
+        let off = LimiterSettings {
+            enabled: false,
+            ..settings()
+        };
+        let mut l = Limiter::new(RATE, 2, &off);
+        assert_eq!(l.process(&mut hot_sine(4800, 4.0)), Limiting::Off);
     }
 
     #[test]

@@ -13,7 +13,7 @@ use crate::crossfeed::Crossfeed;
 use crate::db;
 use crate::eq::Eq;
 use crate::layout::Layout;
-use crate::limiter::Limiter;
+use crate::limiter::{Limiter, Limiting};
 use crate::settings::DspSettings;
 use crate::upmix::{self, Upmix};
 use crate::util::{Glide, glide_frames};
@@ -90,7 +90,8 @@ impl Chain {
     /// Processes interleaved stereo `input`, and the interleaved stereo `ears` (as long as
     /// `input`, or empty), into interleaved `output` of `layout().channels()` channels.
     /// `output.len() / channels == input.len() / 2`. May change `input` and `ears`.
-    pub fn process(&mut self, input: &mut [f32], ears: &mut [f32], output: &mut [f32]) {
+    /// Returns what the limiter did to `output`.
+    pub fn process(&mut self, input: &mut [f32], ears: &mut [f32], output: &mut [f32]) -> Limiting {
         if !(self.preamp.settled() && self.preamp.value() == 1.0) {
             let mut ears = ears.as_chunks_mut::<2>().0.iter_mut();
             for frame in input.as_chunks_mut::<2>().0 {
@@ -117,7 +118,7 @@ impl Chain {
             Some(up) => up.process(input, output),
             None => output.copy_from_slice(input),
         }
-        self.limiter.process(output);
+        self.limiter.process(output)
     }
 }
 

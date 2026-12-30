@@ -8,12 +8,12 @@
 //! like a turntable.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::Track;
-use crate::decode::{Decoder, Opening, Step};
+use crate::decode::{Decoder, FileFormat, Opening, Step};
 use crate::stream::{self, Dry, Flow, Ring, Stream};
 
 /// Seconds of decoded audio a deck holds ahead: 255 decks hold about 100 MB.
@@ -40,6 +40,8 @@ pub(crate) struct Shared {
     length_bits: AtomicU64,
     /// The file's own rate; 0 until the decoder tells it.
     file_rate: AtomicU32,
+    /// The file's format, once; the render thread reads it without a lock.
+    format: OnceLock<FileFormat>,
 }
 
 /// `length_bits` before the decoder tells the length.
@@ -54,6 +56,7 @@ impl Default for Shared {
             failure: Mutex::new(None),
             length_bits: AtomicU64::new(UNKNOWN),
             file_rate: AtomicU32::new(0),
+            format: OnceLock::new(),
         }
     }
 }
@@ -68,6 +71,11 @@ impl Shared {
 
     /// The rate, once: a decoder may know it only after its first frame.
     fn told_rate(&self, decoder: &Decoder) {
+        if self.format.get().is_none()
+            && let Some(format) = decoder.format()
+        {
+            let _ = self.format.set(format);
+        }
         if self.file_rate.load(Ordering::Acquire) != 0 {
             return;
         }
@@ -258,6 +266,17 @@ impl Deck {
     pub(crate) fn file_rate(&self) -> Option<u32> {
         let rate = self.shared.file_rate.load(Ordering::Acquire);
         (rate != 0).then_some(rate)
+    }
+
+    pub(crate) fn format(&self) -> Option<FileFormat> {
+        self.shared.format.get().copied()
+    }
+
+    /// Whether what it reads lies between two frames of its ring: interpolated, not as
+    /// decoded. So after a mix changed its speed, or the output its rate.
+    pub(crate) fn between(&self) -> bool {
+        // Whole frames still to move on are no matter: a read leaves one behind.
+        self.frac.fract() != 0.0 || self.pace != 1.0
     }
 
     /// Seconds into the track of the frame heard next.
