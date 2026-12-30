@@ -608,6 +608,10 @@ stands under the pointer or a finger, scrolled out of sight and in a hidden wind
 motion it is cut with "…" as before and the tooltip has it whole. Standing or waiting it draws
 no frames. Test: `tst_running.qml`.
 
+**Length or time left.** A click (Space, Enter) on the length beside the seek line, in "Jetzt"
+and the miniplayer, shows the time left ("−3:00") and back; kept as the setting `time-left`.
+Not for an internet radio ("Live"). Test: `tst_seek.qml`.
+
 Every view scrolls as KDE's programs do (`Wheel.qml`; test `tst_wheel.qml`): a wheel notch is
 the system's lines, a mouse drag does not scroll, touch does, Ctrl or Shift and the wheel scroll
 a page. Over a slider, drop-down or number field on a scrolling page the wheel scrolls the page

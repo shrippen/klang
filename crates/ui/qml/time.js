@@ -12,3 +12,9 @@ function clock(seconds) {
     }
     return Math.floor(minutes / 60) + ":" + two(minutes % 60) + ":" + two(whole % 60)
 }
+
+// "−1:52": what is left of a song. Of whole seconds, so that it and the time gone add up to
+// the length shown.
+function left(length, position) {
+    return "−" + clock(Math.floor(length || 0) - Math.floor(position || 0))
+}

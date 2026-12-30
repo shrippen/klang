@@ -6,7 +6,8 @@ import Kante
 import "lang.js" as Lang
 import "time.js" as Time
 
-// The place in the song: a slider with the time gone and the length under it.
+// The place in the song: a slider with the time gone and the length under it. A click on the
+// length shows the time left instead, and back (the setting `time-left`).
 ColumnLayout {
     id: seek
 
@@ -24,6 +25,10 @@ ColumnLayout {
 
     // How far an arrow key goes in the song.
     readonly property real keySeconds: 5
+
+    // What the person sees as gone: under their hand, else the song's.
+    readonly property real gone: slider.pressed ? slider.value : position
+    readonly property bool showsLeft: !live && !!app && JSON.parse(app.settings)["time-left"] === true
 
     spacing: 0
 
@@ -88,17 +93,36 @@ ColumnLayout {
         QQC2.Label {
             textFormat: Text.PlainText
             objectName: "position"
-            text: Time.clock(slider.pressed ? slider.value : seek.position)
+            text: Time.clock(seek.gone)
             font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
             color: KanteStyle.mutedTextColor
         }
         Item { Layout.fillWidth: true }
-        QQC2.Label {
-            textFormat: Text.PlainText
+        QQC2.AbstractButton {
+            id: end
             objectName: "length"
-            text: seek.live ? "Live" : Time.clock(seek.length)
-            font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
-            color: KanteStyle.mutedTextColor
+            enabled: !seek.live
+            // A click leaves the keys where they are.
+            focusPolicy: Qt.TabFocus
+            text: seek.live ? "Live"
+                : seek.showsLeft ? Time.left(seek.length, seek.gone) : Time.clock(seek.length)
+            Accessible.name: seek.live ? text
+                : seek.showsLeft ? Lang.t("Restzeit %1, Länge zeigen", "%1 left, show the length").arg(text)
+                : Lang.t("Länge %1, Restzeit zeigen", "Length %1, show the time left").arg(text)
+            onClicked: seek.app.setSetting("time-left", JSON.stringify(!seek.showsLeft))
+            Keys.onReturnPressed: clicked()
+            Keys.onEnterPressed: clicked()
+            contentItem: QQC2.Label {
+                textFormat: Text.PlainText
+                text: end.text
+                font: KanteStyle.monoFont(Kirigami.Theme.smallFont.pointSize, false)
+                color: KanteStyle.mutedTextColor
+            }
+            background: Rectangle {
+                color: "transparent"
+                border.width: end.visualFocus ? KanteStyle.borderWidth : 0
+                border.color: KanteStyle.focusColor
+            }
         }
     }
 }

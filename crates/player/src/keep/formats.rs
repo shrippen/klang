@@ -43,6 +43,8 @@ use crate::settings::{
 
 /// The version whose files klang writes now.
 const WRITTEN: &str = "0.1";
+/// The settings have grown since: their newest file.
+const SETTINGS_WRITTEN: &str = "0.2";
 
 fn fixture(version: &str, name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
@@ -93,17 +95,19 @@ fn unsaid(file: &Value, default: &Value, at: &str, found: &mut Vec<String>) {
     }
 }
 
-/// The newest file of `name`: says `expected`, every field of it, and is what klang writes.
+/// The newest file of `name`, of `version`: says `expected`, every field of it, and is what
+/// klang writes.
 fn holds<T: PartialEq + Debug>(
+    version: &str,
     name: &str,
     expected: T,
     default: &impl Serialize,
     read: impl Fn(&Path) -> T,
     write: impl Fn(&T, &Path),
 ) {
-    reads(WRITTEN, name, &expected, read);
+    reads(version, name, &expected, read);
 
-    let fixed = text(&fixture(WRITTEN, name));
+    let fixed = text(&fixture(version, name));
     let dir = tempfile::tempdir().unwrap();
     let written = dir.path().join(name);
     write(&expected, &written);
@@ -115,7 +119,7 @@ fn holds<T: PartialEq + Debug>(
     unsaid(&file, &default, "", &mut found);
     assert!(
         found.is_empty(),
-        "{WRITTEN}/{name} holds too little: {found:?}"
+        "{version}/{name} holds too little: {found:?}"
     );
 }
 
@@ -176,8 +180,18 @@ fn settings() -> Settings {
     settings.dj = Dj::Often;
     settings.dj_mode = DjMode::SameTime;
     settings.tempo_button = true;
+    settings.time_left = true;
     settings.radio_browser = true;
     settings
+}
+
+/// What 0.1 did not say reads as the default.
+#[test]
+fn settings_file_of_0_1() {
+    let mut expected = settings();
+    expected.time_left = false;
+    let name = name_of(&crate::settings::path());
+    reads("0.1", &name, &expected, read_settings);
 }
 
 fn dsp() -> DspSettings {
@@ -241,6 +255,7 @@ fn read_settings(path: &Path) -> Settings {
 #[test]
 fn settings_file() {
     holds(
+        SETTINGS_WRITTEN,
         &name_of(&crate::settings::path()),
         settings(),
         &plain_settings(),
@@ -347,6 +362,7 @@ fn plain_queue() -> Kept {
 #[test]
 fn queue_file() {
     holds(
+        WRITTEN,
         &name_of(&path()),
         queue(),
         &plain_queue(),
@@ -358,6 +374,7 @@ fn queue_file() {
 #[test]
 fn begun_file() {
     holds(
+        WRITTEN,
         BEGUN_FILE,
         vec![queue()],
         &[plain_queue()],
@@ -373,6 +390,7 @@ fn later_file() {
         day,
     };
     holds(
+        WRITTEN,
         LATER_FILE,
         vec![noted("al-1", 20800), noted("al-2", 20790)],
         &[noted("", 0)],
@@ -400,6 +418,7 @@ fn history_file() {
         at: Some(0),
     };
     holds(
+        WRITTEN,
         &name_of(&crate::history::path()),
         vec![
             listen.clone(),
@@ -429,9 +448,14 @@ fn serverqueue_file() {
         saved: Some(0),
         seen: Some(0),
     };
-    holds(STATE_FILE, state, &plain, read_state, |state, path| {
-        write_state(path, state)
-    });
+    holds(
+        WRITTEN,
+        STATE_FILE,
+        state,
+        &plain,
+        read_state,
+        |state, path| write_state(path, state),
+    );
 }
 
 /// The one file held as the YAML it is: written by keeping a station, read by listing them.

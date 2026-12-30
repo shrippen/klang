@@ -61,6 +61,9 @@ pub struct Settings {
     pub dj_mode: DjMode,
     /// The player offers another tempo for the songs, at the same pitch.
     pub tempo_button: bool,
+    /// Beside the seek line stands the time left, not the length; the window's, nothing
+    /// here reads it.
+    pub time_left: bool,
     /// The yes to asking Radio Browser for the internet radios of the world; without it
     /// nothing is asked.
     pub radio_browser: bool,
@@ -90,6 +93,7 @@ impl Default for Settings {
             dj: Dj::default(),
             dj_mode: DjMode::default(),
             tempo_button: false,
+            time_left: false,
             radio_browser: false,
             kept: Kept::default(),
             seen: merge::Seen::default(),
