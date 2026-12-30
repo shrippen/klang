@@ -77,7 +77,7 @@ Wer `klang` startet, bekommt das Testwerkzeug für die Kommandozeile. Das Fenste
 
 Zwei Prüfer haben das unabhängig gefunden, weitere Belege: `crates/klang/Cargo.toml:2`, `crates/klang/src/main.rs:5-11`, `:60`; `crates/ui/Cargo.toml:11`; `crates/daemon/src/host.rs:41`; `crates/ui/src/app/wired.rs:35`; Hörprotokoll `crates/player/src/runner.rs:410`
 
-Behoben: #NR
+Behoben: #330
 
 ### 5. Kein Test hält die Dateiformate als Ganzes fest
 Die Tests schreiben eine Datei und lesen sie mit demselben Programm zurück. Wird ein Feld umbenannt, bleiben sie grün, und die alte Datei verliert diesen Wert still. Festgehalten sind nur einzelne Teile, etwa die Namen der DJ-Arten und Einträge des Hörprotokolls. Die Warteschlange speichert die Lieder in der Form, die der Navidrome-Baustein intern benutzt. Eine Umbenennung dort ändert also die Datei.
