@@ -10,6 +10,8 @@ use klang_wire::{Found, Property};
 mod ambience;
 #[cfg(feature = "demo")]
 mod dj;
+#[cfg(feature = "demo")]
+mod extras;
 mod find;
 mod first_run;
 #[cfg(feature = "demo")]

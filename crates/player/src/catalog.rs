@@ -13,6 +13,8 @@
 use klang_audiomuse::Score;
 use klang_navidrome::Song;
 
+pub(crate) mod flow;
+
 /// One song and how it sounds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sound {

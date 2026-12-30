@@ -268,6 +268,11 @@ pub(crate) fn playlist_page(of: &Playlist, songs_of: &[Song]) -> Value {
     value
 }
 
+/// {id, songs}: what would fit the playlist `id`.
+pub(crate) fn suggestions(id: &str, songs: &[Song]) -> Value {
+    json!({"id": id, "songs": songs.iter().map(song).collect::<Vec<_>>()})
+}
+
 /// {id, name, editable, bpm, rules}; `rules` null for a playlist to be made or one whose
 /// rules klang cannot express (`editable` false).
 pub(crate) fn rules(id: &str, page: &RulesPage) -> Value {

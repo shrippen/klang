@@ -40,6 +40,8 @@ fn last_counts(kind: Kind) -> bool {
         | Kind::Place
         | Kind::FindPlaces
         | Kind::Kept
+        | Kind::Smooth
+        | Kind::Suggestions
         | Kind::Way => true,
         Kind::Catalog
         | Kind::Shelf
@@ -165,9 +167,11 @@ impl Book {
         last_counts(ticket.kind) && self.newest.get(&ticket.kind) != Some(&ticket.id)
     }
 
-    /// The person chose other music: a radio or a station still loading must not take over.
+    /// The person chose other music: a radio, a station or a smoothed playlist still loading
+    /// must not take over.
     pub(super) fn chosen(&mut self) {
         self.newest.remove(&Kind::Radio);
+        self.newest.remove(&Kind::Smooth);
         let dropped = self.newest.remove(&Kind::Tune);
         if dropped.is_some() && dropped == self.comeback.take() {
             log::info!("the internet radio does not come back: other music was chosen");
@@ -179,6 +183,7 @@ impl Book {
     pub(super) fn covered(&mut self) {
         if self.comeback.is_some() && self.newest.get(&Kind::Tune) == self.comeback.as_ref() {
             self.newest.remove(&Kind::Radio);
+            self.newest.remove(&Kind::Smooth);
             return;
         }
         self.chosen();
@@ -266,7 +271,7 @@ impl Book {
 /// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
 /// `NAMES` in the wire.
 #[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 33] {
+pub(super) fn every_kind() -> [Kind; 35] {
     let listed = |kind: Kind| match kind {
         Kind::Catalog
         | Kind::Shelf
@@ -300,6 +305,8 @@ pub(super) fn every_kind() -> [Kind; 33] {
         | Kind::Place
         | Kind::FindPlaces
         | Kind::Kept
+        | Kind::Smooth
+        | Kind::Suggestions
         | Kind::Way => kind,
     };
     [
@@ -336,6 +343,8 @@ pub(super) fn every_kind() -> [Kind; 33] {
         Kind::Place,
         Kind::FindPlaces,
         Kind::Kept,
+        Kind::Smooth,
+        Kind::Suggestions,
     ]
     .map(listed)
 }

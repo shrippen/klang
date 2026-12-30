@@ -134,6 +134,14 @@ impl qobject::KlangApp {
         self.id_of(Load::Lists(Lists::Playlist { id: s(id) }))
     }
 
+    pub(super) fn smooth_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Lists(Lists::Smooth { id: s(id) }))
+    }
+
+    pub(super) fn load_suggestions(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Lists(Lists::Suggest { id: s(id) }))
+    }
+
     pub(super) fn load_rules(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Lists(Lists::Rules { id: given(id) }))
     }

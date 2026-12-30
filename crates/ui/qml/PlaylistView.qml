@@ -11,7 +11,8 @@ import "songs.js" as Songs
 // A playlist: cover, name, comment and its songs in order. A tap on a song plays the list from
 // there. One that is not read-only can be renamed, deleted (after a question) and edited per
 // song: moved up or down, taken out. A smart one of one's own is renamed and deleted too, and
-// its rules are edited. Moving is a step up or down in a menu, not a drag: the
+// its rules are edited. Any list can be played smoothed, each song leading into the next; an
+// editable one has suggestions under it. Moving is a step up or down in a menu, not a drag: the
 // server rewrites the list either way, and a step needs no row that follows the hand.
 Item {
     id: view
@@ -36,6 +37,8 @@ Item {
     property int writeRequest: 0
     readonly property bool idle: writeRequest === 0 && !load.running
     property bool deleting: false
+    // The smoothed playing that is waited for; the player is shown once it plays.
+    property int smoothRequest: 0
 
     function send(request, deleted) {
         deleting = deleted
@@ -44,6 +47,18 @@ Item {
 
     function reload() {
         load.request = app.loadPlaylist(playlistId)
+    }
+
+    // A list shown anew (after an edit) stays where it was scrolled to.
+    function show(fresh) {
+        var shown = view.loaded
+        var at = list.contentY
+        view.playlist = fresh
+        if (shown) {
+            list.forceLayout()
+            list.contentY = at
+            list.returnToBounds()
+        }
     }
 
     function playFrom(index) {
@@ -71,6 +86,18 @@ Item {
 
         model: view.playlist.songs
         header: Head { width: list.inner }
+        footer: PlaylistSuggestions {
+            width: list.inner
+            app: view.app
+            playlistId: view.playlistId
+            songs: view.playlist.songs
+            active: view.editable && view.loaded
+            idle: view.idle
+            onAdded: function (song) {
+                view.send(view.app.addToPlaylist(view.playlistId, JSON.stringify([song.id])), false)
+            }
+            onPlayed: view.played()
+        }
         delegate: KanteListRow {
             id: row
             required property int index
@@ -146,7 +173,7 @@ Item {
         onFinished: function (kind, outcome) {
             // An emptied playlist is `empty`, and its page is still the new one.
             if (outcome === "ok" || outcome === "empty") {
-                view.playlist = JSON.parse(view.app.playlist)
+                view.show(JSON.parse(view.app.playlist))
             }
         }
     }
@@ -154,6 +181,13 @@ Item {
     Connections {
         target: view.app
         function onLoaded(id, kind, outcome, why) {
+            if (id === view.smoothRequest) {
+                view.smoothRequest = 0
+                if (outcome === "ok") {
+                    view.played()
+                }
+                return
+            }
             if (id !== view.writeRequest) {
                 return
             }
@@ -269,15 +303,27 @@ Item {
                 onClicked: deletion.open()
             }
         }
-        RowLayout {
+        // A flow: on a narrow window the buttons wrap.
+        Flow {
             visible: view.loaded
-            Layout.bottomMargin: KanteStyle.unit(8)
+            Layout.fillWidth: true
             spacing: KanteStyle.unit(8)
             KanteButton {
                 objectName: "playAll"
                 emphasis: KanteButton.Emphasis.Primary
                 text: Lang.t("Abspielen", "Play")
                 onClicked: view.playFrom(0)
+            }
+            KanteButton {
+                objectName: "smooth"
+                enabled: !!view.app && view.app.ready && view.app.muse && view.smoothRequest === 0
+                text: view.smoothRequest === 0 ? Lang.t("Reihenfolge glätten", "Smooth order")
+                    : Lang.t("Ordnet …", "Ordering …")
+                Accessible.description: Lang.t("Spielt die Songs so, dass jeder in den nächsten führt; die Playlist bleibt, wie sie ist.",
+                                               "Plays the songs so that each leads into the next; the playlist stays as it is.")
+                QQC2.ToolTip.text: KanteStyle.tipText(Accessible.description)
+                QQC2.ToolTip.visible: hovered
+                onClicked: view.smoothRequest = view.app.smoothPlaylist(view.playlistId)
             }
             AddButton {
                 objectName: "addAll"
@@ -290,5 +336,16 @@ Item {
                 songs: view.playlist.songs
             }
         }
+        // Why the button is off: a disabled one gets no tooltip.
+        QQC2.Label {
+            textFormat: Text.PlainText
+            objectName: "smoothNeeds"
+            visible: view.loaded && !!view.app && view.app.ready && !view.app.muse
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: KanteStyle.mutedTextColor
+            text: Lang.t("Die Reihenfolge glätten braucht AudioMuse-AI.", "Smoothing the order needs AudioMuse-AI.")
+        }
+        Item { Layout.preferredHeight: 1 }
     }
 }

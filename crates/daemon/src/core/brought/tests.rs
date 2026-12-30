@@ -412,6 +412,29 @@ fn grid_case() -> Case {
     case(Kind::Grid, full, empty, told)
 }
 
+/// Tells nothing: the player gets the order.
+fn smooth_case() -> Case {
+    let full = Ok(Brought::smoothed(vec![song("s1"), song("s2")]));
+    let empty = Ok(Brought::smoothed(Vec::new()));
+    Case {
+        songs: &SONGS,
+        ..case(Kind::Smooth, full, empty, None)
+    }
+}
+
+fn suggestions_case() -> Case {
+    let songs = vec![song("s1"), song("s2")];
+    let json = views::suggestions("p1", &songs);
+    let full = Ok(Brought::suggestions(("p1".into(), songs)));
+    let empty = Ok(Brought::suggestions(("p1".into(), Vec::new())));
+    let told = told("suggestions", json, views::suggestions("p1", &[]));
+    Case {
+        songs: &SONGS,
+        hearts: &SONGS,
+        ..case(Kind::Suggestions, full, empty, told)
+    }
+}
+
 fn radio_case() -> Case {
     let full = Ok(Brought::seeds(vec![song("s1"), song("s2")]));
     let empty = Ok(Brought::seeds(Vec::new()));
@@ -580,6 +603,8 @@ fn cases() -> Vec<Case> {
         wave_case(),
         grid_case(),
         radio_case(),
+        smooth_case(),
+        suggestions_case(),
         stations_case(),
         tune_case(),
         radios_case(),
