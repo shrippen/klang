@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "time.js" as Time
+import "tempo.js" as Tempo
 
 // The place in the song: a slider with the time gone and the length under it. A click on the
 // length shows the time left instead, and back (the setting `time-left`).
@@ -28,7 +29,9 @@ ColumnLayout {
 
     // What the person sees as gone: under their hand, else the song's.
     readonly property real gone: slider.pressed ? slider.value : position
-    readonly property bool showsLeft: !live && !!app && JSON.parse(app.settings)["time-left"] === true
+    // A length not known yet has no rest.
+    readonly property bool known: !live && length > 0
+    readonly property bool showsLeft: known && !!app && JSON.parse(app.settings)["time-left"] === true
 
     spacing: 0
 
@@ -101,12 +104,13 @@ ColumnLayout {
         QQC2.AbstractButton {
             id: end
             objectName: "length"
-            enabled: !seek.live
+            enabled: seek.known
             // A click leaves the keys where they are.
             focusPolicy: Qt.TabFocus
             text: seek.live ? "Live"
-                : seek.showsLeft ? Time.left(seek.length, seek.gone) : Time.clock(seek.length)
-            Accessible.name: seek.live ? text
+                : seek.showsLeft ? Time.left(seek.length, seek.gone, Tempo.ratio(JSON.parse(seek.app.status)))
+                : Time.clock(seek.length)
+            Accessible.name: !seek.known ? text
                 : seek.showsLeft ? Lang.t("Restzeit %1, Länge zeigen", "%1 left, show the length").arg(text)
                 : Lang.t("Länge %1, Restzeit zeigen", "Length %1, show the time left").arg(text)
             onClicked: seek.app.setSetting("time-left", JSON.stringify(!seek.showsLeft))

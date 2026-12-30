@@ -67,6 +67,8 @@ Item {
             wait(50)
             var choice = findChild(page, "tapSong")
             compare(choice.currentIndex, 0)
+            var hint = findChild(page, "tapRow").hint
+            verify(/ähnliche Songs|similar songs/.test(hint), hint)
             verify(choice.mapToItem(page, choice.width, 0).x <= 360, "narrow")
             choice.activated(1)
             compare(last(app), "setSetting tap-plays-one true")

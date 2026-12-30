@@ -48,6 +48,19 @@ Item {
             verify(t.end.Accessible.name.indexOf("−3:00") >= 0, t.end.Accessible.name)
         }
 
+        // At 150 % three minutes of song last two.
+        function test_the_time_left_is_that_of_the_clock() {
+            var t = make({ "time-left": true })
+            t.app.status = JSON.stringify({ tempo: 150 })
+            compare(t.end.text, "−2:00")
+        }
+
+        function test_an_unknown_length_has_no_time_left() {
+            var t = make({ "time-left": true }, { length: 0 })
+            compare(t.end.text, "0:00")
+            verify(!t.end.enabled)
+        }
+
         function test_a_radio_has_no_time_left() {
             var t = make({ "time-left": true }, { live: true, length: 0 })
             compare(t.end.text, "Live")

@@ -128,9 +128,19 @@ pub(crate) fn write_favourites(file: &Path, list: &Document) -> Result<(), Strin
     write(file, list)
 }
 
-/// `radio-order.yaml`, as the YAML it is; none yet is empty.
-pub(crate) fn read_order(file: &Path) -> Mapping {
-    read(file).unwrap_or_default()
+/// `radio-order.yaml`, as the YAML it is; none yet is empty. With one of `lists` that is no
+/// list it counts as not readable.
+pub(crate) fn read_order(file: &Path, lists: &[&str]) -> Mapping {
+    let order: Mapping = read(file).unwrap_or_default();
+    let odd = |list: &&str| {
+        let value = order.get(*list);
+        value.is_some_and(|value| !value.is_sequence() && !value.is_null())
+    };
+    if !lists.iter().any(odd) {
+        return order;
+    }
+    set_aside(file, "no list where one belongs");
+    Mapping::new()
 }
 
 pub(crate) fn write_order(file: &Path, order: &Mapping) -> Result<(), String> {
@@ -188,10 +198,14 @@ fn write(file: &Path, value: &impl Serialize) -> Result<(), String> {
 /// None: nothing was kept yet, or it cannot be read and is set aside.
 fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {
     parse(file).unwrap_or_else(|why| {
-        log::warn!("queue {} not readable: {why}", file.display());
-        let _ = std::fs::rename(file, aside(file));
+        set_aside(file, &why);
         None
     })
+}
+
+fn set_aside(file: &Path, why: &str) {
+    log::warn!("queue {} not readable: {why}", file.display());
+    let _ = std::fs::rename(file, aside(file));
 }
 
 /// Where an unreadable `file` goes: never over one set aside before.

@@ -494,10 +494,11 @@ Kirigami.ScrollablePage {
             }
             KanteSettingRow {
                 id: tapRow
+                objectName: "tapRow"
                 Layout.fillWidth: true
                 narrow: width < KanteStyle.unit(480)
                 title: page.t("Tippen auf einen Song", "Tapping a song")
-                hint: page.t("In Alben, Playlists und Songlisten. Die Knöpfe zum Abspielen nehmen weiter alles.", "In albums, playlists and song lists. The play buttons still take all.")
+                hint: page.t("In Alben, Playlists und Songlisten. Die Knöpfe zum Abspielen nehmen weiter alles. Bei „Nur diesen“ folgen danach ähnliche Songs.", "In albums, playlists and song lists. The play buttons still take all. With “Only this one”, similar songs follow.")
                 KanteSegmented {
                     objectName: "tapSong"
                     Accessible.name: tapRow.title

@@ -22,6 +22,9 @@ function span(name, now) {
     }
 }
 
+/** The day and connection whose "On this day" `app.onDay` holds, for a page made anew. */
+var recalled = { app: null, key: "" }
+
 /** How far "On this day" looks back. */
 var YEARS = 20
 

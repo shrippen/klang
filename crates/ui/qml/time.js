@@ -13,8 +13,8 @@ function clock(seconds) {
     return Math.floor(minutes / 60) + ":" + two(minutes % 60) + ":" + two(whole % 60)
 }
 
-// "−1:52": what is left of a song. Of whole seconds, so that it and the time gone add up to
-// the length shown.
-function left(length, position) {
-    return "−" + clock(Math.floor(length || 0) - Math.floor(position || 0))
+// "−1:52": how long the rest of a song lasts, at `ratio` song seconds per second heard (the
+// tempo). Of whole seconds, so that at ratio 1 it and the time gone add up to the length.
+function left(length, position, ratio) {
+    return "−" + clock((Math.floor(length) - Math.floor(position || 0)) / ratio)
 }

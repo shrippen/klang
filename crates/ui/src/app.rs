@@ -108,7 +108,7 @@ pub mod qobject {
         #[qproperty(QString, places)]
         #[qproperty(QString, place)]
         #[qproperty(QString, place_hits, cxx_name = "placeHits")]
-        /// [{id, kept, name, placeId, place, country, gone}]: the stations kept, newest first.
+        /// [{id, kept, name, placeId, place, country, gone}]: the stations kept, in the person's order, else newest first.
         #[qproperty(QString, kept)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.

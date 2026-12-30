@@ -342,6 +342,16 @@ Item {
                     KanteStyle.makePalette(brightness, scheme.accent, "warm"), scheme.id)
                 compare(String(KanteStyle.backgroundColor), scheme.ground, scheme.id)
                 readable(scheme.id, found)
+                // The signal colours are words too, on the ground and on a card.
+                var ground = KanteStyle.backgroundColor
+                var card = Qt.tint(ground, KanteStyle.cardColor)
+                for (const role of ["positive", "neutral", "negative", "info", "warning", "tag"]) {
+                    var signal = KanteStyle.ownPalette[role]
+                    var least = Math.min(KanteStyle.contrastOf(signal, ground), KanteStyle.contrastOf(signal, card))
+                    if (least < 4.5) {
+                        found.push(scheme.id + " " + role + " " + least.toFixed(2))
+                    }
+                }
                 for (const ink of [KanteStyle.textColor, KanteStyle.mutedTextColor, KanteStyle.accentTextColor]) {
                     var ratio = KanteStyle.contrastOf(ink, KanteStyle.backgroundColor)
                     if (ratio < 4.5) {

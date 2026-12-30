@@ -87,6 +87,7 @@ Column {
         var next = Radio.moved(rows, from, to)
         take(next)
         app.orderKept(JSON.stringify(next.map(function (row) { return row.kept })))
+        sorted.request = app.loadKept()
         var row = repeater.itemAt(Math.max(0, Math.min(next.length - 1, to)))
         if (row) {
             row.grip.forceActiveFocus(Qt.TabFocusReason)
@@ -139,6 +140,19 @@ Column {
         onFinished: {
             if (tuning.replaced) {
                 tuning.request = 0
+            }
+        }
+    }
+
+    // An order that was not written: the list is as before, `told` did not change.
+    LoadState {
+        id: sorted
+        app: list.app
+        display: false
+        visible: false
+        onFinished: function (kind, outcome) {
+            if (outcome === "ok") {
+                list.take(list.told)
             }
         }
     }

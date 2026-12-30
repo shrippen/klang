@@ -505,21 +505,22 @@ impl Library {
     /// What was heard from `from` up to `to` (Unix seconds), with the `named` best
     /// songs, artists and albums. Blocking: one request per album of those; 0 asks none.
     pub fn look_back(&self, from: i64, to: i64, named: usize) -> Result<LookBack, String> {
-        self.looked(&self.listens()?, from, to, named)
+        let tally = lookback::tally(&self.listens()?, from, to);
+        lookback::resolve(tally, named, |id| self.album(id)).map_err(|why| why.to_string())
     }
 
-    /// `look_back` for each of `spans` (`from`, `to`), for "On this day": the log is read
-    /// once, and a span without an album to name is left out.
+    /// For "On this day": the `named` longest heard albums of each of `spans` (`from`, `to`),
+    /// no songs or artists. A span without one is left out.
     pub fn on_days(&self, spans: &[(i64, i64)], named: usize) -> Result<Vec<LookBack>, String> {
         let log = self.listens()?;
-        let mut days = Vec::new();
-        for &(from, to) in spans {
-            let back = self.looked(&log, from, to, named)?;
-            if !back.albums.is_empty() {
-                days.push(back);
-            }
-        }
-        Ok(days)
+        let tallies = spans.iter();
+        let tallies = tallies.map(|&(from, to)| lookback::tally(&log, from, to));
+        let days = lookback::resolve_albums(tallies.collect(), named, |id| self.album(id))
+            .map_err(|why| why.to_string())?;
+        Ok(days
+            .into_iter()
+            .filter(|day| !day.albums.is_empty())
+            .collect())
     }
 
     /// klang's own log, read without a server too (its titles are not).
@@ -528,11 +529,6 @@ impl Library {
             Some(log) => Ok(log),
             None => history::read(&self.history),
         }
-    }
-
-    fn looked(&self, log: &[Listen], from: i64, to: i64, named: usize) -> Result<LookBack, String> {
-        let tally = lookback::tally(log, from, to);
-        lookback::resolve(tally, named, |id| self.album(id)).map_err(|why| why.to_string())
     }
 
     /// Puts an album aside to hear later, on `day`; newest first.

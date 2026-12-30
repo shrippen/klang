@@ -156,6 +156,12 @@ Item {
             display: radios.stations.length === 0
             emptyTitle: Lang.t("Keine Internetradios", "No internet radios")
             emptyText: Lang.t("Sender legst du in Navidrome unter „Radios“ an.", "Add stations in Navidrome under “Radios”.")
+            // An order that was not written: the list is as before, `told` did not change.
+            onFinished: function (kind, outcome) {
+                if (outcome === "ok") {
+                    radios.take(radios.told)
+                }
+            }
         }
         ListView {
             id: list

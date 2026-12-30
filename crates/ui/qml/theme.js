@@ -158,6 +158,9 @@ function dress(style, palette, id) {
     out.disabledText = out.mutedText
     out.accentText = reads(palette.accentText, ratio, grounds)
     out.focus = out.accentText
+    // The signal colours are words too.
+    var signals = ["positive", "neutral", "negative", "info", "warning", "tag"]
+    signals.forEach(function (role) { out[role] = reads(palette[role], ratio, grounds) })
     out.frame = sheer(s.text, palette.frame)
     out.rule = sheer(s.text, palette.rule)
     // On a light ground the fill, like Kante's yellow, carries its label and needs no more.

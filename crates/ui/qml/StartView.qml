@@ -112,9 +112,25 @@ Flickable {
             backLoad.request = app.loadHeard(span.from, span.to, 0)
         }
     }
+    // Earlier years do not change: asked once a calendar day and connection.
+    property string dayAsked: ""
     function recall() {
-        if (visible && !dayLoad.running) {
-            dayLoad.request = app.loadOnDay(JSON.stringify(Back.sameDay(new Date())), sizes.strip)
+        if (!visible || dayLoad.running) {
+            return
+        }
+        var key = Back.isoDay(new Date()) + " " + app.connection
+        if (Back.recalled.app === app && Back.recalled.key === key) {
+            onDay = JSON.parse(app.onDay)
+            return
+        }
+        dayAsked = key
+        dayLoad.request = app.loadOnDay(JSON.stringify(Back.sameDay(new Date())), sizes.strip)
+    }
+    Connections {
+        target: start.app
+        function onConnectionChanged() {
+            Back.recalled.key = ""
+            start.recall()
         }
     }
     onVisibleChanged: {
@@ -137,6 +153,10 @@ Flickable {
         display: false
         onFinished: function (kind, outcome) {
             start.onDay = outcome === "ok" ? JSON.parse(start.app.onDay) : []
+            // A failed one is asked again.
+            if (outcome === "ok" || outcome === "empty") {
+                Back.recalled = { app: start.app, key: start.dayAsked }
+            }
         }
     }
 

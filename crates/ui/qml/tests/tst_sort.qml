@@ -77,6 +77,30 @@ Item {
             compare(sent(t.app, "orderRadios").join(), '["b","c","a"]')
         }
 
+        // The write failed: the service answers with the list as it was.
+        function test_an_order_not_written_is_taken_back() {
+            var t = make()
+            t.list.itemAtIndex(0).grip.go(1)
+            tryVerify(function () { return names(t.view) === "b,a,c" }, 1000, names(t.view))
+            t.app.end("radios", "ok")
+            tryVerify(function () { return names(t.view) === "a,b,c" }, 1000, names(t.view))
+        }
+
+        function test_kept_ones_not_written_are_taken_back() {
+            var rows = [
+                { id: "one", ids: ["one"], kept: "one", name: "Hafenfunk", place: "N", gone: false },
+                { id: "two", ids: ["two"], kept: "two", name: "Deichwelle", place: "N", gone: false }
+            ]
+            var app = createTemporaryObject(fakeMaker, root, { kept: JSON.stringify(rows), settings: '{"radio-browser":true}' })
+            var view = createTemporaryObject(keptMaker, root, { app: app, width: 360 })
+            verify(view, keptMaker.errorString())
+            wait(50)
+            findChild(view, "kept1").grip.go(0)
+            tryVerify(function () { return findChild(view, "kept0").text === "Deichwelle" })
+            app.end("kept", "ok")
+            tryVerify(function () { return findChild(view, "kept0").text === "Hafenfunk" })
+        }
+
         function test_the_kept_ones_move_by_their_kept_id() {
             var rows = [
                 { id: "one", ids: ["one"], kept: "one-before", name: "Hafenfunk", place: "N", gone: false },

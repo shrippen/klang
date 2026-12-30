@@ -42,6 +42,22 @@ Item {
             compare(days(Back.sameDay(data.now)).slice(0, wanted.length).join(), data.first)
         }
 
+        function test_asked_once_a_day_and_connection() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var start = createTemporaryObject(maker, root, { app: app, width: 360, height: 700 })
+            verify(start, maker.errorString())
+            app.end("onDay", "empty")
+            start.visible = false
+            start.visible = true
+            compare(app.count("onDay"), 1, "seen again")
+            app.connection = '{"navidrome":{"state":"ok"}}'
+            compare(app.count("onDay"), 2, "connected anew")
+            app.end("onDay", "failed")
+            start.visible = false
+            start.visible = true
+            compare(app.count("onDay"), 3, "a failed one is asked again")
+        }
+
         function test_the_start_page_names_the_years_and_hides_without() {
             var app = createTemporaryObject(fakeMaker, root)
             var start = createTemporaryObject(maker, root, { app: app, width: 360, height: 700 })

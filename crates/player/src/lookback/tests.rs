@@ -238,3 +238,37 @@ fn many_gone_albums_are_not_all_asked() {
     assert_eq!((back.songs.len(), back.song_count), (0, 3000));
     assert!(*asked.borrow() <= 100, "{} asked", asked.borrow());
 }
+
+/// "On this day": albums only, each asked once; one that fails takes no year with it.
+#[test]
+fn days_name_their_albums_past_a_failing_one() {
+    let log = [
+        listen("bad1", "bad", "Xbad", NOW, 100.0),
+        listen("a1", "a", "Xa", NOW + 1, 50.0),
+        listen("a1", "a", "Xa", NOW + HOUR_S, 50.0),
+    ];
+    let spans = [(NOW, NOW + HOUR_S), (NOW + HOUR_S, NOW + 2 * HOUR_S)];
+    let tallies = || spans.map(|(from, to)| tally(&log, from, to)).into();
+    let asked = RefCell::new(Vec::new());
+    let fetch = |id: &str| {
+        asked.borrow_mut().push(id.to_string());
+        match id {
+            "bad" => Err(Error::Navidrome("timed out".into())),
+            _ => albums(id),
+        }
+    };
+
+    let days = resolve_albums(tallies(), 3, fetch).unwrap();
+
+    assert_eq!(asked.take(), ["bad", "a"]);
+    let named: Vec<usize> = days.iter().map(|day| day.albums.len()).collect();
+    assert_eq!(named, [1, 1]);
+    assert!(
+        days.iter()
+            .all(|day| day.songs.is_empty() && day.artists.is_empty())
+    );
+
+    // Nothing came at all: that is a failure, and asked again later.
+    let none = resolve_albums(tallies(), 3, |_| Err(Error::Navidrome("down".into())));
+    assert!(none.is_err());
+}

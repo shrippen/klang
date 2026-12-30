@@ -218,6 +218,55 @@ pub(crate) fn resolve(
     })
 }
 
+/// `resolve` for each of `tallies`, with the `named` longest heard albums only: what "On
+/// this day" shows. Each album is asked once; one that cannot be had is passed over. An error
+/// only where one failed and nothing at all came.
+pub(crate) fn resolve_albums(
+    tallies: Vec<Tally>,
+    named: usize,
+    fetch: impl Fn(&str) -> Result<(Album, Vec<Song>), Error>,
+) -> Result<Vec<LookBack>, Error> {
+    let named = named.min(MOST_NAMED);
+    let mut asked: HashMap<String, Option<Album>> = HashMap::new();
+    let mut failed = None;
+    let mut ask = |id: &str| match fetch(id) {
+        Ok((album, _)) => Some(album),
+        Err(Error::NotFound) => None,
+        Err(why) => {
+            failed = Some(why);
+            None
+        }
+    };
+
+    let mut days = Vec::new();
+    for tally in tallies {
+        let mut albums = Vec::new();
+        for one in tally.albums.iter().take(named * TRIES) {
+            if albums.len() == named {
+                break;
+            }
+            let found = asked.entry(one.key.clone());
+            let found = found.or_insert_with(|| ask(&one.key));
+            albums.extend(found.clone().map(|album| HeardAlbum {
+                album,
+                plays: one.plays,
+                seconds: one.seconds,
+            }));
+        }
+        days.push(LookBack {
+            from: tally.from,
+            to: tally.to,
+            albums,
+            ..LookBack::default()
+        });
+    }
+
+    match failed {
+        Some(why) if days.iter().all(|day| day.albums.is_empty()) => Err(why),
+        _ => Ok(days),
+    }
+}
+
 fn songs<F>(ranked: &[Ranked], named: usize, shelf: &mut Shelf<F>) -> Result<Vec<HeardSong>, Error>
 where
     F: Fn(&str) -> Result<(Album, Vec<Song>), Error>,

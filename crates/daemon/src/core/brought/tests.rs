@@ -183,24 +183,15 @@ fn heard_case() -> Case {
 }
 
 fn on_day_case() -> Case {
-    let heard = HeardSong {
-        song: song("s1"),
-        plays: 1,
-        seconds: 60.0,
-    };
     let back = LookBack {
-        songs: vec![heard],
+        from: 3600,
         ..LookBack::default()
     };
     let json = Value::from(vec![views::look_back(&back)]);
     let full = Ok(Brought::on_day(vec![back]));
     let empty = Ok(Brought::on_day(Vec::new()));
     let told = told("onday", json, Value::Array(Vec::new()));
-    Case {
-        songs: &["s1"],
-        hearts: &["s1"],
-        ..case(Kind::OnDay, full, empty, told)
-    }
+    case(Kind::OnDay, full, empty, told)
 }
 
 fn described_case() -> Case {
