@@ -185,6 +185,11 @@ KanteCard {
         }
     }
 
+    // Something else chosen since: an early Enter is over.
+    readonly property string chosen: page.chosen
+    onChosenChanged: eager = ""
+    onFindingChanged: eager = ""
+
     // Clicks and the wheel end here, not on the globe beneath.
     MouseArea {
         anchors.fill: parent

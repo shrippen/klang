@@ -134,7 +134,8 @@ ModePage {
 
     // Closed; without the globe the search is what is left. False: nothing to close.
     function back() {
-        if (flat && panel === "find") {
+        // Under the question for the yes the card cannot be seen.
+        if (unasked || flat && panel === "find") {
             return false
         }
         if (flat) {

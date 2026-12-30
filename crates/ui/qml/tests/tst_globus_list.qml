@@ -239,6 +239,34 @@ Item {
             compare(made.app.count("place"), 0)
         }
 
+        function test_another_choice_after_enter_goes_before_the_hits() {
+            var made = globe()
+            made.page.dice = function () { return 0 }
+            typed(made, "west")
+            keyClick(Qt.Key_Return)
+            mouseClick(findChild(made.page, "randomButton"))
+            compare(last(made.app, "place"), "n")
+            hits(made, "west", ["w"])
+            compare(made.app.count("place"), 1)
+
+            typed(made, "wes")
+            keyClick(Qt.Key_Return)
+            made.page.showPlace()
+            hits(made, "wes", ["w"])
+            compare(made.app.count("place"), 1)
+        }
+
+        function test_escape_leaves_the_search_under_the_question() {
+            var made = globe({ settings: '{"radio-browser":true}' })
+            typed(made, "haf")
+            tryVerify(function () { return made.app.count("findPlaces") === 1 })
+            made.app.settings = '{"radio-browser":false}'
+            made.app.end("findPlaces", "failed", "no-consent")
+            made.page.forceActiveFocus()
+            keyClick(Qt.Key_Escape)
+            compare(made.page.panel, "find")
+        }
+
         function test_the_field_takes_only_so_much() {
             var made = globe()
             verify(typed(made, "a").maximumLength <= 200)

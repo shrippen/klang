@@ -47,6 +47,8 @@ Item {
     property int tried: 0
     // What was on as we asked, and what we asked for: an old status may still name it.
     property var past: ({})
+    // As last heard: a pause that begins while a place loads holds.
+    property bool paused: false
 
     function open(id, toPlay) {
         stop()
@@ -71,7 +73,7 @@ Item {
 
     // As `play`, for a place asked for by hand: paused, it goes on.
     function go(id) {
-        var here = listed && listed.placeId === id && !asked && !pending
+        var here = listed && listed.placeId === id && !asked && !pending && wish !== "given"
         if (here && (status.paused || listed.state === "paused")) {
             app.resume()
             return
@@ -208,6 +210,13 @@ Item {
     }
 
     function watch() {
+        var begins = !!status.paused && !paused
+        paused = !!status.paused
+        if (begins && wish === "wanted") {
+            drop()
+            request = 0
+            return
+        }
         if (wish === "") {
             return
         }
