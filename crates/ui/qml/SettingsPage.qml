@@ -195,6 +195,7 @@ Kirigami.ScrollablePage {
                     name: "AudioMuse-AI"
                     check: page.connection.audiomuse
                     value: page.get("audiomuse.url", "")
+                    read: page.settings.read || 0
                     onEdited: function (text) { page.set("audiomuse.url", text) }
                 }
             }
@@ -209,6 +210,7 @@ Kirigami.ScrollablePage {
                     objectName: "token"
                     Accessible.name: page.t("AudioMuse-Token", "AudioMuse token")
                     value: page.get("audiomuse.token", "")
+                    read: page.settings.read || 0
                     onEdited: function (text) { page.set("audiomuse.token", text) }
                 }
             }

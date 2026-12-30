@@ -74,9 +74,7 @@ use opening::Whose;
 pub(crate) use queue::After;
 use reread::Edits;
 use scene::part;
-#[cfg(feature = "demo")]
-use settings::Found;
-use settings::{NO_KEY_STORE, SettingsFile, read_settings, settings_unread, standing};
+use settings::{Found, NO_KEY_STORE, SettingsFile, read_settings, settings_unread, standing};
 pub(crate) use tell::live;
 use window::Reach;
 
@@ -94,6 +92,8 @@ const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
 /// What the background threads hand to `poll`.
 enum Arrived {
     Load(Ticket, Loaded),
+    /// Settings file and key store, read anew.
+    Read(Box<Found>),
     /// Of which `connect`, and what it found.
     Checked(u32, Checks),
     Cover(covers::Done),
@@ -130,6 +130,10 @@ pub(crate) struct Core {
     unsaved: String,
     /// What was set and is not saved.
     edits: Edits,
+    /// File and key store are being read anew; what is set waits.
+    reading: bool,
+    /// How often they were: the window's fields then show what was read.
+    reads: u32,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
@@ -211,6 +215,8 @@ impl Core {
             standing,
             unsaved: String::new(),
             edits: Edits::default(),
+            reading: false,
+            reads: 0,
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),
@@ -242,6 +248,32 @@ impl Core {
     /// Asks each server in the background; the player opens once Navidrome answers.
     /// The demo opens at once.
     pub(crate) fn connect(&mut self) {
+        self.leave();
+        if self.origin == Origin::Servers {
+            self.tell_checking();
+            self.ask_servers();
+            return;
+        }
+
+        let opened = self.open(Muse::Ask);
+        if opened.is_ok() {
+            self.run_waiting();
+            self.tune_in_again();
+        }
+        let told = self.connection(views::demo_checks(opened.as_ref().err()));
+        self.pending.push(told);
+        self.reach = match opened {
+            Ok(()) => Reach::Ready,
+            Err(_) => Reach::No,
+        };
+        self.pending.push(Update::Ready {
+            ready: opened.is_ok(),
+            muse: self.has_muse(),
+        });
+    }
+
+    /// Closes the player and what was asked with it.
+    fn leave(&mut self) {
         self.player = None;
         self.book.hope();
         self.covers.reset();
@@ -249,24 +281,9 @@ impl Core {
         self.refreshed = None;
         self.hush_bus();
         self.checks += 1;
-        if self.origin != Origin::Servers {
-            let opened = self.open(Muse::Ask);
-            if opened.is_ok() {
-                self.run_waiting();
-                self.tune_in_again();
-            }
-            let told = self.connection(views::demo_checks(opened.as_ref().err()));
-            self.pending.push(told);
-            self.reach = match opened {
-                Ok(()) => Reach::Ready,
-                Err(_) => Reach::No,
-            };
-            self.pending.push(Update::Ready {
-                ready: opened.is_ok(),
-                muse: self.has_muse(),
-            });
-            return;
-        }
+    }
+
+    fn tell_checking(&mut self) {
         self.reach = Reach::Checking;
         let told = self.connection(views::checking());
         self.pending.push(told);
@@ -274,7 +291,9 @@ impl Core {
             ready: false,
             muse: false,
         });
+    }
 
+    fn ask_servers(&self) {
         let (settings, results) = (self.settings.get(), self.loads.0.clone());
         let check = self.checks;
         std::thread::spawn(move || {
@@ -306,7 +325,10 @@ impl Core {
         }
         if checks.navidrome != Check::Ok {
             let why = match &self.file {
-                SettingsFile::Unread(why) => settings_unread(why),
+                // Its address is not known. One known from before is: then the server says.
+                SettingsFile::Unread(why) if self.settings.get().navidrome.url.is_empty() => {
+                    settings_unread(why)
+                }
                 _ => self.navidrome_says(&checks.navidrome).to_string(),
             };
             // A first start greets: what is said of the key store stays beside it.
@@ -548,6 +570,10 @@ impl Core {
     /// What is no load of a page: checks, covers, marks.
     fn take_other(&mut self, arrived: Arrived) -> Vec<Update> {
         match arrived {
+            Arrived::Read(found) => {
+                self.read_anew(*found);
+                Vec::new()
+            }
             // An earlier start asked; its answer may be about another address.
             Arrived::Checked(check, _) if check != self.checks => Vec::new(),
             Arrived::Checked(_, checks) => self.checked(checks),

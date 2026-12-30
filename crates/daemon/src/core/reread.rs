@@ -9,19 +9,51 @@
 //! What was edited wins. Address, user and secret of a server go together: a password typed
 //! beside one address is never sent to another.
 
-use klang_player::Settings;
+use klang_player::{KeyStore, Settings};
 use klang_wire::{Live, PASSWORD, TOKEN, Update};
 
 use super::settings::{Found, SettingsFile, apply, read_settings, standing};
-use super::{Core, NO_KEY_STORE, Origin, live};
+use super::{Arrived, Core, NO_KEY_STORE, Origin, live};
+use crate::views;
 
 /// The keys of a server's address, user and secret.
 const NAVIDROME: [&str; 3] = ["navidrome.url", "navidrome.user", PASSWORD];
 /// AudioMuse-AI has no user.
 const AUDIOMUSE: [&str; 3] = ["audiomuse.url", "", TOKEN];
 
-/// Address, user and secret of one server.
-type SignIn = [String; 3];
+/// How klang signs in at one server.
+struct SignIn {
+    url: String,
+    user: String,
+    secret: String,
+    /// Whose the key store's secret is, if not this account's (`Navidrome::password_of`).
+    secret_of: String,
+    account: String,
+}
+
+impl SignIn {
+    fn navidrome(of: &Settings) -> SignIn {
+        let server = of.navidrome.clone();
+        SignIn {
+            account: server.account(),
+            url: server.url,
+            user: server.user,
+            secret: server.password,
+            secret_of: server.password_of,
+        }
+    }
+
+    fn audiomuse(of: &Settings) -> SignIn {
+        let server = of.audiomuse.clone();
+        SignIn {
+            account: server.account(),
+            url: server.url,
+            user: String::new(),
+            secret: server.token,
+            secret_of: server.token_of,
+        }
+    }
+}
 
 /// What was set in the window and is not saved: key and JSON value, in the order set.
 #[derive(Default)]
@@ -66,27 +98,18 @@ impl Edits {
     fn laid_over(&mut self, held: &Settings, found: &Found) -> Settings {
         let mut settings = found.settings.clone();
 
-        let navidrome = |of: &Settings| {
-            let server = &of.navidrome;
-            [&server.url, &server.user, &server.password].map(String::clone)
-        };
-        let signs_in = [navidrome(held), navidrome(&settings)];
-        let [url, user, password] = self.sign_in(NAVIDROME, signs_in, found.keyless);
-        settings.navidrome.url = url;
-        settings.navidrome.user = user;
-        settings.navidrome.password = password;
+        let (window, fresh) = (SignIn::navidrome(held), SignIn::navidrome(&settings));
+        let navidrome = self.sign_in(NAVIDROME, window, fresh, found.keyless);
+        settings.navidrome.url = navidrome.url;
+        settings.navidrome.user = navidrome.user;
+        settings.navidrome.password = navidrome.secret;
+        settings.navidrome.password_of = navidrome.secret_of;
 
-        let audiomuse = |of: &Settings| {
-            [
-                of.audiomuse.url.clone(),
-                String::new(),
-                of.audiomuse.token.clone(),
-            ]
-        };
-        let signs_in = [audiomuse(held), audiomuse(&settings)];
-        let [url, _, token] = self.sign_in(AUDIOMUSE, signs_in, found.keyless);
-        settings.audiomuse.url = url;
-        settings.audiomuse.token = token;
+        let (window, fresh) = (SignIn::audiomuse(held), SignIn::audiomuse(&settings));
+        let audiomuse = self.sign_in(AUDIOMUSE, window, fresh, found.keyless);
+        settings.audiomuse.url = audiomuse.url;
+        settings.audiomuse.token = audiomuse.secret;
+        settings.audiomuse.token_of = audiomuse.secret_of;
 
         let others = self.0.iter();
         let others =
@@ -100,39 +123,46 @@ impl Edits {
         settings
     }
 
-    /// How klang signs in at the server of `keys`: as edited (`held`), else as `fresh`.
+    /// How klang signs in at the server of `keys`: as the `window` shows it or as `fresh`,
+    /// never a mix of two accounts.
     ///
     /// ```text
-    ///   nothing edited, or no address beside it   fresh
-    ///   the same address                          each field edited, else fresh
-    ///   another address                           held; what is empty there, fresh
+    ///   nothing edited, or no address shown   fresh
+    ///   the same account                      fresh, with the secret typed
+    ///   another account                       the window's; an empty secret stays empty
     /// ```
     fn sign_in(
         &mut self,
         keys: [&str; 3],
-        [held, mut fresh]: [SignIn; 2],
+        mut window: SignIn,
+        mut fresh: SignIn,
         keyless: bool,
     ) -> SignIn {
-        let same_address = held[0] == fresh[0];
-        // No store answers now: the secret known for this very sign-in still holds.
-        if keyless && same_address && held[1] == fresh[1] && fresh[2].is_empty() {
-            fresh[2].clone_from(&held[2]);
+        let [new_url, new_user, typed] = keys.map(|key| self.has(key));
+        if window.account == fresh.account {
+            // No store answers now: the secret known for this account still holds.
+            let unknown = keyless && fresh.secret.is_empty();
+            if typed || unknown {
+                fresh.secret = window.secret;
+            }
+            return fresh;
         }
 
-        let edited = keys.map(|key| self.has(key));
-        if !edited.contains(&true) || (held[0].is_empty() && !same_address) {
+        let no_address = window.url.is_empty() && !new_url;
+        if no_address || !(new_url || new_user || typed) {
             self.forget(&keys);
             return fresh;
         }
 
-        let mut fields = held.into_iter().zip(fresh).zip(edited);
-        std::array::from_fn(|_| {
-            let ((held, fresh), edited) = fields.next().unwrap_or_default();
-            match edited || (!same_address && !held.is_empty()) {
-                true => held,
-                false => fresh,
-            }
-        })
+        // What is stored belongs to the file's account, unless the store is open and klang
+        // stores the window's.
+        if keyless || window.secret.is_empty() {
+            window.secret_of = match fresh.secret_of.is_empty() {
+                true => fresh.account,
+                false => fresh.secret_of,
+            };
+        }
+        window
     }
 }
 
@@ -143,17 +173,44 @@ fn is_secret(key: &str) -> bool {
 impl Core {
     /// "Connect": reads file and key store anew, then asks the servers.
     pub(crate) fn reconnect(&mut self) {
-        if self.origin == Origin::Servers {
-            self.reread();
+        if self.origin != Origin::Servers {
+            self.connect();
+            return;
         }
-        self.connect();
+        // The key store may be asking the person; it asks once.
+        if self.reading {
+            return;
+        }
+
+        self.leave();
+        self.tell_checking();
+        self.reading = true;
+        let (file, key_store) = (self.settings_file.clone(), self.key_store);
+        // Memory is kept per thread.
+        if key_store != KeyStore::System {
+            self.read_anew(read_settings(&file, key_store));
+            return;
+        }
+        let results = self.loads.0.clone();
+        std::thread::spawn(move || {
+            let found = read_settings(&file, key_store);
+            let _ = results.send(Arrived::Read(Box::new(found)));
+        });
     }
 
-    fn reread(&mut self) {
-        // The settings are set below without a player.
-        self.player = None;
+    /// File and key store are read: what was edited is laid over them, and the servers are
+    /// asked.
+    pub(super) fn read_anew(&mut self, found: Found) {
+        self.reading = false;
         self.unsaved.clear();
-        let found = read_settings(&self.settings_file, self.key_store);
+        self.take_found(found);
+        // How file and key store stand, in time for the check.
+        let told = self.connection(views::checking());
+        self.pending.push(told);
+        self.ask_servers();
+    }
+
+    fn take_found(&mut self, found: Found) {
         self.standing = standing(&found);
         if matches!(found.file, SettingsFile::Unread(_)) {
             // The settings stay as they were, and what was edited waits for the repair.
@@ -170,6 +227,7 @@ impl Core {
         if self.file == SettingsFile::Read && !self.edits.is_empty() {
             self.unsaved = self.save().err().unwrap_or_default();
         }
+        self.reads += 1;
         let told = live(Live::Settings, self.settings_json());
         self.pending.push(told);
     }

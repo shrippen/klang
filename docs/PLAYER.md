@@ -526,10 +526,15 @@ also after the big window was closed beside it. With both open the big window co
 - **"Connect" (`reconnect()`) reads the settings file and the key store anew** and tells
   `settings`. What was changed in the window and is not saved wins and is saved then; all else
   is as the file and the store have it. Address, user and password (AudioMuse-AI: address and
-  token) go together: a password typed beside one address stays with it, also where the file
-  has another by now; one typed where no address was shown (file not read) is dropped. A typed
-  field emptied again counts as not typed and deletes nothing. With the store shut the secret
-  known for the same address and user holds. A file that is not readable now changes no
+  token) go together, as an account: where the window's is another than the file's, all of it
+  is as the window showed it, an empty password too; one typed where no address was shown (file
+  not read) is dropped. A typed field emptied again counts as not typed and deletes nothing.
+  With the store shut the secret known for the same account holds. An address or user changed
+  while the store is shut leaves the stored secret with the earlier account: the file says
+  whose it is (`password-of`, `token-of`), and it is neither shown nor sent until that account
+  is set again or a new one is typed. The store may ask the person first: `connection` says
+  `checking` meanwhile, and what is set is saved once it answers. `settings.read` counts the
+  readings; the fields then show what was read, except one being typed in (`SentField.qml`). A file that is not readable now changes no
   setting. Test: `core/tests/reread.rs`.
 - **The settings file** is `read`, `held` (a secret in it and no key store: its settings hold,
   nothing is written) or `unread` (a mistake in it: the defaults stand, after a "Connect" the

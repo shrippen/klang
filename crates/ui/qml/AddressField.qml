@@ -13,6 +13,8 @@ RowLayout {
     property var check
     /** The address set. */
     property string value
+    /** `SentField.read`. */
+    property int read: 0
     property alias field: input
     /** Whose address, for a screen reader. */
     property string name
@@ -31,17 +33,13 @@ RowLayout {
         text: Connection.failed(address.check) ? "✕" : address.check && address.check.state === "ok" ? "✓" : ""
         color: Connection.failed(address.check) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
     }
-    KanteTextField {
+    SentField {
         id: input
         Layout.preferredWidth: address.fieldWidth > 0 ? address.fieldWidth : implicitWidth
         Accessible.name: address.name
-        text: address.value
-        // Left as it was, it says nothing.
-        onEditingFinished: {
-            if (text !== address.value) {
-                address.edited(text)
-            }
-        }
+        value: address.value
+        read: address.read
+        onEdited: function (text) { address.edited(text) }
         // `editingFinished` comes after `accepted`.
         onAccepted: Qt.callLater(address.accepted)
     }

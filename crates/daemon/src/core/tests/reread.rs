@@ -2,6 +2,7 @@
 //! and not saved wins; address, user and password only together.
 
 use super::*;
+use crate::mpris::Wish;
 
 const URL: &str = "navidrome.url";
 const USER: &str = "navidrome.user";
@@ -150,7 +151,7 @@ fn a_typed_password_never_meets_another_address() {
     let typed = ["http://127.0.0.1:10", "juno", "new", "ticket"];
     assert_eq!(signs_in(&core), typed);
     assert_eq!(next_start(&dir), typed);
-    assert!(!file(&dir).contains("password"), "{}", file(&dir));
+    assert!(!file(&dir).contains("password: "), "{}", file(&dir));
 }
 
 /// The password was typed beside the address the window showed. The file has another one by
@@ -253,8 +254,7 @@ fn the_state_follows_the_file_without_a_store() {
 
     write(&dir, "notify: maybe\n");
     core.reconnect();
-    let said = banner(&mut core, Check::Failed(connect::Problem::Missing));
-    assert!(said.starts_with("Settings file not read: "), "{said}");
+    assert!(matches!(core.file, SettingsFile::Unread(_)));
 
     write(&dir, HELD);
     core.reconnect();
@@ -320,4 +320,162 @@ fn a_consent_taken_back_in_the_file_counts() {
     core.reconnect();
 
     assert!(!core.settings.get().radio_browser);
+}
+
+/// An address set while the password field was empty: what is stored was for another server
+/// and does not go to this one, at "Connect" as at the next start; it stays stored.
+#[test]
+fn a_new_address_never_gets_the_stored_password() {
+    let ways = [
+        ("notify: maybe\n", KeyStore::Memory),
+        (AT_9, KeyStore::Closed),
+    ];
+    for (text, store) in ways {
+        let (dir, mut core) = started(text, store);
+        let _ = core.set_setting(URL, "\"http://127.0.0.1:10\"");
+        write_if_broken(&dir, text);
+        core.key_store = KeyStore::Memory;
+
+        core.reconnect();
+        core.set_setting(VOLUME, "0.5").unwrap();
+
+        assert_eq!(signs_in(&core)[0], "http://127.0.0.1:10");
+        assert_eq!(signs_in(&core)[2], "", "{text}");
+        assert_eq!(next_start(&dir)[2], "", "{text}");
+
+        // The old address again: its password was never lost.
+        core.set_setting(URL, "\"http://127.0.0.1:9\"").unwrap();
+        core.set_setting(USER, "\"mira\"").unwrap();
+        assert_eq!(next_start(&dir)[2], "kept", "{text}");
+    }
+}
+
+fn write_if_broken(dir: &tempfile::TempDir, text: &str) {
+    if text != AT_9 {
+        write(dir, AT_9);
+    }
+}
+
+/// The new address' own password takes the stored one's place.
+#[test]
+fn the_new_address_password_is_stored() {
+    let (dir, mut core) = started(AT_9, KeyStore::Closed);
+    core.set_setting(URL, "\"http://127.0.0.1:10\"").unwrap();
+    core.key_store = KeyStore::Memory;
+    core.reconnect();
+    core.set_setting(PASSWORD, "\"kept\"").unwrap();
+
+    let typed = ["http://127.0.0.1:10", "mira", "kept"];
+    assert_eq!(signs_in(&core)[..3], typed);
+    assert_eq!(next_start(&dir)[..3], typed);
+}
+
+#[test]
+fn a_new_audiomuse_never_gets_the_stored_token() {
+    const HELD: &str = "navidrome: {url: \"http://127.0.0.1:9\", user: mira, password: old}\n\
+                        audiomuse: {url: \"http://127.0.0.1:8\"}\n";
+    let (dir, mut core) = started(HELD, KeyStore::Closed);
+    assert!(
+        core.set_setting("audiomuse.url", "\"http://127.0.0.1:7\"")
+            .is_err()
+    );
+    core.key_store = KeyStore::Memory;
+
+    core.reconnect();
+
+    let audiomuse = core.settings.get().audiomuse;
+    assert_eq!(audiomuse.url, "http://127.0.0.1:7");
+    assert_eq!(audiomuse.token, "");
+    assert_eq!(next_start(&dir)[3], "");
+}
+
+/// One address, two users: a password is one user's.
+#[test]
+fn a_typed_password_never_meets_another_user() {
+    let (dir, mut core) = started(AT_9, KeyStore::Closed);
+    assert!(core.set_setting(PASSWORD, "\"new\"").is_err());
+    write(&dir, &AT_9.replace("mira", "juno"));
+    core.key_store = KeyStore::Memory;
+
+    core.reconnect();
+
+    let typed = ["http://127.0.0.1:9", "mira", "new"];
+    assert_eq!(signs_in(&core)[..3], typed);
+    assert_eq!(next_start(&dir)[..3], typed);
+}
+
+/// Emptied is changed too: AudioMuse-AI is switched off so.
+#[test]
+fn an_emptied_address_stays_empty() {
+    const HELD: &str = "navidrome: {url: \"http://127.0.0.1:9\", user: mira, password: old}\n\
+                        audiomuse: {url: \"http://127.0.0.1:8\"}\n";
+    let (_dir, mut core) = started(HELD, KeyStore::Closed);
+    assert!(core.set_setting("audiomuse.url", "\"\"").is_err());
+    core.key_store = KeyStore::Memory;
+
+    core.reconnect();
+
+    assert_eq!(core.settings.get().audiomuse.url, "");
+}
+
+/// The fields show what was read even where the value reads as before: the count says so.
+#[test]
+fn the_window_hears_that_it_was_read() {
+    let (_dir, mut core) = started(AT_9, KeyStore::Memory);
+    let before = told_of(&core);
+    core.reconnect();
+    assert_ne!(told(&mut core)["read"], before["read"]);
+}
+
+fn told_of(core: &Core) -> Value {
+    serde_json::from_str(&core.settings_json()).unwrap()
+}
+
+/// The key store may ask the person first. Meanwhile the window sees "checking", another
+/// "Connect" asks no second time, and what is set waits for what is read.
+#[test]
+fn what_is_set_while_it_reads_is_kept() {
+    let (dir, mut core) = started(AT_9, KeyStore::Memory);
+    write(&dir, &format!("{AT_9}notify: false\n"));
+    let found = settings::read_settings(&dir.path().join("settings.yaml"), KeyStore::Memory);
+    // As `reconnect` leaves it while the key store asks.
+    core.reading = true;
+    core.poll();
+    core.reconnect();
+    assert!(core.poll().is_empty());
+    assert_eq!(core.change(VOLUME, "0.25"), None);
+    assert!(!file(&dir).contains("0.25"));
+
+    core.read_anew(found);
+
+    let settings = core.settings.get();
+    assert_eq!((settings.output.volume, settings.notify), (0.25, false));
+    assert!(file(&dir).contains("volume: 0.25"), "{}", file(&dir));
+}
+
+/// The media keys' volume saves as any change: a password it stores with it is stored.
+#[test]
+fn the_volume_of_the_bus_takes_the_message_away() {
+    let (_dir, mut core) = started(AT_9, KeyStore::Closed);
+    core.checked(Checks {
+        navidrome: Check::Failed(connect::Problem::Unreachable),
+        audiomuse: Check::Off,
+    });
+    core.change(PASSWORD, "\"new\"");
+    core.key_store = KeyStore::Memory;
+
+    core.grant(&Wish::Volume(0.5));
+
+    let over = Update::Trouble(NO_NAVIDROME.into());
+    assert!(core.poll().contains(&over));
+}
+
+/// Broken only later: the address is known, so the server is the reason.
+#[test]
+fn a_known_server_away_is_said_beside_a_broken_file() {
+    let (dir, mut core) = started(AT_9, KeyStore::Memory);
+    write(&dir, "notify: maybe\n");
+    core.reconnect();
+    let away = Check::Failed(connect::Problem::Unreachable);
+    assert_eq!(banner(&mut core, away), NO_NAVIDROME);
 }

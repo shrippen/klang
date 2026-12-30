@@ -113,6 +113,7 @@ impl Core {
         let mut tree = serde_json::to_value(&settings).unwrap_or(Value::Null);
         tree["navidrome"]["password"] = json!(settings.navidrome.password);
         tree["audiomuse"]["token"] = json!(settings.audiomuse.token);
+        tree["read"] = json!(self.reads);
         tree.to_string()
     }
 
@@ -123,6 +124,7 @@ impl Core {
                 self.unsaved.clone_from(&why);
                 Some(Update::Trouble(why))
             }
+            Ok(()) if self.reading => None,
             Ok(()) => self.heard_saved(),
         }
     }
@@ -131,7 +133,11 @@ impl Core {
     /// The player applies what changed at once; servers on the next start.
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        let settings = self.silenced(apply(&self.settings.get(), key, value)?);
+        let before = self.settings.get();
+        let mut settings = self.silenced(apply(&before, key, value)?);
+        if self.keyless || self.reading {
+            mark_others(&mut settings, &before);
+        }
         let secret = key == PASSWORD || key == TOKEN;
         match &self.player {
             Some(player) => player.set(settings),
@@ -140,6 +146,10 @@ impl Core {
         self.heed_consent();
         if self.origin == Origin::Servers {
             self.edits.note(key, value);
+        }
+        if self.reading {
+            // Saved with what is read, see `read_anew`.
+            return Ok(());
         }
         if self.file != SettingsFile::Read {
             return Err(self.standing.clone());
@@ -172,6 +182,19 @@ impl Core {
             self.book.withdraw();
             self.atlas.forget();
         }
+    }
+}
+
+/// Where `settings` name another account than `before`: the secret in the key store, not
+/// known now, stays the earlier one's.
+fn mark_others(settings: &mut Settings, before: &Settings) {
+    let (server, was) = (&mut settings.navidrome, before.navidrome.account());
+    if server.password_of.is_empty() && server.account() != was {
+        server.password_of = was;
+    }
+    let (server, was) = (&mut settings.audiomuse, before.audiomuse.account());
+    if server.token_of.is_empty() && server.account() != was {
+        server.token_of = was;
     }
 }
 

@@ -250,10 +250,13 @@ impl Core {
             Wish::Quit => Some(Update::Quit),
             Wish::Volume(volume) => {
                 let volume = json!(volume.clamp(0.0, 1.0)).to_string();
-                match self.set_setting("output.volume", &volume) {
-                    Ok(()) => Some(live(Live::Settings, self.settings_json())),
-                    Err(why) => Some(Update::Trouble(why)),
+                let before = self.unsaved.clone();
+                let said = self.change("output.volume", &volume);
+                // A saved volume takes only its own message away.
+                if self.unsaved != before {
+                    self.pending.extend(said);
                 }
+                Some(live(Live::Settings, self.settings_json()))
             }
             Wish::Stop => {
                 self.stop();

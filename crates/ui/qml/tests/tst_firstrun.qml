@@ -246,6 +246,55 @@ Item {
             compare(sets.map(function (c) { return c.args[1] }).join(" "), '"x" ""')
         }
 
+        function fieldRows() {
+            return [{ tag: "address", group: "navidrome", key: "url" }, { tag: "user", group: "navidrome", key: "user" },
+                    { tag: "password", group: "navidrome", key: "password" }, { tag: "muse", group: "audiomuse", key: "url" },
+                    { tag: "token", group: "audiomuse", key: "token" }]
+        }
+        function reported(data, value, read) {
+            var settings = { read: read }
+            settings[data.group] = {}
+            settings[data.group][data.key] = value
+            return JSON.stringify(settings)
+        }
+        function sent(app) {
+            return app.calls.filter(function (c) { return c.kind === "setSetting" }).map(function (c) { return c.args[1] }).join(" ")
+        }
+
+        // "Connect" read file and key store: what is typed meanwhile is neither replaced nor
+        // glued to what was read.
+        function test_what_is_typed_is_not_replaced_data() { return fieldRows() }
+        function test_what_is_typed_is_not_replaced(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.tag)
+            field.forceActiveFocus()
+            keyClick(Qt.Key_A)
+            app.settings = reported(data, "kept", 1)
+            compare(field.text, "a")
+            keyClick(Qt.Key_B)
+            keyClick(Qt.Key_Tab)
+            compare(sent(app), '"ab"')
+        }
+
+        // Typed, sent and dropped by the service: the field shows it, and the same text goes
+        // again.
+        function test_a_dropped_text_leaves_the_field_data() { return fieldRows() }
+        function test_a_dropped_text_leaves_the_field(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.tag)
+            field.forceActiveFocus()
+            keyClick(Qt.Key_X)
+            keyClick(Qt.Key_Tab)
+            app.settings = reported(data, "", 1)
+            compare(field.text, "")
+            field.forceActiveFocus()
+            keyClick(Qt.Key_X)
+            keyClick(Qt.Key_Tab)
+            compare(sent(app), '"x" "x"')
+        }
+
         function test_the_settings_fields_have_their_names() {
             var app = createTemporaryObject(fakeMaker, host)
             var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
