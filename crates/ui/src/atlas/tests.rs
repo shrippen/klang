@@ -140,3 +140,15 @@ fn a_new_globe_drops_the_old_names_and_keeps_the_map() {
     assert_eq!(atlas.pictures.again(&names).len(), 0);
     assert_eq!(atlas.pictures.again(&maps).len(), maps.len());
 }
+
+#[test]
+fn a_card_beside_moves_the_globe_left() {
+    let mut atlas = Atlas::default();
+    built(&mut atlas, PLACES);
+    atlas.fly("n");
+    atlas.beside(0.4);
+    assert!(rest(&mut atlas));
+    // The middle of what stays free: (1 - 0.4) / 2.
+    assert_eq!(atlas.place_at(0.3, 0.5, REACH), "n");
+    assert_eq!(atlas.place_at(0.5, 0.5, REACH), "");
+}

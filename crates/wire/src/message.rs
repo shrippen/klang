@@ -376,6 +376,10 @@ pub enum Endless {
     TuneStation {
         id: String,
     },
+    /// The places and stations of the list that hold every word of `text`.
+    FindPlaces {
+        text: String,
+    },
 }
 
 impl Endless {
@@ -388,6 +392,7 @@ impl Endless {
             Endless::TuneLive { .. } | Endless::TuneStation { .. } => Kind::Tune,
             Endless::Places => Kind::Places,
             Endless::Place { .. } => Kind::Place,
+            Endless::FindPlaces { .. } => Kind::FindPlaces,
         }
     }
 }
@@ -580,6 +585,8 @@ pub enum Page {
     Outputs,
     Places,
     Place,
+    /// What `FindPlaces` found.
+    PlaceHits,
 }
 
 /// How the music sounds now.

@@ -103,6 +103,7 @@ pub mod qobject {
         #[qproperty(QString, radios)]
         #[qproperty(QString, places)]
         #[qproperty(QString, place)]
+        #[qproperty(QString, place_hits, cxx_name = "placeHits")]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -467,6 +468,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadPlace"]
         fn load_place(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// What of the list holds every word of `text` into `placeHits`, as `loadPlaces`.
+        #[qinvokable]
+        #[cxx_name = "findPlaces"]
+        fn find_places(self: Pin<&mut KlangApp>, text: &QString) -> i32;
 
         /// As `tuneLive`, for a station of `place`; `status.onAir` names it (`station`) and
         /// its place (`placeId`).

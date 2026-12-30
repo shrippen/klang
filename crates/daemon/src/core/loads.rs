@@ -37,6 +37,7 @@ fn last_counts(kind: Kind) -> bool {
         | Kind::Outputs
         | Kind::Places
         | Kind::Place
+        | Kind::FindPlaces
         | Kind::Way => true,
         Kind::Catalog
         | Kind::Shelf
@@ -138,7 +139,8 @@ impl Book {
     }
 
     pub(super) fn asks_list(&self, ticket: Ticket) -> bool {
-        matches!(ticket.kind, Kind::Places | Kind::Place) || self.listed == Some(ticket.id)
+        matches!(ticket.kind, Kind::Places | Kind::Place | Kind::FindPlaces)
+            || self.listed == Some(ticket.id)
     }
 
     /// A number in the loads' order for an ask that makes no report.
@@ -262,7 +264,7 @@ impl Book {
 /// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
 /// `NAMES` in the wire.
 #[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 30] {
+pub(super) fn every_kind() -> [Kind; 31] {
     let listed = |kind: Kind| match kind {
         Kind::Catalog
         | Kind::Shelf
@@ -293,6 +295,7 @@ pub(super) fn every_kind() -> [Kind; 30] {
         | Kind::Outputs
         | Kind::Places
         | Kind::Place
+        | Kind::FindPlaces
         | Kind::Way => kind,
     };
     [
@@ -326,6 +329,7 @@ pub(super) fn every_kind() -> [Kind; 30] {
         Kind::Way,
         Kind::Places,
         Kind::Place,
+        Kind::FindPlaces,
     ]
     .map(listed)
 }
