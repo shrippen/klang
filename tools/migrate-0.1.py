@@ -82,7 +82,8 @@ STEPS = (
 
 
 def each_line(text, change):
-    return "".join(change(line) for line in text.splitlines(keepends=True))
+    # Not `splitlines`: a title may hold the other ends of line it knows.
+    return "\n".join(change(line) for line in text.split("\n"))
 
 
 def has_both(text):

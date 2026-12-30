@@ -165,6 +165,14 @@ class Migration(unittest.TestCase):
         self.assertEqual(self.run_script().returncode, 0)
         self.assertEqual(settings.read_text(), old.replace("release_ms", "release-ms"))
 
+    def test_a_title_with_a_line_separator_is_kept(self):
+        old = 'songs:\n- title: "x, why: alike\u2028b"\nwhy: alike\n'
+        queue = self.write("data/queue.yaml", old)
+
+        self.run_script()
+
+        self.assertEqual(queue.read_text(), old.replace("\nwhy: alike", "\nwhy: similar"))
+
     def test_a_file_with_both_names_is_left(self):
         old = "haptik: {url: a}\nhaptics: {url: b}\n"
         settings = self.write("config/settings.yaml", old)
