@@ -452,11 +452,13 @@ impl Dance {
         let Some(shelf) = &self.shelf else {
             return;
         };
-        let wanted: HashSet<String> =
+        // As the window reads the list: an entry that is no text is passed over.
+        let listed: Vec<serde_json::Value> =
             serde_json::from_str(&self.told.favorites).unwrap_or_default();
+        let wanted: HashSet<&str> = listed.iter().filter_map(|kept| kept.as_str()).collect();
         let presets = shelf.presets().iter().enumerate();
         self.kept = presets
-            .filter(|(_, preset)| wanted.contains(&preset.fingerprint()))
+            .filter(|(_, preset)| wanted.contains(preset.fingerprint().as_str()))
             .map(|(index, _)| index)
             .collect();
     }

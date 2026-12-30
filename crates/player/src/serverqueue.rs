@@ -38,8 +38,10 @@ pub(crate) const STATE_FILE: &str = "serverqueue.yaml";
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct State {
     /// The server's time of the own last save.
+    #[serde(rename = "saved-ms")]
     pub(crate) saved: Option<i64>,
     /// The server's time of the last version of another device dealt with.
+    #[serde(rename = "seen-ms")]
     pub(crate) seen: Option<i64>,
 }
 

@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import re
 import stat
 import subprocess
@@ -162,6 +163,41 @@ class Migration(unittest.TestCase):
         self.assertEqual(settings.read_text(), old.replace("haptik", "haptics"))
         self.assertEqual(os.listdir(self.root / "config"), ["settings.yaml"])
 
+    def test_the_times_get_their_unit(self):
+        old = "changed: 1793650000\nsongs:\n- title: 'changed: 1'\n  album: saved\n"
+        queue = self.write("data/queue.yaml", old)
+        begun = self.write("data/begun.yaml", "- at: 1\n  changed: 7  # changed: 8\n- changed: null\n")
+        server = self.write("data/serverqueue.yaml", "saved: 1793650000000\nseen: null\n")
+
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(queue.read_text(), old.replace("changed: 1793650000", "changed-s: 1793650000"))
+        self.assertEqual(begun.read_text(), "- at: 1\n  changed-s: 7  # changed: 8\n- changed-s: null\n")
+        self.assertEqual(server.read_text(), "saved-ms: 1793650000000\nseen-ms: null\n")
+        self.assertEqual(self.run_script().stdout, "")
+
+    def test_the_other_files_keep_those_words(self):
+        old = "changed: 1\nsaved: 2\nseen: 3\n"
+        later = self.write("data/later.yaml", old)
+        settings = self.write("config/settings.yaml", old)
+
+        self.run_script()
+
+        self.assertEqual((later.read_text(), settings.read_text()), (old, old))
+
+    def test_a_fixed_length_of_the_mix_loses_its_tag(self):
+        old = 'mix:\n  style:\n    bars: !fixed 16  # not !fixed 8\nx: "bars: !fixed 4"\n'
+        settings = self.write("config/settings.yaml", old)
+
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(settings.read_text(), old.replace("bars: !fixed 16", "bars: 16"))
+
+    def test_a_tag_in_one_line_with_its_section_goes_too(self):
+        settings = self.write("config/settings.yaml", "mix: {style: {bars: !fixed 8, sweep_hz: 1}}\n")
+
+        self.run_script()
+
+        self.assertEqual(settings.read_text(), "mix: {style: {bars: 8, sweep_hz: 1}}\n")
+
     def test_two_sections_may_be_mixed(self):
         old = "dsp:\n  compressor: {release_ms: 80}\n  limiter: {release-ms: 50}\n"
         settings = self.write("config/settings.yaml", old)
@@ -200,6 +236,57 @@ class Migration(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(self.root / "config")), ["settings.yaml", "window.conf"])
         self.assertFalse(old.exists())
         self.assertEqual(self.run_script().stdout, "")
+
+    def test_the_windows_memory_waits_for_a_file_that_is_not_text(self):
+        self.write("config/settings.yaml", "haptik: {url: x}\n")
+        (self.root / "shrippen/klang").mkdir(parents=True)
+        bad = self.root / "shrippen/klang.conf"
+        bad.write_bytes(b"[ui]\nmode=\xff\n")
+        good = self.write("shrippen/klang/globus.conf", "[globus]\nlat=54.5\n")
+
+        ran = self.run_script()
+
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn(f"{bad}: not text", ran.stderr)
+        # The rest is done; the window's files stay together as they were.
+        self.assertEqual((self.root / "config/settings.yaml").read_text(), "haptics: {url: x}\n")
+        self.assertEqual(os.listdir(self.root / "config"), ["settings.yaml"])
+        self.assertEqual(good.read_text(), "[globus]\nlat=54.5\n")
+
+        # Nor does it need klang closed.
+        self.service_runs()
+        self.assertEqual(self.run_script().returncode, 0)
+        shutil.rmtree(self.root / "proc")
+
+        # Repaired, the next run takes all of it.
+        bad.write_text("[ui]\nmode=feuer\n")
+        self.assertEqual(self.run_script().returncode, 0)
+        window = (self.root / "config/window.conf").read_text()
+        self.assertIn("mode=feuer", window)
+        self.assertIn("lat=54.5", window)
+
+    def test_an_older_copy_stays_and_is_not_passed_off_as_this_run_s(self):
+        queue = self.write("data/queue.yaml", "changed: 7\n")
+        older = self.write("data/queue.yaml.before-0.1", "why: alike\n")
+
+        ran = self.run_script()
+
+        self.assertEqual(queue.read_text(), "changed-s: 7\n")
+        self.assertEqual(older.read_text(), "why: alike\n")
+        self.assertNotIn("as before in", ran.stdout)
+        self.assertIn("queue.yaml.before-0.1 is from an earlier run", ran.stdout)
+
+    def test_the_copy_of_the_window_file_is_its_owners_alone(self):
+        (self.root / "shrippen").mkdir()
+        self.write("shrippen/klang.conf", "[ui]\nmode=feuer\n")
+        window = self.write("config/window.conf", "[ui]\nmode=jetzt\n")
+        window.chmod(0o644)
+
+        self.assertEqual(self.run_script().returncode, 0)
+
+        copy = self.root / "config/window.conf.bak"
+        self.assertEqual(copy.read_text(), "[ui]\nmode=jetzt\n")
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o600)
 
     def test_the_windows_memory_stays_while_klangd_runs(self):
         (self.root / "shrippen").mkdir()

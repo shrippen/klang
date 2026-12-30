@@ -105,6 +105,14 @@ class Migration(unittest.TestCase):
         self.assertIn("mode=feuer", self.window.read_text())
 
     # A start of the new klang before the migration writes defaults: the old values are the person's.
+    def test_a_new_file_that_is_no_text_stops_nothing(self):
+        self.put(self.old / "klang.conf", MAIN)
+        self.window.parent.mkdir(parents=True, exist_ok=True)
+        self.window.write_bytes(b"[ui]\nmode=\xff\n")
+        before = self.snapshot()
+        self.run_it()
+        self.assertEqual(self.snapshot(), before)
+
     def test_the_old_value_wins_over_a_new_default(self):
         self.put(self.old / "klang.conf", MAIN)
         self.put(self.window, "[ui]\nmode=jetzt\ndisplay=wave\n")

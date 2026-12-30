@@ -146,3 +146,35 @@ fn its_names_are_small_letters_digits_and_dashes() {
         .collect();
     assert!(odd.is_empty(), "{odd:?} in {text}");
 }
+
+/// The note goes from one klangd to the next one, which may be a later version: the file of
+/// version 0.1 in `fixtures/0.1/note`.
+///
+/// **A red test means the note changed.** A renamed field or word: take it back. A new
+/// field: the old file must still read (give the field its default below); add the new file
+/// as `fixtures/<new version>/note`, let [`WRITTEN`] name it and keep reading the old one.
+/// Before the first release the 0.1 file may be written anew.
+const WRITTEN: &str = "0.1";
+
+#[test]
+fn the_note_of_a_version_stays() {
+    let expected = Note {
+        playing: true,
+        sleep: Timer::Left(540.5),
+        on_air: Some("demo-radio-1".into()),
+    };
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join(WRITTEN)
+        .join("note");
+    let fixed = std::fs::read_to_string(fixture).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("k.next");
+
+    // Read once, from a fresh copy.
+    std::fs::write(&path, &fixed).unwrap();
+    assert_eq!(take(&path).as_ref(), Some(&expected));
+
+    leave(&path, &expected);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), fixed);
+}

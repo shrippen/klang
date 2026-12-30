@@ -75,7 +75,7 @@ fn full_settings() -> Settings {
 
     let prefs = json!({"devices": {"My Toy_1": {"follow": "beat"}}});
     settings.haptik.prefs = serde_json::from_value(prefs).unwrap();
-    settings.mix.style = serde_norway::from_str("bars: !fixed 8").unwrap();
+    settings.mix.style = serde_norway::from_str("bars: 8").unwrap();
     settings
 }
 

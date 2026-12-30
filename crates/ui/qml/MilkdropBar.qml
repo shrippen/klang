@@ -40,7 +40,7 @@ FocusScope {
         activeFocusOnTab: true
         Accessible.name: text
         QQC2.ToolTip.text: text
-        QQC2.ToolTip.visible: hovered
+        QQC2.ToolTip.visible: hovered || visualFocus
     }
 
     RowLayout {

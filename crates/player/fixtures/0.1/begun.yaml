@@ -1,0 +1,67 @@
+- at: 1
+  position-s: 63.5
+  alike:
+  - 2
+  invited:
+  - at: 1
+    why: long-ago
+  guests: welcome
+  refused:
+  - so-9
+  next:
+  - 2
+  by: person
+  repeat: all
+  first: 1
+  ended: true
+  counted: true
+  from: sofa
+  changed-s: 1793650000
+  songs:
+  - id: so-1
+    title: Nachtzug nach Norden
+    artist: Die Laternen
+    album: Gleis Sieben
+    album-id: al-1
+    duration-s: 241
+    suffix: flac
+    bit-rate: 912
+    sampling-rate: 96000
+    bit-depth: 24
+    channels: 2
+    track: 3
+    disc: 2
+    year: 1987
+    genre: Dream Pop
+    genres:
+    - Dream Pop
+    - Ambient
+    artists:
+    - id: ar-1
+      name: Die Laternen
+    album-artists:
+    - id: ar-2
+      name: Verschiedene
+    contributors:
+    - role: performer
+      sub-role: Cello
+      person:
+        id: ar-3
+        name: Juno Falk
+    works:
+    - Nachtstücke
+    movements:
+    - name: Andante
+      number: 2
+      count: 4
+    bpm: 92
+    play-count: 7
+    played: 2026-11-02T21:14:00Z
+    starred: true
+    rating: 4
+    gain:
+      track-db: -7.3
+      album-db: -6.8
+      track-peak: 0.98
+      album-peak: 0.99
+    cover: al-1_cover

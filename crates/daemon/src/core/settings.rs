@@ -271,7 +271,7 @@ mod tests {
             ("dj", r#""every""#),
             ("dj-mode", r#""flow""#),
             ("mix.style.bars", r#""eight""#),
-            ("mix.style.bars", "8"),
+            ("mix.style.bars", r#"{"fixed":8}"#),
             ("haptics.prefs.follow", r#""band""#),
             ("dsp.eq.bands", band),
         ];
@@ -282,7 +282,7 @@ mod tests {
         assert!(taken.is_empty(), "{taken:?}");
 
         for (key, value) in [
-            ("mix.style.bars", r#"{"fixed":8}"#),
+            ("mix.style.bars", "8"),
             ("dsp.eq.bands", &band.replace("comb", "notch")),
             ("output.volume", "1"),
         ] {

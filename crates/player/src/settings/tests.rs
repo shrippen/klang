@@ -533,8 +533,8 @@ haptics:
     assert_eq!(read.haptik.prefs.device("toy").device_cap, 0.4);
 }
 
-/// The one setting with a value of its own, written as a YAML tag, and one a later klang
-/// may write the same way.
+/// The one choice that may be a number: written as that number, without a tag, which a
+/// person editing the file would have to know.
 #[test]
 fn a_fixed_length_of_the_mix_is_read_back() {
     let read = |bars: &str| {
@@ -542,12 +542,16 @@ fn a_fixed_length_of_the_mix_is_read_back() {
         serde_norway::from_str::<Settings>(&yaml).expect("readable")
     };
 
-    let fixed = read("!fixed 8");
+    let fixed = read("8");
     let written = serde_norway::to_string(&fixed).unwrap();
-    assert!(written.contains("bars: !fixed 8"), "{written}");
-    let later = read("!beats 4");
-    assert_eq!(later.mix.style, Settings::default().mix.style);
-    assert!(!later.notify);
+    assert!(written.contains("bars: 8\n"), "{written}");
+    assert_ne!(fixed.mix.style, Settings::default().mix.style);
+    // The forms from before, and one a later klang may write.
+    for other in ["!fixed 8", "{ fixed: 8 }", "!beats 4"] {
+        let later = read(other);
+        assert_eq!(later.mix.style, Settings::default().mix.style, "{other}");
+        assert!(!later.notify);
+    }
 }
 
 /// Every shape a later klang may write where this one expects a choice.
@@ -610,6 +614,10 @@ fn a_choice_of_any_shape_reads_as_the_default() {
     for (field, usual) in CHOICES {
         let expected = read(&field.replace('?', usual)).expect("the default");
         for shape in SHAPES {
+            // A whole number is a length of the mix.
+            if field.contains("bars") && *shape == "5" {
+                continue;
+            }
             let yaml = field.replace('?', shape);
             if read(&yaml).as_ref() != Ok(&expected) {
                 wrong.push(yaml);
@@ -628,7 +636,8 @@ fn a_choice_of_any_shape_reads_as_the_default() {
     }
     // The one choice with a number.
     for shape in [
-        "8",
+        "-8",
+        "8.5",
         "[4, 8]",
         "!fixed 8.5",
         "!fixed { min: 4 }",

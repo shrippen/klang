@@ -159,7 +159,9 @@ impl Atlas {
         let directory = self.get(library, settings, age)?;
         let kept = library.kept_stations();
         let by_kept = || {
-            let mine = kept.iter().find(|kept| kept.ids().any(|of| of == id))?;
+            // The entry kept under `id` itself before one that was merged with it once.
+            let own = kept.iter().find(|kept| kept.id == id);
+            let mine = own.or_else(|| kept.iter().find(|kept| kept.ids().any(|of| of == id)))?;
             directory.first_of(mine.ids())
         };
         let found = directory.first_of([id]).or_else(by_kept);

@@ -1,7 +1,7 @@
 //! How a mix sounds. A missing field takes the default.
 
 use klang_dsp::Loose;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 const LIGHT_SWEEP_HZ: f32 = 300.;
 const DEFAULT_MID_DIP_DB: f32 = -6.;
@@ -33,8 +33,7 @@ pub enum Phrases {
     Ignore,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
-#[serde(rename_all = "kebab-case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Bars {
     /// Chosen from the two tracks' loudness.
     #[default]
@@ -42,17 +41,22 @@ pub enum Bars {
     Fixed(usize),
 }
 
-/// Read by hand: the one choice with a number. `!fixed 8` in the file, `{"fixed": 8}` over
-/// the wire; a later klang's word or shape reads as `Auto`.
+/// Written and read by hand: the one choice that may be a number, `bars: auto` or `bars: 8`,
+/// in the file and over the wire. A later klang's word or shape reads as `Auto`.
+impl Serialize for Bars {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Bars::Auto => to.serialize_str(AUTO),
+            Bars::Fixed(count) => count.serialize(to),
+        }
+    }
+}
+
 impl<'de> Deserialize<'de> for Bars {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Bars, D::Error> {
         let bars = match Loose::deserialize(from)? {
             Loose::Text(word) if word == AUTO => Some(Bars::Auto),
-            Loose::Tagged(tag, count) if tag == FIXED => fixed(&count),
-            Loose::Map(entries) => {
-                let found = entries.iter().find(|(name, _)| name == FIXED);
-                found.and_then(|(_, count)| fixed(count))
-            }
+            Loose::Whole(count) => usize::try_from(count).ok().map(Bars::Fixed),
             _ => None,
         };
 
@@ -64,14 +68,6 @@ impl<'de> Deserialize<'de> for Bars {
 }
 
 const AUTO: &str = "auto";
-const FIXED: &str = "fixed";
-
-fn fixed(count: &Loose) -> Option<Bars> {
-    let Loose::Whole(count) = count else {
-        return None;
-    };
-    usize::try_from(*count).ok().map(Bars::Fixed)
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -147,7 +143,7 @@ mod tests {
     #[test]
     fn every_field_is_read_by_its_kebab_name() {
         let text = "sweep-hz: 800\nmid-dip-db: -9\nmid-dip: outgoing\nhigh-swap: off\n\
-                    phrases: ignore\nbars: !fixed 16\nkey-rule: match\n";
+                    phrases: ignore\nbars: 16\nkey-rule: match\n";
         let style: Style = serde_norway::from_str(text).expect("parses");
         assert_eq!(
             style,
