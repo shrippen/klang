@@ -19,6 +19,7 @@ mod date;
 mod demo;
 mod favourites;
 mod fetches;
+mod find;
 mod grid;
 pub mod history;
 mod keep;
@@ -28,6 +29,7 @@ mod library;
 pub mod logging;
 mod lookback;
 mod mixer;
+mod namelist;
 mod names;
 pub mod offline;
 mod on_air;
@@ -392,6 +394,7 @@ impl Player {
             cache,
         };
         let worker = runner::spawn(parts, wires);
+        library.keep_names();
 
         Ok(Player {
             commands,
