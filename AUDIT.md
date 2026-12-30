@@ -89,15 +89,15 @@ Die Tests schreiben eine Datei und lesen sie mit demselben Programm zurück. Wir
 **Beleg:** `crates/player/src/keep.rs:177`, `:231`; `crates/player/src/settings/tests.rs:284`, `:429`; `crates/player/src/history.rs:384`; `crates/navidrome/src/model.rs:165-168`
 
 ### 22. klang wirft Einstellungen weg, die es nicht kennt
-Steht in `settings.yaml` ein Name, den diese Version nicht kennt, fehlt er nach dem nächsten Speichern. Wer eine spätere Version ausprobiert und zu 0.1 zurückkehrt, verliert so deren neue Einstellungen.
+Steht in `settings.yaml` ein Name, den diese Version nicht kennt, fehlt er nach dem nächsten Speichern. Wer eine spätere Version ausprobiert und zu 0.1 zurückkehrt, verliert so deren neue Einstellungen. Dasselbe gilt für einen neuen Wert unter einem bekannten Namen, etwa eine künftige Art des DJs: 0.1 liest ihn als Vorgabe und speichert die Vorgabe.
 
 **Was es teurer macht:** Nachholen geht nicht. Nur 0.1 selbst kann sie bewahren.
 
-**Vorschlag:** Unbekannte Namen beim Lesen aufheben und beim Speichern unverändert zurückschreiben.
+**Vorschlag:** Unbekannte Namen und Werte beim Lesen aufheben und beim Speichern unverändert zurückschreiben, solange der Nutzer sie nicht selbst ändert.
 
 **Aufwand:** klein. **Risiko:** gering, das Lesen und Schreiben der Datei ist getestet.
 
-**Beleg:** `crates/player/src/settings.rs:34`, `crates/player/src/settings/file.rs` (`write`)
+**Beleg:** `crates/player/src/settings.rs:34`, `crates/player/src/settings/file.rs` (`write`), `crates/dsp/src/known.rs`
 
 ## Funde: können warten
 
