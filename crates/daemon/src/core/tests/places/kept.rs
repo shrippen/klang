@@ -342,6 +342,29 @@ fn a_station_merged_for_a_while_loses_no_entry() {
     assert_eq!(kept_ids(&core), ["z", "two"]);
 }
 
+/// "one" left the list, its other entry "x" is there. "two", kept later, was merged with it
+/// once and knows its id too: a tap on the row of "one" is for "x".
+#[test]
+fn a_row_plays_what_it_shows() {
+    let (dir, mut core) = consenting();
+    let one = said("one", "Radio Eins", "one", "eins", 500);
+    let x = said("x", "Radio Eins", "x", "eins", 100);
+    let two = said("two", "Radio Eins", "two", "zwei", 400);
+    let z = said("z", "Zett", "z", "zett", 1);
+    let bridge = said("bridge", "Radio Eins", "one", "zwei", 0);
+    let apart = [one.clone(), x.clone(), two.clone(), z.clone()];
+    renewed(dir.path(), &mut core, &apart);
+    core.keep_station("one").unwrap();
+    core.keep_station("two").unwrap();
+    let merged = [one, x.clone(), two.clone(), z.clone(), bridge];
+    renewed(dir.path(), &mut core, &merged);
+    core.keep_station("z").unwrap();
+
+    renewed(dir.path(), &mut core, &[x, two, z]);
+    assert_eq!(address(&core, "one"), "https://x.invalid/s");
+    assert_eq!(address(&core, "two"), "https://two.invalid/s");
+}
+
 /// "twin" leads the station "real" was kept of: a restart still asks for "real".
 #[test]
 fn the_note_for_the_next_klangd_names_the_kept_id() {
