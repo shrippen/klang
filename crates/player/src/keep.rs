@@ -161,6 +161,9 @@ fn parse<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
 }
 
 #[cfg(test)]
+mod formats;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::Song;

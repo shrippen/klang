@@ -1,0 +1,85 @@
+navidrome:
+  url: http://music.example:4533
+  user: mira
+  plain-login: http://music.example:4533
+audiomuse:
+  url: http://muse.example:8000
+output:
+  device: alsa:hw:CARD=Studio
+  layout: surround51
+  volume: 0.35
+  heard: 0.5
+  sharing: exclusive
+  rates: fixed
+loudness: album
+dsp:
+  preamp-db: -4.5
+  eq:
+    enabled: true
+    bands:
+    - kind: low-shelf
+      hz: 120.0
+      gain-db: 3.5
+      q: 0.7
+  compressor:
+    enabled: true
+    threshold-db: -30.0
+    ratio: 4.0
+    attack-ms: 10.0
+    release-ms: 300.0
+    makeup-db: 4.0
+  width: 1.4
+  crossfeed: medium
+  hearing: headphones
+  upmix:
+    layout: quad
+    method: matrix
+    center: 0.55
+    surround-db: -6.0
+    surround-delay-ms: 18.0
+    lfe-hz: 90.0
+    lfe-db: -2.0
+  limiter:
+    enabled: false
+    ceiling-db: -2.0
+    release-ms: 120.0
+mix:
+  mode: crossfade
+  crossfade-s: 9.5
+  audiomuse: never
+  style:
+    sweep-hz: 800.0
+    mid-dip-db: -9.0
+    mid-dip: outgoing
+    high-swap: off
+    phrases: ignore
+    bars: !fixed 16
+    key-rule: match
+haptics:
+  url: ws://toys.example:12345
+  prefs:
+    active: false
+    master: 0.8
+    follow: beat
+    devices:
+      Demo Toy:
+        on: false
+        device-cap: 0.4
+        follow: low
+cache:
+  audio-gb: 12.5
+transcode:
+  format: opus
+  kbps: 160
+notify: false
+ambience: false
+theme:
+  style: own
+  brightness: light
+  accent: violet
+  tone: cool
+  from: cover
+dj: often
+dj-mode: same-time
+tempo-button: true
+radio-browser: true

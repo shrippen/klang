@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -33,11 +34,15 @@ fn the_demo_keeps_its_own_file() {
     );
 }
 
-/// A `Settings` without a `location` would go back to Qt's own place.
-#[test]
-fn every_settings_object_names_the_window_file() {
+/// A `Settings` object in the QML: where it stands and the lines between its braces.
+struct Block {
+    at: String,
+    lines: Vec<String>,
+}
+
+fn settings_blocks() -> Vec<Block> {
     let qml = Path::new(env!("CARGO_MANIFEST_DIR")).join("qml");
-    let mut bare = Vec::new();
+    let mut blocks = Vec::new();
     for folder in [qml.clone(), qml.join("modes")] {
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
@@ -51,16 +56,106 @@ fn every_settings_object_names_the_window_file() {
                 if !line.ends_with("Settings {") || line.contains("MilkdropSettings") {
                     continue;
                 }
-                let placed = lines[at + 1..]
-                    .iter()
-                    .take_while(|line| **line != "}")
-                    .any(|line| line.starts_with("location:") && line.contains("memoryFile"));
-                if !placed {
-                    bare.push(format!("{}:{}", path.display(), at + 1));
-                }
+                let inside = lines[at + 1..].iter().take_while(|line| **line != "}");
+                blocks.push(Block {
+                    at: format!("{}:{}", path.display(), at + 1),
+                    lines: inside.map(|line| line.to_string()).collect(),
+                });
             }
         }
     }
+    blocks
+}
+
+/// A `Settings` without a `location` would go back to Qt's own place.
+#[test]
+fn every_settings_object_names_the_window_file() {
+    let bare: Vec<_> = settings_blocks()
+        .into_iter()
+        .filter(|block| {
+            !block
+                .lines
+                .iter()
+                .any(|line| line.starts_with("location:") && line.contains("memoryFile"))
+        })
+        .map(|block| block.at)
+        .collect();
 
     assert!(bare.is_empty(), "no memoryFile: {bare:?}");
+}
+
+/// What the window keeps, as version 0.1 wrote it: `fixtures/0.1/window.conf`, with every
+/// value unlike its default. Only the names are held here, the values are Qt's to read.
+///
+/// **A red test means the file changed.** A renamed or removed property or category: take it
+/// back, people's files hold the old one. A new property: add the file as
+/// `fixtures/<new version>/window.conf`, point [`WRITTEN`] at it and keep the old one, whose
+/// names must stay declared. Before the first release the 0.1 file may be written anew.
+const VERSIONS: [&str; 1] = ["0.1"];
+const WRITTEN: &str = "0.1";
+
+/// `category/name` and the value of each line of the file of `version`.
+fn kept(version: &str) -> BTreeMap<String, String> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join(version)
+        .join("window.conf");
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut category = "";
+    let mut kept = BTreeMap::new();
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix('[') {
+            category = name.trim_end_matches(']');
+        } else if let Some((name, value)) = line.split_once('=') {
+            kept.insert(format!("{category}/{name}"), value.trim_matches('"').into());
+        }
+    }
+    kept
+}
+
+/// `category/name` and the default of each property the QML keeps.
+fn declared() -> BTreeSet<(String, String)> {
+    let mut declared = BTreeSet::new();
+    for block in settings_blocks() {
+        let category = block
+            .lines
+            .iter()
+            .find_map(|line| line.strip_prefix("category:"))
+            .unwrap_or_else(|| panic!("no category: {}", block.at));
+        let category = category.trim().trim_matches('"');
+        for line in &block.lines {
+            let Some(property) = line.strip_prefix("property ") else {
+                continue;
+            };
+            let (head, default) = property.split_once(':').expect("a default");
+            let name = head.split_whitespace().last().unwrap();
+            let default = default.trim().trim_matches('"');
+            declared.insert((format!("{category}/{name}"), default.to_string()));
+        }
+    }
+    declared
+}
+
+#[test]
+fn the_window_file_keeps_its_names() {
+    let declared = declared();
+    let names: BTreeSet<&String> = declared.iter().map(|(name, _)| name).collect();
+    for version in VERSIONS {
+        let kept = kept(version);
+        let gone: Vec<_> = kept.keys().filter(|name| !names.contains(name)).collect();
+        assert!(gone.is_empty(), "{version}: no longer read: {gone:?}");
+    }
+
+    let newest = kept(WRITTEN);
+    let missing: Vec<_> = names
+        .iter()
+        .filter(|name| !newest.contains_key(**name))
+        .collect();
+    assert!(missing.is_empty(), "not in {WRITTEN}: {missing:?}");
+
+    let unsaid: Vec<_> = declared
+        .iter()
+        .filter(|(name, default)| newest.get(name) == Some(default))
+        .collect();
+    assert!(unsaid.is_empty(), "the default in {WRITTEN}: {unsaid:?}");
 }
