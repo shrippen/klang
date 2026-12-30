@@ -58,7 +58,9 @@ def backup(path):
     while copy.exists():
         count += 1
         copy = path.with_name(f"{path.name}{BACKUP}{count}")
-    shutil.copy2(path, copy)
+    # Made for its owner before anything is in it: it holds song ids.
+    os.close(os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, OWNER_ONLY))
+    shutil.copyfile(path, copy)
 
 
 def replace(path, text):
@@ -208,15 +210,19 @@ def move_favorites(sections):
 def is_text(path):
     try:
         path.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
+    except (OSError, UnicodeDecodeError):
         return False
     return True
 
 
 def old_files(old_dir):
-    """The files that are still where they were before 0.1, without any that is not text."""
+    """The files that are still where they were before 0.1."""
     found = (old_dir / name for name in OLD_FILES)
-    return [path for path in found if path.is_file() and is_text(path)]
+    return [path for path in found if path.is_file()]
+
+
+def unreadable(old_dir):
+    return [path for path in old_files(old_dir) if not is_text(path)]
 
 
 def put_aside(old):
@@ -226,12 +232,15 @@ def put_aside(old):
 
 
 def due(old_dir, window_file):
-    """The files that hold what was remembered as before 0.1; says which one is left."""
-    for path in (old_dir / name for name in OLD_FILES):
-        if path.is_file() and not is_text(path):
-            print(f"{path}: not text, left as it is", file=sys.stderr)
+    """The files that hold what was remembered as before 0.1. None while one of them cannot be
+    read: they move together, so that a later run still takes a repaired one."""
+    left = unreadable(old_dir)
+    for path in left:
+        print(f"{path}: not text; repair or remove it, until then nothing the window remembered moves", file=sys.stderr)
     if window_file.is_file() and not is_text(window_file):
         print(f"{window_file}: not text, left as it is", file=sys.stderr)
+        return []
+    if left:
         return []
 
     old = old_files(old_dir)
@@ -244,6 +253,8 @@ def due(old_dir, window_file):
 
 
 def migrate(old_dir, window_file, settings_file):
+    if unreadable(old_dir):
+        return
     # Moved before: an older build has written its defaults since.
     if any((old_dir / (name + BACKUP)).exists() for name in OLD_FILES):
         put_aside(old_files(old_dir))

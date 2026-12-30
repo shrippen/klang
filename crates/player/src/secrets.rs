@@ -90,6 +90,39 @@ mod system {
             Err(e) => Err(e.to_string()),
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use keyring::secret_service::SsCredential;
+
+        use super::super::Secret;
+        use super::entry;
+
+        /// What the system's key store is asked for. Renamed, klang starts without its
+        /// passwords and says nothing. Making an entry asks the store nothing.
+        #[test]
+        fn secrets_keep_the_names_0_1_filed_them_under() {
+            let kept = [
+                (Secret::NavidromePassword, "navidrome-password"),
+                (Secret::AudioMuseToken, "audiomuse-token"),
+            ];
+            for (secret, user) in kept {
+                let entry = entry(secret.name()).unwrap();
+                let credential = entry.get_credential().downcast_ref::<SsCredential>();
+                let expected = [
+                    ("service", "klang"),
+                    ("username", user),
+                    ("target", "default"),
+                    ("application", "rust-keyring"),
+                ];
+                let expected = expected.map(|(name, value)| (name.into(), value.into()));
+                assert_eq!(
+                    credential.expect("Secret Service").attributes,
+                    expected.into()
+                );
+            }
+        }
+    }
 }
 
 /// A map in memory, per thread, standing in for the key store in tests.

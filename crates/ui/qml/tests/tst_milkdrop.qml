@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtQuick.Controls as QQC2
 
 // Milkdrop in the cover's square, the miniplayer and full screen, against the fake app and
 // a stand-in for the picture. Its settings card: tst_milkdrop_settings.qml.
@@ -139,6 +140,27 @@ Item {
                 verify(at.x >= 0 && at.x + button.width <= o.display.width, name + " across " + at.x)
                 verify(at.y >= 0 && at.y + button.height <= o.display.height, name + " down " + at.y)
             })
+        }
+
+        // The reason why the star does nothing is in its tip: the keyboard must get it too.
+        function test_the_keyboard_reads_why_the_star_does_nothing() {
+            var milk = state()
+            milk.favorites = "[broken"
+            var o = open(milk)
+            var star = find(find(o.display, "milkBar"), "milkFavorite")
+            tryCompare(star, "enabled", true)
+            star.forceActiveFocus(Qt.TabFocusReason)
+            verify(star.unreadable && star.visualFocus)
+            tryCompare(star.QQC2.ToolTip, "visible", true)
+        }
+
+        function test_an_entry_that_is_no_text_stays_in_the_list() {
+            var milk = state()
+            milk.favorites = '["3a05277e5f4f85a7",5]'
+            var o = open(milk)
+            tryVerify(function () { return milk.fingerprint !== "" })
+            milk.toggleFavorite()
+            compare(milk.favoriteList, ["3a05277e5f4f85a7", 5, milk.fingerprint])
         }
 
         function test_every_button_works_by_key_and_is_named() {

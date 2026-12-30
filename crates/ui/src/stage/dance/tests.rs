@@ -219,6 +219,18 @@ fn only_favorites_while_some_are_there() {
     assert!(!dance.no_favorite());
 }
 
+/// As the window reads the list: what is no text is passed over, not all of it.
+#[test]
+fn an_entry_that_is_no_text_is_passed_over() {
+    let folder = folder(5);
+    let mut dance = Dance::new(1);
+    let mut told = only(&folder);
+    told.favorites = serde_json::json!([ZOOM_3, 5, null, ["x"]]).to_string();
+    dance.tell(&told);
+    stays_with_the_favorite(&mut dance, &folder.path().join("3.milk"));
+    assert!(!dance.no_favorite());
+}
+
 /// While the next one loads the old one shows, and the star is about what shows.
 #[test]
 fn the_fingerprint_is_of_the_preset_that_shows() {

@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import re
 import stat
 import subprocess
@@ -236,24 +237,56 @@ class Migration(unittest.TestCase):
         self.assertFalse(old.exists())
         self.assertEqual(self.run_script().stdout, "")
 
-    def test_an_old_window_file_that_is_not_text_is_left(self):
+    def test_the_windows_memory_waits_for_a_file_that_is_not_text(self):
         self.write("config/settings.yaml", "haptik: {url: x}\n")
         (self.root / "shrippen/klang").mkdir(parents=True)
         bad = self.root / "shrippen/klang.conf"
         bad.write_bytes(b"[ui]\nmode=\xff\n")
-        self.write("shrippen/klang/globus.conf", "[globus]\nlat=54.5\n")
+        good = self.write("shrippen/klang/globus.conf", "[globus]\nlat=54.5\n")
 
         ran = self.run_script()
 
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertIn(f"{bad}: not text", ran.stderr)
-        self.assertEqual((self.root / "config/window.conf").read_text(), "[globus]\nlat=54.5\n")
+        # The rest is done; the window's files stay together as they were.
         self.assertEqual((self.root / "config/settings.yaml").read_text(), "haptics: {url: x}\n")
+        self.assertEqual(os.listdir(self.root / "config"), ["settings.yaml"])
+        self.assertEqual(good.read_text(), "[globus]\nlat=54.5\n")
 
-        # Nor does a later run take it, or need klang closed for it.
+        # Nor does it need klang closed.
         self.service_runs()
         self.assertEqual(self.run_script().returncode, 0)
-        self.assertEqual(bad.read_bytes(), b"[ui]\nmode=\xff\n")
+        shutil.rmtree(self.root / "proc")
+
+        # Repaired, the next run takes all of it.
+        bad.write_text("[ui]\nmode=feuer\n")
+        self.assertEqual(self.run_script().returncode, 0)
+        window = (self.root / "config/window.conf").read_text()
+        self.assertIn("mode=feuer", window)
+        self.assertIn("lat=54.5", window)
+
+    def test_an_older_copy_stays_and_is_not_passed_off_as_this_run_s(self):
+        queue = self.write("data/queue.yaml", "changed: 7\n")
+        older = self.write("data/queue.yaml.before-0.1", "why: alike\n")
+
+        ran = self.run_script()
+
+        self.assertEqual(queue.read_text(), "changed-s: 7\n")
+        self.assertEqual(older.read_text(), "why: alike\n")
+        self.assertNotIn("as before in", ran.stdout)
+        self.assertIn("queue.yaml.before-0.1 is from an earlier run", ran.stdout)
+
+    def test_the_copy_of_the_window_file_is_its_owners_alone(self):
+        (self.root / "shrippen").mkdir()
+        self.write("shrippen/klang.conf", "[ui]\nmode=feuer\n")
+        window = self.write("config/window.conf", "[ui]\nmode=jetzt\n")
+        window.chmod(0o644)
+
+        self.assertEqual(self.run_script().returncode, 0)
+
+        copy = self.root / "config/window.conf.bak"
+        self.assertEqual(copy.read_text(), "[ui]\nmode=jetzt\n")
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o600)
 
     def test_the_windows_memory_stays_while_klangd_runs(self):
         (self.root / "shrippen").mkdir()

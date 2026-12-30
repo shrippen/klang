@@ -154,11 +154,15 @@ def migrate(path, old, new):
     copied = path.name != SETTINGS
     backup = path.with_name(path.name + BACKUP_ENDING)
     # The first copy is the one from before; a later run does not replace it.
-    if copied and not backup.exists():
+    older = backup.exists()
+    if copied and not older:
         put(backup, old)
     # A link (dotfiles) stays a link: what it points to is written.
     put(path.resolve(), new)
-    print(f"{path}: renamed" + (f", as before in {backup.name}" if copied else ""))
+    said = f"{path}: renamed"
+    if copied:
+        said += f"; {backup.name} is from an earlier run and stays" if older else f", as before in {backup.name}"
+    print(said)
 
 
 def runs(proc):

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use klang_wire::World;
 
-use super::{file, keep_private};
+use super::{file, keep_private, own};
 
 fn at(world: World, set: Option<&str>) -> PathBuf {
     file(world, set.map(OsString::from), OsString::from("/home/x"))
@@ -15,6 +15,8 @@ fn at(world: World, set: Option<&str>) -> PathBuf {
 // The player's rule (`klang_player::settings_path`): an empty or relative value is not set.
 #[test]
 fn the_window_file_lies_beside_the_players_settings() {
+    assert_eq!(super::CONFIG_HOME, "XDG_CONFIG_HOME");
+
     for set in [None, Some(""), Some("relative/dir")] {
         assert_eq!(
             at(World::Person, set),
@@ -75,6 +77,18 @@ fn a_window_file_that_cannot_be_made_does_not_stop_klang() {
     std::fs::write(&in_the_way, "").unwrap();
 
     keep_private(&in_the_way.join("window.conf"));
+}
+
+// A test that builds a window must not touch the person's file.
+#[test]
+fn tests_have_a_window_file_of_their_own() {
+    let file = own(World::Person);
+    let base = format!("klang-ui-test-{}", std::process::id());
+    assert!(
+        file.starts_with(std::env::temp_dir().join(base)),
+        "{}",
+        file.display()
+    );
 }
 
 /// A `Settings` object in the QML: where it stands and the lines between its braces.
@@ -143,7 +157,7 @@ fn kept(version: &str) -> BTreeMap<String, String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures")
         .join(version)
-        .join("window.conf");
+        .join(super::FILE);
     let text = std::fs::read_to_string(path).unwrap();
     let mut category = "";
     let mut kept = BTreeMap::new();

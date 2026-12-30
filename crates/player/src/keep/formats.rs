@@ -32,6 +32,7 @@ use super::*;
 use crate::core::{Guests, Repeat};
 use crate::history::Listen;
 use crate::secrets::KeyStore;
+use crate::serverqueue::STATE_FILE;
 use crate::settings::{
     AccentFrom, AskServer, AudioMuse, Brightness, Cache, Dj, DjMode, Haptik, Loudness, Mix,
     MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme, Transcode,
@@ -44,6 +45,11 @@ const WRITTEN: &str = "0.1";
 fn fixture(version: &str, name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
     folder.join(version).join(name)
+}
+
+/// The name klang gives the file at `path`.
+fn name_of(path: &Path) -> String {
+    path.file_name().unwrap().to_str().unwrap().into()
 }
 
 fn text(path: &Path) -> String {
@@ -233,7 +239,7 @@ fn read_settings(path: &Path) -> Settings {
 #[test]
 fn settings_file() {
     holds(
-        "settings.yaml",
+        &name_of(&crate::settings::path()),
         settings(),
         &plain_settings(),
         read_settings,
@@ -339,7 +345,7 @@ fn plain_queue() -> Kept {
 #[test]
 fn queue_file() {
     holds(
-        "queue.yaml",
+        &name_of(&path()),
         queue(),
         &plain_queue(),
         |path| read::<Kept>(path).unwrap(),
@@ -350,7 +356,7 @@ fn queue_file() {
 #[test]
 fn begun_file() {
     holds(
-        "begun.yaml",
+        BEGUN_FILE,
         vec![queue()],
         &[plain_queue()],
         |path| read::<Vec<Kept>>(path).unwrap(),
@@ -365,7 +371,7 @@ fn later_file() {
         day,
     };
     holds(
-        "later.yaml",
+        LATER_FILE,
         vec![noted("al-1", 20800), noted("al-2", 20790)],
         &[noted("", 0)],
         read_list,
@@ -392,7 +398,7 @@ fn history_file() {
         at: Some(0),
     };
     holds(
-        "history.yaml",
+        &name_of(&crate::history::path()),
         vec![
             listen.clone(),
             Listen {
@@ -421,13 +427,33 @@ fn serverqueue_file() {
         saved: Some(0),
         seen: Some(0),
     };
-    holds(
-        "serverqueue.yaml",
-        state,
-        &plain,
-        read_state,
-        |state, path| write_state(path, state),
-    );
+    holds(STATE_FILE, state, &plain, read_state, |state, path| {
+        write_state(path, state)
+    });
+}
+
+/// Where klang keeps them: renamed, it starts without them and says nothing.
+#[test]
+fn the_files_stay_where_0_1_puts_them() {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let folder = |set: &str, fallback: &str| {
+        let set = std::env::var_os(set).map(PathBuf::from);
+        let set = set.filter(|set| set.is_absolute());
+        set.unwrap_or_else(|| home.join(fallback))
+    };
+    let config = folder("XDG_CONFIG_HOME", ".config");
+    let data = folder("XDG_DATA_HOME", ".local/share");
+
+    assert_eq!(crate::settings::path(), config.join("klang/settings.yaml"));
+    assert_eq!(crate::history::path(), data.join("klang/history.yaml"));
+    assert_eq!(path(), data.join("klang/queue.yaml"));
+    let beside = [BEGUN_FILE, LATER_FILE, STATE_FILE];
+    assert_eq!(beside, ["begun.yaml", "later.yaml", "serverqueue.yaml"]);
+
+    // window.conf names the folder of a downloaded preset collection.
+    assert_eq!(crate::presets::preset_home(), data.join("klang/milkdrop"));
+    let folder = crate::presets::preset_folder(Path::new("/c"));
+    assert_eq!(folder, Path::new("/c/presets"));
 }
 
 /// Each choice of a file, `?` in its place, and every word klang writes there.

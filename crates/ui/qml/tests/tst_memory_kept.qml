@@ -2,12 +2,16 @@ import QtQuick
 import QtQuick.Window
 import QtTest
 import QtCore
+import Kante
+import "../albumfilter.js" as Filter
+import "../displays.js" as Displays
+import "../theme.js" as Theme
 import "data.js" as Data
 
 // What the person made and the window keeps, read by the page that wrote it, out of
 // `fixtures/0.1/window.conf` in the form version 0.1 writes. **A red test means a page no
 // longer reads what people have.** Read that form too; a new form gets its own file (see
-// `src/memory/tests.rs`, which holds the names). Milkdrop's favourites are not held yet.
+// `src/memory/tests.rs`, which holds the names).
 Item {
     id: root
     width: 900
@@ -35,6 +39,7 @@ Item {
         host: root
 
         property int files: 0
+        property Component milkMaker: Qt.createComponent(Qt.resolvedUrl("../MilkdropState.qml"))
         property Component albumsMaker: Qt.createComponent(Qt.resolvedUrl("../AlbumsTab.qml"))
 
         // The text of `url`, once it is there; with `text`, written there first.
@@ -112,6 +117,40 @@ Item {
             var m = open("Feuer", { memoryFile: file })
             compare(m.page.stateOf("al-1"), "wood")
             compare(m.app.count("shelf"), 1)
+        }
+
+        function test_milkdrop_knows_its_favorites() {
+            var milk = createTemporaryObject(milkMaker, root, { memoryFile: copy() })
+            compare(milk.keptPrints, ["3a087d7e5f524da0"])
+            milk.fingerprint = "3a087d7e5f524da0"
+            verify(milk.favorite)
+        }
+
+        // The words klang 0.1 writes into window.conf and `theme`: none may go, more may come.
+        function test_no_word_of_0_1_is_gone_data() {
+            var modes = file(Qt.resolvedUrl("../modes/modes.yaml")).match(/^- \{id: [^,]+/gm)
+            return [
+                { tag: "mode", now: ["jetzt"].concat(modes.map(function (line) { return line.slice(7) })),
+                  kept: "jetzt wetter garten fenster bohrkern feuer satz puls dieeine bruecke klangkarte lauschen "
+                      + "treppenhaus flur funkpeilung schaerfe tusche sternbild pendel haut dirigent ouija warp "
+                      + "bildhoeren echolot bonsai haiku deck geiger webstuhl atemzug fahrzeit linie block theke globus" },
+                { tag: "display", now: Displays.NAMES, kept: "wave spectrum spectrogram loudness vu oscilloscope" },
+                { tag: "visual", now: Displays.VISUALS, kept: "night mountains prism clock milkdrop" },
+                { tag: "filter kind", now: Object.keys(Filter.KIND).map(function (k) { return Filter.KIND[k] }),
+                  kept: "decade genre mood type label heard starred rating" },
+                { tag: "filter sort", now: Filter.SORTS.map(function (sort) { return sort.key }),
+                  kept: "artist year name plays heard rating" },
+                { tag: "filter heard", now: Object.keys(Filter.HEARD).map(function (k) { return Filter.HEARD[k] }),
+                  kept: "never old month" },
+                { tag: "theme.style", now: Theme.STYLES, kept: "system kante kante-light own" },
+                { tag: "theme.accent", now: KanteStyle.accentNames, kept: "yellow orange red violet blue turquoise green" },
+                { tag: "theme.tone", now: KanteStyle.toneNames, kept: "warm neutral cool green" }
+            ]
+        }
+
+        function test_no_word_of_0_1_is_gone(row) {
+            var gone = row.kept.split(" ").filter(function (word) { return row.now.indexOf(word) < 0 })
+            compare(gone, [])
         }
 
         function test_the_albums_show_the_kept_filter() {

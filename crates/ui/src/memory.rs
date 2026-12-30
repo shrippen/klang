@@ -52,10 +52,22 @@ fn owner_only(file: &Path) -> io::Result<()> {
     handle.set_permissions(Permissions::from_mode(OWNER_ONLY))
 }
 
+#[cfg(not(test))]
+fn config_home() -> Option<OsString> {
+    std::env::var_os(CONFIG_HOME)
+}
+
+/// A test that builds a window must not touch the person's file: a folder of this run.
+#[cfg(test)]
+fn config_home() -> Option<OsString> {
+    let name = format!("klang-ui-test-{}", std::process::id());
+    Some(std::env::temp_dir().join(name).into())
+}
+
 /// `file` for this process's environment, its owner's alone: what QML is told to write.
 pub(crate) fn own(world: World) -> PathBuf {
     let home = std::env::var_os("HOME").unwrap_or_default();
-    let file = file(world, std::env::var_os(CONFIG_HOME), home);
+    let file = file(world, config_home(), home);
     keep_private(&file);
     file
 }
