@@ -23,6 +23,7 @@ mod parting;
 mod places;
 #[cfg(feature = "demo")]
 mod radio;
+mod reread;
 #[cfg(feature = "demo")]
 mod rules;
 mod told;

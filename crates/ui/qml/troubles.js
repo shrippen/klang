@@ -3,7 +3,7 @@
 // What the service says in English and the window words for the person.
 
 // `NO_KEY_STORE` in klangd's core/settings.rs.
-var NO_KEY_STORE = "The password needs a key store, such as KWallet or GNOME Keyring; none answers. Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must then be entered again."
+var NO_KEY_STORE = "The password needs a key store, such as KWallet or GNOME Keyring; none answers. Unlock it, then press Connect in the settings."
 // `NO_NAVIDROME` and `REFUSED` in klangd's core.rs.
 var NO_ANSWER = "Navidrome does not answer; see the settings"
 var REFUSED = "Navidrome refuses the user or password; see the settings"
@@ -29,7 +29,7 @@ WORDS[OLDER_PLAYER] = ["Der Player von klang ist älter als dieses Fenster und l
 WORDS[GONE] = ["Der Player von klang ist beendet; starte klang neu", GONE]
 WORDS[SILENT] = ["Der Player von klang antwortet nicht", SILENT]
 WORDS[NOT_SET_UP] = ["Noch kein Server eingerichtet; siehe Einstellungen.", NOT_SET_UP]
-WORDS[NO_KEY_STORE] = ["Das Passwort braucht einen Schlüsselspeicher, z. B. KWallet oder GNOME Keyring; keiner antwortet. Entsperre ihn, beende klang (Strg+Q) und starte es neu. Ein eingegebenes Passwort dann noch einmal eingeben.", NO_KEY_STORE]
+WORDS[NO_KEY_STORE] = ["Das Passwort braucht einen Schlüsselspeicher, z. B. KWallet oder GNOME Keyring; keiner antwortet. Entsperre ihn und drücke dann in den Einstellungen „Verbinden“.", NO_KEY_STORE]
 WORDS[NO_ANSWER] = ["Navidrome antwortet nicht; siehe Einstellungen.", NO_ANSWER]
 WORDS[REFUSED] = ["Navidrome lehnt Benutzer oder Passwort ab; siehe Einstellungen.", REFUSED]
 WORDS[NO_DEVICE] = ["Kein Tongerät: klang bleibt stumm. Sobald eines da ist, in den Einstellungen unter „Ausgabe“ neu öffnen.",
@@ -85,13 +85,13 @@ function fileOf(connection) {
 // The sentence of the settings `file` ({kind, path, why}) that is not written.
 function ofFile(file, german) {
     if (file.kind === "held") {
-        return german ? "Die Datei " + file.path + " gilt, aber nichts wird gespeichert: Sie enthält Zugangsdaten, und kein Schlüsselspeicher (KWallet, GNOME Keyring) nimmt sie an. Entsperre ihn, beende klang (Strg+Q) und starte es neu."
-                      : file.path + " applies, but nothing is saved: it holds credentials, and no key store (KWallet, GNOME Keyring) takes them. Unlock it, quit klang (Ctrl+Q) and start it again."
+        return german ? "Die Datei " + file.path + " gilt, aber nichts wird gespeichert: Sie enthält Zugangsdaten, und kein Schlüsselspeicher (KWallet, GNOME Keyring) nimmt sie an. Entsperre ihn und drücke dann in den Einstellungen „Verbinden“."
+                      : file.path + " applies, but nothing is saved: it holds credentials, and no key store (KWallet, GNOME Keyring) takes them. Unlock it, then press Connect in the settings."
     }
     var at = /not valid settings at line (\d+), column (\d+)/.exec(file.why)
     var why = !at ? file.why.replace(file.path + ": ", "")
         : german ? "Fehler in Zeile " + at[1] + ", Spalte " + at[2]
         : "mistake at line " + at[1] + ", column " + at[2]
-    return german ? "Die Einstellungsdatei " + file.path + " ist nicht gelesen (" + why + "). Nichts wird gespeichert, bis sie stimmt. Danach klang beenden (Strg+Q) und neu starten."
-                  : "The settings file " + file.path + " is not read (" + why + "). Nothing is saved until it is right. Then quit klang (Ctrl+Q) and start it again."
+    return german ? "Die Einstellungsdatei " + file.path + " ist nicht gelesen (" + why + "). Nichts wird gespeichert, bis sie stimmt. Danach in den Einstellungen „Verbinden“ drücken."
+                  : "The settings file " + file.path + " is not read (" + why + "). Nothing is saved until it is right. Then press Connect in the settings."
 }

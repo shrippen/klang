@@ -13,8 +13,7 @@ const THEME: &str = "theme";
 
 /// Said when no key store answers; `troubles.js` words it in German.
 pub(super) const NO_KEY_STORE: &str = "The password needs a key store, such as KWallet or \
-    GNOME Keyring; none answers. Unlock it, quit klang (Ctrl+Q) and start it again. A typed \
-    password must then be entered again.";
+    GNOME Keyring; none answers. Unlock it, then press Connect in the settings.";
 /// How the player begins a key store's reasons (`secrets.rs`).
 const KEY_STORE_SAYS: &str = "key store: ";
 
@@ -32,7 +31,16 @@ pub(super) fn settings_unread(why: &str) -> String {
     format!("Settings file not read: {why}")
 }
 
-/// How the settings file stands since the start.
+/// What stands before a server is asked; empty: nothing.
+pub(super) fn standing(found: &Found) -> String {
+    match &found.file {
+        SettingsFile::Unread(why) => settings_unread(why),
+        SettingsFile::Read if found.keyless => NO_KEY_STORE.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// How the settings file stands since it was last read.
 #[derive(Default, PartialEq)]
 pub(super) enum SettingsFile {
     #[default]
@@ -108,19 +116,14 @@ impl Core {
         tree.to_string()
     }
 
-    /// Sets one value; what the window is then told of trouble. A change not saved is told
-    /// with what stands (maybe nothing), and so is the next one saved: the failure is over.
-    /// Any other saved change takes no standing reason away.
+    /// Sets one value; what the window is then told of trouble.
     pub(crate) fn change(&mut self, key: &str, value: &str) -> Option<Update> {
         match self.set_setting(key, value) {
             Err(why) => {
-                self.failed_save = true;
+                self.unsaved.clone_from(&why);
                 Some(Update::Trouble(why))
             }
-            Ok(()) => {
-                let over = std::mem::take(&mut self.failed_save);
-                (over || self.standing.is_empty()).then(|| Update::Trouble(self.standing.clone()))
-            }
+            Ok(()) => self.heard_saved(),
         }
     }
 
@@ -129,28 +132,45 @@ impl Core {
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
         let settings = self.silenced(apply(&self.settings.get(), key, value)?);
-        let consent = settings.radio_browser;
         let secret = key == PASSWORD || key == TOKEN;
         match &self.player {
             Some(player) => player.set(settings),
             None => self.settings.set(settings),
         }
-        // After the setting is set: a load that ends now sees the no, see `Atlas::keep`.
-        if !consent {
-            self.book.withdraw();
-            self.atlas.forget();
+        self.heed_consent();
+        if self.origin == Origin::Servers {
+            self.edits.note(key, value);
         }
         if self.file != SettingsFile::Read {
             return Err(self.standing.clone());
         }
         match self.origin {
-            Origin::Servers => match self.settings.save(&self.settings_file, self.key_store) {
+            Origin::Servers => match self.save() {
                 // The file is written before the store is asked: said once, at the secret.
-                Err(why) if why.starts_with(KEY_STORE_SAYS) && self.keyless && !secret => Ok(()),
-                saved => saved.map_err(worded),
+                Err(why) if why == NO_KEY_STORE && self.keyless && !secret => Ok(()),
+                saved => saved,
             },
             #[cfg(feature = "demo")]
             Origin::Demo => Ok(()),
+        }
+    }
+
+    /// Writes the settings and keeps the secrets that changed.
+    pub(super) fn save(&mut self) -> Result<(), String> {
+        let saved = self.settings.save(&self.settings_file, self.key_store);
+        match &saved {
+            Ok(()) => self.edits.saved(),
+            Err(why) if why.starts_with(KEY_STORE_SAYS) => self.edits.written(),
+            Err(_) => {}
+        }
+        saved.map_err(worded)
+    }
+
+    /// After the settings are set: a load that ends now sees the no, see `Atlas::keep`.
+    pub(super) fn heed_consent(&mut self) {
+        if !self.settings.get().radio_browser {
+            self.book.withdraw();
+            self.atlas.forget();
         }
     }
 }

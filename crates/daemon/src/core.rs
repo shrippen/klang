@@ -41,6 +41,7 @@ mod queue;
 mod radio;
 mod remote;
 mod repeat;
+mod reread;
 mod scene;
 mod search;
 mod settings;
@@ -71,10 +72,11 @@ pub use opening::Scratch;
 use opening::Whose;
 #[cfg(test)]
 pub(crate) use queue::After;
+use reread::Edits;
 use scene::part;
 #[cfg(feature = "demo")]
 use settings::Found;
-use settings::{NO_KEY_STORE, SettingsFile, read_settings, settings_unread};
+use settings::{NO_KEY_STORE, SettingsFile, read_settings, settings_unread, standing};
 pub(crate) use tell::live;
 use window::Reach;
 
@@ -124,8 +126,10 @@ pub(crate) struct Core {
     keyless: bool,
     /// Why nothing loads, as the window was told; empty: no such reason.
     standing: String,
-    /// The last change was not saved.
-    failed_save: bool,
+    /// Why the last change was not saved; empty: it was.
+    unsaved: String,
+    /// What was set and is not saved.
+    edits: Edits,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     sounds: Vec<Sound>,
@@ -189,11 +193,7 @@ impl Core {
             #[cfg(feature = "demo")]
             Origin::Demo => Found::default(),
         };
-        let standing = match &found.file {
-            SettingsFile::Unread(why) => settings_unread(why),
-            SettingsFile::Read if found.keyless => NO_KEY_STORE.to_string(),
-            _ => String::new(),
-        };
+        let standing = standing(&found);
         let mut pending = Vec::new();
         if !standing.is_empty() {
             pending.push(Update::Trouble(standing.clone()));
@@ -209,7 +209,8 @@ impl Core {
             file: found.file,
             keyless: found.keyless,
             standing,
-            failed_save: false,
+            unsaved: String::new(),
+            edits: Edits::default(),
             player: None,
             songs: HashMap::new(),
             sounds: Vec::new(),
@@ -314,7 +315,7 @@ impl Core {
                 true => NO_KEY_STORE.to_string(),
                 false => why.clone(),
             };
-            updates.push(Update::Trouble(self.standing.clone()));
+            updates.push(Update::Trouble(self.said()));
             if self.live_again.take().is_some() {
                 log::info!("the internet radio does not come back: {why}");
             }
@@ -323,6 +324,10 @@ impl Core {
             return updates;
         }
         self.standing.clear();
+        // The window took its trouble away as it asked.
+        if !self.unsaved.is_empty() {
+            updates.push(Update::Trouble(self.said()));
+        }
         self.run_waiting();
         self.tune_in_again();
         updates

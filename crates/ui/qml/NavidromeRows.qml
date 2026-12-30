@@ -71,7 +71,7 @@ ColumnLayout {
         narrow: rows.narrow || width < KanteStyle.unit(360)
         title: Lang.t("Passwort", "Password")
         hint: rows.connection.keyless === true
-            ? Lang.t("Kein Schlüsselspeicher antwortete beim Start. Das Passwort gilt vielleicht nur, bis klang beendet wird.", "No key store answered at the start. The password may hold only until klang ends.")
+            ? Lang.t("Kein Schlüsselspeicher antwortet. Das Passwort gilt vielleicht nur, bis klang beendet wird.", "No key store answers. The password may hold only until klang ends.")
             : Lang.t("Liegt im Schlüsselspeicher des Systems, nie in einer Datei.", "Kept in the system's key store, never in a file.")
         SecretField {
             objectName: "password"

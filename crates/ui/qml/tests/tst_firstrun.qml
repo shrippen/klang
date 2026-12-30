@@ -116,8 +116,9 @@ Item {
             verify(banner.text.indexOf(path) >= 0, banner.text)
             verify(data.reason.test(banner.text), banner.text)
             verify(/[Nn]othing is saved|[Nn]ichts wird gespeichert/.test(banner.text), banner.text)
-            verify(/\((Strg|Ctrl)\+Q\)/.test(banner.text), banner.text)
-            verify(!/Verbinden|Connect/.test(banner.text), banner.text)
+            // "Connect" reads it anew: no new start.
+            verify(/Verbinden|Connect/.test(banner.text), banner.text)
+            verify(!/\+Q/.test(banner.text), banner.text)
 
             // Closed, it comes back where a change is not saved.
             banner.visible = false
@@ -153,7 +154,7 @@ Item {
             token.forceActiveFocus()
             keyClick(Qt.Key_Tab)
             compare(app.count("setSetting"), 0)
-            verify(/at the start|beim Start/.test(said_by(settings.contentItem, "hint")), said_by(settings.contentItem, "hint"))
+            verify(/No key store answers|Kein Schlüsselspeicher antwortet/.test(said_by(settings.contentItem, "hint")), said_by(settings.contentItem, "hint"))
             verify(/until klang ends|bis klang beendet/.test(said_by(settings.contentItem, "hint")),
                    said_by(settings.contentItem, "hint"))
         }
@@ -372,10 +373,9 @@ Item {
 
         function test_the_services_sentences() {
             var store = "The password needs a key store, such as KWallet or GNOME Keyring; none answers. "
-                + "Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must then be entered again."
+                + "Unlock it, then press Connect in the settings."
             compare(Troubles.told(store, "{}", false), store)
-            verify(Troubles.told(store, "{}", true).indexOf("Entsperre ihn, beende klang (Strg+Q)") >= 0, Troubles.told(store, "{}", true))
-            verify(/noch einmal eingeben/.test(Troubles.told(store, "{}", true)), Troubles.told(store, "{}", true))
+            verify(Troubles.told(store, "{}", true).indexOf("Entsperre ihn und drücke dann in den Einstellungen „Verbinden“") >= 0, Troubles.told(store, "{}", true))
 
             verify(/antwortet nicht/.test(Troubles.told("Navidrome does not answer; see the settings", "{}", true)))
             verify(/lehnt/.test(Troubles.told("Navidrome refuses the user or password; see the settings", "{}", true)))
