@@ -360,7 +360,7 @@ Item {
         // The narrow settings window: the output device and the equalizer's fields.
         function test_settings_over_a_drop_down() {
             var fake = app({ settings: JSON.stringify({ dsp: { eq: { enabled: true, bands: [
-                { kind: "peak", hz: 1000, gain_db: 0, q: 1 }] } } }) })
+                { kind: "peak", hz: 1000, "gain-db": 0, q: 1 }] } } }) })
             var page = make("SettingsPage", { app: fake, window: win, width: 360, height: 400 })
             tryVerify(function () { return fake.pending.outputs !== undefined })
             fake.outputs = JSON.stringify([{ id: "alsa:pipewire", name: "PipeWire", isDefault: false },

@@ -118,7 +118,7 @@ Item {
 
     // The yes is kept and counts for the server named, not for one typed in the settings since.
     function signInAnyway() {
-        app.setSetting("navidrome.plain_login", JSON.stringify(plain))
+        app.setSetting("navidrome.plain-login", JSON.stringify(plain))
         load.request = app.loadRules(playlistId)
     }
 

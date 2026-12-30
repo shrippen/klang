@@ -18,7 +18,7 @@ import "../lang.js" as Lang
 //         / \
 //
 // Each zone swells with its band (smoothed) and flashes on every beat. This is a picture of
-// the music: the player has one drive value for all devices (`haptik.prefs.follow`:
+// the music: the player has one drive value for all devices (`haptics.prefs.follow`:
 // level, low or beat), not one per zone or band. With no device connected the page is a
 // preview. The page never connects by itself.
 //
@@ -53,7 +53,7 @@ ModePage {
 
     readonly property var haptik: status.haptik || null
     readonly property var devices: status.devices || []
-    readonly property string follow: settings.haptik && settings.haptik.prefs ? settings.haptik.prefs.follow : "level"
+    readonly property string follow: settings.haptics && settings.haptics.prefs ? settings.haptics.prefs.follow : "level"
     readonly property bool connected: haptik !== null && haptik.state === "connected"
     readonly property bool preview: !connected || devices.length === 0
     readonly property var followIds: ["level", "low", "beat"]

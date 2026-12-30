@@ -16,6 +16,7 @@ mod first_run;
 mod lyrics;
 #[cfg(feature = "demo")]
 mod marks;
+mod names;
 #[cfg(feature = "demo")]
 mod parting;
 #[cfg(feature = "demo")]
@@ -114,51 +115,6 @@ fn a_missing_settings_file_is_fine_and_gets_written() {
     assert!(!trouble);
     assert_eq!(saved, Ok(()));
     assert!(exists);
-}
-
-/// Keys the pages pass to `setSetting`, read from their QML.
-fn page_keys() -> Vec<String> {
-    const PAGES: [&str; 3] = [
-        include_str!("../../../ui/qml/SettingsPage.qml"),
-        include_str!("../../../ui/qml/NavidromeRows.qml"),
-        include_str!("../../../ui/qml/ModePage.qml"),
-    ];
-    const CALLS: [&str; 3] = ["page.set(\"", "page.get(\"", "setSetting(\""];
-
-    let mut keys = Vec::new();
-    for text in PAGES {
-        for call in CALLS {
-            for part in text.split(call).skip(1) {
-                let key = part.split('"').next().unwrap_or_default();
-                keys.push(key.to_string());
-            }
-        }
-    }
-    keys.sort();
-    keys.dedup();
-    keys
-}
-
-#[test]
-fn every_key_of_the_pages_is_a_setting() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
-    let keys = page_keys();
-    assert!(keys.len() > 15, "found only {keys:?}");
-
-    let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();
-    let mut missing = Vec::new();
-    for key in keys {
-        let value = tree
-            .pointer(&format!("/{}", key.replace('.', "/")))
-            .cloned()
-            .unwrap_or(Value::Null);
-        if core.set_setting(&key, &value.to_string()).is_err() {
-            missing.push(key);
-        }
-    }
-
-    assert!(missing.is_empty(), "no such setting: {missing:?}");
 }
 
 #[cfg(feature = "demo")]

@@ -30,7 +30,7 @@ pub(crate) struct Note {
     pub(crate) playing: bool,
     pub(crate) sleep: Timer,
     /// The internet radio heard, by its id: never its address.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "on-air", skip_serializing_if = "Option::is_none")]
     pub(crate) on_air: Option<String>,
 }
 
@@ -40,6 +40,7 @@ pub(crate) struct Note {
 struct Written {
     playing: Value,
     sleep: Option<Value>,
+    #[serde(rename = "on-air")]
     on_air: Option<Value>,
 }
 

@@ -7,7 +7,7 @@
 //! output: { device: null, layout: surround51, volume: 0.8 }
 //! loudness: smart
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
-//! haptik: { url: ws://127.0.0.1:12345 }
+//! haptics: { url: ws://127.0.0.1:12345 }
 //! notify: true
 //! theme: { brightness: light, accent: violet, tone: cool, from: cover }
 //! transcode: { format: opus, kbps: 128 }   # default: { format: original }
@@ -41,6 +41,7 @@ pub struct Settings {
     pub loudness: Loudness,
     pub dsp: DspSettings,
     pub mix: Mix,
+    #[serde(rename = "haptics")]
     pub haptik: Haptik,
     pub cache: Cache,
     /// How song files come from the server; a change applies to songs fetched after it.
@@ -139,7 +140,7 @@ struct Kept {
 }
 
 #[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct Navidrome {
     pub url: String,
     pub user: String,

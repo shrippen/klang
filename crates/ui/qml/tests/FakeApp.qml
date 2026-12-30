@@ -96,7 +96,7 @@ QtObject {
         return hz.map(function (f) {
             return (eq.enabled ? eq.bands : []).reduce(function (db, b) {
                 var octaves = Math.log(f / b.hz) / Math.LN2
-                return db + b.gain_db / (1 + Math.pow(octaves * b.q * 2, 2))
+                return db + b["gain-db"] / (1 + Math.pow(octaves * b.q * 2, 2))
             }, 0)
         })
     }

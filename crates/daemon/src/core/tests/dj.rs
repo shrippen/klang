@@ -52,7 +52,7 @@ fn the_dj_s_mode_reaches_the_guests() {
     let queue = queue_once(&mut core, ids.len() + 1);
     core.player = None;
 
-    assert_eq!(queue["entries"][2]["guest"], "alike", "{queue}");
+    assert_eq!(queue["entries"][2]["guest"], "similar", "{queue}");
 }
 
 /// The queue once it has `count` entries; waits as long as the demo's music may take.

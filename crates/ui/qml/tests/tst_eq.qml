@@ -22,7 +22,7 @@ Item {
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../SettingsPage.qml"))
 
-        readonly property var one: [{ kind: "peak", hz: 1000, gain_db: 0, q: 1 }]
+        readonly property var one: [{ kind: "peak", hz: 1000, "gain-db": 0, q: 1 }]
 
         // Settings that keep what is set, as the service does.
         function make(eq, more) {
@@ -70,7 +70,7 @@ Item {
             mouseRelease(dot, x, y)
             var band = t.editor.bands[0]
             verify(band.hz > 1500, "hz " + band.hz)
-            verify(band.gain_db > 1, "gain " + band.gain_db)
+            verify(band["gain-db"] > 1, "gain " + band["gain-db"])
             var written = sets(t.app, "dsp.eq.bands")
             verify(written.length >= 1 && written.length <= 5, "writes: " + written.length)
             tryVerify(function () { return JSON.stringify(sets(t.app, "dsp.eq.bands").pop()) === JSON.stringify(t.editor.bands) })
@@ -81,7 +81,7 @@ Item {
             var dot = handle(t, 0)
             dot.forceActiveFocus()
             keyClick(Qt.Key_Up)
-            compare(t.editor.bands[0].gain_db, 0.5)
+            compare(t.editor.bands[0]["gain-db"], 0.5)
             keyClick(Qt.Key_Right)
             verify(t.editor.bands[0].hz > 1000)
             keyClick(Qt.Key_Left)
@@ -98,7 +98,7 @@ Item {
         }
 
         function test_tab_reaches_each_handle_and_picks_it() {
-            var t = make({ enabled: true, bands: one.concat([{ kind: "peak", hz: 4000, gain_db: 0, q: 1 }]) })
+            var t = make({ enabled: true, bands: one.concat([{ kind: "peak", hz: 4000, "gain-db": 0, q: 1 }]) })
             handle(t, 0).forceActiveFocus()
             keyClick(Qt.Key_Tab)
             verify(handle(t, 1).activeFocus)
@@ -142,18 +142,18 @@ Item {
         function test_typed_values_change_the_chosen_band() {
             var t = make({ enabled: true, bands: one })
             t.editor.typed("hz", "250")
-            t.editor.typed("gain_db", "-2,5")
+            t.editor.typed("gain-db", "-2,5")
             t.editor.typed("q", "99")
             t.editor.typed("hz", "abc")
-            compare(t.editor.bands[0], { kind: "peak", hz: 250, gain_db: -2.5, q: 12 })
+            compare(t.editor.bands[0], { kind: "peak", hz: 250, "gain-db": -2.5, q: 12 })
         }
 
         function test_a_boost_without_limiter_warns() {
-            var boost = { enabled: true, bands: [{ kind: "peak", hz: 1000, gain_db: 6, q: 1 }] }
+            var boost = { enabled: true, bands: [{ kind: "peak", hz: 1000, "gain-db": 6, q: 1 }] }
             var hint = function (t) { return findChild(t.page, "eqClips") }
             verify(!hint(make(boost)).visible, "the limiter is on")
             verify(hint(make(boost, { limiter: { enabled: false } })).visible)
-            verify(!hint(make(boost, { limiter: { enabled: false }, preamp_db: -7 })).visible)
+            verify(!hint(make(boost, { limiter: { enabled: false }, "preamp-db": -7 })).visible)
         }
 
         function test_the_graph_names_both_axes() {

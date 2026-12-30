@@ -54,8 +54,8 @@ Item {
         switch (event.key) {
         case Qt.Key_Left: next.hz = band.hz / leap; break
         case Qt.Key_Right: next.hz = band.hz * leap; break
-        case Qt.Key_Up: next.gain_db = band.gain_db + rise; break
-        case Qt.Key_Down: next.gain_db = band.gain_db - rise; break
+        case Qt.Key_Up: next["gain-db"] = band["gain-db"] + rise; break
+        case Qt.Key_Down: next["gain-db"] = band["gain-db"] - rise; break
         case Qt.Key_Plus: next.q = band.q * Eq.Q_STEP; break
         case Qt.Key_Minus: next.q = band.q / Eq.Q_STEP; break
         default: return null
@@ -157,7 +157,7 @@ Item {
         delegate: Rectangle {
             id: dot
             required property int index
-            readonly property var band: graph.bands[index] || ({ kind: "peak", hz: Eq.MIN_HZ, gain_db: 0, q: 1 })
+            readonly property var band: graph.bands[index] || ({ kind: "peak", hz: Eq.MIN_HZ, "gain-db": 0, q: 1 })
             readonly property bool chosen: graph.selected === index
             readonly property string words: Lang.t("Band ", "Band ") + (index + 1) + ": " + Eq.said(band, Lang.de)
 
@@ -165,7 +165,7 @@ Item {
             width: graph.handle
             height: graph.handle
             x: graph.xOf(band.hz) - width / 2
-            y: graph.yOf(Eq.hasGain(band.kind) ? band.gain_db : 0) - height / 2
+            y: graph.yOf(Eq.hasGain(band.kind) ? band["gain-db"] : 0) - height / 2
             z: chosen ? 2 : 1
             color: chosen ? KanteStyle.focusColor : KanteStyle.cardColor
             border.width: activeFocus ? 3 : 2
@@ -206,7 +206,7 @@ Item {
                     var next = Eq.tidy(dot.band)
                     next.hz = graph.hzOf(at.x)
                     if (Eq.hasGain(next.kind)) {
-                        next.gain_db = graph.dbOf(at.y)
+                        next["gain-db"] = graph.dbOf(at.y)
                     }
                     graph.dragging = true
                     graph.moved(dot.index, Eq.tidy(next))

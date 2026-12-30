@@ -116,12 +116,33 @@ fn a_note_of_another_version_keeps_what_it_can() {
         })
     };
 
-    let known = read("playing: true\nsleep: !left 540.0\non_air: r-1\nlater: 1\n");
+    let known = read("playing: true\nsleep: !left 540.0\non-air: r-1\nlater: 1\n");
     assert_eq!(known, note(true, NOTE.sleep, Some("r-1")));
-    let station = read("playing: true\nsleep: off\non_air: [r-1]\n");
+    let station = read("playing: true\nsleep: off\non-air: [r-1]\n");
     assert_eq!(station, note(false, Timer::Off, None));
-    let timer = read("playing: true\nsleep: !until 3\non_air: r-1\n");
+    let timer = read("playing: true\nsleep: !until 3\non-air: r-1\n");
     assert_eq!(timer, note(false, Timer::Off, None));
     let odd = read("playing: maybe\nsleep: song-end\n");
     assert_eq!(odd, note(false, Timer::SongEnd, None));
+}
+
+/// Every name in the note follows the rule of the files klang writes.
+#[test]
+fn its_names_are_small_letters_digits_and_dashes() {
+    let note = Note {
+        on_air: Some("r1".into()),
+        ..NOTE
+    };
+    let text = serde_norway::to_string(&note).unwrap();
+
+    let names = text.lines().filter_map(|line| line.split_once(':'));
+    let odd: Vec<_> = names
+        .map(|(name, _)| name)
+        .filter(|name| {
+            !name
+                .chars()
+                .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-'))
+        })
+        .collect();
+    assert!(odd.is_empty(), "{odd:?} in {text}");
 }

@@ -156,13 +156,13 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 objectName: "plainLogin"
                 Layout.fillWidth: true
-                visible: page.get("navidrome.plain_login", "") !== ""
+                visible: page.get("navidrome.plain-login", "") !== ""
                 title: page.t("Anmeldung über http", "Sign-in over http")
-                hint: page.t("Für Playlists nach Regeln erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules at %1. The password can be read in the network.").arg(page.get("navidrome.plain_login", ""))
+                hint: page.t("Für Playlists nach Regeln erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules at %1. The password can be read in the network.").arg(page.get("navidrome.plain-login", ""))
                 KanteButton {
                     objectName: "plainLoginOff"
                     text: page.t("Zurücknehmen", "Take back")
-                    onClicked: page.set("navidrome.plain_login", "")
+                    onClicked: page.set("navidrome.plain-login", "")
                 }
             }
             KanteSettingRow {
@@ -323,8 +323,8 @@ Kirigami.ScrollablePage {
                 hint: page.t("−12 bis +6 dB", "−12 to +6 dB")
                 PageSlider {
                     from: -12; to: 6; stepSize: 0.5
-                    value: page.get("dsp.preamp_db", 0)
-                    onMoved: page.set("dsp.preamp_db", value)
+                    value: page.get("dsp.preamp-db", 0)
+                    onMoved: page.set("dsp.preamp-db", value)
                 }
             }
             KanteSettingRow {
@@ -441,7 +441,7 @@ Kirigami.ScrollablePage {
                 Layout.topMargin: KanteStyle.unit(12)
                 app: page.app
                 eq: page.get("dsp.eq", ({}))
-                preampDb: page.get("dsp.preamp_db", 0)
+                preampDb: page.get("dsp.preamp-db", 0)
                 limited: page.get("dsp.limiter.enabled", true)
                 onEnabledSet: function (on) { page.set("dsp.eq.enabled", on) }
                 onBandsSet: function (bands) { page.set("dsp.eq.bands", bands) }
@@ -516,8 +516,8 @@ Kirigami.ScrollablePage {
                 title: "Intiface Central"
                 hint: page.t("Leer: aus. Z. B. ws://127.0.0.1:12345", "Empty: off. E.g. ws://127.0.0.1:12345")
                 KanteTextField {
-                    text: page.get("haptik.url", "")
-                    onEditingFinished: page.set("haptik.url", text)
+                    text: page.get("haptics.url", "")
+                    onEditingFinished: page.set("haptics.url", text)
                 }
             }
             KanteSettingRow {

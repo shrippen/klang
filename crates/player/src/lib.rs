@@ -43,6 +43,8 @@ mod station;
 mod testlog;
 mod verdict;
 mod waveform;
+#[cfg(test)]
+mod written;
 
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;

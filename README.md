@@ -14,7 +14,7 @@ How it is built: [ARCHITECTURE.md](ARCHITECTURE.md). What the player offers a mo
 ## Requirements
 
 Rust 1.95 or newer and Qt 6 with its shader tools (the build calls `/usr/lib/qt6/bin/qsb`,
-where Arch puts it; elsewhere name it in `QSB`, on Fedora `QSB=/usr/lib64/qt6/bin/qsb`). A Navidrome server; AudioMuse-AI for similar songs, descriptions and
+where Arch puts it; elsewhere name it in `QSB`, on Fedora `QSB=/usr/lib64/qt6/bin/qsb`). Python 3 for `start.sh`. A Navidrome server; AudioMuse-AI for similar songs, descriptions and
 paths. The Vulkan headers (Arch: `vulkan-headers`). The Breeze
 icons (Arch: `breeze-icons`, Fedora: `breeze-icon-theme`), also outside Plasma. The Secret Service key store (KWallet serves it). Optional: Intiface Central for
 haptics.
@@ -42,6 +42,9 @@ keeps the music playing; "Quit" (settings, Ctrl+Q) ends klang, as do 15 minutes 
 The symbol in the panel opens a miniplayer (or the window, from its menu), pauses, skips and
 quits.
 `cargo run -p klang-ui` builds no `klangd`: use `start.sh`.
+
+With files from before 0.1, `start.sh` renames what changed in them. Starting klang another
+way, run `tools/migrate-0.1.py` once before.
 
 ## Try it on the command line
 

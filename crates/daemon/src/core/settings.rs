@@ -264,7 +264,7 @@ mod tests {
     /// Leniency is for the file alone: whoever sets a value hears that klang has none such.
     #[test]
     fn an_unknown_value_is_not_set() {
-        let band = r#"[{"kind":"comb","hz":100.0,"gain_db":0.0,"q":1.0}]"#;
+        let band = r#"[{"kind":"comb","hz":100.0,"gain-db":0.0,"q":1.0}]"#;
         let cases = [
             ("loudness", r#""a-later-one""#),
             ("loudness", "5"),
@@ -272,7 +272,7 @@ mod tests {
             ("dj-mode", r#""flow""#),
             ("mix.style.bars", r#""eight""#),
             ("mix.style.bars", "8"),
-            ("haptik.prefs.follow", r#""band""#),
+            ("haptics.prefs.follow", r#""band""#),
             ("dsp.eq.bands", band),
         ];
         let taken: Vec<_> = cases
