@@ -25,4 +25,5 @@ mod tests;
 pub use client::Client;
 pub use directory::{Directory, Found, Kind, Place, Station, Wire};
 pub use error::Error;
+pub use fold::{searched, words};
 pub use record::Record;

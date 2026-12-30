@@ -271,7 +271,7 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 | `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
 | `loadAlbum(id)` | that album into `shelf`. An album, here and in every list, also carries what the server says about the release, a key only where it does: `version` (edition), `types` (e.g. `Album`, `EP`), `labels`, `originalYear`, `releaseYear`, `discs` (`[{disc, title}]`), `genres`, `moods` (names), `compilation` (true). OpenSubsonic; odd values are left out. `AlbumView` shows them as a line of facts and one of genres and moods, and heads a disc with its title. It links each album artist (the songs' `albumArtists` if several, else `artist`), heads the first song of each work with its name, and lists below the songs the credits of all songs: a row per contributor role, each person once, with instruments and, if not on every song, the track numbers (`2`, on several discs `2-5`; per instrument where they differ; a count, "1 of 3 songs", where a song has no number); four rows, then "more"; nothing if nobody is named. Test: `tst_album.qml`. |
 | `loadAlbumNotes(id)` | `albumNotes`: `{id, notes}`, the server's notes on an album (`getAlbumInfo2`) as plain text, cleaned like an artist's `bio`; kind `albumNotes`, only the last one asked fills it. `empty` if there are none, also when the server fails: it is never `trouble`. Match `id`. `AlbumView` asks once the songs are in and shows four lines, with "more". |
-| `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover, starred, rating}`. Ask at every letter: only the last one asked fills `found`. |
+| `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover, starred, rating}`. Ask at every letter: only the last one asked fills `found`. klang searches itself (below, "Its own search"), so typos and half words are found. |
 | `loadGenres()` | `genres`: the library's genres, `[{name, albums}]` (`albums` their album count), to filter `loadAlbums` by with `genre:<name>` (no page asks it now: `AlbumsTab` reads the genres off the albums); kind `genres`, only the last one asked fills it, `empty` if there are none. The demo derives them from its albums. |
 | `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`), `artist` (by artist name), `highest` (best rated first), `genre:<name>` (the albums of that genre, the server's `byGenre`; the name as `genres` gives it), or `years:1990:1999` for the albums of those years (both included, the server's `byYear`; `years:1999:1990`, the later year first, lists the newest first). The server sorts by one key (its `type`): there is no multi-level sort, and a genre or years order cannot be sorted further; `AlbumsTab` reads the whole library for that. The same strings work for `loadShelf`. For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
 | `AlbumsTab` (QML) | "Alben". Quick lists: a sort chooser (`order`: New, Often, Recent, Title A-Z, Artist A-Z, Rating, Random, Starred: `newest`, `frequent`, `recent`, `name`, `artist`, `highest`, `random`, `starred`), paged; only `frequent`, `recent` and `highest` are asked anew when the tab is shown again. "Filter +" (`AlbumFilterPopup`): decade (original year, else year), genre, mood, type, label, last heard (never, over 182 days, within 31), starred, at least n stars; several values of a kind are OR, kinds AND; each value with the number of albums it would leave, none shown that would leave none; a kind without data is not offered. With the popup open or a filter set the whole library is read once (`loadAlbums("name", 500, offset)`, `AlbumLibrary`), kept, asked anew when the tab is shown after 5 minutes or the server is checked again, and filtered and sorted in QML (`albumfilter.js`) by two keys (artist, year, title, plays, last heard, rating, each either way; unknown last). No sort by date added (albums carry none). Stars and hearts set since the read count only after the next one. "Keep" names filter and sort; up to 24, chips above (`KeptFilters`), kept by the window as `ui/albumFilters`. Test: `tst_albumfilter.qml`, `tst_albumstab.qml`, `tst_player.qml`. |
@@ -326,6 +326,29 @@ mode has nothing to show though the load was ok (empty state); `museText` words 
 AudioMuse-AI.
 `nearest`, `nearestMany`, `byTempo` and `bridgePath` answer at once, from the catalog.
 
+### Its own search
+
+klang keeps the names of all artists, albums and songs and searches them itself
+(`crates/player/src/find.rs`, `namelist.rs`). Every typed word must fit a word of the title,
+artist or album (albums: name, artist; artists: name), in any order: exact before start of a
+word before part of it (from 3 letters) before a typo (up to 3 letters none, 4 to 7 one, from 8
+two; a swap is one). Umlauts and accents count as typed or not (`fuer`, `fur`, `für`);
+apostrophes do not count. A whole name typed stands first. At most 8 words.
+
+- The server's search is asked too; what it finds beyond the list (new songs) comes along,
+  ranked the same way, none twice. One answer holds both: with own hits it waits for the
+  server 1.5 s at most. Server away, or its check failed: the own hits alone; none of them:
+  `failed`, as before. Without a list the server's search alone.
+- The list is fetched from the server in the background (`search3` for nothing, 500 at a
+  time, one after the other), 10 s after the player opened at the earliest, and anew when it is
+  a day old or the server tells of another scan (`getScanStatus`), looked at every hour. It is
+  kept as `names-1.yaml` in the cache (at most 256 MB; a damaged or larger file is dropped) and
+  used at once at the next start. It belongs to server and user; another one never sees it.
+- Hearts, stars and plays the library hears later lie over the list. A song deleted at the
+  server stays findable until the list is fetched again.
+- 200 000 songs: about 110 MB on disk and 125 MB in `klangd`; a letter typed takes about 10 ms.
+  Test: `find/tests.rs`, `library/find_tests.rs`; measuring: `namelist/tests.rs` (`--ignored`).
+
 ## In Rust (`klang-player`)
 
 `Player::start(song, chooser, Start::Cut|Fade(s))`,
@@ -343,7 +366,7 @@ A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option
 `Radio` (AudioMuse neighbours), `Seeded` (neighbours of a set of seed songs in turn: radio from an album or artist), `Tuned` (a station: `Library::stations`, `station_pool`; `Player::tune(station, pool)` puts it on), `Path` (towards a goal), `Shuffle`, `Silence` (nothing).
 A new one goes in `crates/player/src/chooser.rs`.
 
-The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`, `artist`, `picks`,
+The **library** (`Player::library()`): `song`, `search` ("Its own search" above), `random`, `albums`, `album`, `artist`, `picks`,
 `shelf`, `mark`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `look_back`, `fetch`, `cover`, `cover_on_disk`,
 `internet_radios` (the stations the server keeps, see below). A station's address can carry a password: it
 stays in the player, never in a log, the status or on the socket.

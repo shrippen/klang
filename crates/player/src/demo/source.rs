@@ -28,6 +28,14 @@ impl Source for Demo {
         Ok(Demo::search(self, query, limit))
     }
 
+    fn owner(&self) -> Option<String> {
+        Some("demo".into())
+    }
+
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, Error> {
+        Ok(Demo::listing(self, size, from))
+    }
+
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
         Ok(Demo::random(self, count))
     }

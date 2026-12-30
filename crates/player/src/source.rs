@@ -8,6 +8,7 @@
 
 use std::path::Path;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
@@ -47,6 +48,27 @@ pub(crate) trait Source: Send + Sync {
     fn song(&self, id: &str) -> Result<Song, Error>;
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error>;
+
+    /// As `search`, given up after `wait` at the latest.
+    fn search_within(&self, query: &str, limit: usize, _wait: Duration) -> Result<Hits, Error> {
+        self.search(query, limit)
+    }
+
+    /// Whose names `listing` gives (server and user); none: there is nothing to list.
+    fn owner(&self) -> Option<String> {
+        None
+    }
+
+    /// Everything there is, up to `size` each of songs, albums and artists from the places
+    /// `from` on.
+    fn listing(&self, _size: usize, _from: [usize; 3]) -> Result<Hits, Error> {
+        Ok(Hits::default())
+    }
+
+    /// When the server last scanned its files, if it says.
+    fn last_scan(&self) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error>;
 
@@ -181,6 +203,8 @@ pub(crate) trait Source: Send + Sync {
 pub(crate) struct Servers {
     navidrome: klang_navidrome::Client,
     audiomuse: Option<klang_audiomuse::Client>,
+    /// Address and user.
+    owner: String,
     /// Whether Navidrome takes playback reports, once it said so or not.
     reports: OnceLock<bool>,
 }
@@ -189,9 +213,11 @@ impl Servers {
     pub(crate) fn open(settings: &Settings) -> Result<Servers, Error> {
         let navidrome = connect::navidrome_client(settings).map_err(nd)?;
         let audiomuse = connect::audiomuse_client(settings).map_err(am)?;
+        let url = settings.navidrome.url.trim().trim_end_matches('/');
         Ok(Servers {
             navidrome,
             audiomuse,
+            owner: format!("{url}\n{}", settings.navidrome.user),
             reports: OnceLock::new(),
         })
     }
@@ -217,6 +243,23 @@ impl Source for Servers {
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         self.navidrome.search(query, limit).map_err(nd)
+    }
+
+    fn search_within(&self, query: &str, limit: usize, wait: Duration) -> Result<Hits, Error> {
+        let navidrome = self.navidrome.within(wait);
+        navidrome.search(query, limit).map_err(nd)
+    }
+
+    fn owner(&self) -> Option<String> {
+        Some(self.owner.clone())
+    }
+
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, Error> {
+        self.navidrome.listing(size, from).map_err(nd)
+    }
+
+    fn last_scan(&self) -> Result<Option<String>, Error> {
+        self.navidrome.last_scan().map_err(nd)
     }
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {

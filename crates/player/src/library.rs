@@ -14,7 +14,7 @@ mod smart;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_engine::Growing;
@@ -36,6 +36,7 @@ use crate::kept;
 use crate::later::{Later, Noted};
 use crate::lookback::{self, LookBack};
 use crate::mixer::may_join;
+use crate::namelist::{self, Names};
 use crate::names::safe;
 use crate::radio_order::{self, RadioOrder, Shelf};
 use crate::settings::Settings;
@@ -51,6 +52,10 @@ pub use smart::RulesPage;
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
 const COVER_SUFFIX: &str = "cover";
+/// The longest a search waits for the server when klang has hits of its own.
+const OWN_HITS_WAIT: Duration = Duration::from_millis(1500);
+/// The names are not asked for while the first music starts.
+const NAMES_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -103,6 +108,8 @@ pub struct Library {
     favourites: Arc<Favourites>,
     radio_order: Arc<RadioOrder>,
     radios: Arc<Radios>,
+    /// The names of everything, to search in (`namelist.rs`).
+    names: Arc<Names>,
     /// How files are fetched from now on; shared by every clone.
     delivery: Arc<Mutex<Delivery>>,
     /// The delivery each song was last fetched with: its file is looked up under that key
@@ -138,6 +145,9 @@ impl Library {
             Box::new(|_| Ok(crate::demo::radios())),
             radios::file(cache),
         ));
+        // The demo's names are here, and its world may have changed since a kept list.
+        library.names.forget();
+        library.names.renew(library.source()?, &|| true);
 
         Ok(library)
     }
@@ -154,7 +164,9 @@ impl Library {
         std::fs::create_dir_all(&cover_dir).map_err(|e| Error::Cache(e.to_string()))?;
         let wave_dir = kept::folder(cache, "waves", waveform::VERSION);
         let grid_dir = kept::folder(cache, "grids", grid::VERSION);
+        let owner = source.as_ref().ok().and_then(|source| source.owner());
         Ok(Library {
+            names: Arc::new(Names::new(cache, owner)),
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
@@ -173,6 +185,13 @@ impl Library {
     /// The source, or why there is none.
     fn source(&self) -> Result<&dyn Source, Error> {
         self.source.as_deref().map_err(Error::clone)
+    }
+
+    /// Fetches the names of everything in the background and keeps them up to date.
+    pub(crate) fn keep_names(&self) {
+        if let Ok(source) = &self.source {
+            Names::keep(&self.names, source.clone(), NAMES_WAIT);
+        }
     }
 
     /// How songs fetched from now on come from the server; files already kept stay.
@@ -207,16 +226,46 @@ impl Library {
     }
 
     pub fn song(&self, id: &str) -> Result<Song, Error> {
-        self.source()?.song(id)
+        let song = self.source()?.song(id)?;
+        self.names.saw_songs(std::slice::from_ref(&song));
+
+        Ok(song)
     }
 
-    /// Songs, albums and artists, up to `limit` of each.
+    /// Songs, albums and artists, up to `limit` of each, best first: klang's own search over
+    /// the names it keeps (typos, half words, any order), with what the server finds beyond
+    /// that. Without the names, the server's search alone. Blocking.
     pub fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
-        self.source()?.search(query, limit)
+        let source = self.source()?;
+        let Some(own) = self.names.find(query, limit) else {
+            return source.search(query, limit);
+        };
+
+        let found = !own.songs.is_empty() || !own.albums.is_empty() || !own.artists.is_empty();
+        let answer = match found {
+            true => source.search_within(query, limit, OWN_HITS_WAIT),
+            false => source.search(query, limit),
+        };
+        match answer {
+            Ok(server) => {
+                self.names.saw_songs(&server.songs);
+                self.names.saw_albums(&server.albums);
+                self.names.saw_artists(&server.artists);
+                Ok(namelist::merge(query, own, server, limit))
+            }
+            Err(why) if found => {
+                log::debug!("search without the server: {why}");
+                Ok(own)
+            }
+            Err(why) => Err(why),
+        }
     }
 
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
-        self.source()?.random(count)
+        let songs = self.source()?.random(count)?;
+        self.names.saw_songs(&songs);
+
+        Ok(songs)
     }
 
     pub fn albums(
@@ -225,7 +274,10 @@ impl Library {
         count: usize,
         offset: usize,
     ) -> Result<Vec<Album>, Error> {
-        self.source()?.albums(order, count, offset)
+        let albums = self.source()?.albums(order, count, offset)?;
+        self.names.saw_albums(&albums);
+
+        Ok(albums)
     }
 
     /// The genres with their album counts, for filtering `albums`.
@@ -234,11 +286,19 @@ impl Library {
     }
 
     pub fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
-        self.source()?.album(id)
+        let (album, songs) = self.source()?.album(id)?;
+        self.names.saw_albums(std::slice::from_ref(&album));
+        self.names.saw_songs(&songs);
+
+        Ok((album, songs))
     }
 
     pub fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
-        self.source()?.artist(id)
+        let (artist, albums) = self.source()?.artist(id)?;
+        self.names.saw_artists(std::slice::from_ref(&artist));
+        self.names.saw_albums(&albums);
+
+        Ok((artist, albums))
     }
 
     /// The notes on an album as plain text, "" if there are none.
@@ -253,7 +313,10 @@ impl Library {
 
     /// The songs of the artist called `name` heard most, up to `count`.
     pub fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
-        self.source()?.top_songs(name, count)
+        let songs = self.source()?.top_songs(name, count)?;
+        self.names.saw_songs(&songs);
+
+        Ok(songs)
     }
 
     /// The internet radios of the world, put into places (Radio Browser). Only with the
@@ -323,7 +386,10 @@ impl Library {
 
     /// A playlist with its songs in order.
     pub fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
-        self.source()?.playlist(id)
+        let (list, songs) = self.source()?.playlist(id)?;
+        self.names.saw_songs(&songs);
+
+        Ok((list, songs))
     }
 
     /// Makes a playlist of `song_ids`. The library keeps no playlist cache, so the next
@@ -414,7 +480,10 @@ impl Library {
 
     /// A heart or stars on a song or an album, as the person set them.
     pub fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
-        self.source()?.mark(what, id, mark)
+        self.source()?.mark(what, id, mark)?;
+        self.names.marked(what, id, mark);
+
+        Ok(())
     }
 
     /// The words of a song; no lines if the server has none.
@@ -709,6 +778,9 @@ mod stream_tests;
 
 #[cfg(test)]
 mod no_server_tests;
+
+#[cfg(test)]
+mod find_tests;
 
 #[cfg(test)]
 mod report_tests;

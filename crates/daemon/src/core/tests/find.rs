@@ -73,6 +73,45 @@ fn nothing_found_is_empty() {
     assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Empty)]);
 }
 
+/// klang searches itself: a typo still finds the song.
+#[cfg(feature = "demo")]
+#[test]
+fn a_typo_is_forgiven() {
+    let (_dir, mut core) = demo_core();
+    let id = core.load_found("nebelhron", 5);
+    let updates = poll_reports(&mut core, 1);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Ok)]);
+    let found = json_of(&updates, FOUND);
+    assert!(!found["songs"].as_array().unwrap().is_empty());
+}
+
+/// The server's check failed, the player is open: klang finds what it keeps the names of.
+#[cfg(feature = "demo")]
+#[test]
+fn a_search_is_answered_while_the_server_is_away() {
+    let (_dir, mut core) = demo_core();
+    core.book.give_up("away");
+    let id = core.load_found("nebelhorn", 5);
+    let updates = poll_reports(&mut core, 1);
+
+    assert_eq!(reports(&updates), [report(id, Kind::Find, Outcome::Ok)]);
+}
+
+/// Without kept names a server that is away fails the search as before.
+#[cfg(feature = "demo")]
+#[test]
+fn a_search_without_names_and_server_fails_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+    core.book.give_up("away");
+    let id = core.load_found("nebelhorn", 5);
+    let updates = poll_reports(&mut core, 1);
+
+    let failed = report(id, Kind::Find, Outcome::Failed("away".into()));
+    assert_eq!(reports(&updates), [failed]);
+}
+
 /// The playlists come as a list; one opens with its songs in order.
 #[cfg(feature = "demo")]
 #[test]

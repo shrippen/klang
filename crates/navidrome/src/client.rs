@@ -122,12 +122,38 @@ impl Client {
 
     /// Songs, albums and artists, up to `limit` of each.
     pub fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
-        let params = [
+        self.search3(query, limit, [0; 3])
+    }
+
+    /// Everything the server has, up to `size` each of songs, albums and artists from the
+    /// places `from` (in that order) on: a search for nothing finds all.
+    pub fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, Error> {
+        self.search3("", size, from)
+    }
+
+    /// When the server last scanned its files, if it says (Navidrome does).
+    pub fn last_scan(&self) -> Result<Option<String>, Error> {
+        let answer = self.call("getScanStatus", &[])?;
+        let status: Value = wire::field(&answer, "scanStatus")?;
+
+        Ok(status["lastScan"].as_str().map(str::to_string))
+    }
+
+    fn search3(&self, query: &str, limit: usize, from: [usize; 3]) -> Result<Hits, Error> {
+        let [songs, albums, artists] = from;
+        let mut params = vec![
             ("query", query.to_string()),
             ("songCount", limit.to_string()),
             ("albumCount", limit.to_string()),
             ("artistCount", limit.to_string()),
         ];
+        let offsets = [
+            ("songOffset", songs),
+            ("albumOffset", albums),
+            ("artistOffset", artists),
+        ];
+        let offsets = offsets.into_iter().filter(|(_, at)| *at > 0);
+        params.extend(offsets.map(|(key, at)| (key, at.to_string())));
         let answer = self.call("search3", &params)?;
         let found: Value = wire::field(&answer, "searchResult3")?;
         let albums: Vec<RawAlbum> = wire::field(&found, "album")?;

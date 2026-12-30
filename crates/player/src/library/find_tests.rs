@@ -1,0 +1,339 @@
+//! klang's own search over the names it keeps, against a Navidrome on this machine.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
+use super::*;
+
+/// What the fake Navidrome has and does.
+#[derive(Default)]
+struct Server {
+    /// (id, title) of every song.
+    songs: Vec<(String, String)>,
+    scan: String,
+    down: bool,
+    /// Every page begins at the start, whatever is asked.
+    no_offsets: bool,
+    /// The query of every `search3`.
+    searched: Vec<String>,
+}
+
+type Shared = Arc<Mutex<Server>>;
+
+fn serve(songs: &[(&str, &str)]) -> (String, Shared) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let songs = songs
+        .iter()
+        .map(|(id, title)| (id.to_string(), title.to_string()));
+    let server = Arc::new(Mutex::new(Server {
+        songs: songs.collect(),
+        scan: "monday".into(),
+        ..Server::default()
+    }));
+
+    let shared = server.clone();
+    std::thread::spawn(move || {
+        for socket in listener.incoming().flatten() {
+            answer(socket, &shared);
+        }
+    });
+
+    (address, server)
+}
+
+fn answer(mut socket: TcpStream, server: &Shared) {
+    let mut from = BufReader::new(&socket);
+    let mut line = String::new();
+    from.read_line(&mut line).unwrap();
+    let mut length = 0;
+    for header in from.by_ref().lines().map(Result::unwrap) {
+        if header.is_empty() {
+            break;
+        }
+        if let Some(value) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap();
+        }
+    }
+    let mut form = vec![0; length];
+    from.read_exact(&mut form).unwrap();
+    let form = String::from_utf8(form).unwrap();
+
+    let (status, body) = replied(&line, &form, &mut server.lock().unwrap());
+    let reply = format!(
+        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = socket.write_all(reply.as_bytes());
+}
+
+fn replied(line: &str, form: &str, server: &mut Server) -> (u16, String) {
+    if server.down {
+        return (500, String::new());
+    }
+    let param = |name: &str| {
+        let mut params = form.split('&').filter_map(|part| part.split_once('='));
+        params.find(|(key, _)| *key == name).map(|(_, value)| value)
+    };
+    let number = |name: &str| param(name).and_then(|value| value.parse::<usize>().ok());
+
+    let what = if line.contains("getScanStatus") {
+        json!({"scanStatus": {"lastScan": server.scan}})
+    } else if line.contains("search3") {
+        // Only one word without spaces or umlauts is typed here.
+        let query = param("query").unwrap_or_default().to_lowercase();
+        server.searched.push(query.clone());
+        let from = number("songOffset").filter(|_| !server.no_offsets);
+        let songs = server.songs.iter();
+        let songs: Vec<Value> = songs
+            .filter(|(_, title)| title.to_lowercase().contains(&query))
+            .skip(from.unwrap_or(0))
+            .take(number("songCount").unwrap_or(0))
+            .map(|(id, title)| json!({"id": id, "title": title}))
+            .collect();
+        json!({"searchResult3": {"song": songs}})
+    } else {
+        json!({})
+    };
+    let mut answer = json!({"status": "ok"});
+    for (key, value) in what.as_object().unwrap() {
+        answer[key] = value.clone();
+    }
+
+    (200, json!({"subsonic-response": answer}).to_string())
+}
+
+/// A library of `user` at `address`, its cache in `dir`.
+fn opened(dir: &Path, address: &str, user: &str) -> Library {
+    let mut settings = Settings::default();
+    settings.navidrome.url = address.into();
+    settings.navidrome.user = user.into();
+    Library::open(&settings, dir, dir.join("history.yaml")).unwrap()
+}
+
+/// What the thread of `keep_names` does when it looks.
+fn renew(library: &Library) {
+    library.names.renew(library.source().unwrap(), &|| true);
+}
+
+fn ids(library: &Library, text: &str) -> Vec<String> {
+    let hits = library.search(text, 12).unwrap();
+    hits.songs.into_iter().map(|song| song.id).collect()
+}
+
+/// Requests for the whole list: a `search3` for nothing.
+fn listings(server: &Shared) -> usize {
+    let server = server.lock().unwrap();
+    server.searched.iter().filter(|q| q.is_empty()).count()
+}
+
+const SONGS: [(&str, &str); 2] = [("a", "Nebelhorn"), ("b", "Hafen")];
+
+#[test]
+fn without_the_list_the_server_searches_and_with_it_typos_are_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, _server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+    assert_eq!(ids(&library, "nebel"), ["a"]);
+    assert!(ids(&library, "nebelhrn").is_empty());
+
+    renew(&library);
+
+    assert_eq!(ids(&library, "nebelhrn"), ["a"]);
+}
+
+#[test]
+fn what_is_new_at_the_server_comes_too_and_none_twice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+    renew(&library);
+    let new = ("c".to_string(), "Nebel".to_string());
+    server.lock().unwrap().songs.push(new);
+
+    // The new one fits exactly, the one of the list by its start.
+    assert_eq!(ids(&library, "nebel"), ["c", "a"]);
+}
+
+#[test]
+fn a_server_gone_leaves_the_own_hits_also_after_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    renew(&opened(dir.path(), &address, "ada"));
+    server.lock().unwrap().down = true;
+
+    let library = opened(dir.path(), &address, "ada");
+
+    assert_eq!(ids(&library, "hafen"), ["b"]);
+    assert!(library.search("nothing like it", 12).is_err());
+}
+
+#[test]
+fn another_user_or_server_never_sees_these_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    renew(&opened(dir.path(), &address, "ada"));
+    server.lock().unwrap().down = true;
+    let (other, elsewhere) = serve(&SONGS);
+    elsewhere.lock().unwrap().down = true;
+
+    for library in [
+        opened(dir.path(), &address, "bob"),
+        opened(dir.path(), &other, "ada"),
+    ] {
+        assert!(library.names.find("hafen", 12).is_none());
+    }
+    // And the list of the first one is still there.
+    let back = opened(dir.path(), &address, "ada");
+    assert_eq!(ids(&back, "hafen"), ["b"]);
+}
+
+#[test]
+fn a_damaged_or_oversized_file_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, _server) = serve(&SONGS);
+    let file = dir.path().join("names-1.yaml");
+    renew(&opened(dir.path(), &address, "ada"));
+    let whole = std::fs::read_to_string(&file).unwrap();
+    let huge = 257 * 1024 * 1024;
+
+    for damage in [
+        &|| std::fs::write(&file, &whole[..whole.len() / 2]).unwrap(),
+        &|| std::fs::write(&file, whole.replace("Hafen\"", "Hafen\",\"track\":\"x\"")).unwrap(),
+        &|| std::fs::File::create(&file).unwrap().set_len(huge).unwrap(),
+    ] as [&dyn Fn(); 3]
+    {
+        damage();
+        let library = opened(dir.path(), &address, "ada");
+        assert!(library.names.find("hafen", 12).is_none());
+        assert!(!file.exists());
+    }
+}
+
+#[test]
+fn every_page_is_fetched_and_a_server_without_offsets_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let many: Vec<(String, String)> = (0..1203)
+        .map(|n| (format!("s{n}"), format!("Song {n}")))
+        .collect();
+    let (address, server) = serve(&[]);
+    server.lock().unwrap().songs = many;
+    let library = opened(dir.path(), &address, "ada");
+
+    renew(&library);
+
+    // 500, 500, 203 and the empty one.
+    assert_eq!(listings(&server), 4);
+    server.lock().unwrap().down = true;
+    // Exact before the ones a typo away.
+    assert_eq!(ids(&library, "1202")[0], "s1202");
+
+    let mut fake = server.lock().unwrap();
+    fake.down = false;
+    fake.no_offsets = true;
+    fake.scan = "tuesday".into();
+    drop(fake);
+    renew(&library);
+    assert_eq!(listings(&server), 4 + 2);
+}
+
+#[test]
+fn the_list_is_fetched_anew_after_a_scan_or_a_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    renew(&opened(dir.path(), &address, "ada"));
+    let library = opened(dir.path(), &address, "ada");
+    let first = listings(&server);
+
+    renew(&library);
+    assert_eq!(listings(&server), first, "nothing new");
+
+    server.lock().unwrap().scan = "tuesday".into();
+    renew(&library);
+    let second = listings(&server);
+    assert!(second > first, "a newer scan");
+
+    let file = dir.path().join("names-1.yaml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let mut kept: Value = serde_json::from_str(&text).unwrap();
+    kept["fetched_s"] = json!(1);
+    std::fs::write(&file, kept.to_string()).unwrap();
+    renew(&opened(dir.path(), &address, "ada"));
+    assert!(listings(&server) > second, "a day old");
+}
+
+#[test]
+fn a_heart_given_since_lies_over_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+    renew(&library);
+
+    library.mark(Markable::Song, "b", Mark::Starred).unwrap();
+    library.mark(Markable::Song, "b", Mark::Rated(4)).unwrap();
+    server.lock().unwrap().down = true;
+
+    let hits = library.search("hafen", 12).unwrap();
+    assert!(hits.songs[0].starred);
+    assert_eq!(hits.songs[0].rating, 4);
+}
+
+/// Heard while the list is old: a fetch that fails keeps it, one that works has it.
+#[test]
+fn a_heart_stays_until_a_newer_list_came() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+    renew(&library);
+    library.mark(Markable::Song, "b", Mark::Starred).unwrap();
+    let hearted = |library: &Library| library.names.find("hafen", 12).unwrap().songs[0].starred;
+
+    server.lock().unwrap().down = true;
+    renew(&library);
+    assert!(hearted(&library));
+
+    server.lock().unwrap().down = false;
+    server.lock().unwrap().scan = "tuesday".into();
+    renew(&library);
+    // The fake server keeps no hearts: the newer list counts.
+    assert!(!hearted(&library));
+}
+
+#[test]
+fn a_fetch_nobody_waits_for_is_given_up() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+
+    library.names.renew(library.source().unwrap(), &|| false);
+
+    assert_eq!(listings(&server), 0);
+    assert!(library.names.find("hafen", 12).is_none());
+}
+
+#[test]
+fn the_thread_that_keeps_the_names_ends_with_the_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let (address, server) = serve(&SONGS);
+    let library = opened(dir.path(), &address, "ada");
+    let source = library.source.clone().unwrap();
+
+    Names::keep(&library.names, source, Duration::ZERO);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !dir.path().join("names-1.yaml").exists() {
+        assert!(Instant::now() < until, "never written");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let names = Arc::downgrade(&library.names);
+    drop(library);
+
+    while names.strong_count() > 0 {
+        assert!(Instant::now() < until, "the thread holds on");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(listings(&server) > 0);
+}
