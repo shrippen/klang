@@ -100,6 +100,8 @@ QtObject {
         }
     }
     readonly property var favoriteList: readable || []
+    /** Without what is no fingerprint, e.g. a path from before whose file is gone. */
+    readonly property var keptPrints: favoriteList.filter(function (kept) { return /^[0-9a-f]{16}$/.test(kept) })
     readonly property bool favorite: fingerprint !== "" && favoriteList.indexOf(fingerprint) >= 0
 
     function toggleFavorite() {

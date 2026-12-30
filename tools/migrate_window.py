@@ -145,7 +145,7 @@ def fingerprint(path):
             return None
         with open(path, "rb") as file:
             text = file.read().replace(b"\r\n", b"\n")
-    except OSError:
+    except (OSError, ValueError):
         return None
     value = FNV_OFFSET
     for byte in text:
@@ -157,11 +157,13 @@ def unquoted(value):
     """The text of a value as Qt writes it into an INI file."""
     if len(value) < 2 or not (value.startswith('"') and value.endswith('"')):
         return value
-    return re.sub(
+    text = re.sub(
         r"\\(x[0-9a-fA-F]+|.)",
         lambda found: chr(int(found[1][1:], 16)) if len(found[1]) > 1 else found[1],
         value[1:-1],
     )
+    # A sign beyond 16 bits is spelled as its two halves: `\xd83c\xdfb5`.
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass")
 
 
 def quoted(text):
@@ -169,25 +171,28 @@ def quoted(text):
     return f'"{escaped}"'
 
 
-def with_fingerprints(line):
-    """The favorites' `line` with each path that leads to a preset as its fingerprint."""
-    try:
-        kept = json.loads(unquoted(line.split("=", 1)[1]))
-    except ValueError:
-        return line
-    if not isinstance(kept, list):
-        return line
-
+def named(kept):
+    """`kept` with each path that leads to a preset as its fingerprint."""
     new = []
     for entry in kept:
         if isinstance(entry, str) and entry.startswith("/"):
             entry = fingerprint(entry) or entry
         if entry not in new:
             new.append(entry)
+    return new
+
+
+def with_fingerprints(line):
+    """The favorites' `line`, renamed; as it is where it cannot be read, which stops nothing else."""
+    try:
+        kept = json.loads(unquoted(line.split("=", 1)[1]))
+        new = named(kept) if isinstance(kept, list) else kept
+    except (ValueError, OverflowError, RecursionError):
+        return line
     if new == kept:
         return line
-    listed = json.dumps(new, ensure_ascii=False, separators=(",", ":"))
-    return f"{FAVORITES_KEY}={quoted(listed)}"
+    # ASCII: half a sign alone cannot be written as text.
+    return f"{FAVORITES_KEY}={quoted(json.dumps(new, separators=(',', ':')))}"
 
 
 def move_favorites(sections):

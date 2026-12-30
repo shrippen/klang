@@ -189,6 +189,59 @@ Item {
             compare(o.milk.favorites, data.text)
         }
 
+        function press(star, how) {
+            if (how === "click") {
+                mouseClick(star)
+                return
+            }
+            star.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+        }
+
+        function test_the_star_shows_what_is_kept_data() {
+            return [{ tag: "click" }, { tag: "space" }]
+        }
+        function test_the_star_shows_what_is_kept(data) {
+            var o = open(state())
+            var star = find(o.display, "milkFavorite")
+            star.forceActiveFocus(Qt.TabFocusReason)
+            waitForRendering(o.display)
+            press(star, data.tag)
+            tryCompare(o.milk, "favorite", true)
+            compare(star.checked, true)
+            // gone by another way, e.g. the other window
+            o.milk.favorites = "[]"
+            compare(star.checked, false)
+            press(star, data.tag)
+            compare(star.checked, true)
+        }
+
+        function test_the_star_says_why_it_cannot_keep_data() {
+            return [{ tag: "click" }, { tag: "space" }]
+        }
+        function test_the_star_says_why_it_cannot_keep(data) {
+            var milk = state()
+            milk.favorites = "[\"a"
+            var o = open(milk)
+            var star = find(o.display, "milkFavorite")
+            star.forceActiveFocus(Qt.TabFocusReason)
+            waitForRendering(o.display)
+            press(star, data.tag)
+            compare(star.checked, false)
+            compare(star.icon.name, "non-starred-symbolic")
+            compare(milk.favorites, "[\"a")
+            verify(/window\.conf/.test(star.text), star.text)
+            verify(/nicht lesen|cannot read/.test(star.text), star.text)
+        }
+
+        function test_without_a_fingerprint_the_star_cannot_be_pressed() {
+            var o = open(state())
+            var star = find(o.display, "milkFavorite")
+            compare(star.enabled, true)
+            o.display.stage.fingerprint = ""
+            tryCompare(star, "enabled", false)
+        }
+
         function test_only_favorites_without_one_here_says_so() {
             var o = open(state())
             var word = findChild(o.display, "milkNoFavorite")
@@ -198,6 +251,17 @@ Item {
             compare(word.visible, true)
             verify(/Favorit|favourite/.test(word.text), word.text)
             compare(word.textFormat, Text.PlainText)
+            // above the bar, away from what names the visualizer at the top
+            waitForRendering(o.display)
+            var bar = find(o.display, "milkBar")
+            verify(word.y > o.display.height / 2, "at " + word.y)
+            verify(word.y + word.height <= bar.y, word.y + word.height + " under the bar at " + bar.y)
+        }
+
+        function test_the_miniplayers_picture_stays_free() {
+            var o = open(state(), { role: mini, width: 96, height: 96 })
+            o.display.stage.noFavorite = true
+            compare(findChild(o.display, "milkNoFavorite").visible, false)
         }
 
         function test_both_windows_show_one_preset() {

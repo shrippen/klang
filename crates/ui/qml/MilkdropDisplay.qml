@@ -99,6 +99,10 @@ Item {
         if (milk.adopted !== square && (milk.preset === "" || milk.preset === shownPreset || gone)) {
             milk.adopted = square
         }
+        // nothing to keep while the shown one has no name
+        if (milk.adopted === square && shownPrint === "") {
+            milk.fingerprint = ""
+        }
         // a picture may still show what another folder held
         if (milk.adopted === square && milk.holds(shownPreset)) {
             milk.fingerprint = stage.fingerprint
@@ -284,11 +288,14 @@ Item {
     QQC2.Label {
         id: unkept
         objectName: "milkNoFavorite"
-        anchors.top: parent.top
+        // above the bar: the top is the visualizer's name's (CoverDisplay)
+        anchors.bottom: milkBar.top
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: KanteStyle.unit(8)
+        // full screen has its transport there (MilkdropFull)
+        anchors.bottomMargin: KanteStyle.unit(square.role === MilkdropDisplay.Role.Full ? 56 : 4)
         width: parent.width - KanteStyle.unit(24)
-        visible: !square.previews && square.ready && square.trouble === "" && square.stage.noFavorite
+        // the miniplayer's cover is too small for it; the settings say it
+        visible: !square.previews && square.role !== MilkdropDisplay.Role.Mini && square.ready && square.trouble === "" && square.stage.noFavorite
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         textFormat: Text.PlainText
@@ -301,6 +308,7 @@ Item {
     HoverHandler { id: pointer }
 
     MilkdropBar {
+        id: milkBar
         objectName: "milkBar"
         // the whole width; in the miniplayer only as wide as its buttons, in the middle
         anchors.left: compact ? undefined : parent.left

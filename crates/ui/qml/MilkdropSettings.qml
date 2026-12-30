@@ -165,8 +165,8 @@ KanteSettingGroup {
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
             color: KanteStyle.textColor
-            text: Lang.t("Lädt von GitHub (projectM) etwa 36 MB, entpackt etwa 180 MB, in deinen Datenordner. Die Lizenz der Presets ist unklar: ihre Urheber haben keine angegeben, projectM hält sie für gemeinfrei. Ist die Sammlung schon da, wird sie nur ausgewählt. Endet klang währenddessen, bleiben Reste in „klang/milkdrop/.download-…“, die du löschen kannst.",
-                         "Downloads about 36 MB from GitHub (projectM), about 180 MB unpacked, into your data folder. The presets' licence is unclear: their authors named none, projectM takes them to be in the public domain. A collection that is already there is only chosen. If klang ends meanwhile, leftovers stay in “klang/milkdrop/.download-…”; you can delete them.")
+            text: Lang.t("Lädt von GitHub (projectM) etwa 36 MB, entpackt etwa 180 MB. Die Lizenz der Presets ist unklar: ihre Urheber haben keine angegeben, projectM hält sie für gemeinfrei. Ist die Sammlung schon da, wird sie nur ausgewählt. Endet klang währenddessen, bleibt neben den Presets ein Ordner „.download-…“, den du löschen kannst.",
+                         "Downloads about 36 MB from GitHub (projectM), about 180 MB unpacked. The presets' licence is unclear: their authors named none, projectM takes them to be in the public domain. A collection that is already there is only chosen. If klang ends meanwhile, a folder “.download-…” stays beside the presets; you can delete it.")
         }
         RowLayout {
             spacing: KanteStyle.unit(8)
@@ -186,12 +186,22 @@ KanteSettingGroup {
     KanteSettingRow {
         id: favourites
         Layout.fillWidth: true
+        objectName: "milkFavoritesRow"
         title: Lang.t("Nur Favoriten", "Favourites only")
         hint: {
-            var count = card.milk ? card.milk.favoriteList.length : 0
-            return count === 0 ? Lang.t("Noch keine: der Stern in der Leiste über dem Bild merkt ein Preset.",
-                                        "None yet: the star in the bar over the picture keeps a preset.")
+            if (card.milk && card.milk.readable === null) {
+                return Lang.t("klang kann die Favoritenliste nicht lesen; sie bleibt in window.conf unverändert.",
+                              "klang cannot read the list of favourites; it stays in window.conf as it is.")
+            }
+            var count = card.milk ? card.milk.keptPrints.length : 0
+            var kept = count === 0 ? Lang.t("Noch keine: der Stern in der Leiste über dem Bild merkt ein Preset.",
+                                            "None yet: the star in the bar over the picture keeps a preset.")
                 : count === 1 ? Lang.t("1 gemerkt", "1 kept") : Lang.t("%1 gemerkt", "%1 kept").arg(count)
+            if (!card.milk || !card.milk.onlyFavorites) {
+                return kept
+            }
+            return kept + "\n" + Lang.t("Liegt keiner im Ordner, laufen alle.",
+                                       "With none in the folder, all of them play.")
         }
         KanteSwitch {
             objectName: "milkOnlyFavorites"
