@@ -55,7 +55,7 @@ Dazu kommen drei Eigenheiten:
 
 **Beleg:** `crates/ui/src/main.rs:44-50`; `crates/ui/qml/Main.qml:35-45`; `crates/ui/qml/App.qml:27-31`; `crates/ui/qml/MilkdropState.qml:14-24`; `crates/ui/qml/theme.js:3-11`. Unter `crates/ui/qml/modes/`: `Bonsai.qml:365`, `DieEine.qml:148`, `Globus.qml:43`, `Feuer.qml:215`, `Sternbild.qml:354`, `Webstuhl.qml:226`
 
-Behoben: #NR
+Behoben: #332
 
 ### 3. Milkdrop-Favoriten hängen am genauen Ordnerpfad
 Ein Favorit wird als vollständiger Dateipfad gespeichert. Der Ordner der heruntergeladenen Sammlung trägt die Versionsnummern der Sammlung im Namen. Liefert klang später eine neuere Sammlung aus und lädt der Nutzer sie, wählt klang den neuen Ordner. Dann passt kein alter Favorit mehr. Dasselbe geschieht, wenn der Nutzer seinen Ordner verschiebt. Eine Meldung gibt es nicht: Die Einstellungen zählen die alten Favoriten weiter mit, und „nur Favoriten“ spielt still alles.
