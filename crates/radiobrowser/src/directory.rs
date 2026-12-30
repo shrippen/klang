@@ -1,6 +1,10 @@
 //! The stations in their places, and the search over them.
 
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
 use crate::fold::folded;
+use crate::record::Record;
 
 /// How a station's audio travels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -11,10 +15,41 @@ pub enum Wire {
     Plain,
 }
 
+impl Wire {
+    pub(crate) fn of(url: &str) -> Wire {
+        if url.starts_with("https://") {
+            Wire::Secure
+        } else {
+            Wire::Plain
+        }
+    }
+}
+
+/// How an entry plays that is not its station's `id`.
+#[derive(Debug, Clone)]
+pub(crate) struct Stream {
+    url: String,
+    codec: String,
+    bitrate: u32,
+}
+
+impl Stream {
+    pub(crate) fn of(record: &Record) -> Stream {
+        Stream {
+            url: record.url.clone(),
+            codec: record.codec.clone(),
+            bitrate: record.bitrate,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Station {
     /// Radio Browser's `stationuuid`.
     pub id: String,
+    /// The ids of the other entries of the list that are this station. Which of them is
+    /// `id` may change when the list is renewed.
+    pub also: Vec<String>,
     pub name: String,
     pub url: String,
     pub wire: Wire,
@@ -79,6 +114,10 @@ pub struct Directory {
     /// What each place and station is searched by, folded.
     pub(crate) place_words: Vec<String>,
     pub(crate) station_words: Vec<String>,
+    /// The entries of `Station::also`.
+    pub(crate) others: HashMap<String, Stream>,
+    /// Id to place in `stations`.
+    pub(crate) index: OnceLock<HashMap<String, usize>>,
 }
 
 fn holds(text: &str, words: &[&str]) -> bool {
@@ -86,6 +125,33 @@ fn holds(text: &str, words: &[&str]) -> bool {
 }
 
 impl Directory {
+    /// The station of the first of `ids` the list has, playing that entry: `url`, `wire`,
+    /// `codec` and `bitrate` are the entry's, `id` stays the station's. With the ids a
+    /// person knows a station by, their own first, this says which one it is now.
+    pub fn first_of<'a>(&self, ids: impl IntoIterator<Item = &'a str>) -> Option<Station> {
+        let index = self.index();
+        let (id, at) = ids.into_iter().find_map(|id| Some((id, *index.get(id)?)))?;
+        let mut station = self.stations[at].clone();
+        if let Some(stream) = self.others.get(id).filter(|_| id != station.id) {
+            station.url = stream.url.clone();
+            station.wire = Wire::of(&stream.url);
+            station.codec = stream.codec.clone();
+            station.bitrate = stream.bitrate;
+        }
+        Some(station)
+    }
+
+    /// Where each id's station is, built once: a list has some 50 000.
+    pub(crate) fn index(&self) -> &HashMap<String, usize> {
+        self.index.get_or_init(|| {
+            let ids = |(at, station): (usize, &Station)| {
+                let all = std::iter::once(&station.id).chain(&station.also);
+                all.map(|id| (id.clone(), at)).collect::<Vec<_>>()
+            };
+            self.stations.iter().enumerate().flat_map(ids).collect()
+        })
+    }
+
     /// Places by their town or country, stations by name, genre, town or country: every
     /// word of `text` must be there. At most `most` of each.
     pub fn search(&self, text: &str, most: usize) -> Found {

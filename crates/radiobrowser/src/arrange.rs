@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::directory::{Directory, Kind, Place, Station, Wire};
+use crate::directory::{Directory, Kind, Place, Station, Stream, Wire};
 use crate::fold::searched;
 use crate::gazetteer::{Gazetteer, Town, distance};
 use crate::locate;
@@ -312,8 +312,33 @@ fn told(gazetteer: &Gazetteer, station: &Merged) -> Option<Spot> {
     Some(Spot::Area(area.to_string()))
 }
 
+/// The station as the directory has it; how its other entries play goes into `streams`.
+fn listed(station: Merged, place: usize, streams: &mut HashMap<String, Stream>) -> Station {
+    let best = station.best;
+    let others = station.entries.iter().filter(|entry| entry.id != best.id);
+    let also: Vec<String> = others.clone().map(|entry| entry.id.clone()).collect();
+    streams.extend(others.map(|entry| (entry.id.clone(), Stream::of(entry))));
+
+    Station {
+        id: best.id.clone(),
+        also,
+        name: station.name.to_string(),
+        url: best.url.clone(),
+        wire: Wire::of(&best.url),
+        codec: best.codec.clone(),
+        bitrate: best.bitrate,
+        tags: best.tags.clone(),
+        country: best.country.clone(),
+        popularity: station.clicks,
+        place,
+    }
+}
+
 /// Stations into their places; the busiest places and, in each, the busiest stations first.
-fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<Station>) {
+fn placed(
+    gazetteer: &Gazetteer,
+    mut stations: Vec<Merged>,
+) -> (Vec<Place>, Vec<Station>, HashMap<String, Stream>) {
     for station in &mut stations {
         if let Some(spot) = told(gazetteer, station) {
             station.spot = spot;
@@ -324,6 +349,7 @@ fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<
     let mut regions: HashMap<(&str, Spot), usize> = HashMap::new();
 
     let mut out: Vec<Station> = Vec::new();
+    let mut streams = HashMap::new();
     for station in stations {
         let country = station.best.country.as_str();
         let point = match &station.spot {
@@ -350,19 +376,7 @@ fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<
             continue;
         };
         places[place].stations.push(out.len());
-        let secure = station.best.url.starts_with("https://");
-        out.push(Station {
-            id: station.best.id.clone(),
-            name: station.name.to_string(),
-            url: station.best.url.clone(),
-            wire: if secure { Wire::Secure } else { Wire::Plain },
-            codec: station.best.codec.clone(),
-            bitrate: station.best.bitrate,
-            tags: station.best.tags.clone(),
-            country: country.to_string(),
-            popularity: station.clicks,
-            place,
-        });
+        out.push(listed(station, place, &mut streams));
     }
 
     for place in &mut places {
@@ -384,7 +398,7 @@ fn placed(gazetteer: &Gazetteer, mut stations: Vec<Merged>) -> (Vec<Place>, Vec<
         .map(|old| std::mem::replace(&mut places[old], Place::empty()))
         .collect();
 
-    (places, out)
+    (places, out, streams)
 }
 
 impl Place {
@@ -426,7 +440,7 @@ impl Directory {
     pub fn arrange(records: Vec<Record>) -> Directory {
         let gazetteer = Gazetteer::shipped();
         let stations = merged(spotted(&records, &gazetteer));
-        let (places, stations) = placed(&gazetteer, stations);
+        let (places, stations, others) = placed(&gazetteer, stations);
 
         let place_words: Vec<String> = places.iter().map(|p| place_words(&gazetteer, p)).collect();
         // A station with a country is only ever in a place of that country, so the place's
@@ -441,11 +455,17 @@ impl Directory {
             })
             .collect();
 
-        Directory {
+        let directory = Directory {
             places,
             stations,
             place_words,
             station_words,
-        }
+            others,
+            ..Directory::default()
+        };
+        // Now, on the loading thread, not at the first look-up.
+        directory.index();
+
+        directory
     }
 }

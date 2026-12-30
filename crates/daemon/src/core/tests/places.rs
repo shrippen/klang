@@ -1,5 +1,7 @@
 //! The list of the world's radios in the service, on the demo library.
 
+mod kept;
+
 use std::time::{Duration, Instant, SystemTime};
 
 use klang_player::{
@@ -282,6 +284,7 @@ fn one_station() -> RadioDirectory {
         stations: vec![0],
     });
     directory.stations.push(RadioStation {
+        also: Vec::new(),
         id: "u".into(),
         name: "U".into(),
         url: "http://radio.invalid/u".into(),

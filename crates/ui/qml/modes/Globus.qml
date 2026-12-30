@@ -5,6 +5,7 @@ import org.kde.kirigami as Kirigami
 import Kante
 import ".."
 import "globus.js" as Globe
+import "../kept.js" as Kept
 
 // Globus: the world's internet radios as lights on the night earth. Turn it; where it comes to
 // rest under the crosshair, that place plays.
@@ -50,11 +51,16 @@ ModePage {
     readonly property var places: load.phase === "ok"
         ? Globe.written(JSON.parse(app.places), t("%1, ohne genauen Ort", "%1, exact place unknown")) : []
     readonly property var named: places.reduce(function (all, p) { all[p.id] = p; return all }, ({}))
+    readonly property var kept: app ? JSON.parse(app.kept) : []
     readonly property string stagePlaces: JSON.stringify(places)
     readonly property bool unasked: radio.revoked || (load.phase === "failed" && load.reason === "no-consent")
     // The person's yes as the settings have it.
     readonly property bool agreed: settings["radio-browser"] === true
     onAgreedChanged: {
+        // Asked anew once the yes changed; with the places otherwise.
+        if (load.phase === "ok") {
+            app.loadKept()
+        }
         if (agreed && unasked) {
             allow()
         }
@@ -81,6 +87,16 @@ ModePage {
 
     function step(by) {
         radio.step(by)
+    }
+    // Keeps the station `id`, or drops it.
+    function keep(id) {
+        Kept.toggle(app, kept, id)
+    }
+    function keepOn() {
+        if (station) {
+            keep(station.id)
+        }
+        return station !== null
     }
     function pick(i) {
         radio.pick(i)
@@ -354,6 +370,7 @@ ModePage {
         case Qt.Key_PageDown: step(1); return true
         case Qt.Key_PageUp: step(-1); return true
         case Qt.Key_Space: return playPause()
+        case Qt.Key_S: return keepOn()
         }
         return turn(key)
     }
@@ -365,7 +382,8 @@ ModePage {
             return
         }
         if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
-            event.accepted = press(event.key)
+            // A held S keeps once.
+            event.accepted = Kept.sKey(event) === "held" || press(event.key)
         }
     }
 
@@ -582,6 +600,8 @@ ModePage {
         onFinished: function (kind, outcome) {
             if (outcome === "ok") {
                 page.settle()
+                // Looked up in the list just read.
+                page.app.loadKept()
             }
         }
     }

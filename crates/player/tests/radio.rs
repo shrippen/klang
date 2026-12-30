@@ -260,6 +260,7 @@ fn a_listed_station_does_not_lead_into_the_own_network() {
     let dir = tempfile::tempdir().unwrap();
     let player = player(dir.path());
     let listed = RadioStation {
+        also: Vec::new(),
         id: "x".into(),
         name: "X".into(),
         url,

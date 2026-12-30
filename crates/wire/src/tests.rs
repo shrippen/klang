@@ -53,6 +53,8 @@ fn commands() -> Vec<Command> {
         },
         Command::NoteLater { id: id() },
         Command::UnnoteLater { id: id() },
+        Command::KeepStation { id: id() },
+        Command::DropStation { id: id() },
         Command::Play(Play::Follow { ids: ids() }),
         Command::Transport(Transport::Pause),
         Command::Queue(Change::Clear),
@@ -189,6 +191,7 @@ fn loads() -> Vec<Load> {
         Load::Endless(Endless::Places),
         Load::Endless(Endless::Place { id: id() }),
         Load::Endless(Endless::TuneStation { id: id() }),
+        Load::Endless(Endless::KeptStations),
     ]
     .into_iter()
     .chain(albums)

@@ -6,6 +6,16 @@ use crate::arrange::Spot;
 use crate::fold::{folded, words};
 use crate::record::Record;
 
+/// Another entry of a station than the most heard one is preferred only with at
+/// least this share of its plays, one in so many: anyone may enter a station.
+const TRUSTED_SHARE: u32 = 10;
+/// And with at least so many of its own: a tenth of a few is soon faked.
+const TRUSTED_CLICKS: u32 = 100;
+/// With at least one in so many of its plays an entry is as good as the most heard one,
+/// however few those are: a half.
+const NEARLY_AS_HEARD: u32 = 2;
+/// The one port an https address is taken for the http one on.
+const HTTPS_PORT: &str = "443";
 /// Bitrates above this are not better for a radio.
 const RICH_KBPS: u32 = 320;
 /// A broadcaster's short sign after the name, `Funk Kultur | DLF`: letters of it.
@@ -184,21 +194,69 @@ fn worth(record: &Record) -> (u8, bool, u32, u32) {
     (format, secure, record.bitrate.min(RICH_KBPS), record.clicks)
 }
 
+/// The first of the highest by `key`.
+fn highest<'a, K: PartialOrd>(
+    entries: impl Iterator<Item = &'a Record>,
+    key: impl Fn(&Record) -> K,
+) -> Option<&'a Record> {
+    entries.reduce(|best, next| if key(next) > key(best) { next } else { best })
+}
+
+/// The port written in an address.
+fn port(url: &str) -> Option<&str> {
+    let authority = stream(url)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    // The colons of `[::1]` are the address's.
+    let after = host.rsplit(']').next().unwrap_or_default();
+
+    after.split_once(':').map(|(_, port)| port)
+}
+
+/// Whether `url` is `heard` in another spelling. https in place of http only where that can
+/// be expected to answer.
+fn respelled(url: &str, heard: &str) -> bool {
+    let upgraded = url.starts_with("https://") && !heard.starts_with("https://");
+
+    stream(url) == stream(heard) && (!upgraded || port(url).is_none_or(|port| port == HTTPS_PORT))
+}
+
+/// The entry to play: the best address among those that can be taken for the station's,
+/// which are the most heard one, its own address in another spelling, those with half its
+/// plays, and those with a fair share of them. The host proves nothing: at a streaming service
+/// anyone has one. Where nobody has played any, there is none to protect: all of them.
+fn playing<'a>(entries: &[&'a Record]) -> Option<&'a Record> {
+    let heard = highest(entries.iter().copied(), |r| (r.clicks, worth(r)))?;
+    let trusted = |r: &&Record| {
+        let shared =
+            r.clicks >= TRUSTED_CLICKS && r.clicks.saturating_mul(TRUSTED_SHARE) >= heard.clicks;
+
+        let near = r.clicks.saturating_mul(NEARLY_AS_HEARD) >= heard.clicks;
+
+        near || shared || respelled(&r.url, &heard.url)
+    };
+
+    highest(entries.iter().copied().filter(trusted), worth)
+}
+
 /// One station, however often and in however many formats it is listed.
 pub(crate) struct Merged<'a> {
+    /// The entry to play, set once all are in.
     pub best: &'a Record,
     pub spot: Spot,
     pub name: &'a str,
     pub clicks: u32,
+    /// Every one of them, `best` among them.
+    pub entries: Vec<&'a Record>,
     named_by: u32,
 }
 
 impl<'a> Merged<'a> {
     fn add(&mut self, record: &'a Record, spot: Spot) {
         self.clicks = self.clicks.saturating_add(record.clicks);
-        if worth(record) > worth(self.best) {
-            self.best = record;
-        }
+        self.entries.push(record);
         if record.clicks > self.named_by {
             (self.name, self.named_by) = (bare_name(&record.name), record.clicks);
         }
@@ -270,9 +328,14 @@ pub(crate) fn merged(spotted: Vec<(&Record, Spot)>) -> Vec<Merged<'_>> {
                 spot,
                 name: bare_name(&record.name),
                 clicks: record.clicks,
+                entries: vec![record],
                 named_by: record.clicks,
             }),
         }
+    }
+
+    for station in &mut stations {
+        station.best = playing(&station.entries).unwrap_or(station.best);
     }
 
     stations
