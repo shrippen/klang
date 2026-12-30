@@ -14,7 +14,9 @@ same() {
 for crate in crates/{ui,daemon}/Cargo.toml; do
     same "$crate" "$(sed -n 's/^version = "\(.*\)"/\1/p' "$crate")"
 done
-same PKGBUILD "$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
+for pkgbuild in packaging/{arch,aur-bin}/PKGBUILD; do
+    same "$pkgbuild" "$(sed -n 's/^pkgver=//p' "$pkgbuild")"
+done
 same metainfo "$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' packaging/org.shrippen.klang.metainfo.xml | head -1)"
 same 'the footer of docs/index.html' "$(sed -n 's/.*foot-meta.*>v\([0-9.]*\)<.*/\1/p' docs/index.html)"
 # The commands that install it: each version they name.

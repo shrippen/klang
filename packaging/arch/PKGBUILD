@@ -1,4 +1,4 @@
-# Maintainer: shrippen <mail at arianw dot de>
+# Maintainer: shrippen <mail+r079aujl at arianw dot de>
 #
 # klang from a release's tag. klangd and Steam Audio's library lie beside the app: it starts
 # the service from there, and both find the library by `$ORIGIN`.

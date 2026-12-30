@@ -1,10 +1,10 @@
 # Release steps
 
-In this order (`X.Y.Z` the new version). A release is done only after step 10.
+In this order (`X.Y.Z` the new version). A release is done only after step 11.
 
 1. Version: `crates/ui/Cargo.toml`, `crates/daemon/Cargo.toml` (then `cargo check`, for
-   `Cargo.lock`), `pkgver` in `packaging/arch/PKGBUILD`, a new `<release>` at the top of
-   `packaging/org.shrippen.klang.metainfo.xml`, `sha256sums=('SKIP')` in the PKGBUILD, the
+   `Cargo.lock`), `pkgver` in `packaging/arch/PKGBUILD` and `packaging/aur-bin/PKGBUILD`, a new `<release>` at the top of
+   `packaging/org.shrippen.klang.metainfo.xml`, `sha256sums=('SKIP')` in both, `pkgrel=1`, the
    install commands in `README.md` and `docs/index.html`, the footer there. Check:
    `scripts/check-version.sh X.Y.Z`.
 2. `CHANGELOG.md`: a section `## [X.Y.Z] — YYYY-MM-DD` at the top with `### English` and
@@ -23,9 +23,14 @@ In this order (`X.Y.Z` the new version). A release is done only after step 10.
 8. GitHub: the tag runs `.github/workflows/release.yml`. Check the run
    (`gh run list -R shrippen/klang --workflow release.yml`) and the package
    (`gh release view vX.Y.Z -R shrippen/klang`).
-9. PKGBUILD: the sum of the tag's archive on GitHub into `sha256sums` (`curl -fsSL
-   https://github.com/shrippen/klang/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`), as a PR.
-10. Done when https://shrippen.github.io/klang/ shows X.Y.Z and the package installs from the
+9. PKGBUILDs, as a PR: into `sha256sums` of `packaging/arch` the sum of the tag's archive
+   (`curl -fsSL https://github.com/shrippen/klang/archive/refs/tags/vX.Y.Z.tar.gz |
+   sha256sum`), of `packaging/aur-bin` that of the package in the release's `SHA256SUMS`.
+10. AUR, both `klang` (from `packaging/arch`) and `klang-bin` (from `packaging/aur-bin`): clone
+    `ssh://aur@aur.archlinux.org/<name>.git`, copy `PKGBUILD` and `LICENSE` there,
+    `makepkg --printsrcinfo > .SRCINFO`, commit the three as
+    `shrippen <mail+r079aujl@arianw.de>`, push to `master`.
+11. Done when https://shrippen.github.io/klang/ shows X.Y.Z and the package installs from the
    GitHub release.
 
 `scripts/release-notes.sh` is a copy of Kante's `tools/release-notes.sh`: change it only there,
