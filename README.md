@@ -59,8 +59,8 @@ update; new versions are among the [releases](https://github.com/shrippen/klang/
 
 ## Build it yourself
 
-Rust 1.95 or newer, Qt 6 with its shader tools, Clang, CMake, Git, Python, the Vulkan headers,
-Kirigami and the Breeze icons. The build looks for `/usr/lib/qt6/bin/qsb`; elsewhere name it in
+Rust 1.95 or newer, Qt 6 with its shader tools, Clang, CMake, Git, curl, pkg-config, Python, the
+headers of ALSA and Vulkan, Kirigami and the Breeze icons. The build looks for `/usr/lib/qt6/bin/qsb`; elsewhere name it in
 `QSB` (Fedora: `QSB=/usr/lib64/qt6/bin/qsb`). The first build downloads Steam Audio from GitHub
 (about 180 MB).
 
@@ -100,9 +100,10 @@ The password is sent to Navidrome as the Subsonic API does it, a salted checksum
 others in your network can read the traffic, so use `https`. Rules of smart playlists need
 Navidrome's own sign-in, which sends the password itself: over `http` only after you agree.
 
-Password and token are kept in the system's key store. Settings are in `~/.config/klang`, the
-listening log and the queue in `~/.local/share/klang`, downloaded music and covers in
-`~/.cache/klang`.
+Password and token are kept in the system's key store. Settings are in `~/.config/klang`. In
+`~/.local/share/klang` are the listening log, the queue, albums put aside for later, kept radio
+stations and downloaded Milkdrop presets (about 180 MB), in `~/.cache/klang` downloaded music,
+covers and Radio Browser's list.
 
 ## Data by others
 

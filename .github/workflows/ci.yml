@@ -52,20 +52,30 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       KLANG_DEVICE: "alsa:null"
       DBUS_SESSION_BUS_ADDRESS: "disabled:"
+      # No card there: the tests of the stage and of Milkdrop that draw end early.
+      KLANG_NO_VULKAN: skip
       # The runner's disk is small.
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
+    # Not as root, who may write where a test expects a refusal.
+    defaults:
+      run:
+        shell: runuser -u tester -- env HOME=/home/tester bash -eo pipefail {0}
     steps:
       - name: Tools
+        shell: bash
         run: >
           pacman -Syu --noconfirm --needed git nodejs python python-pipx base-devel rust clang
           cmake curl dbus alsa-lib qt6-base qt6-declarative qt6-shadertools qt6-svg kirigami
           qqc2-desktop-style breeze-icons vulkan-headers vulkan-icd-loader noto-fonts libfdk-aac
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - name: Structure limits
+      - name: A user of its own
+        shell: bash
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          pipx run tools/structure-check.py
+          useradd -m tester
+          chown -R tester: "$GITHUB_WORKSPACE"
+      - name: Structure limits
+        run: pipx run tools/structure-check.py
       - run: scripts/release-notes.sh --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: >

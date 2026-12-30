@@ -26,7 +26,5 @@ SOFTWARE.
 
 Parts under their own licenses:
 
-- kimai/knust and kimai/kit: GPL-3.0-or-later (see the LICENSE file in each).
-- Fonts (Rajdhani, JetBrains Mono, Spectral): SIL Open Font License 1.1 (fonts/OFL.txt).
+- Fonts (Rajdhani, JetBrains Mono, Spectral): SIL Open Font License 1.1 (its text is above).
 - Palette derived from Gruvbox by morhetz: MIT.
-- MapLibre (js/map): see js/map/LICENSE-maplibre.txt.

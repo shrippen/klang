@@ -1,10 +1,11 @@
 # Release steps
 
-In this order (`X.Y.Z` the new version). A release is done only after step 9.
+In this order (`X.Y.Z` the new version). A release is done only after step 10.
 
 1. Version: `crates/ui/Cargo.toml`, `crates/daemon/Cargo.toml` (then `cargo check`, for
    `Cargo.lock`), `pkgver` in `packaging/arch/PKGBUILD`, a new `<release>` at the top of
-   `packaging/org.shrippen.klang.metainfo.xml`. Check: `scripts/check-version.sh X.Y.Z`.
+   `packaging/org.shrippen.klang.metainfo.xml`, `sha256sums=('SKIP')` in the PKGBUILD, the
+   install commands in `README.md` and `docs/index.html`. Check: `scripts/check-version.sh X.Y.Z`.
 2. `CHANGELOG.md`: a section `## [X.Y.Z] — YYYY-MM-DD` at the top with `### English` and
    `### Deutsch`, each a lead, then `#### New`, `Improved`, `Fixed`, `Note` (`Neu`,
    `Verbessert`, `Behoben`, `Hinweis`). What changes for the person, not which code moved.
@@ -21,7 +22,9 @@ In this order (`X.Y.Z` the new version). A release is done only after step 9.
 8. GitHub: the tag runs `.github/workflows/release.yml`. Check the run
    (`gh run list -R shrippen/klang --workflow release.yml`) and the package
    (`gh release view vX.Y.Z -R shrippen/klang`).
-9. Done when https://shrippen.github.io/klang/ shows X.Y.Z and the package installs from the
+9. PKGBUILD: the sum of the tag's archive on GitHub into `sha256sums` (`curl -fsSL
+   https://github.com/shrippen/klang/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`), as a PR.
+10. Done when https://shrippen.github.io/klang/ shows X.Y.Z and the package installs from the
    GitHub release.
 
 `scripts/release-notes.sh` is a copy of Kante's `tools/release-notes.sh`: change it only there,

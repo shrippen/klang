@@ -67,7 +67,7 @@ case $name in
         # Nor its edge; so the outermost pixels go.
         magick "$out" -shave 1x1 +repage "$out"
         width=$(identify -format '%w' "$out")
-        magick "$out" -alpha set -fuzz 2% -fill none -draw "alpha $((width - 1)),0 floodfill" "$out"
+        magick "$out" -alpha set -fuzz 40% -fill none -draw "alpha $((width - 1)),0 floodfill" "$out"
         ;;
     globe)
         open --mode globus

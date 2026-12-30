@@ -16,4 +16,11 @@ for crate in crates/{ui,daemon}/Cargo.toml; do
 done
 same PKGBUILD "$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)"
 same metainfo "$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' packaging/org.shrippen.klang.metainfo.xml | head -1)"
+# The commands that install it: each version they name.
+for page in README.md docs/index.html; do
+    for named in $(grep -oE 'releases/(download|tag)/v[0-9.]+[0-9]|klang-[0-9.]+[0-9]-1-x86_64' "$page" |
+        sed -E 's/.*v([0-9.]+)$/\1/; s/^klang-([0-9.]+)-1-x86_64$/\1/' | sort -u); do
+        same "$page" "$named"
+    done
+done
 exit "$code"
