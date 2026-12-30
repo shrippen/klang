@@ -153,7 +153,8 @@ Saving `settings.yaml` keeps what klang does not know there (`settings/merge.rs`
 level, and an unknown word of a choice until the person changes that very setting. Another shape
 (a number, a list, a tag) is not kept. An unknown name in an equalizer band stays only while that
 band is unchanged and no other is its equal. Nothing that may hold a password or token is kept;
-neither are tags on names, names that are no text, or comments; a number beyond 64 bits or a name
+neither are tags on names, names that are no text, or comments, nor what stands in one section
+with them. An unknown number is written as YAML reads it (`1.10` becomes `1.1`); a number beyond 64 bits or a name
 twice loses everything unknown. The queue's files keep nothing unknown.
 
 A file klang cannot read is set aside (`….yaml.unreadable`, a further one with its time in the

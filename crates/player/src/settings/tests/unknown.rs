@@ -214,6 +214,23 @@ fn no_file_is_harmed_by_keeping() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Unquoted digits are a number to YAML and a text to the password.
+#[test]
+fn a_password_of_digits_is_found_elsewhere_too() {
+    for later in [
+        "later: &a 48151623\nnavidrome: { password: *a }",
+        "navidrome: { password: 0x10 }\nlater: 16",
+    ] {
+        let (_dir, path, settings) = loaded(later);
+        changed(&settings, "/output/volume", 0.5.into())
+            .save(&path, KeyStore::Memory)
+            .unwrap();
+
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(!written.contains("later"), "{written}");
+    }
+}
+
 /// The bands a save writes for `bands`, after two with something unknown were read.
 fn saved_bands(bands: serde_json::Value) -> String {
     let (_dir, path, settings) = loaded(FUTURE);
