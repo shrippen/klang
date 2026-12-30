@@ -500,3 +500,46 @@ fn a_stream_that_ends_silent_ends_while_the_card_follows() {
         assert!(!engine.status().waiting);
     }
 }
+
+/// Where the header pages of an Ogg file end: the first page with audio.
+fn head_of_ogg(file: &[u8]) -> usize {
+    let mut at = 0;
+    while u64::from_le_bytes(file[at + 6..at + 14].try_into().unwrap()) == 0 {
+        let segments = usize::from(file[at + 26]);
+        let table = &file[at + 27..at + 27 + segments];
+        at += 27 + segments + table.iter().map(|&n| usize::from(n)).sum::<usize>();
+    }
+    at
+}
+
+/// A tape lets a decoder in at any place: MP3 and AAC as they are, Ogg behind its header
+/// pages.
+#[test]
+fn a_stream_is_joined_in_the_middle() {
+    for (name, content_type, hz) in [
+        ("a.mp3", MP3, A_HZ),
+        ("b.aac", AAC, B_HZ),
+        ("a.ogg", OGG, A_HZ),
+        ("b.opus", OGG, B_HZ),
+    ] {
+        let file = fixture(name);
+        let stream = Stream::new();
+        stream.connect(content_type);
+        // An odd place, in the middle of a frame or page.
+        let mut from = file.len() / 3 + 1;
+        if content_type == OGG {
+            let head = head_of_ogg(&file);
+            stream.push(&file[..head]);
+            let page = file[from..].windows(4).position(|w| w == b"OggS");
+            from += page.unwrap_or(0);
+        }
+        stream.push(&file[from..]);
+        stream.ended();
+        let engine = playing(&stream);
+
+        let out = render(&engine, 2.0);
+
+        assert!(at(&out, hz, 0.5) > THERE, "{name} is silent");
+        assert!(failures(&engine).is_empty(), "{name}");
+    }
+}

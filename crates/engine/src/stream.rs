@@ -387,6 +387,13 @@ impl Stream {
         self.0.more.notify_all();
     }
 
+    /// The bytes pushed and not read yet: who reads from a store, not a station in real
+    /// time, keeps them well below what the buffer holds.
+    pub fn unread(&self) -> u64 {
+        let inner = self.lock();
+        inner.written() - inner.cursor.max(inner.base)
+    }
+
     /// Nothing follows: what is there plays out.
     pub fn ended(&self) {
         self.finish(Over::Ended);
@@ -685,6 +692,21 @@ mod tests {
         let next = stream.missed(reader.start, reader.at, "no header".into());
 
         assert!(matches!(next, Opening::Failed(why) if why == STREAM_LOST));
+    }
+
+    #[test]
+    fn unread_counts_what_no_deck_has_read() {
+        let stream = Stream::new();
+        assert_eq!(stream.unread(), 0);
+        stream.push(&[1; CAPACITY]);
+        stream.push(&[2; 100]);
+        assert_eq!(stream.unread(), CAPACITY as u64);
+
+        open(&stream, From::Start)
+            .read_exact(&mut [0; 100])
+            .unwrap();
+
+        assert_eq!(stream.unread(), CAPACITY as u64 - 100);
     }
 
     /// A read waiting for bytes ends once its deck is dropped.
