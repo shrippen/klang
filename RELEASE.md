@@ -1,0 +1,31 @@
+# Release steps
+
+In this order (`X.Y.Z` the new version). A release is done only after step 10.
+
+1. Version: `crates/ui/Cargo.toml`, `crates/daemon/Cargo.toml` (then `cargo check`, for
+   `Cargo.lock`), `pkgver` in `packaging/arch/PKGBUILD`, a new `<release>` at the top of
+   `packaging/org.shrippen.klang.metainfo.xml`, `sha256sums=('SKIP')` in the PKGBUILD, the
+   install commands in `README.md` and `docs/index.html`. Check: `scripts/check-version.sh X.Y.Z`.
+2. `CHANGELOG.md`: a section `## [X.Y.Z] — YYYY-MM-DD` at the top with `### English` and
+   `### Deutsch`, each a lead, then `#### New`, `Improved`, `Fixed`, `Note` (`Neu`,
+   `Verbessert`, `Behoben`, `Hinweis`). What changes for the person, not which code moved.
+   Check: `scripts/release-notes.sh --check`.
+3. Landing page `docs/index.html`: the same text at the top of `#changes`, the version in the
+   footer, screenshots from the demo library of this version.
+4. Build the package once, as the workflow does: `scripts/arch-package.sh <folder>`, there
+   `makepkg`, install it, `scripts/check-package.sh`, and play a song.
+5. PR on Gitea, review, the owner's yes in words, merge.
+6. Tag the merge commit, push the tag to Gitea only:
+   `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`.
+7. Gitea release, notes only, never files: `scripts/release-notes.sh X.Y.Z > notes.md`, then
+   `gt release create vX.Y.Z --repo shrippen/klang --title "klang X.Y.Z" --notes-file notes.md --no-input`.
+8. GitHub: the tag runs `.github/workflows/release.yml`. Check the run
+   (`gh run list -R shrippen/klang --workflow release.yml`) and the package
+   (`gh release view vX.Y.Z -R shrippen/klang`).
+9. PKGBUILD: the sum of the tag's archive on GitHub into `sha256sums` (`curl -fsSL
+   https://github.com/shrippen/klang/archive/refs/tags/vX.Y.Z.tar.gz | sha256sum`), as a PR.
+10. Done when https://shrippen.github.io/klang/ shows X.Y.Z and the package installs from the
+   GitHub release.
+
+`scripts/release-notes.sh` is a copy of Kante's `tools/release-notes.sh`: change it only there,
+then `../Kante/tools/sync-release-notes.sh "$PWD"`.

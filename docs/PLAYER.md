@@ -495,8 +495,7 @@ on the settings page). Each new title of an internet radio is told under the sam
 titles again, and at most one in 20 s: of those that came meanwhile the last, if the
 station still sounds with it):
 title, then the station's name; a `Trouble` is not. No bus or no notification server:
-nothing, quietly. No desktop file
-exists yet, so no `desktop-entry` hint.
+nothing, quietly. The `desktop-entry` hint names the package's `org.shrippen.klang.desktop`.
 
 Once per run of `klangd`, 2 s after the window was closed, if a song is heard then (a mode's
 scene has blended back to the queue by then): "klang plays on" / "klang spielt weiter" and that

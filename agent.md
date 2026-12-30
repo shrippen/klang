@@ -19,8 +19,9 @@ to test it). A PR that changes what the player offers updates that file.
 
 ## Repository
 
-- No CI for now (owner, 30.11.2026): a PR merges after its review without a CI status.
-  Run clippy, the tests and `tools/structure-check.py` locally before asking for review.
+- CI (owner, 30.12.2026): GitHub Actions on the mirror test every push and report to Gitea as
+  `github / test`; a PR merges when that is green. What needs a graphics card or a sound
+  device they cannot run: run it locally before asking for review.
 - Before every review (owner, 22.12.2026) also build the app without the tests' features,
   `cargo build -p klang-ui -p klang-daemon`, then the release demo of both, and open every
   mode once with `tools/modes-check.sh`. The tests switch features on and load QML from its

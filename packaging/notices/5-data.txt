@@ -1,0 +1,8 @@
+Data in klang
+
+Town and region names, their places and German names: GeoNames, https://www.geonames.org,
+licensed CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Cut down to what klang needs.
+
+Countries and states of the USA: Natural Earth, https://www.naturalearthdata.com, public domain.
+
+Asked only with a yes in the settings: Radio Browser, https://www.radio-browser.info, public domain.

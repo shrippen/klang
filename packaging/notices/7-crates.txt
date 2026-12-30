@@ -1,0 +1,2 @@
+The crates below: the source of each is at https://crates.io/crates/<name>/<version>, also of
+those under the MPL-2.0. klang changes none of them.

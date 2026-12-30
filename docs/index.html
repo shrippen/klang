@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>klang — A music player for Navidrome with many ways of listening</title>
+<meta name="description" content="A Linux music player for your Navidrome library: an everyday player and over 30 modes, each its own idea of listening. Early preview.">
+<meta property="og:title" content="klang — A music player for Navidrome with many ways of listening">
+<meta property="og:description" content="A Linux music player for your Navidrome library: an everyday player and over 30 modes, each its own idea of listening. Early preview.">
+<meta property="og:image" content="https://shrippen.github.io/klang/shots/now-en.webp">
+<meta property="og:url" content="https://shrippen.github.io/klang/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<!-- Umami tracker: mandatory on every landing page, same tag and ID everywhere, do not change -->
+<script defer src="https://um.arianw.de/script.js" data-website-id="056d39ee-6a9d-4b14-9902-5a1ac399df08"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://shrippen.github.io/v1/shrippen.css">
+<script src="https://shrippen.github.io/v1/shrippen.js"></script>
+</head>
+<body>
+
+<nav class="nav"><div class="nav-inner">
+  <a class="nav-brand" href="#"><img src="icon.svg" alt="">klang</a>
+  <div class="nav-links">
+    <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a>
+    <a href="#install"><span lang="en">Install</span><span lang="de">Installation</span></a>
+    <a href="#privacy"><span lang="en">Privacy</span><span lang="de">Datenschutz</span></a>
+    <a href="#changes"><span lang="en">Changes</span><span lang="de">Änderungen</span></a>
+    <a class="nav-hl" href="https://github.com/shrippen/klang">GitHub</a>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="de" aria-pressed="false">DE</button>
+    </div>
+  </div>
+</div></nav>
+
+<header class="hero">
+  <img class="hero-wm" src="icon-mono.svg" alt="" aria-hidden="true">
+  <div class="hero-main">
+    <h1>klang</h1>
+    <p class="tagline" lang="en">A music player for your Navidrome library: for every day, and with over 30 modes, each its own idea of listening. From a weather that follows the music to a loom that weaves a song.</p>
+    <p class="tagline" lang="de">Ein Musikplayer für deine Navidrome-Sammlung: für jeden Tag und mit über 30 Modi, je eine eigene Idee vom Hören. Vom Wetter, das der Musik folgt, bis zum Webstuhl, der ein Lied webt.</p>
+  </div>
+
+  <div class="hero-side">
+    <div class="install-card">
+      <label><span lang="en">Arch Linux (x86_64)</span><span lang="de">Arch Linux (x86_64)</span></label>
+      <div class="cmd-row">
+        <div class="cmd-box">curl -fL --remote-name-all &quot;https://github.com/shrippen/klang/releases/download/v0.1.0/{klang-0.1.0-1-x86_64.pkg.tar.zst,SHA256SUMS}&quot; &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; sudo pacman -U ./klang-0.1.0-1-x86_64.pkg.tar.zst</div>
+        <button class="copy-btn" type="button" title="Copy" aria-label="Copy">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        </button>
+      </div>
+      <p class="install-note" lang="en">You need a Navidrome server. No automatic update.</p>
+      <p class="install-note" lang="de">Du brauchst einen Navidrome-Server. Keine automatischen Updates.</p>
+      <div class="install-links">
+        <a class="btn btn-primary" href="https://github.com/shrippen/klang/releases/tag/v0.1.0">Download</a>
+        <a class="btn btn-ghost" href="https://github.com/shrippen/klang">GitHub</a>
+      </div>
+    </div>
+
+    <div class="hero-shot">
+      <img lang="en" src="shots/now-en.webp" alt="klang playing a song, with cover and queue (demo data)"><img lang="de" src="shots/now-de.webp" alt="klang spielt einen Song, mit Cover und Schlange (Demodaten)">
+    </div>
+  </div>
+</header>
+
+<main>
+<div class="section"><div class="callout callout-warn"><span lang="en"><strong>Early preview:</strong> expect rough edges, above all in the modes. Tested on NVIDIA graphics only; AMD and Intel are untested.</span><span lang="de"><strong>Frühe Vorschau:</strong> Rechne mit Ecken und Kanten, vor allem in den Modi. Nur auf NVIDIA-Grafik geprüft; AMD und Intel sind ungetestet.</span></div></div>
+
+<section class="features" id="features">
+  <div class="feat" data-tier="red">
+    <h3 lang="en">For every day</h3><h3 lang="de">Für jeden Tag</h3>
+    <p lang="en">Now playing, search, albums, playlists, listening statistics, lyrics where your server has them, and a booklet of a song's credits.</p><p lang="de">Läuft gerade, Suche, Alben, Playlists, Hörstatistik, Liedtexte, wo dein Server sie hat, und ein Beiheft mit den Mitwirkenden eines Songs.</p>
+  </div>
+  <div class="feat" data-tier="yellow">
+    <h3 lang="en">Over 30 modes</h3><h3 lang="de">Über 30 Modi</h3>
+    <p lang="en">Weather, Garden, Fire, Sound map, Sonar, Loom, Bonsai, Conductor and more. No mode is the usual list.</p><p lang="de">Wetter, Garten, Feuer, Klangkarte, Echolot, Webstuhl, Bonsai, Dirigent und mehr. Kein Modus ist die übliche Liste.</p>
+  </div>
+  <div class="feat" data-tier="blue">
+    <h3 lang="en">Plays on without a window</h3><h3 lang="de">Spielt ohne Fenster weiter</h3>
+    <p lang="en">The music runs in a service of its own. A miniplayer from the panel, media keys and Plasma's media controls steer it.</p><p lang="de">Die Musik läuft in einem eigenen Dienst. Miniplayer aus der Leiste, Medientasten und Plasmas Mediensteuerung bedienen ihn.</p>
+  </div>
+  <div class="feat" data-tier="red">
+    <h3 lang="en">Transitions</h3><h3 lang="de">Übergänge</h3>
+    <p lang="en">Gapless, crossfade, or a mix on the beat. Albums in order stay gapless. ReplayGain per track, per album or "Smart".</p><p lang="de">Lückenlos, überblendet oder im Takt gemischt. Alben in ihrer Reihenfolge bleiben lückenlos. ReplayGain je Stück, je Album oder „Smart“.</p>
+  </div>
+  <div class="feat" data-tier="yellow">
+    <h3 lang="en">Sound</h3><h3 lang="de">Klang</h3>
+    <p lang="en">Equalizer, compressor, crossfeed, upmix to 2.1 up to 7.1, a device for klang alone. Binaural hearing on headphones for modes that place sounds around you.</p><p lang="de">Equalizer, Kompressor, Crossfeed, Upmix auf 2.1 bis 7.1, ein Gerät für klang allein. Binaurales Hören auf Kopfhörern für Modi, die Klänge um dich herum setzen.</p>
+  </div>
+  <div class="feat" data-tier="blue">
+    <h3 lang="en">A DJ, if you want one</h3><h3 lang="de">Ein DJ, wenn du willst</h3>
+    <p lang="en">Off by default. It puts guest songs into your queue: explorer, alike, same artist, same time, bridge or keep the mood.</p><p lang="de">Anfangs aus. Er setzt Gast-Songs in deine Schlange: Entdecker, Ähnlich, Gleicher Künstler, Gleiche Zeit, Brücke oder Stimmung halten.</p>
+  </div>
+  <div class="feat" data-tier="red">
+    <h3 lang="en">Internet radio</h3><h3 lang="de">Internetradio</h3>
+    <p lang="en">The stations kept on your Navidrome server, with the title they name. HLS stations are not played.</p><p lang="de">Die Sender deines Navidrome-Servers, mit dem Titel, den sie nennen. HLS-Sender werden nicht gespielt.</p>
+  </div>
+  <div class="feat" data-tier="yellow">
+    <h3 lang="en">Milkdrop</h3><h3 lang="de">Milkdrop</h3>
+    <p lang="en">Visualizations in the cover's place or full screen. klang ships no presets; it downloads a collection after asking.</p><p lang="de">Visualisierungen an der Stelle des Covers oder als Vollbild. klang liefert keine Presets mit; eine Sammlung lädt es nach Rückfrage.</p>
+  </div>
+  <!-- globe:begin (remove this block if the radio globe is not in the release) -->
+  <div class="feat" data-tier="blue">
+    <h3 lang="en">Radio globe</h3><h3 lang="de">Radio-Globus</h3>
+    <p lang="en">Find radio stations of the world on a globe, by search or at random, and keep the ones you like. Radio Browser is asked only after you agree; every station you listen to sees your IP address.</p><p lang="de">Sender aus aller Welt auf einer Kugel finden, auch per Suche oder Zufall, und die guten merken. Radio Browser wird erst gefragt, wenn du zustimmst; jeder Sender, den du hörst, sieht deine IP-Adresse.</p>
+  </div>
+  <!-- globe:end -->
+</section>
+
+<section class="shots">
+  <figure><img lang="en" src="shots/start-en.webp" alt="The player's start page with today's picks and albums heard last" loading="lazy"><img lang="de" src="shots/start-de.webp" alt="Die Startseite des Players mit Vorschlägen für heute und zuletzt gehörten Alben" loading="lazy"><figcaption><span lang="en">Start page (demo data)</span><span lang="de">Startseite (Demodaten)</span></figcaption></figure>
+  <figure><img lang="en" src="shots/mini-en.webp" alt="The miniplayer with cover, seek line and controls" loading="lazy"><img lang="de" src="shots/mini-de.webp" alt="Der Miniplayer mit Cover, Zeitleiste und Bedienung" loading="lazy"><figcaption><span lang="en">Miniplayer (demo data)</span><span lang="de">Miniplayer (Demodaten)</span></figcaption></figure>
+  <figure><img lang="en" src="shots/weather-en.webp" alt="The mode Weather: songs as clouds in a sky" loading="lazy"><img lang="de" src="shots/weather-de.webp" alt="Der Modus Wetter: Songs als Wolken am Himmel" loading="lazy"><figcaption><span lang="en">Weather (demo data)</span><span lang="de">Wetter (Demodaten)</span></figcaption></figure>
+  <figure><img lang="en" src="shots/map-en.webp" alt="The mode Sound map: songs placed by mood and energy" loading="lazy"><img lang="de" src="shots/map-de.webp" alt="Der Modus Klangkarte: Songs nach Stimmung und Energie angeordnet" loading="lazy"><figcaption><span lang="en">Sound map (demo data)</span><span lang="de">Klangkarte (Demodaten)</span></figcaption></figure>
+  <figure><img lang="en" src="shots/loom-en.webp" alt="The mode Loom: a grid in which songs are woven over time" loading="lazy"><img lang="de" src="shots/loom-de.webp" alt="Der Modus Webstuhl: ein Raster, in dem Songs über die Zeit verwoben werden" loading="lazy"><figcaption><span lang="en">Loom (demo data)</span><span lang="de">Webstuhl (Demodaten)</span></figcaption></figure>
+  <figure><img lang="en" src="shots/garden-en.webp" alt="The mode Garden: albums as plants" loading="lazy"><img lang="de" src="shots/garden-de.webp" alt="Der Modus Garten: Alben als Pflanzen" loading="lazy"><figcaption><span lang="en">Garden (demo data)</span><span lang="de">Garten (Demodaten)</span></figcaption></figure>
+  <figure><img lang="en" src="shots/settings-en.webp" alt="The settings with library, output, equalizer and sound" loading="lazy"><img lang="de" src="shots/settings-de.webp" alt="Die Einstellungen mit Bibliothek, Ausgabe, Equalizer und Klang" loading="lazy"><figcaption><span lang="en">Settings (demo data)</span><span lang="de">Einstellungen (Demodaten)</span></figcaption></figure>
+  <!-- globe:begin -->
+  <figure><img lang="en" src="shots/globe-en.webp" alt="The radio globe with stations as lights" loading="lazy"><img lang="de" src="shots/globe-de.webp" alt="Der Radio-Globus mit Sendern als Lichtern" loading="lazy"><figcaption><span lang="en">Radio globe (demo data)</span><span lang="de">Radio-Globus (Demodaten)</span></figcaption></figure>
+  <!-- globe:end -->
+</section>
+
+<section class="section">
+  <h2 lang="en">What you need</h2><h2 lang="de">Voraussetzungen</h2>
+  <ul lang="en">
+    <li>A Navidrome server.</li>
+    <li>AudioMuse-AI, optional but used a lot: similar songs, search by description, paths between songs and the analysis many modes live on. Without it those modes show little or nothing.</li>
+    <li>A Secret Service key store for the password, e.g. KWallet.</li>
+    <li>Optional: layer-shell-qt (miniplayer beside the panel on Wayland), libfdk-aac (HE-AAC), pipewire-alsa, Intiface Central (haptics).</li>
+  </ul>
+  <ul lang="de">
+    <li>Einen Navidrome-Server.</li>
+    <li>AudioMuse-AI, freigestellt, aber viel genutzt: ähnliche Songs, Suche nach Beschreibung, Wege zwischen Songs und die Analyse, von der viele Modi leben. Ohne zeigen diese Modi wenig oder nichts.</li>
+    <li>Einen Schlüsselspeicher (Secret Service) für das Passwort, z. B. KWallet.</li>
+    <li>Freigestellt: layer-shell-qt (Miniplayer an der Leiste unter Wayland), libfdk-aac (HE-AAC), pipewire-alsa, Intiface Central (Haptik).</li>
+  </ul>
+</section>
+
+<section class="section" id="install">
+  <h2 lang="en">Install</h2><h2 lang="de">Installation</h2>
+  <ol class="steps" lang="en"><li>Run the command above: it fetches the package and its checksum, compares them and installs with <code>pacman -U</code>.</li><li>Start klang from the application menu.</li><li>On the first page enter the Navidrome address, user and password, then "Connect". AudioMuse-AI is optional.</li></ol>
+  <ol class="steps" lang="de"><li>Den Befehl oben ausführen: Er lädt Paket und Prüfsumme, vergleicht sie und installiert mit <code>pacman -U</code>.</li><li>klang aus dem Anwendungsmenü starten.</li><li>Auf der ersten Seite Navidrome-Adresse, Benutzer und Passwort eintragen, dann „Verbinden“. AudioMuse-AI ist freigestellt.</li></ol>
+  <p lang="en">To build it yourself, see the <a href="https://github.com/shrippen/klang#build-it-yourself">README</a>.</p>
+  <p lang="de">Selbst bauen: siehe <a href="https://github.com/shrippen/klang#build-it-yourself">README</a> (englisch).</p>
+</section>
+
+<section class="section" id="privacy">
+  <h2 lang="en">Privacy</h2><h2 lang="de">Datenschutz</h2>
+  <p lang="en">klang has no telemetry, no account and no update check. It connects only to these:</p>
+  <p lang="de">klang hat keine Telemetrie, kein Konto und keine Update-Prüfung. Es verbindet sich nur mit diesen Zielen:</p>
+  <div class="table-wrap"><table class="table">
+    <tr><th><span lang="en">Where</span><span lang="de">Wohin</span></th><th><span lang="en">When</span><span lang="de">Wann</span></th></tr>
+    <tr><td><span lang="en">Your Navidrome server (also gets what you play, the queue and the computer's name)</span><span lang="de">Dein Navidrome-Server (bekommt auch, was du hörst, die Schlange und den Rechnernamen)</span></td><td><span lang="en">Always</span><span lang="de">Immer</span></td></tr>
+    <tr><td><span lang="en">Your AudioMuse-AI server</span><span lang="de">Dein AudioMuse-AI-Server</span></td><td><span lang="en">Only with an address set</span><span lang="de">Nur mit eingetragener Adresse</span></td></tr>
+    <tr><td><span lang="en">Internet radio stations, and servers they lead to</span><span lang="de">Internetradios und die Server, auf die sie weiterleiten</span></td><td><span lang="en">While you listen; they see your IP address</span><span lang="de">Während du hörst; sie sehen deine IP-Adresse</span></td></tr>
+    <tr><td>codeload.github.com</td><td><span lang="en">Only if you download Milkdrop presets and say yes</span><span lang="de">Nur, wenn du Milkdrop-Presets lädst und zustimmst</span></td></tr>
+    <tr><td>Intiface Central</td><td><span lang="en">Only with an address set</span><span lang="de">Nur mit eingetragener Adresse</span></td></tr>
+    <!-- globe:begin -->
+    <tr><td><span lang="en">Radio Browser and the stations on the globe</span><span lang="de">Radio Browser und die Sender auf dem Globus</span></td><td><span lang="en">Only after you agree; they see your IP address</span><span lang="de">Erst nach deiner Zustimmung; sie sehen deine IP-Adresse</span></td></tr>
+    <!-- globe:end -->
+  </table></div>
+  <p lang="en">Password and token are kept in the system's key store. Use <code>https</code> for your server: over <code>http</code> others in your network can read the traffic.</p>
+  <p lang="de">Passwort und Token liegen im Schlüsselspeicher des Systems. Nimm <code>https</code> für deinen Server: Über <code>http</code> können andere im Netz mitlesen.</p>
+  <p lang="en">This website loads its fonts from Google Fonts and counts visits with a self-hosted Umami (um.arianw.de); both see your IP address. The app has nothing to do with either.</p>
+  <p lang="de">Diese Webseite lädt ihre Schriften von Google Fonts und zählt Besuche mit einem selbst betriebenen Umami (um.arianw.de); beide sehen deine IP-Adresse. Das Programm hat damit nichts zu tun.</p>
+</section>
+
+<section class="section" id="changes">
+  <h2 lang="en">Changes</h2><h2 lang="de">Änderungen</h2>
+  <ol class="changelog">
+    <li class="release" id="v0.1.0">
+      <div class="release-head"><b class="release-version">0.1.0</b><time datetime="2026-12-30"><span lang="en">30 Dec 2026</span><span lang="de">30. Dez. 2026</span></time></div>
+      <div class="release-body">
+        <p class="release-lead"><span lang="en">The first public version of klang, an early preview: a music player for your Navidrome library, for every day and with over 30 other ways of listening.</span><span lang="de">Die erste öffentliche Version von klang, eine frühe Vorschau: ein Musikplayer für deine Navidrome-Sammlung, für jeden Tag und mit über 30 weiteren Arten zu hören.</span></p>
+        <div class="release-group" data-kind="new"><h3><span lang="en">New</span><span lang="de">Neu</span></h3><ul>
+          <li><span lang="en">Everyday player with search, albums, playlists, listening statistics and a booklet of a song's credits, so klang can be your only player.</span><span lang="de">Player für jeden Tag mit Suche, Alben, Playlists, Hörstatistik und einem Beiheft mit den Mitwirkenden eines Songs, damit klang dein einziger Player sein kann.</span></li>
+          <li><span lang="en">The music keeps playing when the window is closed; miniplayer from the panel, media keys and Plasma's media controls (MPRIS).</span><span lang="de">Die Musik läuft weiter, wenn das Fenster zu ist; Miniplayer aus der Leiste, Medientasten und Plasmas Mediensteuerung (MPRIS).</span></li>
+          <li><span lang="en">Over 30 modes, among them Weather, Garden, Sound map, Sonar and Loom: pages that are each their own idea of listening.</span><span lang="de">Über 30 Modi, darunter Wetter, Garten, Klangkarte, Echolot und Webstuhl: Seiten, die je eine eigene Idee vom Hören sind.</span></li>
+          <li><span lang="en">Gapless playback, crossfade or a mix on the beat, so one song leads into the next; albums in order stay gapless.</span><span lang="de">Lückenlose Wiedergabe, Überblenden oder ein Übergang im Takt, damit ein Song in den nächsten führt; Alben in ihrer Reihenfolge bleiben lückenlos.</span></li>
+          <li><span lang="en">ReplayGain per track or album, or "Smart", which keeps an album's own loudness and levels mixed lists.</span><span lang="de">ReplayGain je Stück oder Album oder „Smart“: Das Album behält seine eigene Lautheit, gemischte Listen werden angeglichen.</span></li>
+          <li><span lang="en">Equalizer, compressor, crossfeed, upmix to 2.1 up to 7.1 and a device for klang alone; binaural hearing on headphones for modes that place sounds around you.</span><span lang="de">Equalizer, Kompressor, Crossfeed, Upmix auf 2.1 bis 7.1 und ein Gerät für klang allein; binaurales Hören auf Kopfhörern für Modi, die Klänge um dich herum setzen.</span></li>
+          <li><span lang="en">A DJ, off by default, puts guest songs into your queue, in six modes from Explorer to Bridge.</span><span lang="de">Ein DJ, anfangs aus, setzt Gast-Songs in deine Schlange, in sechs Modi vom Entdecker bis zur Brücke.</span></li>
+          <li><span lang="en">The internet radios of your Navidrome server, with the title the station names.</span><span lang="de">Die Internetradios deines Navidrome-Servers, mit dem Titel, den der Sender nennt.</span></li>
+          <li><span lang="en">Milkdrop visualizations, also full screen.</span><span lang="de">Milkdrop-Visualisierungen, auch als Vollbild.</span></li>
+          <!-- globe:begin -->
+          <li><span lang="en">Radio globe: find radio stations of the world on a globe, by search or at random, and keep the ones you like. Radio Browser is asked only after you agree; every station you listen to sees your IP address.</span><span lang="de">Radio-Globus: Sender aus aller Welt auf einer Kugel finden, auch per Suche oder Zufall, und die guten merken. Radio Browser wird erst gefragt, wenn du zustimmst; jeder Sender, den du hörst, sieht deine IP-Adresse.</span></li>
+          <!-- globe:end -->
+        </ul></div>
+        <div class="release-group" data-kind="note"><h3><span lang="en">Note</span><span lang="de">Hinweis</span></h3><ul>
+          <li><span lang="en">An early preview: expect rough edges, above all in the modes.</span><span lang="de">Eine frühe Vorschau: Rechne mit Ecken und Kanten, vor allem in den Modi.</span></li>
+          <li><span lang="en">Needs a Navidrome server. AudioMuse-AI is optional; without it many modes, similar songs, search by description and paths are missing.</span><span lang="de">Braucht einen Navidrome-Server. AudioMuse-AI ist freigestellt; ohne fehlen viele Modi, ähnliche Songs, die Suche nach Beschreibung und die Wege.</span></li>
+          <li><span lang="en">A package for Arch Linux (x86_64), installed with <code>pacman -U</code>; no automatic update.</span><span lang="de">Ein Paket für Arch Linux (x86_64), installiert mit <code>pacman -U</code>; keine automatischen Updates.</span></li>
+          <li><span lang="en">Tested on NVIDIA graphics only; AMD and Intel are untested.</span><span lang="de">Nur auf NVIDIA-Grafik geprüft; AMD und Intel sind ungetestet.</span></li>
+        </ul></div>
+      </div>
+    </li>
+  </ol>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <img src="icon.svg" alt="">
+      <div><span class="foot-name">klang</span>
+        <span class="foot-tag"><span lang="en">Your Navidrome library, with many ways of listening</span><span lang="de">Deine Navidrome-Sammlung, auf viele Arten gehört</span></span></div>
+    </div>
+    <nav class="foot-cols" aria-label="Footer">
+      <div><h4><span lang="en">Project</span><span lang="de">Projekt</span></h4>
+        <a href="#features"><span lang="en">Features</span><span lang="de">Funktionen</span></a><a href="#install"><span lang="en">Install</span><span lang="de">Installation</span></a><a href="#privacy"><span lang="en">Privacy</span><span lang="de">Datenschutz</span></a><a href="#changes"><span lang="en">Changes</span><span lang="de">Änderungen</span></a></div>
+      <div><h4><span lang="en">Source</span><span lang="de">Quelltext</span></h4>
+        <a href="https://github.com/shrippen/klang">GitHub</a><a href="https://github.com/shrippen/klang/issues">Issues</a><a href="https://github.com/shrippen/klang/releases">Releases</a></div>
+    </nav>
+  </div>
+  <div class="foot-meta"><p>EUPL-1.2 · shrippen · <a href="#changes">v0.1.0</a></p></div>
+</footer>
+
+</body>
+</html>

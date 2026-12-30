@@ -271,7 +271,7 @@ Item {
             compare(word.visible, false)
             o.display.stage.noFavorite = true
             compare(word.visible, true)
-            verify(/Favorit|favourite/.test(word.text), word.text)
+            verify(/Favorit|favourite/i.test(word.text), word.text)
             compare(word.textFormat, Text.PlainText)
             // above the bar, away from what names the visualizer at the top
             waitForRendering(o.display)

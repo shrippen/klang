@@ -1,0 +1,5 @@
+# GitHub Pages serves this folder; these are for people working on klang.
+exclude:
+  - LASTENHEFT-ALLTAG.md
+  - PLAYER.md
+  - SERVICE.md
