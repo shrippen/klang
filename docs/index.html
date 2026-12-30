@@ -47,7 +47,7 @@
     <div class="install-card">
       <label><span lang="en">Arch Linux (x86_64)</span><span lang="de">Arch Linux (x86_64)</span></label>
       <div class="cmd-row">
-        <div class="cmd-box">sudo pacman -U https://github.com/shrippen/klang/releases/download/v0.1.0/klang-0.1.0-1-x86_64.pkg.tar.zst</div>
+        <div class="cmd-box">curl -fL --remote-name-all &quot;https://github.com/shrippen/klang/releases/download/v0.1.0/{klang-0.1.0-1-x86_64.pkg.tar.zst,SHA256SUMS}&quot; &amp;&amp; sha256sum -c SHA256SUMS &amp;&amp; sudo pacman -U ./klang-0.1.0-1-x86_64.pkg.tar.zst</div>
         <button class="copy-btn" type="button" title="Copy" aria-label="Copy">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
         </button>
@@ -141,8 +141,8 @@
 
 <section class="section" id="install">
   <h2 lang="en">Install</h2><h2 lang="de">Installation</h2>
-  <ol class="steps" lang="en"><li>Install the package with <code>pacman -U</code> (above). Checksums are in <code>SHA256SUMS</code> in the release.</li><li>Start klang from the application menu.</li><li>Open the settings (Ctrl+,), enter the Navidrome address, user and password, then "Connect". AudioMuse-AI is optional.</li></ol>
-  <ol class="steps" lang="de"><li>Das Paket mit <code>pacman -U</code> installieren (oben). Prüfsummen stehen in <code>SHA256SUMS</code> im Release.</li><li>klang aus dem Anwendungsmenü starten.</li><li>Einstellungen öffnen (Strg+,), Navidrome-Adresse, Benutzer und Passwort eintragen, dann „Verbinden“. AudioMuse-AI ist freigestellt.</li></ol>
+  <ol class="steps" lang="en"><li>Run the command above: it fetches the package and its checksum, compares them and installs with <code>pacman -U</code>.</li><li>Start klang from the application menu.</li><li>Open the settings (Ctrl+,), enter the Navidrome address, user and password, then "Connect". AudioMuse-AI is optional.</li></ol>
+  <ol class="steps" lang="de"><li>Den Befehl oben ausführen: Er lädt Paket und Prüfsumme, vergleicht sie und installiert mit <code>pacman -U</code>.</li><li>klang aus dem Anwendungsmenü starten.</li><li>Einstellungen öffnen (Strg+,), Navidrome-Adresse, Benutzer und Passwort eintragen, dann „Verbinden“. AudioMuse-AI ist freigestellt.</li></ol>
   <p lang="en">To build it yourself, see the <a href="https://github.com/shrippen/klang#build-it-yourself">README</a>.</p>
   <p lang="de">Selbst bauen: siehe <a href="https://github.com/shrippen/klang#build-it-yourself">README</a> (englisch).</p>
 </section>
@@ -164,6 +164,8 @@
   </table></div>
   <p lang="en">Password and token are kept in the system's key store. Use <code>https</code> for your server: over <code>http</code> others in your network can read the traffic.</p>
   <p lang="de">Passwort und Token liegen im Schlüsselspeicher des Systems. Nimm <code>https</code> für deinen Server: Über <code>http</code> können andere im Netz mitlesen.</p>
+  <p lang="en">This website loads its fonts from Google Fonts and counts visits with a self-hosted Umami (um.arianw.de); both see your IP address. The app has nothing to do with either.</p>
+  <p lang="de">Diese Webseite lädt ihre Schriften von Google Fonts und zählt Besuche mit einem selbst betriebenen Umami (um.arianw.de); beide sehen deine IP-Adresse. Das Programm hat damit nichts zu tun.</p>
 </section>
 
 <section class="section" id="changes">

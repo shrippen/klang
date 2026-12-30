@@ -49,11 +49,13 @@ after your system's language.
 ## Install (Arch Linux)
 
 ```sh
-sudo pacman -U https://github.com/shrippen/klang/releases/download/v0.1.0/klang-0.1.0-1-x86_64.pkg.tar.zst
+curl -fL --remote-name-all "https://github.com/shrippen/klang/releases/download/v0.1.0/{klang-0.1.0-1-x86_64.pkg.tar.zst,SHA256SUMS}"
+sha256sum -c SHA256SUMS
+sudo pacman -U ./klang-0.1.0-1-x86_64.pkg.tar.zst
 ```
 
-Checksums are in `SHA256SUMS` beside the package in the
-[release](https://github.com/shrippen/klang/releases). There is no automatic update.
+The package is not signed, so pacman takes it only as a file on your disk. There is no automatic
+update; new versions are among the [releases](https://github.com/shrippen/klang/releases).
 
 ## Build it yourself
 

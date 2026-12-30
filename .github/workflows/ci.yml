@@ -4,7 +4,8 @@
 # Stays local: whatever needs a graphics card (the stage's pictures, tools/modes-check.sh) or a
 # sound card; those tests end early here.
 #
-# Needs the secret GITEA_TOKEN: a Gitea token that may write commit statuses.
+# Needs the secret GITEA_TOKEN: a Gitea token that may write commit statuses, of an account that
+# reaches this repository only (Gitea has no narrower right than writing to it).
 name: ci
 
 on:
@@ -21,21 +22,13 @@ env:
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
 jobs:
-  test:
-    if: github.server_url == 'https://github.com'
-    timeout-minutes: 120
+  # A job of its own: the token never lies where foreign code is built.
+  pending:
+    if: github.server_url == 'https://github.com' && github.repository == 'shrippen/klang'
+    timeout-minutes: 5
     runs-on: ubuntu-latest
-    container: archlinux:latest
     outputs:
       started: ${{ steps.start.outputs.t }}
-    env:
-      LANG: C.UTF-8
-      QT_QPA_PLATFORM: offscreen
-      KLANG_DEVICE: "alsa:null"
-      DBUS_SESSION_BUS_ADDRESS: "disabled:"
-      # The runner's disk is small.
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       # A missing status is no reason to fail the checks.
       - id: start
@@ -48,6 +41,21 @@ jobs:
             || echo "::warning::Gitea status not reported"
         env:
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+
+  test:
+    if: github.server_url == 'https://github.com' && github.repository == 'shrippen/klang'
+    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    env:
+      LANG: C.UTF-8
+      QT_QPA_PLATFORM: offscreen
+      KLANG_DEVICE: "alsa:null"
+      DBUS_SESSION_BUS_ADDRESS: "disabled:"
+      # The runner's disk is small.
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
       - name: Tools
         run: >
           pacman -Syu --noconfirm --needed git nodejs python python-pipx base-devel rust clang
@@ -67,8 +75,8 @@ jobs:
 
   # Also runs when test failed or was cancelled, so Gitea never keeps a stale "pending".
   report:
-    needs: test
-    if: always() && github.server_url == 'https://github.com'
+    needs: [pending, test]
+    if: always() && github.server_url == 'https://github.com' && github.repository == 'shrippen/klang'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
@@ -86,5 +94,5 @@ jobs:
             -d "{\"state\":\"$state\",\"context\":\"github / test\",\"description\":\"$desc\",\"target_url\":\"$RUN_URL\"}"
         env:
           RESULT: ${{ needs.test.result }}
-          STARTED: ${{ needs.test.outputs.started }}
+          STARTED: ${{ needs.pending.outputs.started }}
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
