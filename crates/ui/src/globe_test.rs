@@ -130,6 +130,13 @@ Window {
             } else if (win.at === 8 && ++win.mark > 20) {
                 win.shoot("NAME_kugel")
             } else if (win.at === 9 && (win.shots === 2 || "SHOTS" === "")) {
+                stage.look(50, 10, 0.6)
+                win.page.find()
+                win.mark = 0
+                win.at++
+            } else if (win.at === 10 && ++win.mark > 20) {
+                win.shoot("NAME_liste")
+            } else if (win.at === 11 && (win.shots === 3 || "SHOTS" === "")) {
                 Qt.exit(0)
             }
         }

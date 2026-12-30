@@ -37,3 +37,11 @@ function southern(places, zone) {
         return fits && (!best || p.stations > best.stations) ? p : best
     }, null)
 }
+
+// A place to hear at random, not `not`: a town where there is one, else an area. "" none.
+function random(places, not, dice) {
+    var fit = places.filter(function (p) { return p.stations > 0 && p.id !== not })
+    var towns = fit.filter(function (p) { return p.kind === "town" })
+    var from = towns.length > 0 ? towns : fit
+    return from.length > 0 ? from[Math.floor(dice() * from.length)].id : ""
+}

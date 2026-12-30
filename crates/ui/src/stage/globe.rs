@@ -107,6 +107,7 @@ struct Told {
     level: f32,
     playing: bool,
     motion: bool,
+    beside: f32,
 }
 
 /// The eye: degrees north and east, radii above the ground.
@@ -143,6 +144,7 @@ unsafe extern "C" fn klang_atlas_tell(atlas: *mut Atlas, told: &Told) {
         Motion::Reduced
     };
     // SAFETY: see above.
+    atlas.beside(told.beside);
     atlas.told(
         unsafe { told.chosen.text() },
         told.playing,

@@ -628,6 +628,7 @@ fn endless(core: &mut Core, wanted: Endless) -> i32 {
         Endless::Places => core.load_places(),
         Endless::Place { id } => core.load_place(&id),
         Endless::TuneStation { id } => core.tune_station(&id),
+        Endless::FindPlaces { text } => core.find_places(&text),
     }
 }
 

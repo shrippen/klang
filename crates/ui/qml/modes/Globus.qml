@@ -26,9 +26,6 @@ ModePage {
 
     readonly property int restMs: 800
     readonly property int sunMs: 60000
-    // A station that does not play gives way after this long, sooner once it has failed.
-    property int stationWaitMs: 8000
-    property int failedWaitMs: 1500
     // Pixels of a picture 1080 high that a click and a finger may miss a light by.
     readonly property real mouseReach: 12
     readonly property real fingerReach: 24
@@ -51,185 +48,117 @@ ModePage {
         ? Globe.written(JSON.parse(app.places), t("%1, ohne genauen Ort", "%1, exact place unknown")) : []
     readonly property var named: places.reduce(function (all, p) { all[p.id] = p; return all }, ({}))
     readonly property string stagePlaces: JSON.stringify(places)
-    // The yes was taken back while the globe was open.
-    property bool revoked: false
-    readonly property bool unasked: revoked || (load.phase === "failed" && load.reason === "no-consent")
-
-    // The station of the list that is on, and where.
-    readonly property var listed: onAir && onAir.placeId ? onAir : null
-    readonly property bool sounding: listed !== null && listed.state === "playing"
+    readonly property bool unasked: radio.revoked || (load.phase === "failed" && load.reason === "no-consent")
+    // The person's yes as the settings have it.
+    readonly property bool agreed: settings["radio-browser"] === true
+    onAgreedChanged: {
+        if (agreed && unasked) {
+            allow()
+        }
+    }
 
     // ---- what is chosen ------------------------------------------------------------------
 
-    // The place whose stations were asked for, those held and the one among them.
-    property string asked: ""
-    property var held: ({ id: "", stations: [] })
-    property int index: 0
-    property int request: 0
-    // Whether the stations asked for are to be played as they come.
-    property bool toPlay: false
-    readonly property string chosen: asked || (listed ? listed.placeId : held.id)
-    readonly property var station: held.stations[index] || null
+    property alias stationWaitMs: radio.stationWaitMs
+    property alias failedWaitMs: radio.failedWaitMs
+    readonly property alias held: radio.held
+    readonly property alias index: radio.index
+    readonly property alias station: radio.station
+    readonly property alias listed: radio.listed
+    readonly property alias chosen: radio.chosen
+    readonly property bool silent: radio.wish === "given"
+    readonly property bool sounding: listed !== null && listed.state === "playing"
 
-    function open(id, play) {
-        giveUp()
-        asked = id
-        toPlay = play
-        request = app.loadPlace(id)
+    GlobusRadio {
+        id: radio
+        app: page.app
+        status: page.status
+        ready: load.phase === "ok"
     }
 
-    // Plays the place, unless it plays already.
-    function play(id) {
-        var on = listed && listed.placeId === id && listed.state !== "failed"
-        if (id === "" || (on && !asked)) {
-            return
-        }
-        open(id, true)
-    }
-
-    property int tuneRequest: 0
-
-    function tune(i) {
-        passed(sounds())
-        passed(held.stations[i].id)
-        index = i
-        tuneRequest = app.tuneStation(held.stations[i].id)
-    }
-
-    // To the next (1) or the one before (-1) of the place's stations.
     function step(by) {
-        if (held.stations.length > 1) {
-            seek(by)
-        }
+        radio.step(by)
     }
-
-    // ---- a station that does not play ----------------------------------------------------
-
-    // While seeking, the next one follows: `way` round the list, `tried` of them so far.
-    property bool seeking: false
-    property int way: 1
-    property int tried: 0
-    // The one tuned last was on air; none of the place's plays.
-    property bool heard: false
-    property bool silent: false
-    // What was on as we asked, and what we asked for: an old status may still name it.
-    property var past: ({})
-
-    // The station or song the status names, "" none. From `status` itself: what is bound to
-    // it may still be behind while it changes.
-    function sounds() {
-        var air = status.onAir
-        return air ? air.station || air.id : status.song ? status.song.id : ""
+    function pick(i) {
+        radio.pick(i)
     }
-
-    function passed(id) {
-        if (id !== "") {
-            past[id] = true
-        }
-    }
-
-    // Tunes the station `by` places on and watches whether it plays.
-    function seek(by) {
-        giveUp()
-        way = by || 1
-        tried = 1
-        start((index + by + held.stations.length) % held.stations.length)
-    }
-
-    function start(i) {
-        seeking = true
-        heard = false
-        patience.restart()
-        failing.stop()
-        tune(i)
-    }
-
-    // The service says nothing else of a yes taken back: the globe asks for it again.
     function refused() {
-        giveUp()
-        asked = ""
-        revoked = true
+        radio.refused()
     }
 
-    function giveUp() {
-        seeking = false
-        silent = false
-        patience.stop()
-        failing.stop()
+    // The yes is there again. The keys go back to the globe: the button just pressed keeps them.
+    function allow() {
+        radio.revoked = false
+        if (load.phase !== "ok") {
+            load.request = app.loadPlaces()
+        }
+        takeKeys()
     }
 
-    function passOn() {
-        var n = held.stations.length
-        if (status.paused || n === 0) {
-            giveUp()
-            return
-        }
-        if (tried >= n) {
-            giveUp()
-            silent = true
-            return
-        }
-        tried++
-        start((index + way + n) % n)
-    }
-
-    // What the player says of the station tuned. Once it was on, anything else ends the search;
-    // before, only what is neither old nor ours.
-    function watch() {
-        if (!seeking || !station) {
-            return
-        }
-        var now = sounds()
-        var air = status.onAir
-        if (!air || !air.placeId || now !== station.id) {
-            if (heard || (now !== "" && !past[now])) {
-                giveUp()
-            }
-            return
-        }
-        heard = true
-        past = ({})
-        if (air.state === "playing") {
-            giveUp()
-        } else if (air.state !== "failed") {
-            failing.stop()
-        } else if (!failing.running) {
-            failing.start()
+    function takeKeys() {
+        if (vulkan) {
+            view.forceActiveFocus()
+        } else {
+            side.enter()
         }
     }
 
-    Timer { id: patience; interval: page.stationWaitMs; onTriggered: page.passOn() }
-    Timer {
-        id: failing
-        interval: page.failedWaitMs
-        onTriggered: page.passOn()
+    // ---- the side card -------------------------------------------------------------------
+
+    // "" none, "find" the search, "place" the stations of the place held.
+    property string panel: ""
+    // From here the card stands beside the globe, below it lies over it.
+    readonly property int sheetBelow: KanteStyle.unit(840)
+    readonly property bool sheet: width < sheetBelow || !vulkan
+    readonly property real panelWidth: KanteStyle.unit(360)
+    // The share of the picture under the card: the globe stands in the rest.
+    readonly property real beside: panel !== "" && !sheet ? panelWidth / width : 0
+    property var dice: Math.random
+
+    function show(view) {
+        panel = view
+        Qt.callLater(side.enter)
+    }
+    function find() {
+        show("find")
+    }
+    function showPlace() {
+        show("place")
     }
 
-    function brought() {
-        var place = JSON.parse(app.place)
-        if (place.id !== asked) {
+    // Closed; without the globe the search is what is left.
+    function back() {
+        if (!vulkan) {
+            show("find")
             return
         }
-        asked = ""
-        held = place
-        if (toPlay) {
-            index = 0
-            seek(0)
-            return
-        }
-        var heard = listed ? held.stations.findIndex(function (s) { return s.id === listed.station }) : -1
-        index = Math.max(0, heard)
+        panel = ""
+        takeKeys()
     }
 
-    // A station already on (the mode opened again): its place's stations, to step through.
-    function follow() {
-        if (listed && listed.placeId !== held.id && !asked && load.phase === "ok") {
-            open(listed.placeId, false)
+    // Flies to the place and plays it, or the one station of it.
+    function choose(id, stationId) {
+        fresh = false
+        steered = false
+        aimed = ""
+        rest.stop()
+        if (stage) {
+            stage.fly(id)
+        }
+        radio.choose(id, stationId)
+        if (!vulkan) {
+            show("place")
+        } else if (sheet) {
+            back()
         }
     }
-    onStatusChanged: watch()
-    readonly property string listedPlace: listed ? listed.placeId : ""
-    onListedPlaceChanged: follow()
+
+    function random() {
+        var id = Globe.random(places, chosen, dice)
+        if (id !== "") {
+            choose(id, "")
+        }
+    }
 
     // ---- turning -------------------------------------------------------------------------
 
@@ -253,7 +182,7 @@ ModePage {
             return
         }
         steered = false
-        play(aimed || resting())
+        radio.play(aimed || resting())
         aimed = ""
     }
 
@@ -264,7 +193,7 @@ ModePage {
         rest.stop()
         steered = false
         aimed = ""
-        play(other(stage.underCross(fingerReach)))
+        radio.play(other(stage.underCross(fingerReach)))
     }
 
     // A town and an area may share a spot: asked for again, the other one.
@@ -343,29 +272,15 @@ ModePage {
     // ---- loading -------------------------------------------------------------------------
 
     function ask() {
-        if (vulkan && app && load.phase === "idle") {
+        if (app && load.phase === "idle") {
             load.request = app.loadPlaces()
         }
     }
     onVulkanChanged: ask()
-    Component.onCompleted: ask()
-
-    Connections {
-        target: page.app
-        function onLoaded(id, kind, outcome, reason) {
-            if ((id === page.request || id === page.tuneRequest) && reason === "no-consent") {
-                page.refused()
-                return
-            }
-            if (id !== page.request) {
-                return
-            }
-            page.request = 0
-            if (outcome === "ok") {
-                page.brought()
-            } else {
-                page.asked = ""
-            }
+    Component.onCompleted: {
+        ask()
+        if (!vulkan) {
+            panel = "find"
         }
     }
 
@@ -388,8 +303,12 @@ ModePage {
 
     // ---- the keys ------------------------------------------------------------------------
 
-    // Space, while a station of the list is on; a failed one is tried again.
+    // Space: a station given up is tried again, as a failed one; else pause and play.
     function playPause() {
+        if (silent) {
+            radio.retry()
+            return true
+        }
         if (!listed) {
             return false
         }
@@ -401,7 +320,8 @@ ModePage {
         return true
     }
 
-    function press(key) {
+    // The keys that turn and zoom the globe.
+    function turn(key) {
         switch (key) {
         case Qt.Key_Left: nudge(keyDrag, 0); return true
         case Qt.Key_Right: nudge(-keyDrag, 0); return true
@@ -410,16 +330,33 @@ ModePage {
         case Qt.Key_Plus:
         case Qt.Key_Equal: nearer(keyNearer); return true
         case Qt.Key_Minus: nearer(1 / keyNearer); return true
+        }
+        return false
+    }
+
+    function press(key) {
+        if (key === Qt.Key_Escape && panel !== "") {
+            back()
+            return true
+        }
+        switch (key) {
+        case Qt.Key_Slash: find(); return true
+        case Qt.Key_Z: random(); return true
         case Qt.Key_Return:
         case Qt.Key_Enter: playHere(); return true
         case Qt.Key_PageDown: step(1); return true
         case Qt.Key_PageUp: step(-1); return true
         case Qt.Key_Space: return playPause()
         }
-        return false
+        return turn(key)
     }
     // Ctrl with the arrows is the window's: skip and volume.
     Keys.onPressed: function (event) {
+        if (event.key === Qt.Key_F && event.modifiers & Qt.ControlModifier) {
+            find()
+            event.accepted = true
+            return
+        }
         if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
             event.accepted = press(event.key)
         }
@@ -432,6 +369,13 @@ ModePage {
         onWheel: function (event) { event.accepted = true }
     }
 
+    // Whether a card lies at this point of the picture.
+    function covered(at) {
+        return [card, side, tools, asking].some(function (over) {
+            return over.visible && over.contains(over.mapFromItem(view, at.x, at.y))
+        })
+    }
+
     // ---- the picture ---------------------------------------------------------------------
 
     Rectangle {
@@ -441,7 +385,7 @@ ModePage {
         visible: page.vulkan
 
         Accessible.role: Accessible.Graphic
-        Accessible.name: page.t("Globus", "Globe") + (card.visible ? ": " + placeName.text + ", " + stationName.text : "")
+        Accessible.name: page.t("Globus", "Globe") + (card.visible ? ": " + card.placeText + ", " + card.stationText : "")
 
         Loader {
             id: loader
@@ -466,7 +410,14 @@ ModePage {
             id: drag
             target: null
             property point last
+            property bool off: false
             onActiveChanged: {
+                if (active) {
+                    off = page.covered(centroid.pressPosition)
+                }
+                if (off) {
+                    return
+                }
                 if (active) {
                     last = Qt.point(0, 0)
                     page.aimed = ""
@@ -479,7 +430,7 @@ ModePage {
                 }
             }
             onActiveTranslationChanged: {
-                if (!active || !page.stage) {
+                if (!active || off || !page.stage) {
                     return
                 }
                 page.stage.drag((activeTranslation.x - last.x) / view.height, (activeTranslation.y - last.y) / view.height)
@@ -490,8 +441,15 @@ ModePage {
             id: pinch
             target: null
             property real last: 1
+            property bool off: false
             onActiveChanged: {
                 last = 1
+                if (active) {
+                    off = page.covered(centroid.position)
+                }
+                if (off) {
+                    return
+                }
                 if (active) {
                     page.aimed = ""
                 } else {
@@ -499,7 +457,7 @@ ModePage {
                 }
             }
             onActiveScaleChanged: {
-                if (active && page.stage && activeScale > 0) {
+                if (active && !off && page.stage && activeScale > 0) {
                     page.stage.zoom(last / activeScale)
                     last = activeScale
                 }
@@ -513,7 +471,7 @@ ModePage {
         }
         TapHandler {
             onTapped: function (point, button) {
-                page.forceActiveFocus()
+                view.forceActiveFocus()
                 if (!page.stage) {
                     return
                 }
@@ -531,125 +489,74 @@ ModePage {
 
     // ---- place and station ---------------------------------------------------------------
 
-    KanteCard {
+    GlobusCard {
         objectName: "card"
         id: card
-        visible: page.vulkan && !page.unasked && page.held.id !== "" && page.named[page.held.id] !== undefined
+        page: page
+        // Narrow or without the globe, the side card takes its place.
+        visible: !page.unasked && page.held.id !== "" && page.named[page.held.id] !== undefined
+                 && (page.panel === "" || !page.sheet)
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: page.margin
         width: page.width < page.narrowBelow ? page.width - 2 * page.margin : KanteStyle.unit(420)
-        // Opaque: names lie on the picture beneath.
+    }
+
+    // Backed, to be read on the night and the day of the globe.
+    KanteCard {
+        id: tools
+        visible: page.vulkan && !page.unasked && load.phase === "ok"
+        x: page.margin
+        y: page.headRoom
         color: KanteStyle.backgroundColor
-        implicitHeight: lines.implicitHeight + 2 * KanteStyle.unit(16)
-        height: implicitHeight
-
+        width: toolRow.implicitWidth + 2 * KanteStyle.unit(8)
+        height: toolRow.implicitHeight + 2 * KanteStyle.unit(8)
         Shield {}
-
-        ColumnLayout {
-            id: lines
-            anchors.fill: parent
-            anchors.margins: KanteStyle.unit(16)
-            spacing: KanteStyle.unit(4)
-
-            KanteHeading {
-                id: placeName
-                objectName: "placeName"
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                text: page.named[page.held.id] ? page.named[page.held.id].name : ""
-            }
-            Text {
-                id: stationName
-                objectName: "stationName"
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                color: KanteStyle.textColor
-                font: KanteStyle.defaultFont
-                text: !page.station ? "" : page.listed && page.listed.station === page.station.id ? page.listed.name : page.station.name
-            }
-            Text {
-                objectName: "aboutStation"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                color: KanteStyle.mutedTextColor
-                font: KanteStyle.defaultFont
-                text: page.aboutStation()
-            }
-            RowLayout {
-                spacing: KanteStyle.unit(8)
-                KanteButton {
-                    objectName: "previousStation"
-                    text: page.t("Voriger Sender", "Previous station")
-                    enabled: page.held.stations.length > 1
-                    onClicked: page.step(-1)
-                }
-                KanteButton {
-                    objectName: "nextStation"
-                    text: page.t("Nächster Sender", "Next station")
-                    enabled: page.held.stations.length > 1
-                    onClicked: page.step(1)
-                }
-            }
+        Row {
+        id: toolRow
+        anchors.centerIn: parent
+        spacing: KanteStyle.unit(8)
+        KanteButton {
+            objectName: "searchButton"
+            text: page.t("Suchen", "Search")
+            onClicked: page.find()
+        }
+        KanteButton {
+            objectName: "randomButton"
+            text: page.t("Zufallsort", "Random place")
+            onClicked: page.random()
+        }
         }
     }
 
-    // "3 of 12", what the station's connection says, and that it is not encrypted.
-    function aboutStation() {
-        if (!station) {
-            return ""
-        }
-        var words = [t("%1 von %2", "%1 of %2").replace("%1", index + 1).replace("%2", held.stations.length)]
-        var states = {
-            connecting: t("Verbinde …", "Connecting …"),
-            buffering: t("Puffert …", "Buffering …"),
-            retrying: t("Verbindung wird neu versucht", "Trying to connect again"),
-            failed: t("Sender nicht abspielbar", "Station cannot be played")
-        }
-        if (silent) {
-            words.push(t("Kein Sender dieses Orts spielt", "No station of this place plays"))
-        } else if (listed && listed.station === station.id && states[listed.state]) {
-            words.push(states[listed.state] + (listed.why ? " (" + listed.why + ")" : ""))
-        }
-        if (!station.secure) {
-            words.push(t("unverschlüsselt", "not encrypted"))
-        }
-        return words.join(" · ")
+    GlobusPanel {
+        id: side
+        objectName: "panel"
+        page: page
+        visible: page.panel !== "" && !page.unasked && load.phase === "ok"
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: page.margin
+        width: page.sheet ? page.width - 2 * page.margin : page.panelWidth
+        height: page.height - page.headRoom - page.margin - (page.sheet ? KanteStyle.unit(48) : 0)
     }
 
     // ---- what stands in the way ----------------------------------------------------------
 
-    KanteEmptyState {
-        objectName: "noVulkan"
-        visible: !page.vulkan
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 2 * page.margin, KanteStyle.unit(420))
-        title: page.t("Der Globus braucht Vulkan", "The globe needs Vulkan")
-        text: page.t("Auf diesem Rechner kann klang die Erdkugel nicht zeichnen. Die Radios deines Servers findest du unter „Sender“.",
-                     "klang cannot draw the globe on this computer. Your server's radios are under “Stations”.")
-    }
-
     KanteCard {
+        id: asking
         objectName: "consent"
-        visible: page.vulkan && page.unasked
+        visible: page.unasked
         anchors.centerIn: parent
         width: Math.min(parent.width - 2 * page.margin, KanteStyle.unit(480))
-        height: asking.implicitHeight + 2 * KanteStyle.unit(16)
+        height: consent.implicitHeight + 2 * KanteStyle.unit(16)
         Shield {}
         RadioConsent {
-            id: asking
+            id: consent
             anchors.fill: parent
             anchors.margins: KanteStyle.unit(16)
             app: page.app
-            onAgreed: {
-                page.revoked = false
-                if (load.phase !== "ok") {
-                    load.request = page.app.loadPlaces()
-                }
-            }
+            onAgreed: page.allow()
         }
     }
 
@@ -657,13 +564,12 @@ ModePage {
         id: load
         objectName: "load"
         app: page.app
-        display: page.vulkan && !page.unasked
+        display: !page.unasked
         loadingTitle: page.t("Lädt die Sender der Welt …", "Loading the world's stations …")
         emptyTitle: page.t("Keine Orte", "No places")
         emptyText: page.t("Radio Browser hat keine Sender geliefert.", "Radio Browser sent no stations.")
         onFinished: function (kind, outcome) {
             if (outcome === "ok") {
-                page.follow()
                 page.settle()
             }
         }

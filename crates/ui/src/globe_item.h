@@ -21,6 +21,8 @@ class GlobeItem : public VulkanItem
     Q_PROPERTY(bool playing MEMBER m_playing NOTIFY changed)
     Q_PROPERTY(qreal level MEMBER m_level NOTIFY changed)
     Q_PROPERTY(bool motion MEMBER m_motion NOTIFY changed)
+    // The share of the width under a card at the right: the globe stands in what stays free.
+    Q_PROPERTY(qreal beside MEMBER m_beside NOTIFY changed)
     Q_PROPERTY(QFont nameFont MEMBER m_font NOTIFY changed)
     // The eye is on its way by itself: gliding or flying.
     Q_PROPERTY(bool moving READ moving NOTIFY movingChanged)
@@ -69,7 +71,7 @@ private:
     Atlas *m_atlas;
     QString m_places, m_chosen;
     std::optional<QString> m_built;
-    qreal m_level = 0;
+    qreal m_level = 0, m_beside = 0;
     bool m_playing = false, m_motion = true, m_moving = false;
     QFont m_font;
 };

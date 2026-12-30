@@ -188,6 +188,7 @@ pub(crate) struct Atlas {
     pub(crate) ear: Ear,
     /// Width by height of the last picture.
     aspect: f32,
+    beside: f32,
     settle: f32,
     dirty: bool,
     pub(crate) drawn: Option<(Instant, f32)>,
@@ -214,6 +215,7 @@ impl Default for Atlas {
             playing: false,
             ear: Ear::default(),
             aspect: 16.0 / 9.0,
+            beside: 0.0,
             settle: SETTLE,
             dirty: true,
             drawn: None,
@@ -309,6 +311,14 @@ impl Atlas {
         self.camera.motion = motion;
     }
 
+    /// The share of the picture's width that lies under a card at the right.
+    pub(crate) fn beside(&mut self, share: f32) {
+        if share != self.beside {
+            self.touch();
+        }
+        self.beside = share;
+    }
+
     /// The rings breathe: every frame differs.
     fn breathing(&self) -> bool {
         self.playing && self.camera.motion == Motion::Full
@@ -333,7 +343,7 @@ impl Atlas {
         let Some(globe) = &mut self.globe else {
             return;
         };
-        globe.frame(aspect, 0.0);
+        globe.frame(aspect, self.beside);
         globe.look(self.camera.eye());
         let level = match self.camera.motion {
             Motion::Full => self.level,
