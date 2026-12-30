@@ -29,7 +29,7 @@ QtObject {
     property alias visual: kept.visual
     /** The folder the person chose, "" for none. */
     property alias chosenFolder: kept.milkFolder
-    /** A JSON list of preset paths. */
+    /** A JSON list of preset fingerprints: favorites are known by content, not by path. */
     property alias favorites: kept.milkFavorites
     property alias onlyFavorites: kept.milkOnlyFavorites
     property alias damped: kept.milkDamped
@@ -82,20 +82,34 @@ QtObject {
     property var adopted: null
     /** The path of the preset shown; "" none yet. */
     property string preset: ""
+    /** Of its content; "" none yet. */
+    property string fingerprint: ""
     onFolderChanged: {
         preset = ""
+        fingerprint = ""
         adopted = null
     }
 
-    readonly property var favoritePaths: JSON.parse(favorites || "[]")
-    readonly property bool favorite: preset !== "" && favoritePaths.indexOf(preset) >= 0
+    /** `favorites` read; null where it is no list, which is then left as it is. */
+    readonly property var readable: {
+        try {
+            var list = JSON.parse(favorites || "[]")
+            return Array.isArray(list) ? list : null
+        } catch (e) {
+            return null
+        }
+    }
+    readonly property var favoriteList: readable || []
+    /** Without what is no fingerprint, e.g. a path from before whose file is gone. */
+    readonly property var keptPrints: favoriteList.filter(function (kept) { return /^[0-9a-f]{16}$/.test(kept) })
+    readonly property bool favorite: fingerprint !== "" && favoriteList.indexOf(fingerprint) >= 0
 
     function toggleFavorite() {
-        if (preset === "") {
+        if (fingerprint === "" || readable === null) {
             return
         }
-        var others = favoritePaths.filter(function (path) { return path !== preset })
-        favorites = JSON.stringify(favorite ? others : others.concat([preset]))
+        var others = favoriteList.filter(function (kept) { return kept !== fingerprint })
+        favorites = JSON.stringify(favorite ? others : others.concat([fingerprint]))
     }
 
     /** Whether `path` lies in the folder. */
