@@ -31,6 +31,7 @@ mod mixer;
 mod names;
 pub mod offline;
 mod on_air;
+mod path;
 mod picks;
 mod pool;
 mod presets;
@@ -65,7 +66,9 @@ pub use favourites::KeptStation;
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
-pub use klang_engine::{Denied, Ending, Format, Held, Opened, OutputDevice, Sharing, devices};
+pub use klang_engine::{
+    Denied, Ending, FileFormat, Format, Held, Opened, OutputDevice, Samples, Sharing, devices,
+};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits,
@@ -81,6 +84,7 @@ pub use later::Noted;
 pub use library::{Error as LibraryError, Library, RadioAge, RulesPage};
 pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
+pub use path::{Change, Origin, SoundPath};
 pub use picks::Reason;
 pub use presets::{
     PRESET_BYTES, PRESET_NAME, Pack, PresetFailure, PresetFetch, PresetState, PresetsCame,
@@ -166,6 +170,8 @@ pub struct Status {
     pub binaural: bool,
     /// The output played into; `held` says whether it is the chosen one.
     pub output: Option<Opened>,
+    /// The way of what is heard, while something is.
+    pub path: Option<SoundPath>,
     /// Why the chosen device is not open alone though the settings ask for it.
     pub not_alone: Option<NotAlone>,
     pub haptik: Option<HaptikStatus>,

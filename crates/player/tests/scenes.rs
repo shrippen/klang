@@ -15,9 +15,9 @@ use std::time::{Duration, Instant};
 
 use klang_dsp::Layout;
 use klang_player::{
-    Edit, Ending, Event, Format, Guests, Held, Library, Made, Opened, Part, Pause, Place, Player,
-    Repeat, Settings, SettingsCell, Sharing, Silence, Song, Spot, Start, Station, Status, Strip,
-    Tempo,
+    Change, Edit, Ending, Event, Format, Guests, Held, Library, Made, Opened, Origin, Part, Pause,
+    Place, Player, Repeat, Settings, SettingsCell, Sharing, Silence, Sleep, Song, Spot, Start,
+    Station, Status, Strip, Tempo, TransferFormat,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -389,6 +389,66 @@ fn sounds_come_back_for_exactly_the_songs_named() {
     got.sort();
     want.sort();
     assert_eq!(got, want);
+}
+
+/// Whether the status' sound path is of `origin` and names `change`.
+fn way(origin: Origin, change: Change) -> impl Fn(&Status) -> bool {
+    move |status| {
+        status
+            .path
+            .as_ref()
+            .is_some_and(|path| path.origin == origin && path.changes.contains(&change))
+    }
+}
+
+/// The status puts the sound path together from the core, the library and the timer. The
+/// demo lists its songs finer than it renders them, so `Transcoded` says nothing here: the
+/// transfer does.
+#[test]
+fn the_sound_path_knows_song_mode_and_sleep_timer() {
+    let mut stage = Stage::new();
+    let songs = stage.songs(3);
+    let (a, b) = (&songs[0], &songs[1]);
+
+    stage.plays([a, b]);
+    let as_stored = |status: &Status| {
+        status.path.as_ref().is_some_and(|path| {
+            path.origin == Origin::Song
+                && path.transfer.format == TransferFormat::Original
+                && !path.changes.contains(&Change::SleepTimer)
+        })
+    };
+    assert!(stage.until(as_stored), "{:?}", stage.player.status().path);
+
+    stage.player.sleep(Sleep::After(Duration::from_secs(1)));
+    assert!(
+        stage.until(way(Origin::Song, Change::SleepTimer)),
+        "the fade is not named"
+    );
+
+    stage.player.sleep(Sleep::Off);
+    stage.player.scene(vec![voice(&songs[2])], 0.2);
+    assert!(stage.until(way(Origin::Mode, Change::Mode)), "no mode");
+}
+
+#[test]
+fn the_sound_path_names_a_transfer_asked_converted() {
+    let mut stage = Stage::new();
+    let songs = stage.songs(2);
+    // Set while it runs, as the settings page does.
+    let mut settings = stage.player.settings();
+    settings.transcode.format = TransferFormat::Opus;
+    stage.player.set(settings);
+
+    stage.plays([&songs[0], &songs[1]]);
+
+    let converted = |status: &Status| {
+        way(Origin::Song, Change::Transcoded)(status)
+            && status.path.as_ref().is_some_and(|path| {
+                path.transfer.format == TransferFormat::Opus && path.transfer.kbps > 0
+            })
+    };
+    assert!(stage.until(converted), "{:?}", stage.player.status().path);
 }
 
 /// A player over servers that cannot answer: its own cache, the silent device.
