@@ -19,7 +19,7 @@ use crate::deck::Opener;
 use crate::rates::Offered;
 use crate::stage::Stage;
 use crate::tempo::{Tempo, Turn};
-use crate::{Command, Config, Event, Scene, Status};
+use crate::{Command, Config, Event, Scene, Signal, Status};
 
 /// Events that wait to be heard, at most: allocated once.
 const EVENTS: usize = 64;
@@ -39,6 +39,9 @@ pub(crate) enum Flow {
     Quit,
 }
 
+mod limited;
+use limited::Limited;
+
 pub(crate) struct Mixer {
     opener: Opener,
     layout: Layout,
@@ -46,6 +49,7 @@ pub(crate) struct Mixer {
     /// What `chain` is set to.
     dsp: DspSettings,
     chain: Chain,
+    limited: Limited,
     analyzer: Analyzer,
     /// Volume ramp: the gain now and where it heads.
     volume: f32,
@@ -88,6 +92,7 @@ impl Mixer {
             events,
             dsp: config.dsp.clone(),
             chain: Chain::new(opener.rate, layout, &config.dsp),
+            limited: Limited::default(),
             analyzer: Analyzer::new(opener.rate),
             volume: config.volume,
             volume_target: config.volume,
@@ -139,6 +144,7 @@ impl Mixer {
                 self.analyzer.reset();
                 self.drop_held();
                 self.stage.seek(seconds);
+                self.limited.anew(self.chain.latency());
             }
             Command::Stop => {
                 self.drop_held();
@@ -263,8 +269,12 @@ impl Mixer {
             *heard = mix + ear;
         }
         self.analyzer.feed(&self.heard, levels);
-        self.chain
+        let limiting = self
+            .chain
             .process(&mut self.mix, &mut self.ears, &mut self.rendered);
+        let ahead = self.ahead();
+        self.limited
+            .block(self.stage.lead_id(), limiting, BLOCK, ahead);
         self.apply_gain();
         &self.rendered
     }
@@ -313,6 +323,17 @@ impl Mixer {
         self.ears.fill(0.0);
     }
 
+    /// Frames from this block's start on that hold nothing of the song now led: what came
+    /// before it in the block, and what the chain still holds back. Where its start is not
+    /// known, the whole block counts as before: rather miss a peak than blame it wrongly.
+    fn ahead(&self) -> usize {
+        let latency = self.chain.latency();
+        if !self.tempo.idle() {
+            return BLOCK + latency + self.tempo.output_frames(self.tempo.held());
+        }
+        latency + self.stage.onset(BLOCK).unwrap_or(BLOCK)
+    }
+
     /// Volume and the pause ramp, per frame so neither clicks.
     fn apply_gain(&mut self) {
         let channels = self.layout.channels();
@@ -355,6 +376,12 @@ impl Mixer {
         status.rate = self.opener.rate;
         status.layout = self.layout;
         status.binaural = self.stage.binaural();
+        let stretched = !self.tempo.idle();
+        status.signal = self.stage.signal().map(|signal| Signal {
+            stretched,
+            limited: self.limited.hit(),
+            ..signal
+        });
     }
 
     fn emit(&self, event: Event) {
