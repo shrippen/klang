@@ -336,9 +336,9 @@ Für Tests gibt es einen gemeinsamen Server, der Anfragen beantwortet. Navidrome
 ## Sicherheit
 Entfällt nach der Regel, weil klang keine Verbindungen von anderen Geräten annimmt. Wegen der ersten Veröffentlichung trotzdem geprüft am 30.12.2026, Stand 1045f2d1: alle Eingänge (darunter Unix-Socket, D-Bus, Antworten der Server, Radiosender, Mediendateien, Presets, Einstellungen), Geheimnisse in Dateien und Git-Geschichte, Auslieferung und Abhängigkeiten.
 
-Behoben: #323 (Bibliotheken mit bekannten Lücken).
+Behoben: #323 (Bibliotheken mit bekannten Lücken), #328 (Härtung vor der ersten Version).
 
 ## Seit dem letzten Audit
 Alle 17 Funde vom 27.12.2026 sind behoben (#225 bis #242) und halten am Code. Reste davon sind hier neu gemeldet: Fund 9 (damals 2), Fund 11 (damals 1), Fund 12 (damals 4), Fund 14 (damals 6) und Fund 15 (damals 10). Kleine Reste der damaligen Funde 9 (Abstand auf der Strecke) und 11 (Zeitanzeige der Uhr) stehen unter „Kleineres“. Der damalige Hinweis „Vorrat in der Bühne“ ist jetzt Fund 16.
 
-**Abgelehnt:** keine.
+**Abgelehnt:** Fund 16.

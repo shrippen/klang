@@ -74,9 +74,9 @@ released tag.
 ## First start
 
 1. Start **klang** from the application menu (or `klang`).
-2. Open the settings (the button beside the tabs, or Ctrl+,).
-3. Under "Library", enter the Navidrome address, user and password, then "Connect".
-   AudioMuse-AI's address and token are optional.
+2. klang greets you: enter the address of your Navidrome server, user and password, then
+   "Connect".
+3. Optional: AudioMuse-AI's address and token, in the settings (Ctrl+,) under "Library".
 
 Closing the window keeps the music playing. "Quit" (Ctrl+Q) ends klang, as do 15 minutes of
 silence without a window.

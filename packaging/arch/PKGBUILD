@@ -42,9 +42,9 @@ package() {
   local phonon
   phonon=$(find target/release/build -path '*audionimbus-sys*/out/lib/libphonon.so' -print -quit)
   echo "$_phonon  $phonon" | sha256sum -c -
-  install -Dm755 -t "$pkgdir/usr/lib/klang" target/release/klang-ui target/release/klangd "$phonon"
+  install -Dm755 -t "$pkgdir/usr/lib/klang" target/release/klang target/release/klangd "$phonon"
   install -d "$pkgdir/usr/bin"
-  ln -s ../lib/klang/klang-ui "$pkgdir/usr/bin/klang-ui"
+  ln -s ../lib/klang/klang "$pkgdir/usr/bin/klang"
 
   install -Dm644 -t "$pkgdir/usr/share/applications" packaging/org.shrippen.klang.desktop
   install -Dm644 -t "$pkgdir/usr/share/metainfo" packaging/org.shrippen.klang.metainfo.xml
