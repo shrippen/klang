@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! pcm -> beat::chroma (12 pitch classes)
-//!     -> correlate with the Krumhansl-Kessler profiles in all 24 keys -> best
+//!     -> correlate with the Temperley/Kostka-Payne profiles in all 24 keys -> best
 //! ```
 //! Keys mix when they sit next to each other on the Camelot wheel: the same
 //! key, its relative major or minor, or one fifth up or down.
@@ -10,14 +10,22 @@
 use crate::beat::{PITCH_CLASSES, chroma};
 use serde::{Deserialize, Serialize};
 
-/// A weaker fit than this to every profile leaves the key unknown.
+/// A weaker fit than this to every profile leaves the key unknown. Measured with these
+/// profiles (issue #359): drums stay below 0.4; of 320 excerpts of noise, twelve-tone
+/// runs and clusters 59 reach it (127 with the former profiles), nearly all of the gain
+/// from white noise, while twelve-tone runs reach it more often than before. On real
+/// recordings it names a key somewhat less often for solo guitar (77 % of the ends
+/// against 82), more often for voice and piano (100 against 97).
 const MIN_FIT: f32 = 0.6;
-/// MIDI note 0 is a C, so a note's pitch class counts up from C.
+/// How often each pitch class sounds in a major and a minor key, the tonic first
+/// (Temperley's counts of the Kostka-Payne corpus). Values as in music21's
+/// `TemperleyKostkaPayne` and essentia's `temperley2005`. They take a long
+/// dominant for the tonic less often than the Krumhansl-Kessler ratings before.
 const MAJOR_PROFILE: [f32; PITCH_CLASSES] = [
-    6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88,
+    0.748, 0.060, 0.488, 0.082, 0.670, 0.460, 0.096, 0.715, 0.104, 0.366, 0.057, 0.400,
 ];
 const MINOR_PROFILE: [f32; PITCH_CLASSES] = [
-    6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17,
+    0.712, 0.084, 0.474, 0.618, 0.049, 0.460, 0.105, 0.747, 0.404, 0.067, 0.133, 0.330,
 ];
 /// Semitones from a minor key's tonic to its relative major's.
 const RELATIVE_MAJOR: u8 = 3;
@@ -41,13 +49,6 @@ pub struct Key {
 }
 
 impl Key {
-    /// The key `semitones` up (or down), as a turntable's pitch moves it.
-    pub fn shifted(self, semitones: i32) -> Key {
-        let classes = PITCH_CLASSES as i32;
-        let tonic = (self.tonic as i32 + semitones).rem_euclid(classes) as u8;
-        Key { tonic, ..self }
-    }
-
     /// The Camelot number, 1..=12: C major and A minor are 8.
     fn camelot(self) -> u8 {
         let major = match self.mode {
@@ -186,6 +187,40 @@ mod tests {
         );
     }
 
+    const C_CHORD: &[u8] = &[48, 60, 64, 67];
+    const G_CHORD: &[u8] = &[55, 67, 71, 74];
+    const A_MINOR_CHORD: &[u8] = &[45, 57, 60, 64];
+    /// E major with the bass on E: the dominant of A minor.
+    const E_CHORD: &[u8] = &[52, 64, 68, 71];
+
+    #[test]
+    fn a_long_dominant_is_not_the_tonic() {
+        // C - G - G - C: half the time is spent on G.
+        let cadence = [C_CHORD, G_CHORD, G_CHORD, C_CHORD];
+        let key = detect(&chords(&cadence, 4), RATE).expect("a key");
+        assert_eq!(
+            key,
+            Key {
+                tonic: C,
+                mode: Mode::Major
+            }
+        );
+    }
+
+    #[test]
+    fn a_long_major_dominant_in_minor_is_not_the_tonic() {
+        // Am - E - E - Am.
+        let cadence = [A_MINOR_CHORD, E_CHORD, E_CHORD, A_MINOR_CHORD];
+        let key = detect(&chords(&cadence, 4), RATE).expect("a key");
+        assert_eq!(
+            key,
+            Key {
+                tonic: A,
+                mode: Mode::Minor
+            }
+        );
+    }
+
     #[test]
     fn silence_has_no_key() {
         assert_eq!(detect(&vec![0.; 10 * RATE as usize], RATE), None);
@@ -238,15 +273,5 @@ mod tests {
         };
         assert_eq!((e_major.camelot(), b_major.camelot()), (12, 1));
         assert!(e_major.mixes_with(b_major));
-    }
-
-    #[test]
-    fn a_shift_wraps() {
-        let b = Key {
-            tonic: 11,
-            mode: Mode::Minor,
-        };
-        assert_eq!(b.shifted(1).tonic, 0);
-        assert_eq!(b.shifted(-12), b);
     }
 }

@@ -4,8 +4,9 @@
 //!  decode pool ──stereo frames──▶ ring (≈1 s) ──▶ read(speed) ──▶ cubic interpolation
 //!  (offline: the read decodes what it needs itself, no thread, no timing)
 //! ```
-//! Speed 1 passes frames through unchanged; a plan's 0.98 or 1.03 bends pitch with tempo,
-//! like a turntable.
+//! Speed 1 passes frames through unchanged. A plan's tempo keeps the pitch: then the stage
+//! reads at 1 and stretches (`stage::bend`); only without a free stretcher is the deck read
+//! at that speed, pitch bent with it.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -312,11 +313,12 @@ impl Deck {
         self
     }
 
-    /// Whether `read` of `frames` need not wait for the decoder.
+    /// Whether `read` of `frames` need not wait for the decoder. They are of the output's
+    /// rate, the ring's of the deck's: after a change of rate the two differ.
     pub(crate) fn stocked(&self, frames: usize) -> bool {
         self.inline.is_some()
             || self.shared.done.load(Ordering::Acquire)
-            || self.ring.slots() >= frames * 2
+            || self.ring.slots() >= (frames as f64 * self.pace).ceil() as usize * 2
     }
 
     /// Every real frame left the ring; the window may still hold some.
@@ -503,7 +505,7 @@ impl Drop for Deck {
 }
 
 /// Catmull-Rom between the second and third tap; `t = 0` is the second tap exactly.
-fn cubic(taps: &[[f32; 2]; TAPS], t: f32) -> [f32; 2] {
+pub(crate) fn cubic(taps: &[[f32; 2]; TAPS], t: f32) -> [f32; 2] {
     let mut out = [0.0; 2];
     for (channel, value) in out.iter_mut().enumerate() {
         let [p0, p1, p2, p3] = [

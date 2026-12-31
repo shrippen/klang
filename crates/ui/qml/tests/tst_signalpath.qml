@@ -131,6 +131,19 @@ Item {
             verify(!made.visible)
         }
 
+        // A transition bends a tempo with the control at 100 % or not offered at all.
+        function test_a_tempo_change_of_a_transition_says_so() {
+            function said(tempo) {
+                var now = status(way(["tempo"]))
+                now.tempo = tempo
+                return Path.stations(way(["tempo"]), song, {}, now)[2].changes[0]
+            }
+            var matched = Lang.t("Tempo angeglichen", "Tempo matched")
+            compare(said(null), matched)
+            compare(said(100), matched)
+            compare(said(125), "Tempo 125 %")
+        }
+
         // Nearly full is not "100 %".
         function test_a_volume_just_short_of_full_says_so() {
             function said(volume) {

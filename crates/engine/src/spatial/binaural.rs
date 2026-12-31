@@ -102,6 +102,7 @@ fn listener() -> CoordinateSystem {
 
 #[cfg(test)]
 mod tests {
+    use crate::counting::allocations;
     use audionimbus::{
         AmbisonicsEncodeEffect, AmbisonicsEncodeEffectParams, AmbisonicsEncodeEffectSettings,
         Direction,
@@ -138,29 +139,6 @@ mod tests {
         std::array::from_fn(|channel| out[channel * FRAMES + FRAMES - 1])
     }
 
-    /// Counts this thread's heap allocations, to show decoding a block makes none on the
-    /// Rust side; what Steam Audio does inside its C library this does not see.
-    struct Counting;
-
-    thread_local! {
-        static ALLOCATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    }
-
-    // SAFETY: forwards to the system allocator unchanged; only counts.
-    unsafe impl std::alloc::GlobalAlloc for Counting {
-        unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
-            ALLOCATIONS.with(|count| count.set(count.get() + 1));
-            unsafe { std::alloc::System.alloc(layout) }
-        }
-
-        unsafe fn dealloc(&self, ptr: *mut u8, layout: std::alloc::Layout) {
-            unsafe { std::alloc::System.dealloc(ptr, layout) }
-        }
-    }
-
-    #[global_allocator]
-    static COUNTING: Counting = Counting;
-
     #[test]
     fn decoding_a_block_allocates_nothing_in_rust() {
         let mut binaural = Binaural::new(48_000).expect("Steam Audio decodes");
@@ -168,15 +146,15 @@ mod tests {
         let mut mix = vec![0.0; 2 * BLOCK];
         binaural.decode(&bus, &mut mix);
 
-        let before = ALLOCATIONS.with(std::cell::Cell::get);
+        let before = allocations();
         binaural.decode(&bus, &mut mix);
-        let made = ALLOCATIONS.with(std::cell::Cell::get) - before;
+        let made = allocations() - before;
         assert_eq!(made, 0, "decoding a block allocated {made} times");
         assert!(mix.iter().any(|sample| *sample != 0.0), "nothing decoded");
 
         // The count works: a box is seen.
         let probe = std::hint::black_box(Box::new(1u8));
-        assert!(ALLOCATIONS.with(std::cell::Cell::get) > before, "{probe}");
+        assert!(allocations() > before, "{probe}");
     }
 
     #[test]
