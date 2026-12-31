@@ -289,7 +289,7 @@ impl<T: Fn(Head)> Run<T> {
                 Err(trouble) => return Some(trouble),
             };
             let taken = sensor.taken();
-            let head = self.step(turn, taken.elapsed().as_secs_f64());
+            let head = self.step(turn, taken.elapsed().as_secs_f64(), sensor.sure());
             self.tell_look(&*sensor, taken, turn, head);
             keep(
                 &self.shared.state,
@@ -306,7 +306,7 @@ impl<T: Fn(Head)> Run<T> {
     fn rest(&mut self) {
         let until = Instant::now() + RETRY;
         while !self.ended() && Instant::now() < until {
-            self.step(None, 0.0);
+            self.step(None, 0.0, 0.0);
             std::thread::sleep(STEP);
         }
     }
@@ -330,12 +330,12 @@ impl<T: Fn(Head)> Run<T> {
         });
     }
 
-    fn step(&mut self, turn: Option<Turn>, age: f64) -> Head {
+    fn step(&mut self, turn: Option<Turn>, age: f64, sure: f32) -> Head {
         if self.shared.centre.swap(false, Ordering::Relaxed) {
             self.follow.centre();
         }
         let now = self.began.elapsed().as_secs_f64();
-        let head = self.follow.step_aged(now, age, turn);
+        let head = self.follow.step_aged(now, age, turn, sure);
         let ended = self.shared.ended.lock();
         let ended = ended.unwrap_or_else(PoisonError::into_inner);
         if !*ended {
