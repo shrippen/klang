@@ -32,7 +32,7 @@ ColumnLayout {
         objectName: "hit-" + found.at
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        font: KanteStyle.titleFont()
+        font: KanteStyle.titleFont(KanteStyle.defaultFont.pointSize * 1.2)
         text: found.name
         Accessible.role: Accessible.Heading
     }
