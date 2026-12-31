@@ -6,6 +6,8 @@ use super::Run;
 use crate::core::Input;
 use crate::mixer::{Made, Transition};
 
+mod jump;
+
 /// Seeked back before the mix point: the plan is still ahead.
 #[test]
 fn a_plan_still_ahead_after_seeking_back_is_kept() {

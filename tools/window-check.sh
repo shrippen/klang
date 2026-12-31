@@ -2,8 +2,8 @@
 # Closes and reopens the real demo window on an invisible X server (tools/headless.sh) and
 # watches the klangd behind it: it outlives its window and ends after the linger; a click on
 # its symbol in the panel opens the miniplayer. One line
-# `ok` or `FAIL` per step. Needs xdotool, python-xlib, dbus-daemon, busctl and a demo build, release or debug:
-#   cargo build -p klang-ui -p klang-daemon --features demo
+# `ok` or `FAIL` per step. Needs xdotool, python-xlib, dbus-daemon, busctl and the quick demo build:
+#   cargo build --profile quick -p klang-ui -p klang-daemon --features demo
 #
 #   tools/window-check.sh
 set -uo pipefail
@@ -17,10 +17,9 @@ INSIDE=--inside
 
 if [ "${1:-}" != "$INSIDE" ]; then
     TARGET="${CARGO_TARGET_DIR:-target}"
-    APP="$TARGET/release/klang"
-    [ -x "$TARGET/release/klangd" ] || APP="$TARGET/debug/klang"
+    APP="$TARGET/quick/klang"
     if [ ! -x "$APP" ] || [ ! -x "$(dirname "$APP")/klangd" ]; then
-        echo "no klang and klangd in $TARGET: build the demo of both first" >&2
+        echo "no klang and klangd in $TARGET/quick: build the quick demo of both first" >&2
         exit 1
     fi
     KLANG_APP="$APP" KLANG_LINGER_S=$LINGER_S exec tools/headless.sh tools/window-check.sh "$INSIDE"

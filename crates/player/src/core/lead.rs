@@ -78,7 +78,8 @@ impl Core {
         (lead.onset != Onset::Begun).then_some(lead.position_s)
     }
 
-    /// A seek before the lead has begun: it starts there, and only from there is it heard.
+    /// A seek in the lead ends the mix into it. Before it has begun: it starts there, and
+    /// only from there is it heard.
     pub(super) fn sought(&mut self, seconds: f64) {
         // A station is sought on its tape.
         if matches!(self.want, Want::Live) {
@@ -89,9 +90,13 @@ impl Core {
             self.end_way_back(&id);
         }
         self.mixed = None;
-        let Some(lead) = self.lead.as_mut().filter(|lead| lead.onset != Onset::Begun) else {
+        let Some(lead) = self.lead.as_mut() else {
             return;
         };
+        if lead.onset == Onset::Begun {
+            let id = lead.id.clone();
+            return self.leave_behind(&id);
+        }
         lead.position_s = seconds.max(0.0);
         self.begun.insert(lead.id.clone(), lead.position_s);
     }

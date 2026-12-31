@@ -223,6 +223,64 @@ class Migration(unittest.TestCase):
         self.assertIn("haptik and haptics", ran.stderr)
         self.assertEqual(settings.read_text(), old)
 
+    # A build from before 0.1, started once more, writes its own names beside the new ones.
+    def test_names_doubled_with_the_same_value_become_one(self):
+        new = (
+            "dsp:\n  preamp-db: -3.0\n  limiter:\n    ceiling-db: -1.0\n    release-ms: 80.0\n"
+            "  width: 1.0\nhaptics:\n  url: ''\n  prefs:\n    active: true\nnotify: true\n"
+        )
+        doubled = (
+            new.replace("  width", "    ceiling_db: -1.0\n    release_ms: 80.0\n  width")
+            .replace("haptics:", "  preamp_db: -3.0\nhaptics:")
+            + "haptik:\n  url: ''\n  prefs:\n    active: true\n"
+        )
+        settings = self.write("config/settings.yaml", doubled)
+
+        ran = self.run_script()
+
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(settings.read_text(), new)
+        self.assertEqual(self.run_script().stdout, "")
+
+    def test_a_deeper_name_that_differs_is_left(self):
+        old = "dsp:\n  preamp-db: -3.0\n  eq: {}\n  preamp_db: 0.0\n"
+        settings = self.write("config/settings.yaml", old)
+
+        ran = self.run_script()
+
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("preamp_db and preamp-db", ran.stderr)
+        self.assertEqual(settings.read_text(), old)
+
+    def test_a_gap_does_not_end_a_section(self):
+        for gap in ("\n", "# mine\n"):
+            section = "  url: ''\n" + gap + "  prefs:\n    active: {}\n"
+            on, off = section.format("true"), section.format("false")
+            settings = self.write("config/settings.yaml", f"haptics:\n{on}notify: true\n\nhaptik:\n{on}\n# end\n")
+
+            self.assertEqual(self.run_script().returncode, 0)
+            self.assertEqual(settings.read_text(), f"haptics:\n{on}notify: true\n\n\n# end\n")
+
+            old = f"haptics:\n{on}haptik:\n{off}"
+            settings.write_text(old)
+            self.assertEqual(self.run_script().returncode, 1)
+            self.assertEqual(settings.read_text(), old)
+
+    def test_a_comment_between_two_names_hides_no_double(self):
+        settings = self.write("config/settings.yaml", "dsp:\n  preamp-db: 1.0\n# mine\n  preamp_db: 1.0\n")
+
+        self.assertEqual(self.run_script().returncode, 0)
+
+        self.assertEqual(settings.read_text(), "dsp:\n  preamp-db: 1.0\n# mine\n")
+
+    def test_the_same_name_in_two_bands_is_no_double(self):
+        band = "    - kind: peak\n      {}: 2.0\n"
+        settings = self.write("config/settings.yaml", "eq:\n  bands:\n" + band.format("gain-db") + band.format("gain_db"))
+
+        self.assertEqual(self.run_script().returncode, 0)
+
+        self.assertEqual(settings.read_text(), "eq:\n  bands:\n" + band.format("gain-db") * 2)
+
     def test_the_windows_memory_moves_and_the_style_with_it(self):
         settings = self.write("config/settings.yaml", "haptik: {url: x}\ntheme:\n  accent: red\n")
         (self.root / "shrippen").mkdir()
