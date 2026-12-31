@@ -38,8 +38,7 @@ KEYS = {
         "surround_db surround_delay_ms lfe_hz lfe_db ceiling_db"
     ).split()
 }
-GERMAN, ENGLISH = "haptik", "haptics"
-KEYS[GERMAN] = ENGLISH
+KEYS["haptik"] = "haptics"
 
 # Why the DJ brought a song: now the word its mode has in the settings.
 REASONS = {"alike": "similar", "same-era": "same-time"}
@@ -118,9 +117,62 @@ def each_line(text, changes):
     return "\n".join(lines)
 
 
-def has_both(text):
-    """Whether the section has its old and its new name: klang could not read it renamed."""
-    return all(re.search(rf"^{name}:", text, re.MULTILINE) for name in (GERMAN, ENGLISH))
+def depth(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def speaks(line):
+    """Whether the line says something: not empty, not only a comment."""
+    return line.strip() != "" and not line.lstrip().startswith("#")
+
+
+def block(lines, at):
+    """The lines of the key at `at`: its own and what stands deeper below it. A gap or a
+    comment at the margin does not end it; those after its last line are not its own."""
+    end = at + 1
+    for below in range(at + 1, len(lines)):
+        if not speaks(lines[below]):
+            continue
+        if depth(lines[below]) <= depth(lines[at]):
+            break
+        end = below + 1
+    return range(at, end)
+
+
+def beside(lines, at, name):
+    """Where `name` stands in the same section as the key at `at`, or None."""
+    for way in (range(at - 1, -1, -1), range(at + 1, len(lines))):
+        for other in way:
+            if not speaks(lines[other]):
+                continue
+            if depth(lines[other]) < depth(lines[at]):
+                break
+            if depth(lines[other]) == depth(lines[at]) and lines[other].lstrip().startswith(name + ":"):
+                return other
+    return None
+
+
+def without_doubles(text):
+    """The settings with one of two names for the same text, and the pairs that differ.
+
+    A build from before 0.1, started again after the move, writes its names beside the new:
+
+        preamp-db: -3.0
+        preamp_db: -3.0     <- goes
+    """
+    lines = text.split("\n")
+    gone, differ = set(), []
+    for at, line in enumerate(lines):
+        name = line.strip().partition(":")[0]
+        other = beside(lines, at, KEYS[name]) if name in KEYS else None
+        if other is None:
+            continue
+        old, new = ([renamed_keys(lines[i]) for i in block(lines, start)] for start in (at, other))
+        if old == new:
+            gone.update(block(lines, at))
+        else:
+            differ.append((name, KEYS[name]))
+    return "\n".join(line for at, line in enumerate(lines) if at not in gone), differ
 
 
 def put(path, text):
@@ -145,7 +197,8 @@ def due(folders):
         except UnicodeDecodeError:
             print(f"{path}: not text, left as it is", file=sys.stderr)
             continue
-        new = each_line(text, changes)
+        single = without_doubles(text)[0] if name == SETTINGS else text
+        new = each_line(single, changes)
         if new != text:
             found.append((path, text, new))
     return found
@@ -207,8 +260,10 @@ def main():
         )
         return EXIT_LEFT
     for path, old, _ in found:
-        if path.name == SETTINGS and has_both(old):
-            print(f"{path}: has {GERMAN} and {ENGLISH}; remove one of them.", file=sys.stderr)
+        differ = without_doubles(old)[1] if path.name == SETTINGS else []
+        for before, after in differ:
+            print(f"{path}: has {before} and {after}, not the same; remove one of them.", file=sys.stderr)
+        if differ:
             return EXIT_LEFT
     for path, old, new in found:
         migrate(path, old, new)
