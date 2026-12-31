@@ -169,6 +169,7 @@ pub struct Status {
     pub begun: Arc<Vec<Begun>>,
     /// The queue the last put on replaced, while it can still come back.
     pub undo: Option<Arc<Undo>>,
+    /// The second of the song heard now.
     pub position_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,

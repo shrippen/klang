@@ -196,6 +196,17 @@ fn the_margin_grows_with_the_tempo() {
     assert!(on_bar(&run, 14.0), "{:?}", run.scene);
 }
 
+/// The bar ahead is heard later, but rendered already: a mix cannot begin on it.
+#[test]
+fn a_skip_waits_for_a_bar_not_rendered_yet() {
+    let mut run = known();
+    run.step(Input::Ahead(BAR_AHEAD_S - AT_S));
+
+    run.step(Input::Skip);
+
+    assert!(on_bar(&run, BAR_AHEAD_S + BAR_S), "{:?}", run.scene);
+}
+
 #[test]
 fn a_second_skip_goes_at_once() {
     let mut run = known();

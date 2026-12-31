@@ -128,7 +128,9 @@ pub(crate) enum Input {
     Skip,
     /// The bars asked for, for a skip on the beat.
     Beats(Found),
-    /// `position_s`: where the song playing is.
+    /// How far the engine has rendered past the second heard, in seconds of the song.
+    Ahead(f64),
+    /// `position_s`: where the song playing is heard.
     Back {
         position_s: f64,
     },
@@ -353,6 +355,8 @@ pub(crate) struct Core {
     /// How the wanted lead comes in, used when it is placed.
     how: Start,
     lead: Option<Lead>,
+    /// See [`Input::Ahead`].
+    ahead_s: f64,
     pick: Pick,
     /// How the lead came in by a transition, under its source id.
     mixed: Option<(String, Handover)>,
@@ -431,6 +435,7 @@ impl Core {
             want: Want::Nothing,
             how: Start::Cut,
             lead: None,
+            ahead_s: 0.0,
             pick: Pick::None,
             mixed: None,
             mix_began: None,
@@ -550,7 +555,7 @@ impl Core {
             | Input::NothingMore { .. }
             | Input::AlbumPair { .. }
             | Input::Beats(_)) => self.pick_fact(pick),
-            Input::Position { id, seconds } => self.position(id, seconds),
+            place @ (Input::Position { .. } | Input::Ahead(_)) => self.place_fact(place),
             station @ (Input::OnAir { .. } | Input::Found { .. } | Input::Tape { .. }) => {
                 self.air_fact(station)
             }

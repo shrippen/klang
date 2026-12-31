@@ -7,7 +7,8 @@ use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
 use super::{
-    Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Piece, Want,
+    Core, Effect, Input, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Piece,
+    Want,
 };
 use crate::Event;
 use crate::fetches::Unplayable;
@@ -346,7 +347,16 @@ impl Core {
         self.lead.is_none() && !fetching && !voices && !asking && !self.airing()
     }
 
-    pub(super) fn position(&mut self, id: String, seconds: f64) {
+    /// Where the engine stands in what it plays.
+    pub(super) fn place_fact(&mut self, fact: Input) {
+        match fact {
+            Input::Position { id, seconds } => self.position(id, seconds),
+            Input::Ahead(seconds) => self.ahead_s = seconds.max(0.0),
+            _ => {}
+        }
+    }
+
+    fn position(&mut self, id: String, seconds: f64) {
         if !self.names.contains_key(&id) {
             return;
         }

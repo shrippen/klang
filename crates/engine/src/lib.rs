@@ -136,7 +136,12 @@ pub enum Loss {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Status {
     pub playing: Option<String>,
+    /// The second of `playing` that is heard now: never before where it began or was
+    /// sought to, and never going back without a jump.
     pub position_s: f64,
+    /// The second the engine has rendered to, ahead of `position_s` by the way out: what
+    /// is planned into the song must lie past it.
+    pub rendered_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,
     pub queued: Option<String>,
@@ -331,16 +336,18 @@ impl Engine {
             rate,
             decoding: deck::Decoding::Inline,
         };
-        let mixer = mix::Mixer::new(opener, config.layout, &config, event_tx);
+        let mut mixer = mix::Mixer::new(opener, config.layout, &config, event_tx);
         // The status is whole from the start, as on the render thread.
         if let Ok(mut status) = status.lock() {
-            mixer.publish(&mut status);
+            mixer.publish(&mut status, 0);
         }
         let offline = offline::Offline {
             mixer,
             commands: command_rx,
             levels: level_tx,
             status: status.clone(),
+            #[cfg(test)]
+            latency: 0,
             #[cfg(test)]
             card: None,
         };
@@ -362,6 +369,16 @@ impl Engine {
         };
         let mut offline = offline.lock().ok()?;
         Some(offline.render(frames))
+    }
+
+    /// As if what is rendered were heard `frames` frames later, which an offline engine has
+    /// no device for.
+    #[cfg(test)]
+    fn set_latency(&self, frames: usize) {
+        let Drive::Offline(offline) = &self.drive else {
+            return;
+        };
+        offline.lock().unwrap().latency = frames;
     }
 
     /// As if the output moved to one at `rate`, which an offline engine has no device for.

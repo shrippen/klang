@@ -97,7 +97,7 @@ fn a_mix_whose_outgoing_track_ends_early_skips_nothing() {
 
     // B began on a block's first frame and played every frame of the 141 blocks since.
     let rendered = frames(1.5).div_ceil(crate::mix::BLOCK) * crate::mix::BLOCK;
-    let played = engine.status().position_s * f64::from(crate::testwav::RATE);
+    let played = engine.status().rendered_s * f64::from(crate::testwav::RATE);
     let off = (played - rendered as f64).abs();
     assert!(off < 1.0, "B is {off} frames off");
 }
