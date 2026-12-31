@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../eq.js" as Eq
 
 // "Find a profile": the yes to OPRA, the search, the preview and applying a profile.
 Item {
@@ -157,6 +158,28 @@ Item {
             verify(!line.visible)
         }
 
+        function test_opra_under_the_equalizer_is_a_button_the_keys_reach() {
+            var t = make({ opra: true, "eq-profile": "Example Audio Studio 400 · Anna Muster" })
+            var link = child(t, "eqProfileOpra")
+            verify(link.visible)
+            compare(link.text, "OPRA")
+            child(t, "eqSearch").forceActiveFocus()
+            for (var i = 0; i < 4 && !link.activeFocus; i++) {
+                keyClick(Qt.Key_Tab)
+            }
+            verify(link.activeFocus)
+            change(t, "eq-profile", "")
+            verify(!link.visible)
+        }
+
+        function test_kinds_left_out_are_said_in_words() {
+            var odd = { cut: 0, unknown: ["low_pass", "high_pass", "band_pass", "band_stop", "comb"] }
+            compare(Eq.leftOut(odd, false, true),
+                    "Nicht unterstützte Filterarten entfallen: Tiefpass, Hochpass, Bandpass, Kerbe, comb.")
+            compare(Eq.leftOut(odd, false, false),
+                    "Unsupported kinds of filter are left out: low pass, high pass, band pass, notch, comb.")
+        }
+
         function test_undo_brings_back_bands_preamp_and_the_name_before() {
             var t = make({ opra: true, "eq-profile": "Old · Carla" })
             open(t)
@@ -183,7 +206,7 @@ Item {
             pick(t)
             var note = child(t, "profileNote")
             verify(note.visible)
-            verify(note.text.indexOf("2") >= 0 && note.text.indexOf("low_pass") >= 0, note.text)
+            verify(note.text.indexOf("2") >= 0 && note.text.indexOf("low_pass") < 0, note.text)
             child(t, "profileApply").clicked()
             var changes = JSON.parse(made(t, "setSound")[0].args[1])
             compare(changes["dsp.eq.bands"][0]["gain-db"], 12)

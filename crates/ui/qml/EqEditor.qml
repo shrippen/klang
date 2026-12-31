@@ -332,6 +332,15 @@ ColumnLayout {
         text: editor.t("Profil: ", "Profile: ") + editor.profileName
             + editor.t(" · aus OPRA, CC BY-SA 4.0", " · from OPRA, CC BY-SA 4.0")
     }
+    // OPRA asks for a link to it beside a profile of its list.
+    KanteButton {
+        objectName: "eqProfileOpra"
+        size: KanteButton.Size.Small
+        visible: editor.profileName !== ""
+        text: "OPRA"
+        Accessible.name: editor.t("OPRA auf GitHub öffnen", "Open OPRA on GitHub")
+        onClicked: Qt.openUrlExternally(Eq.OPRA_URL)
+    }
 
     EqGraph {
         id: graph

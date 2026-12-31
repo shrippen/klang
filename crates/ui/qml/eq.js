@@ -156,6 +156,21 @@ function named(hit, profile) {
     return profile.details === "" ? of : of + " (" + profile.details + ")"
 }
 
+// The kinds OPRA has beyond klang's profiles; another one is named as it came.
+var LEFT_KINDS = {
+    "low_pass": { de: "Tiefpass", en: "low pass" },
+    "high_pass": { de: "Hochpass", en: "high pass" },
+    "band_pass": { de: "Bandpass", en: "band pass" },
+    "band_stop": { de: "Kerbe", en: "notch" }
+}
+
+function leftKind(kind, de) {
+    if (!LEFT_KINDS.hasOwnProperty(kind)) {
+        return kind
+    }
+    return de ? LEFT_KINDS[kind].de : LEFT_KINDS[kind].en
+}
+
 /** What of a found profile ({cut, unknown}) the equalizer does not take; "" for all of it. */
 function leftOut(profile, limited, de) {
     var parts = []
@@ -165,7 +180,7 @@ function leftOut(profile, limited, de) {
     }
     if (profile.unknown.length > 0) {
         parts.push((de ? "Nicht unterstützte Filterarten entfallen: " : "Unsupported kinds of filter are left out: ")
-                   + profile.unknown.join(", ") + ".")
+                   + profile.unknown.map(function (kind) { return leftKind(kind, de) }).join(", ") + ".")
     }
     if (limited) {
         parts.push(de ? "Werte außerhalb der Grenzen wurden begrenzt." : "Values beyond the limits were limited.")

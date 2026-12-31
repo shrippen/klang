@@ -567,7 +567,7 @@ taken (as from a profile file), the first 10 (OPRA lists them by weight), and th
 Applying one is a `setSound` with `dsp.eq.bands`, `dsp.preamp-db`, `dsp.eq.enabled` and
 `eq-profile`, the name ("Vendor Model · Author (details)"), kept per device and dropped by any
 change of bands or preamp that does not name one; "Undo" brings it back. The window shows
-OPRA, its licence (CC BY-SA 4.0) and the author beside the list and under the equalizer. The
+OPRA, its licence (CC BY-SA 4.0) and the author beside the list and under the equalizer, each with a button to OPRA on GitHub. The
 demo answers with the client's invented headphones. Tests: `klang-opra`, `headphones/tests.rs`,
 `core/tests/headphones.rs`, `tst_eq_opra.qml`.
 
