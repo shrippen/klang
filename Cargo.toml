@@ -62,3 +62,11 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package."tract-linalg"]
 opt-level = 3
+
+# Only for tools/modes-check.sh, which needs to know whether a mode loads: rebuilt in less time
+# than `release`. No package comes from it, and nothing is measured with it.
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 256
+incremental = true

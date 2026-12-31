@@ -409,7 +409,7 @@ fn the_style_is_a_word_and_stays_as_written() {
     assert!(text.contains("accent: red"), "{text}");
 }
 
-// The key as `docs/PLAYER.md` names it.
+// The key as `docs/player/globe.md` names it.
 #[test]
 fn the_yes_to_radio_browser_is_read_from_the_file() {
     let (_dir, file) = file();
