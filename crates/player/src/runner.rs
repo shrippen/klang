@@ -22,7 +22,7 @@ use klang_navidrome::{Scrobble, Song};
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wanted, Wish, find_song};
+use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -46,7 +46,6 @@ mod reopen;
 mod report;
 mod sync;
 
-use bars::BarsJob;
 use device::Devices;
 use next::NextJob;
 use openings::Openings;
@@ -303,16 +302,6 @@ impl Runner {
         Flow::Go
     }
 
-    /// A wish that goes to the core as it is; a skip onto the beat counts from where the
-    /// song is now.
-    fn wish(&mut self, input: Input) {
-        if matches!(input, Input::Skip) {
-            let engine = self.parts.engine.status();
-            self.heard_at(&engine);
-        }
-        self.step(input);
-    }
-
     fn transport(&mut self, wanted: Transport) {
         match wanted {
             Transport::Pause => self.pause(),
@@ -547,17 +536,6 @@ impl Runner {
         };
         self.latest.store(ask, Ordering::Release);
         self.pool.run(move || job.run());
-    }
-
-    /// The bars a skip on the beat needs.
-    fn analyse(&self, wanted: Wanted) {
-        let job = BarsJob {
-            library: self.parts.library.clone(),
-            mixer: self.mixer.clone(),
-            facts: self.facts.0.clone(),
-            latest: self.latest_grid.clone(),
-        };
-        job.queue(&self.bars, wanted);
     }
 
     /// The DJ's songs for `wish`; none if the servers give none.

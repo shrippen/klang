@@ -5,21 +5,45 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crossbeam_channel::Sender;
 
+use super::Runner;
 use crate::core::{Found, Input, Wanted};
 use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::Pool;
 
-pub(super) struct BarsJob {
-    pub(super) library: Library,
-    pub(super) mixer: Arc<Mixer>,
-    pub(super) facts: Sender<Input>,
+impl Runner {
+    /// A wish that goes to the core as it is; a skip onto the beat counts from where the
+    /// song is now.
+    pub(super) fn wish(&mut self, input: Input) {
+        if matches!(input, Input::Skip) {
+            let engine = self.parts.engine.status();
+            self.heard_at(&engine);
+        }
+        self.step(input);
+    }
+
+    /// The bars a skip on the beat needs.
+    pub(super) fn analyse(&self, wanted: Wanted) {
+        let job = BarsJob {
+            library: self.parts.library.clone(),
+            mixer: self.mixer.clone(),
+            facts: self.facts.0.clone(),
+            latest: self.latest_grid.clone(),
+        };
+        job.queue(&self.bars, wanted);
+    }
+}
+
+struct BarsJob {
+    library: Library,
+    mixer: Arc<Mixer>,
+    facts: Sender<Input>,
     /// Counts the grids asked for: a song left meanwhile is not analysed.
-    pub(super) latest: Arc<AtomicU64>,
+    latest: Arc<AtomicU64>,
 }
 
 impl BarsJob {
-    pub(super) fn queue(self, pool: &Pool, wanted: Wanted) {
+    fn queue(self, pool: &Pool, wanted: Wanted) {
         let turn = match wanted {
             Wanted::Grid(_) => self.latest.fetch_add(1, Ordering::AcqRel) + 1,
             Wanted::Head(..) => 0,

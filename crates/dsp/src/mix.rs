@@ -202,66 +202,9 @@ impl Plan {
         self.outgoing.at(self.pos(t))
     }
 
-    /// The incoming deck at `t` seconds into the transition, as [`Plan::outgoing_at`], but
-    /// for its speed where that curve is longer than the others.
+    /// The incoming deck at `t` seconds into the transition, as [`Plan::outgoing_at`].
     pub fn incoming_at(&self, t: f64) -> DeckState {
-        let state = self.incoming.at(self.pos(t));
-        if t <= self.length || !self.glides() {
-            return state;
-        }
-        DeckState {
-            speed: self.incoming.at(t / self.step).speed,
-            ..state
-        }
-    }
-
-    /// Whether the incoming deck's speed goes on after the mix (its tempo gliding back).
-    pub fn glides(&self) -> bool {
-        self.incoming.speed.len() > self.incoming.volume.len()
-    }
-
-    /// Seconds into the transition the incoming deck follows the plan: the mix, or as long
-    /// as its speed goes on.
-    pub fn incoming_end(&self) -> f64 {
-        match self.glides() {
-            true => (self.incoming.speed.len() - 1) as f64 * self.step,
-            false => self.length,
-        }
-    }
-
-    /// The second of the incoming track heard `t` seconds into the transition.
-    pub fn incoming_second(&self, t: f64) -> f64 {
-        let speed = |t: f64| f64::from(self.incoming_at(t).speed);
-        let whole = (t / self.step).floor().max(0.0) as usize;
-        let mut second = self.entry;
-        for index in 0..whole {
-            let from = index as f64 * self.step;
-            second += (speed(from) + speed(from + self.step)) / 2.0 * self.step;
-        }
-        let from = whole as f64 * self.step;
-        second + (speed(from) + speed(t)) / 2.0 * (t - from)
-    }
-
-    /// When the second `second` of the incoming track is heard: the reverse of
-    /// [`Plan::incoming_second`].
-    pub fn incoming_time(&self, second: f64) -> f64 {
-        let speed = |t: f64| f64::from(self.incoming_at(t).speed);
-        if second <= self.entry {
-            return (second - self.entry) / speed(0.0);
-        }
-
-        // One walk over the curve, straight within a step.
-        let end = self.incoming_end();
-        let (mut from, mut played) = (0.0, self.entry);
-        while from < end {
-            let to = (from + self.step).min(end);
-            let next = played + (speed(from) + speed(to)) / 2.0 * (to - from);
-            if next >= second {
-                return from + (to - from) * (second - played) / (next - played);
-            }
-            (from, played) = (to, next);
-        }
-        end + (second - played) / speed(end)
+        self.incoming.at(self.pos(t))
     }
 
     /// Whether every curve has the same length and covers `length` at `step`, and
@@ -276,12 +219,7 @@ impl Plan {
         if !timing {
             return false;
         }
-        // The incoming speed may go on after the mix: see `glides`.
-        let incoming = DeckCurves {
-            speed: self.incoming.volume.clone(),
-            ..self.incoming.clone()
-        };
-        let mut lens = self.outgoing.lens().chain(incoming.lens());
+        let mut lens = self.outgoing.lens().chain(self.incoming.lens());
         let Some(first) = lens.next() else {
             return false;
         };
@@ -289,7 +227,6 @@ impl Plan {
         covers
             && first > 0
             && lens.all(|n| n == first)
-            && self.incoming.speed.len() >= first
             && self.outgoing.all_finite()
             && self.incoming.all_finite()
     }
@@ -424,23 +361,6 @@ mod tests {
         let mut slow = Plan::crossfade(10.0, 4.0);
         slow.length = 20.0;
         assert!(!slow.is_whole());
-    }
-
-    /// A speed curve longer than the mix: 2 s of 0.9 after 1 s of mix.
-    #[test]
-    fn a_longer_speed_curve_counts_after_the_mix_only_for_the_speed() {
-        let mut plan = Plan::crossfade(10.0, 1.0);
-        plan.entry = 4.0;
-        plan.incoming.speed = vec![0.9; 61];
-
-        assert!(plan.is_whole() && plan.glides());
-        assert!((plan.incoming_end() - 3.0).abs() < 1e-9);
-        let after = plan.incoming_at(2.0);
-        assert_eq!((after.speed, after.volume), (0.9, 1.0));
-        assert_eq!(plan.outgoing_at(2.0).speed, 1.0);
-        assert!((plan.incoming_second(2.0) - 5.8).abs() < 1e-6);
-        assert!((plan.incoming_time(5.8) - 2.0).abs() < 1e-6);
-        assert!((plan.incoming_time(3.1) + 1.0).abs() < 1e-6);
     }
 
     #[test]

@@ -8,13 +8,12 @@
 //!  skip ──── margin ────│ bar            a short plan from that bar on; called off (pause,
 //!  lead  ───────────────┊▆▆▅▃▁           seek) the next song comes as it would have
 //!  next                 ┊▁▃▅▆▇██
-//!  tempo of next           lead's ‾‾‾╲___ its own: it glides back after the mix
+//!  tempo of next           lead's ‾‾‾╲___ its own: its way back after the mix
 //! ```
 
 use std::path::PathBuf;
 
-use klang_dsp::Plan;
-use klang_engine::{Ramp, Side};
+use klang_dsp::{Plan, WayBack};
 use klang_navidrome::Song;
 use klang_smartmix::{EndBeats, SongBeats};
 
@@ -138,7 +137,7 @@ impl Core {
 
     /// The next song waits for the next bar of the one playing; false where it cannot.
     pub(super) fn skip_on_beat(&mut self) -> bool {
-        let Some(plan) = self.beat_plan() else {
+        let Some((plan, back)) = self.beat_plan() else {
             return false;
         };
         let Pick::Ready(next) = &mut self.pick else {
@@ -146,7 +145,7 @@ impl Core {
         };
         self.beats.waiting = Some(Waiting {
             id: next.id.clone(),
-            transition: std::mem::replace(&mut next.transition, Transition::Plan(plan)),
+            transition: std::mem::replace(&mut next.transition, Transition::OnBeat(plan, back)),
             made: std::mem::replace(&mut next.made, Made::Here),
         });
         self.queue_next();
@@ -175,48 +174,41 @@ impl Core {
     }
 
     /// The mix from the next bar on.
-    fn beat_plan(&self) -> Option<Plan> {
+    fn beat_plan(&self) -> Option<(Plan, Option<WayBack>)> {
         let style = self.tuning.skip?;
         let (lead, next) = self.skippable()?;
         let grid = answered(&self.beats.grid, &lead.song.id)?;
         let head = answered(&self.beats.head, &next.song.id)?;
         let tempo = self.tempo().unwrap_or(Tempo::NORMAL);
         let from_s = lead.position_s + MARGIN_S * tempo.ratio();
-        // Its bars as heard: itself still gliding back, it is not at its own tempo.
-        let glide = self.glide(&lead.id);
-        let heard_at = |second| glide.map_or(second, |glide| glide.incoming_time(second));
-        let plan = klang_smartmix::plan_from(grid, from_s, head, &style, heard_at).ok()?;
-        let back_s = plan.incoming_second(plan.incoming_end());
-        let room = back_s <= f64::from(next.song.duration_s) - END_ROOM_S;
-        (!plan.glides() || room).then_some(plan)
+        // Its bars as heard: on its own way back, it is not at its own tempo.
+        let under = self.way_back(&lead.id);
+        let heard_at = |second| match under {
+            Some((entry, back)) => back.time_of(second - entry),
+            None => second,
+        };
+        let (plan, back) = klang_smartmix::plan_from(grid, from_s, head, &style, heard_at).ok()?;
+        let back_s = back.map(|back| plan.entry + back.played(back.end_s()));
+        let room = f64::from(next.song.duration_s) - END_ROOM_S;
+        back_s.is_none_or(|s| s <= room).then_some((plan, back))
     }
 
-    /// What of the source `id`'s ramps still moves its tempo.
-    pub(super) fn glide_ramps(&self, id: &str) -> Vec<Ramp> {
-        let sounding = self.scene.iter().filter(|source| source.id == id);
-        let ramps = sounding.flat_map(|source| &source.ramps);
-        ramps.filter(|ramp| ramp.plan.glides()).cloned().collect()
-    }
-
-    /// The plan by whose tempo the source `id` glides back to its own.
-    pub(super) fn glide(&self, id: &str) -> Option<&Plan> {
+    /// The way back of the source `id` to its own tempo, and the second of its song it began at.
+    pub(super) fn way_back(&self, id: &str) -> Option<(f64, WayBack)> {
         let source = self.scene.iter().find(|source| source.id == id)?;
-        let mut ramps = source.ramps.iter();
-        let ramp = ramps.find(|ramp| ramp.side == Side::Incoming && ramp.plan.glides())?;
-        Some(&ramp.plan)
+        Some((source.start_s, source.way_back?))
     }
 
     /// The second of the source `id` at which its tempo is its own again.
     pub(super) fn back_at(&self, id: &str) -> Option<f64> {
-        let glide = self.glide(id)?;
-        Some(glide.incoming_second(glide.incoming_end()))
+        let (entry, back) = self.way_back(id)?;
+        Some(entry + back.played(back.end_s()))
     }
 
-    /// The glide of the source `id` is over, or the music jumps and the engine drops it:
-    /// so does the scene.
-    pub(super) fn end_glide(&mut self, id: &str) {
+    /// The music jumps: from there it is at its own tempo.
+    pub(super) fn end_way_back(&mut self, id: &str) {
         for source in self.scene.iter_mut().filter(|source| source.id == id) {
-            source.ramps.retain(|ramp| !ramp.plan.glides());
+            source.way_back = None;
         }
     }
 

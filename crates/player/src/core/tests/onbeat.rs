@@ -18,6 +18,7 @@ use crate::settings::Dj;
 
 #[cfg(feature = "demo")]
 mod heard;
+mod way_back;
 
 const BAR_S: f64 = 2.0;
 const B_FIRST_S: f64 = 0.5;
@@ -439,14 +440,14 @@ fn gliding() -> (Run, String) {
     (run, b)
 }
 
-fn glides(source: &Source) -> bool {
-    source.ramps.iter().any(|ramp| ramp.plan.glides())
+fn on_way_back(source: &Source) -> bool {
+    source.way_back.is_some()
 }
 
 #[test]
-fn the_glide_outlives_the_mix_and_a_seek_ends_it() {
+fn the_way_back_outlives_the_mix_and_a_seek_ends_it() {
     let (mut run, b) = gliding();
-    assert!(glides(&run.core.scene[0]), "{:?}", run.core.scene);
+    assert!(on_way_back(&run.core.scene[0]), "{:?}", run.core.scene);
     let mixed = run.core.mixed().expect("how b came in");
     let (first, last) = (mixed.path[0], mixed.path[mixed.path.len() - 1]);
     // The path goes on with b's glide; "a" stays where the mix left it.
@@ -455,29 +456,36 @@ fn the_glide_outlives_the_mix_and_a_seek_ends_it() {
 
     run.step(Input::Sought(30.0));
 
-    assert!(!run.core.scene.iter().any(|s| s.id == b && glides(s)));
+    assert!(!run.core.scene.iter().any(|s| s.id == b && on_way_back(s)));
 }
 
 /// The next one comes in at what is heard, not at the own tempo of the song gliding.
 #[test]
-fn a_skip_during_the_glide_starts_at_the_tempo_heard() {
+fn a_skip_on_the_way_back_starts_at_the_tempo_heard() {
     let (mut run, b) = gliding();
-    let heard = f64::from(run.core.scene[0].ramps[0].plan.incoming_at(6.0).speed);
+    let way = run.core.scene[0].way_back.expect("on its way");
     run.picked("c", Transition::Gapless);
     run.step(Input::Beats(Found::Grid("b".into(), Some(grid(1.9, 100)))));
     run.step(Input::Beats(Found::Head("c".into(), Some(head(1.9)))));
     // 6 s heard since b began: at about 1.9 s a bar of 2 s.
-    let at = run.core.scene[0].ramps[0].plan.incoming_second(5.0);
+    let at = run.core.scene[0].start_s + way.played(5.0);
     run.step(Input::Position { id: b, seconds: at });
 
     run.step(Input::Skip);
 
     assert!(run.core.skip_waits(), "{:?}", run.scene);
     let c = source(&run, "c");
-    let speed = f64::from(c.ramps[0].plan.incoming.speed[0]);
-    assert!((speed - heard).abs() < 0.005, "{speed} and {heard}");
+    let Begin::At { at_s, .. } = c.begin else {
+        panic!("{:?}", c.begin);
+    };
+    // What "b" is heard at on average while "c" comes in.
+    let begun = way.time_of(at_s - run.core.scene[0].start_s);
+    let length = c.ramps[0].plan.length;
+    let heard = (way.played(begun + length) - way.played(begun)) / length;
+    let speed = f64::from(c.way_back.expect("its way").from);
+    assert!((speed - heard).abs() < 0.001, "{speed} and {heard}");
     assert!(speed < 0.97, "{speed}");
-    assert!(glides(&source(&run, "b")));
+    assert!(on_way_back(&source(&run, "b")));
 }
 
 /// Stop, the DJ, smart mix off: none leaves a skip waiting, or loses it.
@@ -550,20 +558,18 @@ fn without_an_output_nothing_waits() {
     assert!(on_bar(&run, BAR_AHEAD_S), "{:?}", run.scene);
 }
 
-/// Over every ramp, as heard: nothing jumps from one step of a curve to the next.
+/// As heard: no plan changes a tempo, and the way back has no step.
 fn assert_even(source: &Source) {
     for ramp in &source.ramps {
-        let speeds = match ramp.side {
-            Side::Outgoing => &ramp.plan.outgoing.speed,
-            Side::Incoming => &ramp.plan.incoming.speed,
-        };
-        // The song going out keeps what it has.
-        if ramp.side == Side::Outgoing {
-            assert!(speeds.iter().all(|&s| s == 1.0), "{speeds:?}");
-        }
-        let even = speeds.windows(2).all(|w| (w[1] - w[0]).abs() < 0.001);
-        assert!(even, "{speeds:?}");
+        let curves = [&ramp.plan.outgoing.speed, &ramp.plan.incoming.speed];
+        assert!(curves.into_iter().flatten().all(|&speed| speed == 1.0));
     }
+    let way = source.way_back.expect("a way back");
+    let even = (0..1000).all(|i| {
+        let t = f64::from(i) * 0.05;
+        (way.speed(t + 0.05) - way.speed(t)).abs() < 0.001
+    });
+    assert!(even, "{way:?}");
 }
 
 #[test]
@@ -572,7 +578,8 @@ fn no_tempo_jumps_over_two_skips() {
     run.picked("c", Transition::Gapless);
     run.step(Input::Beats(Found::Grid("b".into(), Some(grid(1.9, 100)))));
     run.step(Input::Beats(Found::Head("c".into(), Some(head(1.9)))));
-    let at = run.core.scene[0].ramps[0].plan.incoming_second(5.0);
+    let first = &run.core.scene[0];
+    let at = first.start_s + first.way_back.expect("on its way").played(5.0);
     run.step(Input::Position { id: b, seconds: at });
 
     run.step(Input::Skip);
@@ -614,11 +621,12 @@ fn the_dj_off_passes_the_skip_on() {
     assert!(!set.run.core.skip_waits());
 }
 
-/// The second of "b" at which its glide from `gliding` is over.
+/// The second of "b" at which its way back from `gliding` is over.
 fn back_s(run: &Run, b: &str) -> f64 {
     let scene = run.core.scene.iter().find(|source| source.id == b);
-    let plan = &scene.expect("b").ramps[0].plan;
-    plan.incoming_second(plan.incoming_end())
+    let source = scene.expect("b");
+    let way = source.way_back.expect("on its way");
+    source.start_s + way.played(way.end_s())
 }
 
 /// A plan of `length` out of "b" from its second `start`, its speed `speed`.
@@ -627,24 +635,6 @@ fn end_mix(start: f64, length: f64, speed: f32) -> Transition {
     plan.start = start;
     plan.outgoing.speed.fill(speed);
     Transition::Plan(plan)
-}
-
-#[test]
-fn the_glide_is_forgotten_once_the_song_is_past_it() {
-    let (mut run, b) = gliding();
-    let back = back_s(&run, &b);
-
-    run.step(Input::Position {
-        id: b.clone(),
-        seconds: back - 1.0,
-    });
-    assert!(glides(&run.core.scene[0]), "still on its way");
-    run.step(Input::Position {
-        id: b,
-        seconds: back + 0.1,
-    });
-
-    assert!(!glides(&run.core.scene[0]), "{:?}", run.core.scene);
 }
 
 /// An end mix never overlaps the way back: it would lie off the beat.
@@ -719,5 +709,5 @@ fn a_mode_taking_the_song_over_keeps_the_glide() {
 
     let part = source(&run, "b");
     assert_eq!(part.id, b);
-    assert!(glides(&part), "{:?}", part.ramps);
+    assert!(on_way_back(&part), "{:?}", part.ramps);
 }

@@ -170,7 +170,9 @@ impl Core {
         self.how = match (&next.transition, voices) {
             (_, false) => Start::Cut,
             (Transition::Crossfade(seconds), true) => Start::Fade(*seconds),
-            (Transition::Plan(plan), true) => Start::Fade(plan.length),
+            (Transition::Plan(plan) | Transition::OnBeat(plan, _), true) => {
+                Start::Fade(plan.length)
+            }
             (Transition::Gapless, true) => Start::Fade(GAPLESS_FADE_S),
         };
         self.advance(&next);
@@ -196,10 +198,15 @@ impl Core {
         }
         let (lead_id, next_id) = (lead.id.clone(), next.id.clone());
         let (begin, plan, start_s) = next.transition.follow(&lead_id);
+        let back = match next.transition {
+            Transition::OnBeat(_, back) => back,
+            _ => None,
+        };
         let (song, path) = (next.song.clone(), next.path.clone());
         let mut source = self.source(&next_id, &Piece::Song(song), &path);
         source.begin = begin;
         source.start_s = start_s;
+        source.way_back = back;
 
         self.scene.retain(|source| source.id != next_id);
         let mut lead = self.scene.iter_mut().find(|source| source.id == lead_id);

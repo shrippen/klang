@@ -11,7 +11,6 @@
 
 mod analysis;
 mod beat;
-mod glide;
 mod grid;
 mod key;
 mod onbeat;
@@ -19,6 +18,7 @@ mod phrase;
 mod plan;
 mod record;
 mod style;
+mod way_back;
 
 use std::fmt;
 

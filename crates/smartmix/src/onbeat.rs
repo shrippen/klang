@@ -7,15 +7,15 @@
 //! B's bars            |    |    |    |   |   |  its tempo, after: back to its own
 //! ```
 
-use klang_dsp::Plan;
+use klang_dsp::{Plan, WayBack};
 
 use crate::Refusal;
 use crate::analysis::SongBeats;
-use crate::glide::glide_back;
 use crate::grid;
 use crate::plan;
 use crate::record::EndBeats;
 use crate::style::Style;
+use crate::way_back::way_back;
 
 /// Bars the mix lasts: the person asked to move on.
 const MIX_BARS: usize = 2;
@@ -56,7 +56,7 @@ pub fn plan_from(
     head_b: &EndBeats,
     style: &Style,
     heard_at: impl Fn(f64) -> f64,
-) -> Result<Plan, Refusal> {
+) -> Result<(Plan, Option<WayBack>), Refusal> {
     let first = song.downbeats.partition_point(|&at| at < from_s);
     let tail = steadied(song, first).ok_or(Refusal::NoFit)?;
     let bar = tail.downbeats[1] - tail.downbeats[0];
@@ -67,9 +67,9 @@ pub fn plan_from(
     let a: Vec<f64> = tail.downbeats.iter().map(|&at| heard_at(at)).collect();
     let b = grid::steady(head_b);
     let b = b.get(..a.len()).ok_or(Refusal::NoFit)?;
-    let mut plan = plan::onto(&a, b, tail.downbeats[0], style).ok_or(Refusal::NoFit)?;
-    glide_back(&mut plan, a[MIX_BARS] - a[MIX_BARS - 1]);
-    Ok(plan)
+    let (plan, speed) = plan::onto(&a, b, tail.downbeats[0], style).ok_or(Refusal::NoFit)?;
+    let back = way_back(speed, plan.length, a[MIX_BARS] - a[MIX_BARS - 1]);
+    Ok((plan, back))
 }
 
 #[cfg(test)]
@@ -97,7 +97,8 @@ mod tests {
 
     #[test]
     fn the_mix_starts_on_the_next_bar_and_b_on_its_first() {
-        let plan = plan_from(&song(40), 10.3, &head(), &Style::default(), |at| at).expect("a plan");
+        let (plan, _) =
+            plan_from(&song(40), 10.3, &head(), &Style::default(), |at| at).expect("a plan");
 
         assert!((plan.start - 12.).abs() < 1e-9, "{}", plan.start);
         assert!((plan.entry - 0.5).abs() < 1e-9, "{}", plan.entry);
@@ -112,21 +113,23 @@ mod tests {
             ..head()
         };
 
-        let plan = plan_from(&song(40), 10.3, &faster, &Style::default(), |at| at).expect("a plan");
+        let (plan, back) =
+            plan_from(&song(40), 10.3, &faster, &Style::default(), |at| at).expect("a plan");
 
         assert!(plan.outgoing.speed.iter().all(|&speed| speed == 1.));
         // 1.9 s bars played as long as 2 s ones.
-        assert!((plan.incoming.speed[0] - 0.95).abs() < 1e-5);
+        assert!(plan.incoming.speed.iter().all(|&speed| speed == 1.));
+        assert!((back.expect("a way back").from - 0.95).abs() < 1e-5);
         assert!((plan.length - 2. * BAR_S).abs() < 1e-9);
     }
 
     /// A itself still gliding, 5 % fast: B comes in at what is heard.
     #[test]
     fn b_comes_in_at_the_tempo_a_is_heard_at() {
-        let plan =
+        let (plan, back) =
             plan_from(&song(40), 10.3, &head(), &Style::default(), |at| at / 1.05).expect("a plan");
 
-        assert!((plan.incoming.speed[0] - 1.05).abs() < 1e-5);
+        assert!((back.expect("a way back").from - 1.05).abs() < 1e-5);
         assert!((plan.length - 2. * BAR_S / 1.05).abs() < 1e-9);
     }
 
@@ -137,7 +140,8 @@ mod tests {
             *at += 0.03 * (i as f64 * 1.7).sin();
         }
 
-        let plan = plan_from(&jittery, 10.3, &head(), &Style::default(), |at| at).expect("a plan");
+        let (plan, _) =
+            plan_from(&jittery, 10.3, &head(), &Style::default(), |at| at).expect("a plan");
 
         assert!((plan.start - 12.).abs() < 0.02, "{}", plan.start);
     }

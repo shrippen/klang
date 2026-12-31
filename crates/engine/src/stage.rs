@@ -488,7 +488,7 @@ impl Stage {
         for (index, live) in self.lives.iter_mut().enumerate() {
             let over: Vec<(usize, Side)> = live
                 .running(clock, rate)
-                .filter(|(_, ramp, t)| *t >= ramp_end(ramp))
+                .filter(|(_, ramp, t)| *t >= ramp.plan.length)
                 .map(|(at, ramp, _)| (at, ramp.side))
                 .collect();
             for (at, side) in over.into_iter().rev() {
@@ -584,7 +584,7 @@ impl Stage {
         let (clock, rate) = (self.clock, self.opener.rate);
         self.lives.iter().find_map(|live| {
             live.running(clock, rate)
-                .find(|(_, ramp, t)| ramp.side == Side::Incoming && *t < ramp.plan.length)
+                .find(|(_, ramp, _)| ramp.side == Side::Incoming)
                 .map(|(_, ramp, t)| (t / ramp.plan.length.max(f64::EPSILON)) as f32)
         })
     }
@@ -628,6 +628,8 @@ impl Stage {
             return;
         };
         live.reopen(opener, seconds);
+        // The music jumps: from here it is at its own tempo.
+        live.source.way_back = None;
         let running: Vec<usize> = live.running(clock, rate).map(|(at, ..)| at).collect();
         for at in running.into_iter().rev() {
             live.source.ramps.remove(at);
@@ -639,15 +641,6 @@ impl Stage {
     /// Ends everything at once, saying nothing: something else begins right away.
     pub(crate) fn cut(&mut self) {
         self.lives.clear();
-    }
-}
-
-/// Seconds into its plan a ramp is over: an incoming one whose tempo glides back runs
-/// on after the mix.
-fn ramp_end(ramp: &Ramp) -> f64 {
-    match ramp.side {
-        Side::Outgoing => ramp.plan.length,
-        Side::Incoming => ramp.plan.incoming_end(),
     }
 }
 

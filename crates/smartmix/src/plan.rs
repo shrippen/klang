@@ -289,9 +289,10 @@ fn curves(mix: &Mix, style: &Style) -> Plan {
     }
 }
 
-/// A mix out of A at its own tempo: B comes in at it, its bars on A's. `a` are the seconds
-/// A's bar lines are heard, `b` B's downbeats, as many; `start` is A's second of the first.
-pub fn onto(a: &[f64], b: &[f64], start: f64, style: &Style) -> Option<Plan> {
+/// A mix out of A at its own tempo, B's bars on A's: the plan, and the speed B plays at to
+/// keep them there. `a` are the seconds A's bar lines are heard, `b` B's downbeats, as many;
+/// `start` is A's second of the first.
+pub fn onto(a: &[f64], b: &[f64], start: f64, style: &Style) -> Option<(Plan, f64)> {
     let mut speeds: Vec<f64> = Vec::with_capacity(a.len());
     for (a_bar, b_bar) in a.windows(2).zip(b.windows(2)) {
         // B's speed: its bar played in the time of A's.
@@ -302,6 +303,9 @@ pub fn onto(a: &[f64], b: &[f64], start: f64, style: &Style) -> Option<Plan> {
         }
         speeds.push(speed);
     }
+    // One speed over the mix: the bars differ by far less than is heard apart.
+    let bars = speeds.len();
+    let speed = (b[bars] - b[0]) / (a[bars] - a[0]);
 
     let mix = Mix {
         start,
@@ -312,26 +316,7 @@ pub fn onto(a: &[f64], b: &[f64], start: f64, style: &Style) -> Option<Plan> {
     };
     let mut plan = curves(&mix, style);
     plan.outgoing.speed.fill(1.);
-    plan.incoming.speed = (0..plan.outgoing.speed.len())
-        .map(|i| even_speed(&mix, i as f64 * STEP) as f32)
-        .collect();
-    Some(plan)
-}
-
-/// B's speed at output time `t` without a step on a bar line: each bar's own at its middle,
-/// straight from one middle to the next. A bar stays where it was to a few milliseconds.
-fn even_speed(mix: &Mix, t: f64) -> f64 {
-    let middle = |k: usize| (mix.edges[k] + mix.edges[k + 1]) / 2.;
-    let after = (0..mix.bars()).find(|&k| middle(k) > t);
-    let Some(after) = after else {
-        return mix.speeds[mix.bars() - 1];
-    };
-    if after == 0 {
-        return mix.speeds[0];
-    }
-
-    let share = (t - middle(after - 1)) / (middle(after) - middle(after - 1));
-    mix.speeds[after - 1] + (mix.speeds[after] - mix.speeds[after - 1]) * share
+    Some((plan, speed))
 }
 
 #[cfg(test)]

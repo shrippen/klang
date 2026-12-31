@@ -5,7 +5,7 @@
 //!  B        └─ bent ━━━━┷━━━ 1 ━━━  (plays on as it is once its curve is 1)
 //! ```
 
-use klang_dsp::{DeckCurves, Plan};
+use klang_dsp::{DeckCurves, Plan, WayBack};
 
 use std::time::Duration;
 
@@ -640,12 +640,18 @@ fn a_song_keeps_its_pitch_all_the_way_back() {
     let dir = tempfile::tempdir().unwrap();
     let a = tone_at(dir.path(), "a", 8, A_HZ);
     let b = tone_at(dir.path(), "b", 20, B_HZ);
-    let glide = |t: f64| 1.06 - 0.06 * ((t - 1.0) / 8.0).clamp(0.0, 1.0);
-    let mut plan = plan((1.0, 0.0, 1.0), |_| 1.0, glide);
-    plan.incoming.speed = deck(9.0, 1.0, glide).speed;
+    let back = WayBack {
+        from: 1.06,
+        begin_s: 1.0,
+        length_s: 8.0,
+        ease_s: 1.0,
+    };
+    let mixed = plan((1.0, 0.0, 1.0), |_| 1.0, |_| 1.0);
 
     let engine = engine();
-    mixing(&engine, &a, &b, plan);
+    let mut lineup = mixing(&engine, &a, &b, mixed);
+    lineup.last_mut().expect("b").way_back = Some(back);
+    sing(&engine, lineup, 0.0);
     let out = render(&engine, 12.0);
 
     // A is gone at 2 s, B is back at its own tempo at 10 s.

@@ -173,10 +173,7 @@ impl Core {
         for source in &mut self.scene {
             source
                 .ramps
-                // A tempo gliding back goes on after its mix.
-                .retain(|ramp| {
-                    ramp.side != Side::Incoming || ramp.clock != clock || ramp.plan.glides()
-                });
+                .retain(|ramp| ramp.side != Side::Incoming || ramp.clock != clock);
         }
     }
 
@@ -328,9 +325,6 @@ impl Core {
         }
         if let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) {
             lead.position_s = seconds;
-        }
-        if self.back_at(&id).is_some_and(|back| seconds >= back) {
-            self.end_glide(&id);
         }
         // Gone back before where it began: from there on it is heard.
         if let Some(begun) = self.begun.get_mut(&id) {

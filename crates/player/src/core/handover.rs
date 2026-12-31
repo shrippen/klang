@@ -5,13 +5,13 @@
 //!  seconds into the mix   t <  0       0 ──────────── length        > length
 //!  seconds of `from`      from_s + t   from_s … (its plan's speeds)  it is gone
 //!  seconds of `to`        not begun    to_s … (its plan's speeds)    goes on by 1, or by
-//!                                                                    its glide back to 1
+//!                                                                    its way back to 1
 //! ```
 //!
 //! The points of `path` lie where the speeds bend: between two of them both songs move
 //! evenly, before the first and after the last at their own speed (1).
 
-use klang_dsp::Plan;
+use klang_dsp::{Plan, WayBack};
 use klang_navidrome::Song;
 
 use super::{Core, Pick};
@@ -22,6 +22,9 @@ const INTEGRATE_S: f64 = 0.05;
 const POINT_S: f64 = 0.5;
 /// A point the line between its neighbours misses by less is left out.
 const EVEN_S: f64 = 0.002;
+
+/// The way back a source is on, and the second of its song it began at.
+type Under = Option<(f64, WayBack)>;
 
 /// A transition from the song `from` into the song `to`.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,8 +43,9 @@ pub struct Meeting {
 }
 
 /// The path of `transition` out of a song `length_s` long; `None` without that length
-/// where the mix is counted from its end. `under` is the glide the song going out is still in.
-fn path(transition: &Transition, length_s: f64, under: Option<&Plan>) -> Option<Vec<Meeting>> {
+/// where the mix is counted from its end. `under` is the way back the song going out is on,
+/// and the second it began at.
+fn path(transition: &Transition, length_s: f64, under: Under) -> Option<Vec<Meeting>> {
     let meeting = |t, from_s, to_s| Meeting { t, from_s, to_s };
     let ends = |seconds: f64| {
         let length = seconds.min(length_s).max(0.0);
@@ -52,7 +56,8 @@ fn path(transition: &Transition, length_s: f64, under: Option<&Plan>) -> Option<
         Transition::Crossfade(seconds) => ends(*seconds).map(|(length, start)| {
             vec![meeting(0.0, start, 0.0), meeting(length, length_s, length)]
         }),
-        Transition::Plan(plan) => Some(planned(plan, under)),
+        Transition::Plan(plan) => Some(planned(plan, None, under)),
+        Transition::OnBeat(plan, back) => Some(planned(plan, back.as_ref(), under)),
     }
 }
 
@@ -84,20 +89,21 @@ fn begun_at(mut path: Vec<Meeting>, from_s: f64, length_s: f64) -> Vec<Meeting> 
     path
 }
 
-/// Each deck moves by its speed, which the plan gives over the mix's seconds; the incoming
-/// one as long as its tempo glides back. After the mix the outgoing one stays where it left.
-fn planned(plan: &Plan, under: Option<&Plan>) -> Vec<Meeting> {
-    // The outgoing song's own glide goes on under the plan, from when the mix begins: the
-    // engine multiplies the two.
-    let gliding = under.map(|glide| (glide, glide.incoming_time(plan.start)));
+/// Each deck moves by its speed, which the plan gives over the mix's seconds and a way back
+/// multiplies: the incoming one as long as its `back` takes. After the mix the outgoing one
+/// stays where it left.
+fn planned(plan: &Plan, back: Option<&WayBack>, under: Under) -> Vec<Meeting> {
+    // When the mix begins, on the way back of the song going out.
+    let under = under.map(|(entry, way)| (way, way.time_of(plan.start - entry)));
     let speeds = |t: f64| {
-        let glide = gliding.map_or(1.0, |(glide, begun)| {
-            f64::from(glide.incoming_at(begun + t).speed)
-        });
-        let (from, to) = (plan.outgoing_at(t).speed, plan.incoming_at(t).speed);
-        (f64::from(from) * glide, f64::from(to))
+        let from = under.map_or(1.0, |(way, begun)| way.speed(begun + t));
+        let to = back.map_or(1.0, |way| way.speed(t));
+        (
+            f64::from(plan.outgoing_at(t).speed) * from,
+            f64::from(plan.incoming_at(t).speed) * to,
+        )
     };
-    let end = plan.incoming_end();
+    let end = back.map_or(plan.length, |way| way.end_s().max(plan.length));
     let each = (POINT_S / INTEGRATE_S).round() as usize;
 
     let mut at = Meeting {
@@ -167,7 +173,7 @@ impl Core {
             return None;
         };
         self.scene.iter().find(|source| source.id == next.id)?;
-        let under = self.glide(&lead.id);
+        let under = self.way_back(&lead.id);
         Some(Handover {
             from: lead.song.clone(),
             to: next.song.clone(),

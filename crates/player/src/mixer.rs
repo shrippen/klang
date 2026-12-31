@@ -12,7 +12,7 @@ use std::sync::{Mutex, PoisonError};
 
 use klang_audiomuse::{FadeStyle, ServerPlan};
 use klang_dsp::End;
-use klang_dsp::Plan;
+use klang_dsp::{Plan, WayBack};
 use klang_engine::Begin;
 use klang_navidrome::Song;
 use klang_smartmix::EndBeats;
@@ -37,6 +37,8 @@ pub(crate) enum Transition {
     Crossfade(f64),
     /// A full plan, e.g. a beat-matched smart mix.
     Plan(Plan),
+    /// A skip's plan from a bar on, and the way back of the song coming in to its tempo.
+    OnBeat(Plan, Option<WayBack>),
 }
 
 impl Transition {
@@ -53,7 +55,7 @@ impl Transition {
                 Some(Plan::crossfade(*seconds, *seconds)),
                 0.0,
             ),
-            Transition::Plan(plan) => (
+            Transition::Plan(plan) | Transition::OnBeat(plan, _) => (
                 Begin::At {
                     source: lead,
                     at_s: plan.start,
