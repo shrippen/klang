@@ -361,8 +361,10 @@ impl Dice {
     }
 }
 
+// A fixed run, cut short: it finds the source that kept its id (at deed 214). What a seek
+// takes out of a mix shows only past deed 300; its own tests cover that.
 const SEED: u64 = 355;
-const DEEDS: usize = 350;
+const DEEDS: usize = 215;
 const CALM_S: f64 = 12.0;
 
 fn deed(room: &mut Room, dice: &mut Dice) {
