@@ -21,20 +21,36 @@ const NAME: &str = "stage_test::a_ride_unseen_or_at_rest_draws_nothing";
 const WATCHED: &str = "KLANG_STAGE_WATCHED";
 /// The loader's word that the layer is in.
 const LAYER_IN: &str = "Insert instance layer \"VK_LAYER_KHRONOS_validation\"";
-/// The one message of the layer that is let through, all three parts. naga (wgpu's shader
-/// translator) gives every struct type a memory layout, which spirv-val rejects on a local
-/// variable. Harmless, and not ours to mend.
-const KNOWN: [&str; 3] = [
-    "VUID-StandaloneSpirv-None-10684",
-    "the Function storage class has an explicit layout from the Offset decoration",
-    "OpVariable %_ptr_Function__struct_",
+/// The one rule whose messages may pass, in the forms of `KNOWN`. naga (wgpu's shader
+/// translator) gives every struct and array type a memory layout, which spirv-val rejects on
+/// a variable of the shader's own. Harmless, and not ours to mend (gfx-rs/wgpu#7696).
+const RULE: &str = "VUID-StandaloneSpirv-None-10684";
+/// Both parts of a form: where the layout comes from, and the variable that has it.
+const KNOWN: [[&str; 2]; 3] = [
+    [
+        "the Function storage class has an explicit layout from the Offset decoration",
+        "OpVariable %_ptr_Function__struct_",
+    ],
+    [
+        "the Function storage class has an explicit layout from the ArrayStride decoration",
+        "OpVariable %_ptr_Function__arr_",
+    ],
+    [
+        "the Private storage class has an explicit layout from the ArrayStride decoration",
+        "OpVariable %_ptr_Private__arr_",
+    ],
 ];
 
 /// The layer's messages in `log` that nothing excuses. Qt starts each with `vkDebug:`.
 fn unknown(log: &str) -> Vec<&str> {
     let mut parts = log.split("vkDebug:");
     let before = parts.next().filter(|text| text.contains("VUID-"));
-    let known = |message: &&str| KNOWN.iter().all(|part| message.contains(part));
+    let form = |message: &str| {
+        KNOWN
+            .iter()
+            .any(|parts| parts.iter().all(|part| message.contains(part)))
+    };
+    let known = |message: &&str| message.contains(RULE) && form(message);
     before
         .into_iter()
         .chain(parts.filter(|message| !known(message)))
@@ -238,15 +254,17 @@ fn show() {
 }
 
 #[test]
-fn only_the_known_message_of_the_layer_passes() {
-    let known = format!(
-        "vkDebug: {}\n{}\n  %5 = {}28 %7\n",
-        KNOWN[0], KNOWN[1], KNOWN[2]
-    );
+fn only_known_messages_of_the_layer_pass() {
+    let says = |[layout, variable]: [&str; 2]| {
+        format!("vkDebug: {RULE}\n{layout}\n  %5 = {variable}28 %7\n")
+    };
+    let known: String = KNOWN.map(says).concat();
     assert!(unknown(&format!("ride: ready\n{known}{known}")).is_empty());
 
-    let array = known.replace("Offset", "ArrayStride");
+    // The parts of two forms make none, nor does a form under another rule.
+    let mixed = says([KNOWN[0][0], KNOWN[1][1]]);
+    let ruled = says(KNOWN[1]).replace(RULE, "VUID-StandaloneSpirv-None-04633");
     let other = "vkDebug: VUID-VkSamplerCreateInfo-anisotropyEnable-01070\n";
-    assert_eq!(unknown(&format!("{array}{known}{other}")).len(), 2);
+    assert_eq!(unknown(&format!("{mixed}{known}{ruled}{other}")).len(), 3);
     assert_eq!(unknown("Validation Error: [ VUID-x ]").len(), 1);
 }
