@@ -116,6 +116,8 @@ Kirigami.Page {
 
     Flickable {
         id: flickable
+        // Its keys scroll from the start.
+        focus: true
         anchors.fill: parent
         contentWidth: width
         contentHeight: column.implicitHeight

@@ -1,8 +1,32 @@
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
 /// The modes: one page each, in the order shown. Main.qml, tools/perf.sh and
 /// tools/modes-check.sh read the same file.
 const MODES_FILE: &str = "qml/modes/modes.yaml";
+
+/// Gives the files made in `folder` the age of their newest source, this script among them.
+/// Cargo watches what goes into a qrc: with the time of this run a file would count as changed
+/// at the next build, and every build would compile the window anew.
+fn age(folder: &Path, sources: &[PathBuf]) {
+    let changed = |path: &Path| path.metadata().unwrap().modified().unwrap();
+    let script = changed(Path::new("build.rs"));
+    let newest = sources
+        .iter()
+        .map(|path| changed(path))
+        .fold(script, SystemTime::max);
+
+    for made in std::fs::read_dir(folder).unwrap() {
+        let file = File::options()
+            .append(true)
+            .open(made.unwrap().path())
+            .unwrap();
+        file.set_modified(newest).unwrap();
+    }
+}
 
 /// Reads `MODES_FILE`. Writes the list for Main.qml as `modes.js` and a qrc for it (at the
 /// module's path, so `import "modes.js"` finds it) into OUT_DIR. Returns the qrc and the page
@@ -36,6 +60,7 @@ fn modes() -> (std::path::PathBuf, Vec<String>) {
         js.display()
     );
     std::fs::write(&qrc, text).unwrap();
+    age(&out, &[PathBuf::from(MODES_FILE)]);
     (qrc, pages)
 }
 
@@ -88,7 +113,7 @@ fn shaders() -> std::path::PathBuf {
         .map(|e| e.path())
         .collect();
     sources.sort();
-    for source in sources {
+    for source in &sources {
         let name = source.file_name().unwrap().to_string_lossy().to_string();
         if !(name.ends_with(".frag") || name.ends_with(".vert")) {
             continue;
@@ -105,7 +130,7 @@ fn shaders() -> std::path::PathBuf {
                 "-o",
             ])
             .arg(&target)
-            .arg(&source)
+            .arg(source)
             .status()
             .expect("qsb runs");
         assert!(status.success(), "qsb failed on {name}");
@@ -119,6 +144,9 @@ fn shaders() -> std::path::PathBuf {
     let text =
         format!("<RCC>\n  <qresource prefix=\"/klang/shaders\">\n{files}  </qresource>\n</RCC>\n");
     std::fs::write(&qrc, text).unwrap();
+    // The folder too: it changes when a shader goes.
+    sources.push(PathBuf::from("qml/shaders"));
+    age(&out, &sources);
     qrc
 }
 
