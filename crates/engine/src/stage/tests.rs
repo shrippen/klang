@@ -14,24 +14,56 @@ fn stage() -> Stage {
     )
 }
 
+const BLOCK: usize = 512;
+/// How long a test waits for the pool at most: ample on a loaded machine.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// Renders `seconds` the way the mixer does, block by block.
 fn play(stage: &mut Stage, seconds: f64) {
-    const BLOCK: usize = 512;
+    for _ in 0..(seconds * f64::from(RATE)) as usize / BLOCK {
+        play_block(stage);
+    }
+}
+
+fn play_block(stage: &mut Stage) {
     let mut out = vec![0.0; BLOCK * 2];
     let mut scratch = vec![0.0; BLOCK * 2];
-    for _ in 0..(seconds * f64::from(RATE)) as usize / BLOCK {
-        let mut done = 0;
-        while done < BLOCK {
-            stage.begin_due();
-            let segment = stage.segment(BLOCK - done);
-            stage.fill(
-                &mut out[done * 2..(done + segment) * 2],
-                &mut scratch[..segment * 2],
-            );
-            done += segment;
-            stage.advance(segment);
-        }
+    let mut done = 0;
+    while done < BLOCK {
+        stage.begin_due();
+        let segment = stage.segment(BLOCK - done);
+        stage.fill(
+            &mut out[done * 2..(done + segment) * 2],
+            &mut scratch[..segment * 2],
+        );
+        done += segment;
+        stage.advance(segment);
     }
+}
+
+/// Renders a block a millisecond, so the pool gets its turn, until `done`.
+fn wait_for(stage: &mut Stage, done: impl Fn(&Stage) -> bool) {
+    let deadline = std::time::Instant::now() + PATIENCE;
+    while !done(stage) {
+        assert!(std::time::Instant::now() < deadline, "the pool never came");
+        play_block(stage);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+/// Renders a block; once the source has caught up, no faster than the pool delivers: a
+/// deck run dry stays behind its time. Caught up: it has a signal and has moved on from
+/// `was`, by more than the block it was still virtual in. A fresh deck without that
+/// stands there until the pool brings frames.
+fn play_heard(stage: &mut Stage, was: f64) {
+    let moved = was + 1.5 * BLOCK as f64 / f64::from(RATE);
+    let caught_up = |stage: &Stage| stage.signal().is_some() && stage.lives[0].position() > moved;
+    let deadline = std::time::Instant::now() + PATIENCE;
+    while caught_up(stage) && !stage.stocked(BLOCK) {
+        assert!(std::time::Instant::now() < deadline, "the pool never came");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    play_block(stage);
 }
 
 #[test]
@@ -151,17 +183,16 @@ fn a_source_heard_again_is_where_its_time_says() {
     let mut stage = pool_stage();
     let source = Source {
         gain: 1e-5,
-        ..Source::new("a", tone_track(dir.path(), 6))
+        // Long: a pool that comes late must not let the file run out while blocks pass.
+        ..Source::new("a", tone_track(dir.path(), 60))
     };
     stage.set(Scene {
         sources: vec![source.clone()],
         glide_s: 0.0,
     });
-    // Real time, so the pool has the file open before it goes quiet.
-    for _ in 0..10 {
-        play(&mut stage, 0.05);
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    // Quiet once the pool has opened the file and told its length; then time passes unheard.
+    wait_for(&mut stage, |stage| stage.lives[0].is_virtual());
+    play(&mut stage, 0.4);
     // Where its time stood when it was raised.
     let (was, then) = (stage.lives[0].position(), stage.clock);
     stage.set(Scene {
@@ -172,10 +203,13 @@ fn a_source_heard_again_is_where_its_time_says() {
         glide_s: 0.0,
     });
     // As fast as it goes: a fresh deck that waits for the pool falls behind the clock.
-    play(&mut stage, 0.5);
-    for _ in 0..10 {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        play(&mut stage, 0.02);
+    for _ in 0..(0.5 * f64::from(RATE)) as usize / BLOCK {
+        play_heard(&mut stage, was);
+    }
+    // It has a signal once it has caught up.
+    wait_for(&mut stage, |stage| stage.signal().is_some());
+    for _ in 0..20 {
+        play_heard(&mut stage, was);
     }
 
     let live = &stage.lives[0];
@@ -214,7 +248,6 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
     // As fast as it goes, so catching up takes many blocks; then the first sound heard.
     // Bounded by time, not blocks: a loaded machine gives the pool its deck late. A
     // millisecond per block keeps five seconds within the file's minute.
-    const BLOCK: usize = 512;
     let (mut out, mut scratch) = (vec![0.0; BLOCK * 2], vec![0.0; BLOCK * 2]);
     let mut first = None;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
