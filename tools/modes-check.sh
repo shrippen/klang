@@ -4,8 +4,10 @@
 # `ride` is Linie with a train under way, on Vulkan: its 3D ride must come up.
 #
 #   tools/modes-check.sh [mode ...]
+#   tools/modes-check.sh --changed [base]   the player and the modes the diff against `base`
+#                                           (origin/main) touches (tools/modes_changed.py)
 #
-# Needs the release demo build: cargo build --release -p klang-ui -p klang-daemon --features demo
+# Needs the quick demo build: cargo build --profile quick -p klang-ui -p klang-daemon --features demo
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,16 +18,20 @@ RIDE_WAIT_MS=8000
 RIDE_UP="linie: the ride is up"
 
 TARGET="${CARGO_TARGET_DIR:-target}"
-APP="$TARGET/release/klang"
-if [ ! -x "$TARGET/release/klangd" ]; then
-    echo "no $TARGET/release/klangd: build the release demo of both first" >&2
+APP="$TARGET/quick/klang"
+if [ ! -x "$TARGET/quick/klangd" ]; then
+    echo "no $TARGET/quick/klangd: build the quick demo of both first" >&2
     exit 1
 fi
 WORK="${HOME}/.cache/claude/klang-modes-check"
 mkdir -p "$WORK"
 
 MODES=("$@")
-if [ ${#MODES[@]} -eq 0 ]; then
+if [ "${1:-}" = --changed ]; then
+    list=$(python3 -I tools/modes_changed.py "${2:-origin/main}") || exit 1
+    mapfile -t MODES <<<"$list"
+    echo "changed against ${2:-origin/main}: ${MODES[*]}"
+elif [ ${#MODES[@]} -eq 0 ]; then
     # The player, then the ids in crates/ui/qml/modes/modes.yaml (helper files of a mode are no
     # modes), then the ride.
     mapfile -t MODES < <(echo jetzt; sed -n 's/^- {id: \([a-z]*\),.*/\1/p' crates/ui/qml/modes/modes.yaml; echo ride)
