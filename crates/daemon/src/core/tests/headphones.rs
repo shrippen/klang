@@ -162,3 +162,25 @@ fn a_change_by_hand_takes_the_profile_s_name_away() {
     core.set_setting("dsp.eq.bands", "[]").unwrap();
     assert_eq!(named(&core), None);
 }
+
+/// No Navidrome is needed: the player is open, the list is OPRA's. A young list is kept
+/// beforehand, so nothing is asked of OPRA.
+#[test]
+fn a_search_needs_no_navidrome() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = dir.path().join("cache/headphones-1.yaml");
+    std::fs::create_dir_all(list.parent().unwrap()).unwrap();
+    let kept = r#"[{"id":"a","vendor":"Example Audio","model":"Studio 400","profiles":[]}]"#;
+    std::fs::write(&list, kept).unwrap();
+    std::fs::write(dir.path().join("settings.yaml"), "opra: true\n").unwrap();
+    let mut core = Core::scratch(dir.path(), Scratch::Servers);
+    core.start();
+
+    // Once while the servers are still asked, once after.
+    for when in ["while checking", "after the check"] {
+        let id = core.find_headphones("studio");
+        let (updates, outcome) = ended(&mut core, id);
+        assert_eq!(outcome, Outcome::Ok, "{when}");
+        assert_eq!(found(&updates).unwrap()["hits"][0]["model"], "Studio 400");
+    }
+}

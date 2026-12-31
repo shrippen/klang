@@ -13,7 +13,6 @@ use crate::parse::{Headphone, parse};
 const ADDRESS: &str = "https://opra.roonlabs.net/database_v1.jsonl";
 /// Names the program and nothing about the person.
 const AGENT: &str = concat!("klang/", env!("CARGO_PKG_VERSION"));
-/// The whole call, the body too.
 const FETCH_MOST: Duration = Duration::from_secs(120);
 /// Five times the unpacked file of 2026 (12.6 MB; 1.2 MB as sent).
 const LIST_BYTES: u64 = 64 * 1024 * 1024;
@@ -66,6 +65,8 @@ impl From<Failure> for Error {
 pub(crate) struct Limits {
     /// Unpacked.
     pub bytes: u64,
+    /// The whole call, the body too.
+    pub time: Duration,
 }
 
 pub struct Client {
@@ -81,7 +82,10 @@ impl Client {
     /// A client of another address, e.g. a local server in a test.
     pub fn at(address: &str) -> Client {
         Client {
-            limits: Limits { bytes: LIST_BYTES },
+            limits: Limits {
+                bytes: LIST_BYTES,
+                time: FETCH_MOST,
+            },
             address: address.to_string(),
         }
     }
@@ -98,7 +102,7 @@ impl Client {
             body: Body::None,
             bearer: "",
             header: Some(("User-Agent", AGENT)),
-            timeout: Some(FETCH_MOST),
+            timeout: Some(self.limits.time),
         })?;
         let status = reply.status().as_u16();
         if status != OK {
@@ -115,7 +119,7 @@ impl Client {
 
         match list {
             _ if body.full => Err(Error::TooLarge),
-            Err(why) if why.kind() == io::ErrorKind::TimedOut => Err(Error::TimedOut),
+            Err(why) if klang_http::timed_out(&why) => Err(Error::TimedOut),
             Err(_) => Err(Error::Unreachable),
             Ok(list) if list.is_empty() => Err(Error::Empty),
             Ok(list) => Ok(list),

@@ -13,6 +13,8 @@ var MAX_BANDS = 10
 // The preamp a profile file may set: far down, but no louder than the slider goes.
 var MIN_PREAMP = -30
 var MAX_PREAMP = 6
+// What two levels may differ by and still be the same, in dB.
+var DB_SLACK = 0.01
 // Frequencies the curve is asked at, besides the bands' own.
 var CURVE_POINTS = 120
 // What the keyboard moves: a semitone, an octave's third with Shift, half a dB, a fifth of q.
@@ -139,15 +141,43 @@ function path(url) {
     return decodeURIComponent(String(url).replace(/^file:\/\//, ""))
 }
 
-/** What a profile read by `eqFile` holds within the limits: {bands, preamp, limited}. */
-function fitted(profile) {
+/** The highest point of `bands` with `preamp`, in dB, from the service's curve. */
+function peak(app, bands, preamp, hz) {
+    var curve = JSON.parse(app.eqCurve(JSON.stringify({ enabled: true, bands: bands }), JSON.stringify(hz)))
+    return Math.max.apply(null, curve) + preamp
+}
+
+/** What a profile read by `eqFile` holds within the limits: {bands, preamp, limited, lowered}.
+    A cut limited to 12 dB may leave the sum louder than the profile: the preamp goes down by
+    as much (`lowered`, in dB). `app` gives the curve. */
+function fitted(profile, app) {
     var bands = copy(profile.bands)
     var preamp = round(clamp(profile.preamp, MIN_PREAMP, MAX_PREAMP), 1)
     var moved = profile.bands.some(function (b, i) {
         return Math.abs(b.hz - bands[i].hz) > 0.1 || Math.abs(b["gain-db"] - bands[i]["gain-db"]) > 0.1
             || Math.abs(b.q - bands[i].q) > 0.01
     })
-    return { bands: bands, preamp: preamp, limited: moved || Math.abs(profile.preamp - preamp) > 0.1 }
+    var limited = moved || Math.abs(profile.preamp - preamp) > 0.1
+    var lowered = 0
+    if (limited && app) {
+        var hz = frequencies(profile.bands.concat(bands))
+        var over = peak(app, bands, preamp, hz) - peak(app, profile.bands, profile.preamp, hz)
+        if (over > DB_SLACK) {
+            var down = Math.max(MIN_PREAMP, Math.floor((preamp - over + DB_SLACK) * 10) / 10)
+            lowered = round(preamp - down, 1)
+            preamp = down
+        }
+    }
+    return { bands: bands, preamp: preamp, limited: limited, lowered: lowered }
+}
+
+/** What to say of a preamp lowered by `db`; "" for none. */
+function loweredSaid(db, de) {
+    if (!(db > 0)) {
+        return ""
+    }
+    return de ? "Die Vorverstärkung wurde um " + written(db, de) + " dB gesenkt, damit nichts lauter wird als im Profil."
+              : "The preamp was lowered by " + written(db, de) + " dB, so nothing gets louder than in the profile."
 }
 
 /** The name of a found profile as the settings keep it, who made it among it. */

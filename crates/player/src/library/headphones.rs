@@ -119,12 +119,15 @@ impl Headphones {
     }
 
     fn book(&self, allowed: &dyn Fn() -> bool) -> Result<Arc<Book>, Error> {
+        // Before the wait: a request that fails meanwhile answers this search too.
+        let failures = self.list.failures();
         let _one = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(book) = self.held().clone().filter(|book| book.young()) {
             return Ok(book);
         }
 
-        let list = self.list.records(RadioAge::Current, allowed);
+        let age = RadioAge::Current;
+        let list = self.list.records_since(failures, age, allowed);
         let list = list.map_err(|why| match why {
             Refused::NotAllowed => Error::HeadphonesNotAllowed,
             Refused::Why(why) => Error::Headphones(why),

@@ -158,6 +158,80 @@ Item {
             verify(!line.visible)
         }
 
+        /** +10 twice against -20: limited to -12 the sum would stand 8 dB higher. */
+        readonly property var cut20: [{ kind: "peak", hz: 1000, "gain-db": 10, q: 1 },
+                                      { kind: "peak", hz: 1000, "gain-db": 10, q: 1 },
+                                      { kind: "peak", hz: 1000, "gain-db": -20, q: 1 }]
+
+        function test_the_preamp_is_lowered_where_limiting_would_make_it_louder() {
+            var t = make({ opra: true })
+            open(t)
+            search(t, "studio", [profile({ preamp: -1, bands: cut20 })])
+            pick(t)
+            var note = child(t, "profileNote")
+            verify(note.text.indexOf("um 8 dB gesenkt") >= 0 || note.text.indexOf("by 8 dB") >= 0, note.text)
+            child(t, "profileApply").clicked()
+            compare(JSON.parse(made(t, "setSound").pop().args[1])["dsp.preamp-db"], -9)
+        }
+
+        function test_a_change_of_preamp_by_hand_ends_undo() {
+            var t = make({ opra: true })
+            open(t)
+            search(t, "studio")
+            pick(t)
+            child(t, "profileApply").clicked()
+            var dsp = { "preamp-db": -4.5, eq: { enabled: true, bands: child(t, "eqEditor").bands } }
+            change(t, "dsp", dsp)
+            verify(child(t, "eqUndo").visible, "the echo of the own change")
+            child(t, "preset-bass").clicked()
+            dsp.eq.bands = child(t, "eqEditor").bands
+            change(t, "dsp", dsp)
+            verify(child(t, "eqUndo").visible)
+            dsp["preamp-db"] = 0
+            change(t, "dsp", dsp)
+            verify(!child(t, "eqUndo").visible)
+        }
+
+        function test_a_file_read_meanwhile_does_not_forget_the_preview_s_device() {
+            var t = make({ opra: true })
+            var editor = child(t, "eqEditor")
+            open(t)
+            search(t, "studio")
+            pick(t)
+            t.app.profile = { preamp: -2, bands: mine }
+            editor.read("file:///x")
+            change(t, "eq-device", "b")
+            t.app.calls = []
+            child(t, "profileApply").clicked()
+            compare(made(t, "setSound").length, 0, JSON.stringify(t.app.calls))
+            verify(child(t, "eqFileSaid").visible)
+        }
+
+        function test_typing_does_not_ask_again_after_a_failure() {
+            var t = make({ opra: true })
+            open(t)
+            var asked = function () {
+                return t.app.calls.filter(function (c) { return c.kind === "findHeadphones" }).length
+            }
+            t.app.end("findHeadphones", "failed", "OPRA did not answer")
+            var before = asked()
+            var field = child(t, "headphoneQuery")
+            field.text = "studio"
+            field.textEdited()
+            wait(400)
+            compare(asked(), before)
+            child(t, "opraRetry").clicked()
+            compare(asked(), before + 1)
+        }
+
+        function test_a_failure_of_opra_is_not_blamed_on_navidrome() {
+            var t = make({ opra: true })
+            t.app.connection = JSON.stringify({ navidrome: { state: "off" } })
+            open(t)
+            t.app.end("findHeadphones", "failed", "OPRA did not answer")
+            verify(!child(t, "opraLoad").noServer)
+        }
+
         function test_opra_under_the_equalizer_is_a_button_the_keys_reach() {
             var t = make({ opra: true, "eq-profile": "Example Audio Studio 400 · Anna Muster" })
             var link = child(t, "eqProfileOpra")

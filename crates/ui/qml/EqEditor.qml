@@ -35,15 +35,17 @@ ColumnLayout {
     readonly property bool on: eq.enabled === true
     property var bands: []
     property int selected: 0
-    /** What presets or a profile replaced, {bands, on, profile, preamp?}; null after any
-        other change. */
+    /** What presets or a profile replaced, {bands, on, profile, preamp?, expect}; null after
+        any other change. `expect`: the preamp as they left it. */
     property var replaced: null
     property bool unsaved: false
     /** The search for profiles is open. */
     property bool searching: false
-    // The device a button was pressed on, and the one a profile is chosen for.
+    // The device a button was pressed on, the one the file dialog was opened on and the one
+    // a profile is previewed for.
     property var since: null
-    property var picked: null
+    property var chooserFor: null
+    property var previewFor: null
     // What there is to say of the last profile file; "" for nothing.
     property string said: ""
 
@@ -142,14 +144,13 @@ ColumnLayout {
 
     /** Asks for a profile file. */
     function pick() {
-        picked = device
+        chooserFor = device
         chooser.open()
     }
 
     /** Takes the headphone profile in the file at `url`, or says why not. */
     function read(url) {
-        since = picked
-        picked = null
+        since = chooserFor
         if (!meant()) {
             // The dialog was open while the device changed: the choice would go unheard of.
             said = t("Das Profil wurde nicht übernommen, weil jetzt ein anderes Gerät gilt.",
@@ -161,24 +162,26 @@ ColumnLayout {
             said = Eq.fault(got, Lang.de)
             return
         }
-        var profile = Eq.fitted(got)
+        var profile = Eq.fitted(got, app)
         replaced = Object.assign({ bands: bands, on: on, profile: profileName, preamp: preampDb }, replaced)
-        said = profile.limited ? t("Werte außerhalb der Grenzen wurden begrenzt.",
-                                   "Values beyond the limits were limited.") : ""
+        said = profile.limited ? [t("Werte außerhalb der Grenzen wurden begrenzt.",
+                                    "Values beyond the limits were limited."),
+                                  Eq.loweredSaid(profile.lowered, Lang.de)].join(" ").trim() : ""
         replace(profile.bands, { "dsp.preamp-db": profile.preamp })
     }
 
-    /** Takes a profile found in OPRA's list, chosen for the device in `picked`. */
+    /** Takes a profile found in OPRA's list, chosen for the device in `previewFor`. */
     function take(hit, profile) {
-        since = picked
+        // No device remembered never passes.
+        var meantFor = previewFor
         // Said once: pressed anew, it is for the device there now.
-        picked = device
-        if (!meant()) {
+        previewFor = device
+        if (meantFor !== device) {
             said = t("Das Profil wurde nicht übernommen, weil jetzt ein anderes Gerät gilt.",
                      "The profile was not applied, because another device is in use now.")
             return
         }
-        var fitted = Eq.fitted(profile)
+        var fitted = Eq.fitted(profile, app)
         replaced = Object.assign({ bands: bands, on: on, profile: profileName, preamp: preampDb }, replaced)
         said = ""
         replace(fitted.bands, { "dsp.preamp-db": fitted.preamp, "eq-profile": Eq.named(hit, profile) })
@@ -192,6 +195,8 @@ ColumnLayout {
         if (!on) {
             changes["dsp.eq.enabled"] = true
         }
+        var preamp = changes["dsp.preamp-db"]
+        replaced.expect = preamp === undefined ? preampDb : preamp
         whole(next, changes)
     }
 
@@ -239,6 +244,12 @@ ColumnLayout {
 
     spacing: KanteStyle.unit(12)
     onEqChanged: follow()
+    // Changed by hand: as with the bands, there is nothing to undo any more.
+    onPreampDbChanged: {
+        if (replaced && Math.abs(preampDb - replaced.expect) > Eq.DB_SLACK) {
+            replaced = null
+        }
+    }
     // Another device: nothing on its way, held or replaced is for it.
     onDeviceChanged: {
         graph.stop()
@@ -318,7 +329,7 @@ ColumnLayout {
             objectName: "headphoneSearch"
             app: editor.app
             agreed: editor.agreed
-            onChose: editor.picked = editor.device
+            onChose: editor.previewFor = editor.device
             onApply: function (hit, profile) { editor.take(hit, profile) }
         }
     }

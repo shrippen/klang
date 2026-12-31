@@ -349,6 +349,7 @@ impl Core {
             if self.live_again.take().is_some() {
                 log::info!("the internet radio does not come back: {why}");
             }
+            self.run_headphones_waiting();
             self.answer_waiting_finds(&why);
             updates.extend(self.book.give_up(&why, Some(Kind::Find)));
             self.covers.give_up(&why);

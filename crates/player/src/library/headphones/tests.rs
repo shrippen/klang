@@ -157,3 +157,32 @@ fn a_list_that_arrives_after_the_no_is_not_kept() {
     assert_eq!(answer, Err(Error::HeadphonesNotAllowed));
     assert!(!file.exists());
 }
+
+/// Every pause in the typing asks: who waited for a request that failed asks no second time.
+#[test]
+fn who_waited_for_a_failed_search_does_not_ask_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let (answer, held) = std::sync::mpsc::channel::<()>();
+    let (count, held) = (asked.clone(), std::sync::Mutex::new(held));
+    let fetch = move |_: &dyn Fn() -> bool| {
+        count.fetch_add(1, Ordering::SeqCst);
+        let _ = held.lock().unwrap().recv();
+        Err(Refused::Why("OPRA did not answer".into()))
+    };
+    let list = Headphones::new(Box::new(fetch), dir.path().join(KEPT));
+
+    std::thread::scope(|scope| {
+        let all = [(); 3].map(|()| {
+            let ask = scope.spawn(|| list.find("studio", 10, &YES));
+            // Time to reach the request, or the wait behind it.
+            std::thread::sleep(Duration::from_millis(300));
+            ask
+        });
+        drop(answer);
+        for ask in all {
+            assert!(matches!(ask.join().unwrap(), Err(Error::Headphones(_))));
+        }
+    });
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+}

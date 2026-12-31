@@ -1,11 +1,11 @@
 //! OPRA's headphones and their profiles: only with the person's yes, and the kept list goes
 //! with it. The search runs on the list on this computer.
 
-use klang_player::LibraryError;
+use klang_player::{Library, LibraryError};
 
 use super::loads::Ticket;
 use super::places::MOST_TYPED;
-use super::{Brought, Core, Kind};
+use super::{Arrived, Brought, Core, Kind};
 
 /// Headphones a search brings at most.
 const MOST_HITS: usize = 30;
@@ -22,13 +22,31 @@ impl Core {
         }
         let text: String = text.chars().take(MOST_TYPED).collect();
         let settings = self.settings.clone();
-        self.spawn(Kind::FindHeadphones, move |library| {
-            match library.find_headphones(&settings, &text, MOST_HITS) {
+        let load =
+            move |library: Library| match library.find_headphones(&settings, &text, MOST_HITS) {
                 Ok(hits) => Ok(Brought::headphones(&text, &hits)),
                 Err(LibraryError::HeadphonesNotAllowed) => Ok(Brought::refused()),
                 Err(why) => Err(why.to_string()),
-            }
-        })
+            };
+        // An open player is enough: OPRA's list is no matter of Navidrome's.
+        match self.library() {
+            Some(library) => self.spawn_now(Kind::FindHeadphones, move || load(library)),
+            None => self.spawn(Kind::FindHeadphones, load),
+        }
+    }
+
+    /// Runs the searches that waited for the player, before the others are given up for want
+    /// of Navidrome.
+    pub(super) fn run_headphones_waiting(&mut self) {
+        let Some(library) = self.library() else {
+            return;
+        };
+        for (ticket, load) in self.book.take_waiting_of(Kind::FindHeadphones) {
+            let (library, results) = (library.clone(), self.loads.0.clone());
+            std::thread::spawn(move || {
+                let _ = results.send(Arrived::Load(ticket, load(library)));
+            });
+        }
     }
 
     /// The yes was taken back while the load of `ticket` was on its way.

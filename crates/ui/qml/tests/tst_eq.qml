@@ -189,6 +189,16 @@ Item {
             verify(findChild(t.page, "eqFileSaid").visible)
         }
 
+        function test_a_limited_cut_lowers_the_preamp_of_a_file_too() {
+            var t = make({ enabled: true, bands: one })
+            var boost = { kind: "peak", hz: 1000, "gain-db": 10, q: 1 }
+            t.app.profile = { preamp: -1, bands: [boost, boost, { kind: "peak", hz: 1000, "gain-db": -20, q: 1 }] }
+            t.editor.read("file:///x")
+            compare(sets(t.app, "dsp.preamp-db").pop(), -9)
+            var said = findChild(t.page, "eqFileSaid").text
+            verify(said.indexOf("um 8 dB gesenkt") >= 0 || said.indexOf("by 8 dB") >= 0, said)
+        }
+
         function test_a_file_that_is_none_changes_nothing_and_says_why() {
             var t = make({ enabled: true, bands: one })
             var said = findChild(t.page, "eqFileSaid")

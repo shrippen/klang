@@ -161,3 +161,40 @@ fn the_limit_holds_for_what_is_unpacked() {
     client.limits.bytes = 100_000;
     assert_eq!(client.fetch(&YES), Err(Error::TooLarge));
 }
+
+#[test]
+fn an_answer_that_stalls_halfway_took_too_long() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (done, held) = std::sync::mpsc::channel::<()>();
+    let server = std::thread::spawn(move || {
+        let mut stream = listener.accept().unwrap().0;
+        let mut request = [0; 2048];
+        let _ = stream.read(&mut request);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{");
+        let _ = held.recv();
+    });
+
+    let mut client = Client::at(&format!("http://127.0.0.1:{port}/"));
+    client.limits.time = Duration::from_secs(2);
+    assert_eq!(client.fetch(&YES), Err(Error::TimedOut));
+    drop(done);
+    server.join().unwrap();
+}
+
+#[test]
+fn names_carry_no_control_characters_or_direction_marks() {
+    let list = read(concat!(
+        r#"{"type":"vendor","id":"v","data":{"name":"Ac\u200bme\t Audio"}}"#,
+        "\n",
+        r#"{"type":"product","id":"p","data":{"vendor_id":"v","name":"Stu\u202edio\n\u0007 400"}}"#,
+        "\n",
+        r#"{"type":"eq","id":"e","data":{"product_id":"p","author":"An\u2066na\r\nM","details":"\u200f",
+            "parameters":{"bands":[{"type":"peak_dip","frequency":100,"gain_db":1,"q":1}]}}}"#
+    ).replace("\n            ", " ").as_str());
+
+    assert_eq!(list[0].vendor, "Acme Audio");
+    assert_eq!(list[0].model, "Studio 400");
+    assert_eq!(list[0].profiles[0].author, "Anna M");
+    assert_eq!(list[0].profiles[0].details, "");
+}

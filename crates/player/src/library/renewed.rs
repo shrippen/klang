@@ -104,9 +104,25 @@ impl<T: Clone + Serialize + DeserializeOwned> Renewed<T> {
         }
     }
 
+    /// Requests that failed so far. Who waits before `records_since` reads it first.
+    pub(super) fn failures(&self) -> u64 {
+        self.failures.load(Ordering::SeqCst)
+    }
+
     /// `allowed`: the person's yes as it stands now; asked again right before a request.
     pub(super) fn records(
         &self,
+        age: RadioAge,
+        allowed: &dyn Fn() -> bool,
+    ) -> Result<Vec<T>, Refused> {
+        self.records_since(self.failures(), age, allowed)
+    }
+
+    /// As `records`, for who began to wait when `failures` had failed: a request that failed
+    /// since answers them too.
+    pub(super) fn records_since(
+        &self,
+        failures: u64,
         age: RadioAge,
         allowed: &dyn Fn() -> bool,
     ) -> Result<Vec<T>, Refused> {
@@ -120,7 +136,6 @@ impl<T: Clone + Serialize + DeserializeOwned> Renewed<T> {
             return Ok(records);
         }
 
-        let failures = self.failures.load(Ordering::SeqCst);
         let mut flight = self.flight.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = self.kept().or_else(|| flight.unsaved.clone());
         let failed = self.file.with_extension(FAILED_ENDING);
@@ -135,7 +150,7 @@ impl<T: Clone + Serialize + DeserializeOwned> Renewed<T> {
         if !allowed() {
             return Err(Refused::NotAllowed);
         }
-        if self.failures.load(Ordering::SeqCst) != failures
+        if self.failures() != failures
             && let Some(why) = &flight.failed
         {
             return Err(Refused::Why(why.clone()));

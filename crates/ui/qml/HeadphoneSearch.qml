@@ -43,7 +43,12 @@ ColumnLayout {
     Timer {
         id: typing
         interval: search.typedMs
-        onTriggered: search.run()
+        // After a failure only a new action asks again, not every pause in the typing.
+        onTriggered: {
+            if (load.phase !== "failed" || load.replaced) {
+                search.run()
+            }
+        }
     }
 
     QQC2.Label {
@@ -81,7 +86,9 @@ ColumnLayout {
         visible: search.agreed && load.shown !== "ok" && load.shown !== "idle"
         LoadState {
             id: load
+            objectName: "opraLoad"
             app: search.app
+            needsServer: false
             loadingTitle: search.t("Profile werden geladen …", "Loading the profiles …")
             emptyTitle: field.text.trim() === "" ? search.t("Welche Kopfhörer?", "Which headphones?")
                 : search.t("Nichts gefunden", "Nothing found")
@@ -89,6 +96,14 @@ ColumnLayout {
                 : search.t("Zu diesen Kopfhörern hat OPRA kein Profil, oder sie heißen dort anders.",
                            "OPRA has no profile for these headphones, or names them otherwise.")
         }
+    }
+
+    KanteButton {
+        objectName: "opraRetry"
+        Layout.alignment: Qt.AlignHCenter
+        visible: search.agreed && load.phase === "failed"
+        text: search.t("Erneut", "Try again")
+        onClicked: search.run()
     }
 
     Repeater {

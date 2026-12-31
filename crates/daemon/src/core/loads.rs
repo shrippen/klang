@@ -275,6 +275,15 @@ impl Book {
         self.waiting.retain(|(waiting, _)| *waiting != ticket);
     }
 
+    /// The waiting loads of `kind`, which wait no longer.
+    pub(super) fn take_waiting_of(&mut self, kind: Kind) -> Vec<(Ticket, Waiting)> {
+        let (of, rest) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition(|(ticket, _)| ticket.kind == kind);
+        self.waiting = rest;
+        of
+    }
+
     pub(super) fn take_waiting(&mut self) -> Vec<(Ticket, Waiting)> {
         std::mem::take(&mut self.waiting)
     }

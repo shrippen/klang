@@ -6,3 +6,7 @@ licensed CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Cut down to wh
 Countries and states of the USA: Natural Earth, https://www.naturalearthdata.com, public domain.
 
 Asked only with a yes in the settings: Radio Browser, https://www.radio-browser.info, public domain.
+
+Asked only with a yes in the settings: headphone profiles of OPRA,
+https://github.com/opra-project/OPRA, licensed CC BY-SA 4.0,
+https://creativecommons.org/licenses/by-sa/4.0/. Limited to what klang's equalizer takes.
