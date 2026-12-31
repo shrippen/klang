@@ -158,8 +158,10 @@ fn a_switch_of_the_device_reaches_engine_service_and_status() {
     runner.output_now(Some(opened("alsa:front:CARD=A")));
     let loud = loudness(&runner.parts.engine);
     runner.parts.settings.change(|settings| {
-        let mut quiet = crate::DeviceEq::default();
-        quiet.preamp_db = -20.0;
+        let quiet = crate::DeviceEq {
+            preamp_db: -20.0,
+            ..Default::default()
+        };
         settings
             .device_eqs
             .insert("alsa:front:CARD=B".into(), quiet);
