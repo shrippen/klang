@@ -49,12 +49,14 @@ fn steadied(song: &SongBeats, from: usize) -> Option<EndBeats> {
 
 /// The plan for mixing out of `song` into `head_b`, starting on the first bar of `song` at or
 /// after `from_s`. `heard_at` gives the time a second of `song` is heard: the second itself,
-/// or what a glide of its own makes of it. A song's grid carries no key, none is compared.
+/// or what a glide of its own makes of it. `moved` are the semitones `song` itself is heard
+/// moved by there: the key that sounds counts.
 pub fn plan_from(
     song: &SongBeats,
     from_s: f64,
     head_b: &EndBeats,
     style: &Style,
+    moved: i8,
     heard_at: impl Fn(f64) -> f64,
 ) -> Result<(Plan, Option<WayBack>), Refusal> {
     let first = song.downbeats.partition_point(|&at| at < from_s);
@@ -67,7 +69,11 @@ pub fn plan_from(
     let a: Vec<f64> = tail.downbeats.iter().map(|&at| heard_at(at)).collect();
     let b = grid::steady(head_b);
     let b = b.get(..a.len()).ok_or(Refusal::NoFit)?;
-    let (plan, speed) = plan::onto(&a, b, tail.downbeats[0], style).ok_or(Refusal::NoFit)?;
+    let (mut plan, speed) =
+        plan::onto(&a, b, tail.downbeats[0], style).ok_or(Refusal::NoFit)?;
+    // The key around the middle of the mix.
+    let playing = song.key_at(tail.downbeats[1]).map(|key| key.raised(moved));
+    plan.pitch = crate::pitch(playing, head_b.key, plan.length);
     let back = way_back(speed, plan.length, a[MIX_BARS] - a[MIX_BARS - 1]);
     Ok((plan, back))
 }
@@ -75,6 +81,7 @@ pub fn plan_from(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::key::{Key, Mode};
 
     const BAR_S: f64 = 2.;
 
@@ -84,6 +91,7 @@ mod tests {
             confidence: 1.,
             downbeats: (0..bars).map(|k| k as f64 * BAR_S).collect(),
             loudness_db: vec![-12.; bars],
+            keys: Vec::new(),
         }
     }
 
@@ -98,7 +106,7 @@ mod tests {
     #[test]
     fn the_mix_starts_on_the_next_bar_and_b_on_its_first() {
         let (plan, _) =
-            plan_from(&song(40), 10.3, &head(), &Style::default(), |at| at).expect("a plan");
+            plan_from(&song(40), 10.3, &head(), &Style::default(), 0, |at| at).expect("a plan");
 
         assert!((plan.start - 12.).abs() < 1e-9, "{}", plan.start);
         assert!((plan.entry - 0.5).abs() < 1e-9, "{}", plan.entry);
@@ -114,7 +122,7 @@ mod tests {
         };
 
         let (plan, back) =
-            plan_from(&song(40), 10.3, &faster, &Style::default(), |at| at).expect("a plan");
+            plan_from(&song(40), 10.3, &faster, &Style::default(), 0, |at| at).expect("a plan");
 
         assert!(plan.outgoing.speed.iter().all(|&speed| speed == 1.));
         // 1.9 s bars played as long as 2 s ones.
@@ -127,10 +135,47 @@ mod tests {
     #[test]
     fn b_comes_in_at_the_tempo_a_is_heard_at() {
         let (plan, back) =
-            plan_from(&song(40), 10.3, &head(), &Style::default(), |at| at / 1.05).expect("a plan");
+            plan_from(&song(40), 10.3, &head(), &Style::default(), 0, |at| at / 1.05).expect("a plan");
 
         assert!((back.expect("a way back").from - 1.05).abs() < 1e-5);
         assert!((plan.length - 2. * BAR_S / 1.05).abs() < 1e-9);
+    }
+
+    fn major(tonic: u8) -> Option<Key> {
+        Some(Key {
+            tonic,
+            mode: Mode::Major,
+        })
+    }
+
+    /// The semitone the next song is moved by: `None` as it is.
+    fn moved(song: &SongBeats, from_s: f64, lead_moved: i8) -> Option<i8> {
+        let head = EndBeats {
+            key: major(11),
+            ..head()
+        };
+        let style = Style::default();
+        let (plan, _) =
+            plan_from(song, from_s, &head, &style, lead_moved, |at| at).expect("a plan");
+        assert!(plan.incoming.speed.iter().all(|&speed| speed == 1.));
+        plan.pitch
+            .map(|way| (12. * way.from.log2()).round() as i8)
+    }
+
+    /// B major against C major where the mix falls: up one. Against what sounds there: a
+    /// song moved up one itself sounds D flat, which B major mixes with as it is.
+    #[test]
+    fn a_skip_mixes_by_the_key_that_sounds_there() {
+        let mut keyed = song(100);
+        keyed.keys = vec![major(0); 18];
+
+        assert_eq!(moved(&keyed, 10.3, 0), Some(1));
+        assert_eq!(moved(&keyed, 10.3, 1), None);
+
+        // Further on the song is in F sharp major, which B major mixes with.
+        keyed.keys[9..].fill(major(6));
+        assert_eq!(moved(&keyed, 10.3, 0), Some(1));
+        assert_eq!(moved(&keyed, 150., 0), None);
     }
 
     #[test]
@@ -141,7 +186,7 @@ mod tests {
         }
 
         let (plan, _) =
-            plan_from(&jittery, 10.3, &head(), &Style::default(), |at| at).expect("a plan");
+            plan_from(&jittery, 10.3, &head(), &Style::default(), 0, |at| at).expect("a plan");
 
         assert!((plan.start - 12.).abs() < 0.02, "{}", plan.start);
     }
@@ -154,15 +199,15 @@ mod tests {
         let refused = Err(Refusal::NoFit);
 
         assert_eq!(
-            plan_from(&broken, 10.3, &head(), &Style::default(), |at| at),
+            plan_from(&broken, 10.3, &head(), &Style::default(), 0, |at| at),
             refused
         );
         assert_eq!(
-            plan_from(&song(8), 10.3, &head(), &Style::default(), |at| at),
+            plan_from(&song(8), 10.3, &head(), &Style::default(), 0, |at| at),
             refused
         );
         assert_eq!(
-            plan_from(&song(0), 0., &head(), &Style::default(), |at| at),
+            plan_from(&song(0), 0., &head(), &Style::default(), 0, |at| at),
             refused
         );
     }

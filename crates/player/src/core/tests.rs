@@ -287,6 +287,7 @@ fn a_plan_whose_mix_point_passed_becomes_a_crossfade() {
     let id = run.id_of("a");
     run.step(Input::Position { id, seconds: 100.0 });
     let plan = Plan {
+        pitch: None,
         start: 99.0,
         ..Plan::crossfade(8.0, 8.0)
     };
@@ -308,6 +309,7 @@ fn a_mix_point_passed_before_joining_becomes_a_crossfade() {
     run.playing("a");
     run.step(Input::Sleep(super::Sleep::SongEnd));
     let plan = Plan {
+        pitch: None,
         start: 99.0,
         ..Plan::crossfade(8.0, 8.0)
     };

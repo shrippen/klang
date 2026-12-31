@@ -33,6 +33,7 @@ fn grid(bar_s: f64, bars: usize) -> SongBeats {
         confidence: 1.0,
         downbeats: (0..bars).map(|k| k as f64 * bar_s).collect(),
         loudness_db: vec![-12.0; bars],
+        keys: Vec::new(),
     }
 }
 

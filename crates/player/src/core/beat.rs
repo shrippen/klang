@@ -194,7 +194,7 @@ impl Core {
             Some((entry, back)) => back.time_of(second - entry),
             None => second,
         };
-        let (plan, back) = klang_smartmix::plan_from(grid, from_s, head, &style, heard_at).ok()?;
+        let (plan, back) = klang_smartmix::plan_from(grid, from_s, head, &style, 0, heard_at).ok()?;
         let back_s = back.map(|back| plan.entry + back.played(back.end_s()));
         let room = f64::from(next.song.duration_s) - END_ROOM_S;
         back_s.is_none_or(|s| s <= room).then_some((plan, back))

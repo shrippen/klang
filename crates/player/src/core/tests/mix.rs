@@ -19,6 +19,7 @@ fn a_plan_still_ahead_after_seeking_back_is_kept() {
         run.step(Input::Position { id, seconds });
     }
     let plan = Plan {
+        pitch: None,
         start: 99.0,
         ..Plan::crossfade(8.0, 8.0)
     };

@@ -10,13 +10,36 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Clip, Untrusted, bar_loudness, music_span, trusted};
-use crate::beat;
+use super::{ANALYSIS_SECONDS, Clip, Untrusted, bar_loudness, music_span, trusted};
+use crate::beat::{self, CHROMA_BLOCK, chroma_blocks, chroma_sum};
 use crate::grid;
+use crate::key::{self, Key};
 use crate::record::EndBeats;
 
 /// What is left after the last downbeat is a bar from this share of one on.
 const LAST_BAR_MIN: f64 = 0.5;
+
+/// Each key is that of a stretch as long as the one an end's key is heard in, so it is as
+/// sure; one every few seconds.
+const KEY_WINDOW_S: f64 = ANALYSIS_SECONDS;
+const KEY_STEP_S: f64 = 10.;
+
+/// The keys of the stretches of `clip`, the last one reaching its end.
+fn keys(clip: &Clip) -> Vec<Option<Key>> {
+    let blocks = chroma_blocks(&clip.mono, clip.rate as f32);
+    let block_s = CHROMA_BLOCK as f64 / f64::from(clip.rate);
+    let block_at = |second: f64| ((second / block_s) as usize).min(blocks.len());
+    let beyond = clip.mono.len() as f64 / f64::from(clip.rate) - KEY_WINDOW_S;
+    let last = (beyond / KEY_STEP_S).ceil().max(0.) as usize;
+
+    (0..=last)
+        .map(|at| {
+            let from = at as f64 * KEY_STEP_S;
+            let stretch = block_at(from)..block_at(from + KEY_WINDOW_S);
+            key::of(&chroma_sum(&blocks[stretch]))
+        })
+        .collect()
+}
 
 /// The bar grid of a whole song.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,6 +50,17 @@ pub struct SongBeats {
     pub downbeats: Vec<f64>,
     /// RMS in dBFS of each bar, one per downbeat.
     pub loudness_db: Vec<f32>,
+    /// The key of each stretch of the song, one every few seconds from its start.
+    pub keys: Vec<Option<Key>>,
+}
+
+impl SongBeats {
+    /// The key around the song's `second`.
+    pub(crate) fn key_at(&self, second: f64) -> Option<Key> {
+        let nearest = ((second - KEY_WINDOW_S / 2.) / KEY_STEP_S).round().max(0.);
+        let at = (nearest as usize).min(self.keys.len().checked_sub(1)?);
+        self.keys[at]
+    }
 }
 
 /// The bars of the whole track `clip` holds, trusted as a mix's grid is (`tempo_tag` as
@@ -69,6 +103,7 @@ pub fn whole(clip: &Clip, tempo_tag: Option<f32>) -> Result<SongBeats, Untrusted
         confidence: beats.confidence,
         downbeats: edges,
         loudness_db,
+        keys: keys(clip),
     })
 }
 
@@ -121,6 +156,38 @@ mod tests {
         let beats = whole(&clip(song()), None).expect("a grid");
         assert!((beats.bpm - BPM).abs() < 1., "bpm {}", beats.bpm);
         check(&beats);
+    }
+
+    /// Two seconds of each chord in turn, as MIDI notes, over `mono`.
+    fn chords(mono: &mut [f32], progression: [[u8; 4]; 4]) {
+        // One chord a bar, changing on its first beat.
+        let each = (4. * 60. / BPM * RATE as f32) as usize;
+        for (at, sample) in mono.iter_mut().enumerate() {
+            let t = at as f32 / RATE as f32;
+            let hz = |note: u8| 440. * 2f32.powf((note as f32 - 69.) / 12.);
+            let sum: f32 = progression[at / each % 4]
+                .iter()
+                .map(|&note| (std::f32::consts::TAU * hz(note) * t).sin())
+                .sum();
+            *sample = *sample * 0.8 + 0.04 * sum;
+        }
+    }
+
+    /// A song that changes its key half way: each place has its own.
+    #[test]
+    fn the_key_is_that_of_the_place() {
+        const C: [[u8; 4]; 4] = [[48, 60, 64, 67], [53, 65, 69, 72], [55, 67, 71, 74], [48, 60, 64, 67]];
+        let sharp = C.map(|chord| chord.map(|note| note + 6));
+        let mut mono = song();
+        let half = mono.len() / 2;
+        chords(&mut mono[..half], C);
+        chords(&mut mono[half..], sharp);
+
+        let beats = whole(&clip(mono), None).expect("a grid");
+
+        let major = |tonic| Some(Key { tonic, mode: crate::key::Mode::Major });
+        let at = [10., 60., 180., 235.].map(|second| beats.key_at(second));
+        assert_eq!(at, [major(0), major(0), major(6), major(6)]);
     }
 
     #[test]
