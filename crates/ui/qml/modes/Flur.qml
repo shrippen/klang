@@ -29,8 +29,8 @@ ModePage {
         "Erinnerung klingt von hinten. Jedes Jahr ist ein Zimmer im Flur, darin das Album, das du in dem Jahr am meisten gehört hast. Vorn ist heute; was hinter dir liegt, hörst du gedämpft aus der Ferne. Geh zurück, und ein Jahr wird wieder klar.",
         "Memory sounds from behind. Every year is a room in a long hall, holding the album you listened to most that year. Ahead is today; what lies behind you is heard muffled from afar. Walk back, and a year becomes clear again.")
     needs: t(
-        "klangs Hörprotokoll je Jahr und Album; ein Stück je Album aus Navidrome. Sound aus der Ferne und von hinten: am besten mit Kopfhörern.",
-        "klang's listening log per year and album; one song per album from Navidrome. Sound from afar and from behind: best on headphones.")
+        "Dein Hörverlauf je Jahr und Album (Navidrome und klang); ein Stück je Album. Sound aus der Ferne und von hinten: am besten mit Kopfhörern.",
+        "Your listening history per year and album (Navidrome and klang); one song per album. Sound from afar and from behind: best on headphones.")
 
     // Space: a year is this many metres of hall; rooms sit this far left or right of it.
     readonly property real yearM: 3
@@ -180,11 +180,12 @@ ModePage {
     LoadState {
         id: historyLoad
         app: page.app
+        history: true
         blank: page.rooms.length === 0
-        failedTitle: page.t("Hörprotokoll nicht geladen", "Listening log not loaded")
+        failedTitle: page.t("Hörverlauf nicht geladen", "Listening history not loaded")
         emptyTitle: page.t("Noch kein Flur", "No hall yet")
-        emptyText: page.t("Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
-                          "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few months and every year gets its room.")
+        emptyText: page.t("Noch ist kein Hören gezählt. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
+                          "No listening is counted yet. Listen for a few months and every year gets its room.")
         onFinished: function (kind, outcome) { page.onHistory(outcome) }
     }
 

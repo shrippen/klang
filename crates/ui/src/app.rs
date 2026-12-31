@@ -153,6 +153,11 @@ pub mod qobject {
         #[qinvokable]
         fn reconnect(self: Pin<&mut KlangApp>);
 
+        /// The mode that asked for the history `id` closed.
+        #[qinvokable]
+        #[cxx_name = "dropHistory"]
+        fn drop_history(self: Pin<&mut KlangApp>, id: i32);
+
         /// This is the miniplayer: no song notice beside it, no "klang plays on" after it.
         #[qinvokable]
         #[cxx_name = "setWindowMini"]

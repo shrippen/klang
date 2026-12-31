@@ -299,8 +299,8 @@ pub(crate) fn hits(found: &Hits) -> Value {
 }
 
 /// One row per album heard in a year: {year, albumId, hours, state, album, artist, songs,
-/// trackIds, reason}. `state` is ok, gone (the server no longer has the album) or failed
-/// (`reason` says why); `songs` are best first, `trackIds` in the album's order.
+/// trackIds, reason}. `state` is ok, gone (the server no longer has the album), failed
+/// (`reason` says why) or others (the small albums of a year together, without an id); `songs` are best first, `trackIds` in the album's order.
 pub(crate) fn history(rows: &[Heard]) -> Value {
     let rows: Vec<Value> = rows.iter().map(heard).collect();
     Value::from(rows)
@@ -326,6 +326,7 @@ fn heard(row: &Heard) -> Value {
             value["trackIds"] = found.tracks.iter().map(|song| json!(song.id)).collect();
         }
         Err(Missing::Gone) => value["state"] = json!("gone"),
+        Err(Missing::Others) => value["state"] = json!("others"),
         Err(Missing::Failed(why)) => {
             value["state"] = json!("failed");
             value["reason"] = json!(why);

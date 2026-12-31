@@ -15,7 +15,7 @@ use std::collections::hash_map::Entry;
 
 use klang_navidrome::{Album, Scrobbled, Song};
 
-use crate::history::Listen;
+use crate::history::{self, Listen};
 use crate::library::Error;
 
 /// Of each kind at most this many are named.
@@ -126,8 +126,7 @@ pub(crate) fn merged(
     log.extend(plays.iter().filter_map(|play| {
         let song = songs.get(&play.song_id)?;
         Some(Listen {
-            // No tally reads it: the server's plays go into no file.
-            year: 0,
+            year: history::year_of(play.at),
             album_id: song.album_id.clone(),
             seconds: f64::from(song.duration_s),
             song_id: Some(song.id.clone()),

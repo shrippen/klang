@@ -252,6 +252,7 @@ QtObject {
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function start() { record("start", []) }
     function reconnect() { record("reconnect", []) }
+    function dropHistory(id) { record("dropHistory", [id]) }
     function raised() { record("raised", []) }
     function quit() { record("quit", []) }
     function connectHaptik() {}

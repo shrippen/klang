@@ -73,6 +73,10 @@ pub enum Command {
     Start,
     /// Connects anew, also what plays stops.
     Reconnect,
+    /// Nobody waits for the listening history `id` any more: its load stops.
+    DropHistory {
+        id: i32,
+    },
     ConnectHaptik,
     /// Of the Milkdrop preset collection.
     Presets(Collection),

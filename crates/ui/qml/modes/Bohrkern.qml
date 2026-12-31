@@ -22,8 +22,8 @@ ModePage {
         "Ein Lied ist nie nur ein Lied, es ist auch der, der man war, als man es hörte. Die Sammlung als Erdschichten: man blättert nicht, man bohrt. Was tief liegt, ist nicht alt, sondern lange her.",
         "A song is never only a song, it is also who you were when you heard it. The collection as layers of earth: you do not browse, you drill. What lies deep is not old, only long ago.")
     needs: t(
-        "klang führt selbst ein Hörprotokoll (Navidrome kennt nur das letzte Mal), zusammengefasst je Jahr und Album.",
-        "klang keeps its own listening log (Navidrome only knows the last play), summed per year and album.")
+        "Dein Hörverlauf je Jahr und Album: Navidromes Wiedergaben und klangs Protokoll.",
+        "Your listening history per year and album: Navidrome's plays and klang's log.")
 
     // Albums below this share of a year melt into one grey band that cannot be played.
     readonly property real minShare: 0.04
@@ -76,7 +76,9 @@ ModePage {
             var y = byYear[row.year] || (byYear[row.year] = { year: row.year, total: 0, all: [] })
             y.total += row.hours
             y.all.push(row)
-            order[row.albumId] = (order[row.albumId] || 0) + row.hours
+            if (row.albumId !== "") {
+                order[row.albumId] = (order[row.albumId] || 0) + row.hours
+            }
         })
         var ranked = Object.keys(order).sort(function (a, b) { return order[b] - order[a] })
         var out = Object.keys(byYear).map(function (key) { return bandsOf(byYear[key], ranked) })
@@ -88,7 +90,8 @@ ModePage {
         var restHours = 0
         year.all.sort(function (a, b) { return b.hours - a.hours }).forEach(function (row) {
             var share = row.hours / year.total
-            if (share < minShare) {
+            // Without an album: a year's albums too small to be named.
+            if (row.albumId === "" || share < minShare) {
                 restHours += row.hours
                 return
             }
@@ -145,10 +148,11 @@ ModePage {
     LoadState {
         id: historyLoad
         app: page.app
+        history: true
         emptyTitle: page.t("Noch kein Kern", "No core yet")
         emptyText: page.t(
-            "Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
-            "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few weeks and the first layer grows here.")
+            "Noch ist kein Hören gezählt. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
+            "No listening is counted yet. Listen for a few weeks and the first layer grows here.")
         onFinished: function (kind, outcome) { page.onHistory(outcome) }
     }
 

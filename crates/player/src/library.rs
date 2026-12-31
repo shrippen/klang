@@ -39,7 +39,7 @@ use crate::catalog::{self, Sound, flow};
 use crate::core::Wish;
 use crate::favourites::{self, Favourites, KeptStation};
 use crate::grid;
-use crate::history::{self, Heard, Listen, YearShare};
+use crate::history::{self, Listen};
 use crate::keep;
 use crate::kept;
 use crate::later::{Later, Noted};
@@ -49,7 +49,7 @@ use crate::names::safe;
 use crate::radio_order::{self, RadioOrder, Shelf};
 use crate::settings::Settings;
 use crate::source::Search;
-use crate::source::{Servers, Source, own_history};
+use crate::source::{Servers, Source};
 use crate::waveform;
 
 use crate::SettingsCell;
@@ -585,21 +585,6 @@ impl Library {
         let ask = |id: &str| self.scores(&[id.to_string()]);
         let scores = flow::gather(&songs, wanted, ask)?;
         Ok(scores.map(|scores| flow::order(songs, &scores)))
-    }
-
-    /// Hours heard per year and album, from klang's own log (and the demo's past).
-    pub fn history(&self) -> Result<Vec<YearShare>, String> {
-        // klang's own log is read without a server too.
-        match self.source() {
-            Ok(source) => source.history(&self.history),
-            Err(_) => own_history(&self.history),
-        }
-    }
-
-    /// The history with each album and its songs, best first. Blocking: one request per
-    /// album heard.
-    pub fn heard(&self) -> Result<Vec<Heard>, String> {
-        Ok(history::heard(self.history()?, |id| self.album(id)))
     }
 
     /// klang's own log, read without a server too (its titles are not).

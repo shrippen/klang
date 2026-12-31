@@ -443,8 +443,9 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
-        Command::SetWindow(window) => core.set_window(window),
-        Command::Wave(feed) => core.send_wave(feed),
+        Command::SetWindow(_) | Command::Wave(_) | Command::DropHistory { .. } => {
+            shown(core, command)
+        }
         Command::Cover { id, size } => return cover(core, id, size),
         Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
         Command::NoteLater { .. }
@@ -462,6 +463,16 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Queue(change) => queue(core, change),
     }
     Vec::new()
+}
+
+/// What the window says of what it shows.
+fn shown(core: &mut Core, command: Command) {
+    match command {
+        Command::SetWindow(window) => core.set_window(window),
+        Command::Wave(feed) => core.send_wave(feed),
+        Command::DropHistory { id } => core.drop_history(id),
+        _ => {}
+    }
 }
 
 /// A change of settings: told at once as they then are.

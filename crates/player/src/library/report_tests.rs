@@ -351,6 +351,8 @@ fn the_yes_of_0_1_signs_in_for_the_rules_only() {
         let _ = library.diary(&[(0, 100)], &|| true);
         let _ = library.look_back(0, 100, 0, &|| true);
         let _ = library.on_days(&[(0, 100)], 3, &|| true);
+        // Echolot, Bohrkern and Flur.
+        let _ = library.heard(&|| true);
         let mut outbox = with_lost_play(&library);
         deliver(&library, &mut outbox, Instant::now());
     };

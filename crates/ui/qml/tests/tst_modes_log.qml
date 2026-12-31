@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import org.kde.kirigami as Kirigami
 import "../lang.js" as Lang
 
 // The modes that start from the listening log (Bohrkern, Flur, Echolot): each says why when
@@ -29,6 +30,52 @@ Item {
         return r
     }
 
+    Component {
+        id: rowMaker
+        Kirigami.PageRow { width: 800; height: 600 }
+    }
+
+    // A mode left while its history loads gives it up; once answered there is nothing to drop.
+    component Leaving: ModeCase {
+        host: root
+
+        function dropped(app) { return app.calls.filter(function (c) { return c.kind === "dropHistory" }) }
+
+        function test_leaving_gives_the_history_up() {
+            var m = open(name)
+            var id = m.app.pending.history
+            m.page.destroy()
+            tryVerify(function () { return dropped(m.app).length === 1 })
+            compare(dropped(m.app)[0].args[0], id)
+        }
+
+        function test_leaving_after_the_answer_drops_nothing() {
+            var m = open(name)
+            m.app.history = "[]"
+            m.app.end("history", "ok", "")
+            m.page.destroy()
+            wait(0)
+            compare(dropped(m.app).length, 0)
+        }
+
+        // As the window leaves a mode: its pages are cleared.
+        function test_clearing_the_pages_gives_it_up() {
+            var m = open(name)
+            m.page.destroy()
+            var app = createTemporaryObject(fakeMaker, root, {})
+            var row = createTemporaryObject(rowMaker, root)
+            var maker = Qt.createComponent(Qt.resolvedUrl("../modes/" + name + ".qml"))
+            row.push(maker, { app: app, window: { arg: function (key, fallback) { return fallback } } })
+            compare(app.count("history"), 1)
+            row.clear()
+            tryVerify(function () { return dropped(app).length === 1 })
+        }
+    }
+
+    Leaving { name: "Bohrkern" }
+    Leaving { name: "Flur" }
+    Leaving { name: "Echolot" }
+
     ModeCase {
         name: "Bohrkern"
         host: root
@@ -52,6 +99,20 @@ Item {
             m.app.history = JSON.stringify([root.row(2025, "a1", 5), root.row(2024, "a1", 3)])
             m.app.end("history", "ok", "")
             compare(m.page.layers.length, 2)
+        }
+
+        // A year's albums beyond those named come as one row without an album: part of the
+        // grey rest, whatever its share.
+        function test_the_others_of_a_year_join_the_rest() {
+            var m = open("Bohrkern")
+            var others = root.missing(2025, "", 10, "others", "")
+            m.app.history = JSON.stringify([root.row(2025, "a1", 30), others, root.row(2025, "a2", 0.5)])
+            m.app.end("history", "ok", "")
+            var bands = m.page.layers[0].bands
+            compare(bands.length, 2)
+            compare(bands[1].rest, true)
+            compare(bands[1].hours, 10.5)
+            compare(m.page.layers[0].total, 40.5)
         }
 
         // The tracks came with the history: a tap plays them in album order, no album load.

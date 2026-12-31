@@ -37,6 +37,7 @@ fn commands() -> Vec<Command> {
     [
         Command::Start,
         Command::Reconnect,
+        Command::DropHistory { id: 7 },
         Command::ConnectHaptik,
         Command::Presets(Collection::Fetch),
         Command::Presets(Collection::Stop),

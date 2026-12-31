@@ -20,7 +20,7 @@ use klang_navidrome::{
 mod company;
 
 use crate::connect;
-use crate::history::{self, Listen, YearShare};
+use crate::history::{Listen, YearShare};
 use crate::library::Error;
 use crate::settings::Settings;
 
@@ -96,11 +96,6 @@ impl From<klang_navidrome::Error> for NoNames {
             other => NoNames::Failed(other.to_string()),
         }
     }
-}
-
-/// The hours per year and album in klang's own history file.
-pub(crate) fn own_history(log: &Path) -> Result<Vec<YearShare>, String> {
-    history::read(log).map(|log| history::shares(&log))
 }
 
 pub(crate) use company::Search;
@@ -281,8 +276,11 @@ pub(crate) trait Source: Send + Sync {
 
     fn plan(&self, from: &str, to: &str) -> Result<klang_audiomuse::ServerPlan, Error>;
 
-    /// Hours heard per year and album; `log` is klang's own history file.
-    fn history(&self, log: &Path) -> Result<Vec<YearShare>, String>;
+    /// Hours heard per year and album in place of what the logs add up to: only the demo
+    /// has them.
+    fn made_history(&self) -> Option<Vec<YearShare>> {
+        None
+    }
 
     /// A past to look back on in place of klang's own log: only the demo has one.
     fn made_past(&self) -> Option<Vec<Listen>> {
@@ -635,10 +633,6 @@ impl Source for Servers {
 
     fn plan(&self, from: &str, to: &str) -> Result<klang_audiomuse::ServerPlan, Error> {
         self.muse()?.transition(from, to).map_err(am)
-    }
-
-    fn history(&self, log: &Path) -> Result<Vec<YearShare>, String> {
-        own_history(log)
     }
 
     fn download(
