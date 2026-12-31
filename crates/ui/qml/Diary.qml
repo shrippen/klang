@@ -239,6 +239,7 @@ ColumnLayout {
 
         QQC2.Label {
             objectName: "stale"
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             visible: view.stale
             wrapMode: Text.WordWrap
@@ -253,6 +254,7 @@ ColumnLayout {
 
         QQC2.Label {
             objectName: "unread"
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             visible: view.diary.unread > 0
             wrapMode: Text.WordWrap
@@ -267,6 +269,7 @@ ColumnLayout {
         }
         QQC2.Label {
             objectName: "gone"
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             visible: view.diary.gone > 0
             wrapMode: Text.WordWrap
