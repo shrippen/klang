@@ -171,6 +171,8 @@ pub struct Status {
     pub undo: Option<Arc<Undo>>,
     /// The second of the song heard now.
     pub position_s: f64,
+    /// Seconds of the song rendered past it: what is begun now is heard after them.
+    pub ahead_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,
     /// The sleep timer.

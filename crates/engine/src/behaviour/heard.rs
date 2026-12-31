@@ -184,3 +184,35 @@ fn the_position_never_goes_back() {
         last = now;
     }
 }
+
+/// What is under way was rendered at the tempo of then, not at the one set since.
+#[test]
+fn another_tempo_does_not_throw_the_position() {
+    /// What a block may move it beyond the faster tempo's share: the stretcher's settling.
+    const PLAY_S: f64 = 0.03;
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 8, A_HZ);
+    let block_s = BLOCK as f64 / f64::from(RATE);
+    for (from, to) in [(1.25, 0.8), (2.0, 0.5), (0.5, 2.0)] {
+        let engine = engine();
+        engine.set_tempo(from);
+        solo(&engine, track(&a, "a"));
+        engine.set_latency(LATENCY);
+        run(&engine, frames(1.0));
+
+        engine.set_tempo(to);
+        let start = engine.status().position_s;
+        let mut last = start;
+        for _ in 0..LATENCY / BLOCK {
+            run(&engine, BLOCK);
+            let now = engine.status().position_s;
+            let most = block_s * f64::max(from, to) + PLAY_S;
+            assert!(now - last <= most, "{from} to {to}: {last} to {now}");
+            last = now;
+        }
+        // Still on its way: what was rendered at the old tempo.
+        let way_s = (LATENCY / BLOCK * BLOCK) as f64 / f64::from(RATE);
+        let gone = last - start - way_s * from;
+        assert!(gone.abs() < 0.1, "{from} to {to}: off by {gone}");
+    }
+}

@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Ramp, Side};
+use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Ramp, Side, Source};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
@@ -64,6 +64,8 @@ impl Core {
             EngineEvent::Started { id } => self.started(&id),
             EngineEvent::Mixing { from, to, from_s } => {
                 self.mix_began = Some((to.clone(), from_s));
+                // The one going out is heard up to here, told that far or not yet.
+                self.heard_to(&from, from_s);
                 if let (Some(from), Some(to)) = (self.song(&from), self.song(&to)) {
                     self.emit(Event::Mixing { from, to });
                 }
@@ -182,23 +184,45 @@ impl Core {
     /// engine. At once, so that no scene sent before the engine says so brings it back;
     /// it is logged when the engine does.
     pub(super) fn leave_behind(&mut self, lead: &str) {
+        let out: Vec<String> = self
+            .scene
+            .iter()
+            .filter(|source| source.id != lead && self.leads_out(source))
+            .map(|source| source.id.clone())
+            .collect();
+        for id in out {
+            self.leave(&id);
+        }
+    }
+
+    /// Whether a mix out of `source` runs.
+    fn leads_out(&self, source: &Source) -> bool {
         // A curve runs from when the source it counts by has begun.
         let runs = |ramp: &Ramp| {
             let clock = self.scene.iter().find(|source| source.id == ramp.clock);
             clock.is_none_or(|source| !waiting(source))
         };
-        let out: Vec<String> = self
-            .scene
-            .iter()
-            .filter(|source| source.id != lead)
-            .filter(|source| {
-                let mut ramps = source.ramps.iter();
-                ramps.any(|ramp| ramp.side == Side::Outgoing && runs(ramp))
-            })
-            .map(|source| source.id.clone())
-            .collect();
-        for id in out {
-            self.leave(&id);
+        let mut ramps = source.ramps.iter();
+        ramps.any(|ramp| ramp.side == Side::Outgoing && runs(ramp))
+    }
+
+    fn heard_to(&mut self, id: &str, second: f64) {
+        let heard = self.heard.entry(id.to_string()).or_insert(0.0);
+        *heard = heard.max(second);
+    }
+
+    /// `id` ended. By itself, neither cut nor mixed out, all of it is heard: the last
+    /// place told lags behind, a short song's never moved.
+    fn heard_out(&mut self, id: &str) {
+        let source = self.scene.iter().find(|source| source.id == id);
+        if source.is_none_or(|source| self.leads_out(source)) {
+            return;
+        }
+        let lead = self.lead.as_ref().filter(|lead| lead.id == id);
+        let measured = lead.and_then(|lead| lead.length_s);
+        let told = || self.song(id).map(|song| f64::from(song.duration_s));
+        if let Some(length_s) = measured.or_else(told) {
+            self.heard_to(id, length_s);
         }
     }
 
@@ -210,6 +234,7 @@ impl Core {
         // A scene sent before this was heard here may have started it again: told anew. The
         // engine says nothing of a source left out, so no further end follows.
         self.dirty |= self.scene.iter().any(|source| source.id == id);
+        self.heard_out(id);
         self.leave(id);
         self.part_ended(id);
         match self.song(id) {

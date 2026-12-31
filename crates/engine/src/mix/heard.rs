@@ -7,6 +7,12 @@
 //!    stage_s                                              told_s
 //! ```
 
+use std::collections::VecDeque;
+
+/// Changes of tempo remembered while their frames are on their way; beyond, the oldest
+/// kept stands for what is older.
+const TEMPOS: usize = 64;
+
 /// The stage going back further than this began anew (a loop's next round), it did not
 /// only settle.
 const ROUND_S: f64 = 0.5;
@@ -20,6 +26,59 @@ pub(super) struct Place {
     pub(super) from_s: f64,
     /// Song seconds between the stage and the ear.
     pub(super) behind_s: f64,
+}
+
+/// The tempo each output frame on its way was rendered at.
+///
+/// ```text
+///  marks     (0, 1.25)          (48000, 0.8)
+///  frames    ├──────────────────┼────────────▶ out
+/// ```
+pub(super) struct Tempos {
+    /// Output frames ever rendered.
+    out: i64,
+    /// From which frame on each tempo held, oldest first.
+    marks: VecDeque<(i64, f64)>,
+}
+
+impl Tempos {
+    pub(super) fn new() -> Tempos {
+        Tempos {
+            out: 0,
+            marks: VecDeque::with_capacity(TEMPOS),
+        }
+    }
+
+    /// `frames` more went out at `ratio`.
+    pub(super) fn rendered(&mut self, frames: usize, ratio: f64) {
+        if self.marks.back().is_none_or(|(_, last)| *last != ratio) {
+            if self.marks.len() == TEMPOS {
+                self.marks.pop_front();
+            }
+            self.marks.push_back((self.out, ratio));
+        }
+        self.out += frames as i64;
+    }
+
+    /// The song frames in the last `way` output frames, without the `stood` newest, which
+    /// hold none; at `now` before anything was rendered.
+    pub(super) fn song_frames(&self, way: usize, stood: usize, now: f64) -> f64 {
+        let from = self.out - way as i64;
+        let mut to = (self.out - stood as i64).max(from);
+        let mut song = 0.0;
+        for &(since, ratio) in self.marks.iter().rev() {
+            let start = since.clamp(from, to);
+            song += (to - start) as f64 * ratio;
+            to = start;
+        }
+        let oldest = self.marks.front().map_or(now, |(_, ratio)| *ratio);
+        song + (to - from) as f64 * oldest
+    }
+
+    /// At another rate, nothing of the old frames is on its way.
+    pub(super) fn clear(&mut self) {
+        self.marks.clear();
+    }
 }
 
 #[derive(Default)]

@@ -75,8 +75,14 @@ impl Core {
     /// The second of the lead the engine has rendered to: what is planned into it must lie
     /// past that, not only past what is heard.
     pub(super) fn rendered_s(&self) -> f64 {
-        let heard = self.lead.as_ref().map_or(0.0, |lead| lead.position_s);
-        heard + self.ahead_s
+        let Some(lead) = self.lead.as_ref() else {
+            return 0.0;
+        };
+        // Before it began, the engine's lead is of the source before.
+        match lead.onset {
+            Onset::Begun => lead.position_s + self.ahead_s,
+            _ => lead.position_s,
+        }
     }
 
     /// Where a lead that has not begun yet will start.

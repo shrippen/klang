@@ -706,6 +706,7 @@ impl Runner {
             begun: self.core.begun(),
             undo: self.core.undoable(Instant::now()),
             position_s,
+            ahead_s: (engine.rendered_s - engine.position_s).max(0.0),
             length_s,
             paused: engine.paused,
             sleep: self.core.rest(Instant::now()),

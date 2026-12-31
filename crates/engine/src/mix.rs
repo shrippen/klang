@@ -45,7 +45,7 @@ pub(crate) enum Flow {
 
 mod heard;
 mod limited;
-use heard::{Heard, Place};
+use heard::{Heard, Place, Tempos};
 use limited::Limited;
 
 pub(crate) struct Mixer {
@@ -57,6 +57,7 @@ pub(crate) struct Mixer {
     chain: Chain,
     limited: Limited,
     place: Heard,
+    tempos: Tempos,
     /// Frames rendered since the stage stands: a pause's tail, or nothing at all.
     stood: usize,
     analyzer: Analyzer,
@@ -107,6 +108,7 @@ impl Mixer {
             chain: Chain::new(opener.rate, layout, &config.dsp),
             limited: Limited::default(),
             place: Heard::default(),
+            tempos: Tempos::new(),
             stood: 0,
             analyzer: Analyzer::new(opener.rate),
             volume: config.volume,
@@ -231,6 +233,7 @@ impl Mixer {
             self.opener.rate = rate;
             self.stage.move_to(rate);
             self.analyzer = Analyzer::new(rate);
+            self.tempos.clear();
             // What it held is of the old rate: lost like what the old output had not played.
             self.tell_all();
             self.tempo = self.tempo.anew(rate);
@@ -298,6 +301,7 @@ impl Mixer {
     /// `frames` more went out without the stage: what it rendered before nears the ear.
     pub(crate) fn stand(&mut self, frames: usize) {
         self.stood = self.stood.saturating_add(frames);
+        self.tempos.rendered(frames, self.tempo.ratio());
     }
 
     /// Renders one block of `BLOCK` frames in the output layout. `levels` gets what the
@@ -305,10 +309,6 @@ impl Mixer {
     pub(crate) fn render(&mut self, levels: impl FnMut(Levels)) -> &[f32] {
         // Faded out and ringing: the stage stands, silence goes into the chain.
         let held = self.rings_out && self.pause_target == 0.0 && self.pause_gain == 0.0;
-        match held {
-            true => self.stand(BLOCK),
-            false => self.stood = 0,
-        }
         match (held, self.tempo.idle()) {
             (true, _) => {
                 self.mix.fill(0.0);
@@ -316,6 +316,13 @@ impl Mixer {
             }
             (false, true) => self.mix_song(0),
             (false, false) => self.mix_stretched(),
+        }
+        match held {
+            true => self.stand(BLOCK),
+            false => {
+                self.stood = 0;
+                self.tempos.rendered(BLOCK, self.tempo.ratio());
+            }
         }
         if self.rings_out {
             self.fade_in_front();
@@ -459,8 +466,9 @@ impl Mixer {
         // chain, ring and device have not let out.
         let rate = f64::from(self.opener.rate);
         let held = self.tempo.held() as f64;
-        let way = (unheard + self.chain.latency()).saturating_sub(self.stood);
-        let behind_s = (held + way as f64 * self.tempo.ratio()) / rate;
+        let way = unheard + self.chain.latency();
+        let ratio = self.tempo.ratio();
+        let behind_s = (held + self.tempos.song_frames(way, self.stood, ratio)) / rate;
         let stage_s = lead.map_or(0.0, |lead| lead.position_s);
         let from_s = lead.map_or(0.0, |lead| lead.from_s);
         status.rendered_s = (stage_s - held / rate).max(0.0);

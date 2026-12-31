@@ -6,14 +6,14 @@ use std::time::{Duration, Instant};
 
 use super::Render;
 
-/// The most a device is believed to take. Bluetooth needs 0.1 to 0.5 s; beyond a second
-/// its timestamps are wrong.
-const MOST_LATENCY: Duration = Duration::from_secs(1);
+/// The longest the position waits for a device, so that a broken timestamp cannot hold it
+/// at a song's start. Bluetooth takes 0.1 to 0.5 s, network speakers about 2 s.
+const POSITION_LATENCY_MOST: Duration = Duration::from_secs(3);
 
 impl Render {
     pub(super) fn latency(&self) -> Duration {
         let micros = self.out.latency_us.load(Ordering::Relaxed);
-        Duration::from_micros(micros).min(MOST_LATENCY)
+        Duration::from_micros(micros)
     }
 
     /// Frames rendered that are still to be heard. Paused with the ring played out, the
@@ -23,7 +23,8 @@ impl Render {
         let stopped = ring == 0 && self.mixer.silent();
         self.emptied = stopped.then(|| self.emptied.unwrap_or(now));
         let played = self.emptied.map_or(Duration::ZERO, |since| now - since);
-        ring + frames(self.latency().saturating_sub(played), self.out.rate)
+        let device = self.latency().min(POSITION_LATENCY_MOST);
+        ring + frames(device.saturating_sub(played), self.out.rate)
     }
 }
 

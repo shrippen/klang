@@ -26,9 +26,9 @@ use crate::{Command, Config, Error, Event, Loss, Sharing, Status};
 
 /// Rendered audio kept ahead of the speaker. More is safer, less reacts faster.
 const AHEAD_S: f64 = 0.12;
-/// Measured windows that may wait to be heard: 0.7 s at 48 kHz, more than `AHEAD_S` and a slow
-/// device's latency. Room for them from the start: each is 8 KB.
-const WINDOWS_AHEAD: usize = 32;
+/// Measured windows that may wait to be heard: 3.4 s at 48 kHz, more than `AHEAD_S` and a
+/// slow device's latency. Room for them from the start: each is 8 KB.
+const WINDOWS_AHEAD: usize = 160;
 /// How long the thread sleeps when there is nothing to render.
 const IDLE: Duration = Duration::from_millis(4);
 /// What [`Event::DeviceLost`] says of a card another program asked for.

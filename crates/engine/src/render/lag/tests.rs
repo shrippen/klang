@@ -20,14 +20,29 @@ fn render_with(latency: Duration) -> Render {
     render
 }
 
+/// The levels wait as long as the device says, the place no longer than it is believed.
 #[test]
-fn a_latency_beyond_belief_is_capped() {
+fn a_latency_beyond_belief_holds_the_place_no_longer() {
     let mut render = render_with(Duration::from_secs(3600));
     let now = Instant::now();
+    assert_eq!(render.latency(), Duration::from_secs(3600));
     assert_eq!(
         render.unheard_frames(now),
-        frames(MOST_LATENCY, render.out.rate)
+        frames(Duration::from_secs(3), render.out.rate)
     );
+}
+
+/// A slow device's levels wait without the render thread asking for more room.
+#[test]
+fn the_levels_of_a_slow_device_wait_in_the_room_there_is() {
+    let mut render = render_with(Duration::from_secs(3));
+    let room = render.heard.capacity();
+    let blocks = 3 * render.out.rate as usize / crate::mix::BLOCK;
+    for _ in 0..blocks {
+        render.render_block();
+    }
+    assert!(!render.heard.is_empty(), "no levels");
+    assert_eq!(render.heard.capacity(), room);
 }
 
 /// The ring is empty and nothing more comes: what the device holds plays out.

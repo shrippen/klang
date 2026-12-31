@@ -22,7 +22,7 @@ pub mod qobject {
     extern "RustQt" {
         #[qobject]
         #[qml_element]
-        /// {song, next: {song, made}, position, length, paused, sleep, repeat, undo, mixing, layout}; song is null when idle.
+        /// {song, next: {song, made}, position, ahead, length, paused, sleep, repeat, undo, mixing, layout}; song is null when idle.
         #[qproperty(QString, status)]
         /// {playing: key|null, waits: seconds|null, entries: [{key, broken, song}]}: the songs
         /// played and to come; `waits` while the queue is silent, where it goes on.
