@@ -213,9 +213,10 @@ fn an_unsure_edge_does_not_step() {
 }
 
 /// A hand before the face: the model sees the head far elsewhere for a few pictures, sure of
-/// itself. The first jump is doubted, and so are those that follow soon.
+/// itself. Each jump is doubted at first, but the doubt ends after a few smooth looks: the
+/// music follows in part.
 #[test]
-fn glitches_of_a_hand_hardly_move_the_music() {
+fn glitches_of_a_hand_move_the_music_in_part() {
     let seen: Seen = |at| {
         let jump: f32 = [(1.0, -20.0), (2.2, -8.0), (2.6, -27.0)]
             .iter()
