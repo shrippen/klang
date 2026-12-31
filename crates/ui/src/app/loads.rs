@@ -4,7 +4,8 @@ use std::pin::Pin;
 
 use cxx_qt_lib::QString;
 use klang_wire::{
-    BySound, Command, Endless, Lists, Load, Past, Query, Shelves, WayEnd, What, WorkedOut, Write,
+    BySound, Command, Endless, Lists, Load, Local, Past, Query, Shelves, WayEnd, What, WorkedOut,
+    Write,
 };
 
 use super::{list, qobject, s};
@@ -100,7 +101,7 @@ impl qobject::KlangApp {
     }
 
     pub(super) fn load_outputs(self: Pin<&mut Self>) -> i32 {
-        self.id_of(Load::Outputs)
+        self.id_of(Load::Local(Local::Outputs))
     }
 
     pub(super) fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
@@ -275,6 +276,10 @@ impl qobject::KlangApp {
 
     pub(super) fn find_places(self: Pin<&mut Self>, text: &QString) -> i32 {
         self.id_of(Load::Endless(Endless::FindPlaces { text: s(text) }))
+    }
+
+    pub(super) fn find_headphones(self: Pin<&mut Self>, text: &QString) -> i32 {
+        self.id_of(Load::Local(Local::FindHeadphones { text: s(text) }))
     }
 
     pub(super) fn load_kept(self: Pin<&mut Self>) -> i32 {

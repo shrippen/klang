@@ -26,6 +26,7 @@ mod albums;
 mod brought;
 mod covers;
 mod handover;
+mod headphones;
 mod herald;
 mod history;
 mod kept;
@@ -410,6 +411,7 @@ impl Core {
             self.live_again = note.on_air;
         }
         self.player = Some(player);
+        self.heed_headphones();
         Ok(())
     }
 
@@ -540,7 +542,7 @@ impl Core {
         if self.book.overtaken(ticket) {
             return vec![tell::loaded(ticket, Outcome::Replaced)];
         }
-        let loaded = match self.void(ticket, &loaded) {
+        let loaded = match self.void(ticket, &loaded) || self.unwanted(ticket) {
             true => Ok(Brought::refused()),
             false => loaded,
         };

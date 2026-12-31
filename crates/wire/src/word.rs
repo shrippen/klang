@@ -202,13 +202,14 @@ pub enum Kind {
     Places,
     Place,
     FindPlaces,
+    FindHeadphones,
     Kept,
     Smooth,
     Suggestions,
 }
 
 /// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 35] = [
+const NAMES: [(Kind, &str); 36] = [
     (Kind::Catalog, "catalog"),
     (Kind::Shelf, "shelf"),
     (Kind::Album, "album"),
@@ -241,6 +242,7 @@ const NAMES: [(Kind, &str); 35] = [
     (Kind::Places, "places"),
     (Kind::Place, "place"),
     (Kind::FindPlaces, "findPlaces"),
+    (Kind::FindHeadphones, "findHeadphones"),
     (Kind::Kept, "kept"),
     (Kind::Smooth, "smooth"),
     (Kind::Suggestions, "suggestions"),

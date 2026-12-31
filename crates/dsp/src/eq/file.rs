@@ -56,6 +56,14 @@ pub fn parse(text: &str) -> Result<Profile, Fault> {
     }
 }
 
+/// Leaves the bands there is room for, the first ones, and says how many were cut: for
+/// profiles that list their bands by weight.
+pub fn cut_to_room(bands: &mut Vec<Band>) -> usize {
+    let cut = bands.len().saturating_sub(ROOM);
+    bands.truncate(ROOM);
+    cut
+}
+
 /// The band of a filter line's words, `ON PK Fc 1928 Hz Gain 3.5 dB Q 1.28`; none while it
 /// is off.
 fn filter(words: &[&str], line: usize) -> Result<Option<Band>, Fault> {

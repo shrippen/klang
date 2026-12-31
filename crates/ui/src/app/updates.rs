@@ -110,6 +110,7 @@ impl qobject::KlangApp {
                 self.put_dial(property, json);
             }
             Page::Outputs => self.set_outputs(json),
+            Page::Headphones => self.set_headphones(json),
         }
     }
 

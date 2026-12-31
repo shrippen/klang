@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
-    Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, InternetRadio, KeyStore, Line,
-    Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioFound, RadioKind,
-    RadioPlace, RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
+    Album, Artist, ArtistInfo, Genre, Headphone, HeardHour, HeardSong, Hits, InternetRadio,
+    KeyStore, Line, Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioFound,
+    RadioKind, RadioPlace, RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -546,6 +546,21 @@ fn hits_case() -> Case {
     case(Kind::FindPlaces, full, empty, told)
 }
 
+fn headphones_case() -> Case {
+    let hit = Headphone {
+        id: "example::one".into(),
+        vendor: "Example".into(),
+        model: "One".into(),
+        profiles: Vec::new(),
+    };
+    let hits = std::slice::from_ref(&hit);
+    let (full_json, empty_json) = (views::headphones("o", hits), views::headphones("o", &[]));
+    let full = Ok(Brought::headphones("o", hits));
+    let empty = Ok(Brought::headphones("o", &[]));
+    let told = told("headphones", full_json, empty_json);
+    case(Kind::FindHeadphones, full, empty, told)
+}
+
 /// Told by the core, as the list stands when it arrives.
 fn kept_case() -> Case {
     let (full, empty) = (Ok(Brought::kept(1)), Ok(Brought::kept(0)));
@@ -611,6 +626,7 @@ fn cases() -> Vec<Case> {
         places_case(),
         place_case(),
         hits_case(),
+        headphones_case(),
         kept_case(),
     ];
     cases.extend(albums_cases());
@@ -631,6 +647,7 @@ fn core() -> (tempfile::TempDir, Core) {
     }
     core.marks.take_update();
     core.set_setting("radio-browser", "true").unwrap();
+    core.set_setting("opra", "true").unwrap();
     core.pending.clear();
     (dir, core)
 }

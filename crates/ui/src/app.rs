@@ -110,6 +110,9 @@ pub mod qobject {
         #[qproperty(QString, places)]
         #[qproperty(QString, place)]
         #[qproperty(QString, place_hits, cxx_name = "placeHits")]
+        /// What the last `findHeadphones` found: {text, hits: [{id, vendor, model, profiles:
+        /// [{author, details, preamp, bands, cut, unknown}]}]}.
+        #[qproperty(QString, headphones)]
         /// [{id, kept, also?, name, placeId, place, country, gone}]: the stations kept, in the person's order, else newest first.
         #[qproperty(QString, kept)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
@@ -395,7 +398,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, onDay, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way.
+        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way, findHeadphones.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -500,6 +503,13 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "findPlaces"]
         fn find_places(self: Pin<&mut KlangApp>, text: &QString) -> i32;
+
+        /// The headphones of OPRA that fit `text` into `headphones`; an empty one only loads
+        /// the list. Needs the setting `opra`, else `failed` with "no-consent". Kind
+        /// `findHeadphones`.
+        #[qinvokable]
+        #[cxx_name = "findHeadphones"]
+        fn find_headphones(self: Pin<&mut KlangApp>, text: &QString) -> i32;
 
         /// The stations kept into `kept`; without the yes as the file has them.
         #[qinvokable]

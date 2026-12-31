@@ -24,6 +24,10 @@ var Q_STEP = 1.2
 var HZ_MARKS = [20, 100, 1000, 10000, 20000]
 var DB_MARKS = [12, 6, 0, -6, -12]
 
+// Where the profiles found come from, and their licence.
+var OPRA_URL = "https://github.com/opra-project/OPRA"
+var OPRA_LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
+
 var KINDS = [
     { id: "peak", de: "Glocke", en: "Peak" },
     { id: "low-shelf", de: "Tiefenregler", en: "Low shelf" },
@@ -144,6 +148,29 @@ function fitted(profile) {
             || Math.abs(b.q - bands[i].q) > 0.01
     })
     return { bands: bands, preamp: preamp, limited: moved || Math.abs(profile.preamp - preamp) > 0.1 }
+}
+
+/** The name of a found profile as the settings keep it, who made it among it. */
+function named(hit, profile) {
+    var of = hit.vendor + " " + hit.model + " · " + profile.author
+    return profile.details === "" ? of : of + " (" + profile.details + ")"
+}
+
+/** What of a found profile ({cut, unknown}) the equalizer does not take; "" for all of it. */
+function leftOut(profile, limited, de) {
+    var parts = []
+    if (profile.cut > 0) {
+        parts.push(de ? "Filter über die " + MAX_BANDS + " Bänder hinaus entfallen: " + profile.cut + "."
+                      : "Filters beyond the " + MAX_BANDS + " bands are left out: " + profile.cut + ".")
+    }
+    if (profile.unknown.length > 0) {
+        parts.push((de ? "Nicht unterstützte Filterarten entfallen: " : "Unsupported kinds of filter are left out: ")
+                   + profile.unknown.join(", ") + ".")
+    }
+    if (limited) {
+        parts.push(de ? "Werte außerhalb der Grenzen wurden begrenzt." : "Values beyond the limits were limited.")
+    }
+    return parts.join(" ")
 }
 
 /** Why `eqFile` took nothing, {error, detail}, as a sentence. */

@@ -19,6 +19,7 @@ klang-engine.workspace = true
 klang-navidrome.workspace = true
 klang-audiomuse.workspace = true
 klang-radiobrowser.workspace = true
+klang-opra.workspace = true
 klang-smartmix.workspace = true
 klang-haptik.workspace = true
 klang-live.workspace = true

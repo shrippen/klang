@@ -7,9 +7,11 @@
 //! ```
 
 mod cuts;
+mod headphones;
 mod playlists;
 mod playqueue;
 mod radios;
+mod renewed;
 mod smart;
 
 use std::collections::HashMap;
@@ -23,6 +25,7 @@ use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
     Markable, Playback, Scrobble, Song,
 };
+pub use klang_opra::{Headphone, Profile as HeadphoneProfile};
 use klang_radiobrowser::{Directory as RadioDirectory, Station as RadioStation};
 use klang_smartmix::SongBeats;
 
@@ -46,6 +49,7 @@ use crate::source::{Servers, Source, own_history};
 use crate::waveform;
 
 use crate::SettingsCell;
+use headphones::Headphones;
 pub use radios::RadioAge;
 use radios::Radios;
 pub use smart::RulesPage;
@@ -75,6 +79,10 @@ pub enum Error {
     RadioNotAllowed,
     /// The internet radios of the world cannot be had, neither new nor kept.
     Radio(String),
+    /// The person has not said yes to loading OPRA's headphone profiles.
+    HeadphonesNotAllowed,
+    /// The headphone profiles cannot be had, neither new nor kept.
+    Headphones(String),
 }
 
 impl std::fmt::Display for Error {
@@ -89,6 +97,8 @@ impl std::fmt::Display for Error {
             Error::PlaylistChanged => write!(f, "the playlist changed; reloaded"),
             Error::RadioNotAllowed => write!(f, "asking Radio Browser is not allowed"),
             Error::Radio(why) => write!(f, "internet radios: {why}"),
+            Error::HeadphonesNotAllowed => write!(f, "loading OPRA's profiles is not allowed"),
+            Error::Headphones(why) => write!(f, "headphone profiles: {why}"),
         }
     }
 }
@@ -109,6 +119,7 @@ pub struct Library {
     favourites: Arc<Favourites>,
     radio_order: Arc<RadioOrder>,
     radios: Arc<Radios>,
+    headphones: Arc<Headphones>,
     /// The names of everything, to search in (`namelist.rs`).
     names: Arc<Names>,
     /// How files are fetched from now on; shared by every clone.
@@ -146,6 +157,10 @@ impl Library {
             Box::new(|_| Ok(crate::demo::radios())),
             radios::file(cache),
         ));
+        library.headphones = Arc::new(Headphones::new(
+            Box::new(|_| Ok(crate::demo::headphones())),
+            headphones::file(cache),
+        ));
         // The demo's names are here, and its world may have changed since a kept list.
         library.names.forget();
         library.names.renew(library.source()?, &|| true);
@@ -178,6 +193,7 @@ impl Library {
             radio_order: Arc::new(RadioOrder::open(history.with_file_name(radio_order::FILE))),
             history: Arc::new(history),
             radios: Arc::new(Radios::browser(radios::file(cache))),
+            headphones: Arc::new(Headphones::opra(headphones::file(cache))),
             delivery: Arc::default(),
             fetched: Arc::default(),
         })
@@ -347,6 +363,27 @@ impl Library {
 
         let records = self.radios.records(age, &allowed)?;
         Ok(RadioDirectory::arrange(records))
+    }
+
+    /// The headphones of OPRA whose name fits `text` (typos too), best first, up to `most`,
+    /// each with its profiles; none for an empty text, which still loads the list. Only with
+    /// the yes in `settings`; loads the list once and renews it at most monthly, when it is
+    /// used. Takes long the first time: call it from a background thread. Nothing about
+    /// `text` leaves this computer.
+    pub fn find_headphones(
+        &self,
+        settings: &SettingsCell,
+        text: &str,
+        most: usize,
+    ) -> Result<Vec<Headphone>, Error> {
+        let allowed = || settings.get().opra;
+
+        self.headphones.find(text, most, &allowed)
+    }
+
+    /// The kept list of OPRA is gone: the yes was taken back.
+    pub fn forget_headphones(&self) {
+        self.headphones.forget();
     }
 
     /// The stations of the world's radios the person keeps: in their order, else newest
