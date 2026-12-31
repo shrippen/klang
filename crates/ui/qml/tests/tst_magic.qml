@@ -91,14 +91,34 @@ Item {
             t.window.destroy()
         }
 
+        // A window too low for the page.
+        function low(variant) {
+            var t = open(variant)
+            t.window.width = 420
+            t.window.height = 330
+            tryVerify(function () { return view(t).contentHeight > view(t).height + 100 })
+            return t
+        }
+        function view(t) { return page(t).pager.target }
+
         // The wheel scrolls the page, also over the slider.
         function test_the_wheel_leaves_the_amount() {
-            var t = open("hall")
+            var t = low("hall")
             var slider = part(t, "magicAmount")
-            mouseWheel(slider, slider.width / 2, slider.height / 2, 0, -120)
-            wait(50)
+            // The end of the page: there the slider is in sight.
+            var end = view(t).contentHeight - view(t).height
+            view(t).contentY = end
+            mouseWheel(slider, slider.width / 2, slider.height / 2, 0, 120)
+            tryVerify(function () { return view(t).contentY < end })
             compare(slider.value, 0.25)
             compare(asked(t.app).length, 0)
+            t.window.destroy()
+        }
+
+        function test_keys_scroll_it_as_soon_as_it_is_open() {
+            var t = low("hall")
+            keyClick(Qt.Key_End)
+            tryVerify(function () { return view(t).contentY > 0 })
             t.window.destroy()
         }
 
