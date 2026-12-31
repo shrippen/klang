@@ -1,6 +1,7 @@
 //! What was heard when: klang keeps its own log, because Navidrome only knows the last play.
-//! One YAML file, one entry per song heard: `{year, album-id, seconds, song-id, artist, at}`;
-//! the last three are missing in older entries.
+//! One YAML file, one entry per song heard: `{year, album-id, seconds, song-id, artist, at,
+//! radio}`; `song-id`, `artist` and `at` are missing in older entries, `radio` wherever klang's
+//! endless radio did not choose the song.
 
 use klang_navidrome::{Album, Song};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,9 @@ pub struct Listen {
     /// Unix seconds when the song began.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<i64>,
+    /// Chosen by a radio or a station of klang's, which go on without end.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub radio: bool,
 }
 
 impl Listen {
@@ -37,6 +41,7 @@ impl Listen {
             song_id: Some(song.id.clone()),
             artist: Some(song.artist.clone()),
             at: Some(now - seconds.round() as i64),
+            radio: false,
         }
     }
 }
@@ -211,6 +216,7 @@ mod tests {
             song_id: None,
             artist: None,
             at: None,
+            radio: false,
         };
         let log = [
             listen(2025, "a", 1800.0),
@@ -306,6 +312,7 @@ mod tests {
                 song_id: None,
                 artist: None,
                 at: None,
+                radio: false,
             },
         );
         append(
@@ -317,6 +324,7 @@ mod tests {
                 song_id: None,
                 artist: None,
                 at: None,
+                radio: false,
             },
         );
         assert_eq!(read(&file).unwrap().len(), 2);
@@ -336,6 +344,7 @@ mod tests {
             song_id: None,
             artist: None,
             at: None,
+            radio: false,
         }
     }
 

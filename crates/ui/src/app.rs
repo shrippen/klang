@@ -93,6 +93,9 @@ pub mod qobject {
         #[qproperty(QString, heard)]
         /// What the last `loadOnDay` brought: one entry as `heard` per span with an album.
         #[qproperty(QString, on_day, cxx_name = "onDay")]
+        /// What the last `loadDiary` brought: {days: [{from, runs: [{kind, songs}]}],
+        /// missing: null or {why, detail}}; `songs` as in the catalog, each with `at`.
+        #[qproperty(QString, diary)]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
@@ -230,6 +233,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadOnDay"]
         fn load_on_day(self: Pin<&mut KlangApp>, spans: &QString, named: i32) -> i32;
+
+        /// The history of each of `spans` (JSON `[[from, to]]`, the days, newest first),
+        /// into `diary`.
+        #[qinvokable]
+        #[cxx_name = "loadDiary"]
+        fn load_diary(self: Pin<&mut KlangApp>, spans: &QString) -> i32;
 
         /// Songs for a description, into `described`.
         #[qinvokable]

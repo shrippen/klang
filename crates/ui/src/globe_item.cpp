@@ -44,7 +44,7 @@ void klang_build_shape(Build *, size_t, float);
 void klang_build_finish(Build *);
 Order *klang_atlas_name(Atlas *, Utf8 *);
 void klang_order_ink(Order *, uint32_t width, uint32_t height, const uint8_t *);
-Drawn klang_atlas_draw(Atlas *, const Device *, uint32_t width, uint32_t height, float refresh);
+Drawn klang_atlas_draw(Atlas *, const Device *, uint32_t width, uint32_t height, float refresh, uint32_t limit);
 void klang_globe_claim();
 void klang_globe_release(uint64_t device, uint64_t item);
 }
@@ -69,7 +69,7 @@ QFont sized(QFont font)
 GlobeItem::GlobeItem(QQuickItem *parent)
     : VulkanItem({ &klang_globe_claim, &klang_globe_release }, parent), m_atlas(klang_atlas_new())
 {
-    connect(this, &GlobeItem::changed, this, &QQuickItem::update);
+    connect(this, &GlobeItem::changed, this, &GlobeItem::wake);
 }
 
 GlobeItem::~GlobeItem() { klang_atlas_free(m_atlas); }
@@ -81,7 +81,7 @@ Drawn GlobeItem::draw(const Device &device, const QSize &size, float refresh)
     build();
     tell();
     write();
-    const Drawn drawn = klang_atlas_draw(m_atlas, &device, size.width(), size.height(), refresh);
+    const Drawn drawn = klang_atlas_draw(m_atlas, &device, size.width(), size.height(), refresh, rate());
     follow();
     return drawn;
 }
@@ -149,7 +149,7 @@ void GlobeItem::look(qreal lat, qreal lon, qreal height)
     const Eye eye{ float(lat), float(lon), float(height) };
     klang_atlas_look(m_atlas, &eye);
     follow();
-    update();
+    wake();
 }
 
 QVector3D GlobeItem::eye() const
@@ -162,7 +162,7 @@ void GlobeItem::drag(qreal dx, qreal dy)
 {
     klang_atlas_drag(m_atlas, float(dx), float(dy));
     follow();
-    update();
+    wake();
 }
 
 void GlobeItem::glide(qreal vx, qreal vy)
@@ -170,14 +170,14 @@ void GlobeItem::glide(qreal vx, qreal vy)
     tell();
     klang_atlas_glide(m_atlas, float(vx), float(vy));
     follow();
-    update();
+    wake();
 }
 
 void GlobeItem::zoom(qreal factor)
 {
     klang_atlas_zoom(m_atlas, float(factor));
     follow();
-    update();
+    wake();
 }
 
 void GlobeItem::fly(const QString &id)
@@ -186,7 +186,7 @@ void GlobeItem::fly(const QString &id)
     const QByteArray bytes = id.toUtf8();
     klang_atlas_fly(m_atlas, utf8(bytes));
     follow();
-    update();
+    wake();
 }
 
 QString GlobeItem::placeAt(qreal x, qreal y, qreal reach)
@@ -216,5 +216,5 @@ QString GlobeItem::zoneCity() const
 void GlobeItem::tick()
 {
     klang_atlas_tick(m_atlas);
-    update();
+    wake();
 }

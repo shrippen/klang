@@ -240,6 +240,7 @@ const SHELL: &[&str] = &[
     "qml/AlbumStrip.qml",
     "qml/StartView.qml",
     "qml/LookBack.qml",
+    "qml/Diary.qml",
     "qml/ClockRing.qml",
     "qml/BegunList.qml",
     "qml/PlaylistList.qml",
@@ -320,12 +321,14 @@ const SHELL: &[&str] = &[
     "qml/visual.js",
     "qml/albums.js",
     "qml/lookback.js",
+    "qml/diary.js",
     "qml/booklet.js",
     "qml/marks.js",
     "qml/playlists.js",
     "qml/rules.js",
     "qml/soundpath.js",
     "qml/mini.js",
+    "qml/framerate.js",
     "qml/modes/labels.js",
 ];
 

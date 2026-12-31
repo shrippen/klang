@@ -16,6 +16,9 @@ pub enum Error {
     Malformed,
     /// The address of the sign-in leads somewhere else.
     LedAway,
+    /// The sign-in of the server's own API is not there: a proxy that lets only `/rest`
+    /// through, say.
+    NoLogin,
     /// The sign-in would send the password over http, and nobody said yes to that.
     PlainLogin,
     NotFound,
@@ -45,6 +48,9 @@ impl fmt::Display for Error {
             Error::Malformed => f.write_str("Navidrome sent an answer that cannot be read"),
             Error::LedAway => f.write_str(
                 "The Navidrome address leads elsewhere, so klang did not sign in; check the address in the settings",
+            ),
+            Error::NoLogin => f.write_str(
+                "Navidrome does not offer its sign-in (/auth/login), perhaps closed by a proxy in front of it",
             ),
             Error::PlainLogin => f.write_str(
                 "Navidrome is reached over http, so the password would be readable in the network; klang did not sign in",
