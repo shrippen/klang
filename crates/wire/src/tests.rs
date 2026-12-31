@@ -193,6 +193,7 @@ fn loads() -> Vec<Load> {
         },
         Load::Lyrics { id: id() },
         Load::WorkedOut(WorkedOut::Wave { id: id() }),
+        Load::WorkedOut(WorkedOut::WaveFine { id: id() }),
         Load::WorkedOut(WorkedOut::Grid { id: id() }),
         Load::AlbumNotes { id: id() },
         Load::Endless(Endless::Radio {
