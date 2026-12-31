@@ -12,10 +12,7 @@ on:
   push:
     branches: ["**"]
 
-# A new push replaces the run of the old one; Gitea's mirror pushes a merge to main twice.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+# No concurrency group: every commit keeps its own status.
 
 permissions:
   contents: read
@@ -65,7 +62,7 @@ jobs:
       # The runner's disk is small.
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
-      # The tests calculate a lot: optimized a little they take a fifth of the time.
+      # The tests calculate a lot: optimized a little they take a quarter of the time.
       CARGO_PROFILE_DEV_OPT_LEVEL: ${{ matrix.part == 'rust' && 1 || 0 }}
       # klang-ui's C++ is made anew in every run and is mostly the same.
       CC: ccache gcc
