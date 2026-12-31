@@ -36,6 +36,11 @@ const HTTP_NOT_FOUND: u16 = 404;
 const MAX_ANSWER: u64 = 16 * 1024 * 1024;
 /// Bytes read from a download before they are written and reported.
 const CHUNK_BYTES: usize = 64 * 1024;
+/// Largest song and cover: a server that never ends must not fill the disk. Half a day of
+/// lossless music is about 4 GB.
+const MAX_SONG: u64 = 4 * 1024 * 1024 * 1024;
+const BYTES_PER_GB: f64 = (1024 * 1024 * 1024) as f64;
+const MAX_COVER: u64 = 32 * 1024 * 1024;
 const REDACTED: &str = "***";
 /// The parameter a server takes the program's name from.
 const CLIENT_PARAM: &str = "c";
@@ -117,22 +122,43 @@ impl Client {
 
     /// Songs, albums and artists, up to `limit` of each.
     pub fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
-        let params = [
+        self.search3(query, limit, [0; 3])
+    }
+
+    /// Everything the server has, up to `size` each of songs, albums and artists from the
+    /// places `from` (in that order) on: a search for nothing finds all.
+    pub fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, Error> {
+        self.search3("", size, from)
+    }
+
+    /// How many songs the server holds; none if it does not say, or while it scans: its
+    /// `count` is then how far the scan got (Navidrome 0.64, `scanner/controller.go`).
+    pub fn song_count(&self) -> Result<Option<u64>, Error> {
+        let answer = self.call("getScanStatus", &[])?;
+        let status: Value = wire::field(&answer, "scanStatus")?;
+        let scanning = status["scanning"].as_bool().unwrap_or_default();
+
+        Ok(status["count"].as_u64().filter(|_| !scanning))
+    }
+
+    fn search3(&self, query: &str, limit: usize, from: [usize; 3]) -> Result<Hits, Error> {
+        let [songs, albums, artists] = from;
+        let mut params = vec![
             ("query", query.to_string()),
             ("songCount", limit.to_string()),
             ("albumCount", limit.to_string()),
             ("artistCount", limit.to_string()),
         ];
+        let offsets = [
+            ("songOffset", songs),
+            ("albumOffset", albums),
+            ("artistOffset", artists),
+        ];
+        let offsets = offsets.into_iter().filter(|(_, at)| *at > 0);
+        params.extend(offsets.map(|(key, at)| (key, at.to_string())));
         let answer = self.call("search3", &params)?;
-        let found: Value = wire::field(&answer, "searchResult3")?;
-        let albums: Vec<RawAlbum> = wire::field(&found, "album")?;
-        let artists: Vec<RawArtist> = wire::field(&found, "artist")?;
 
-        Ok(Hits {
-            songs: songs_in(&answer, "searchResult3")?,
-            albums: albums.into_iter().map(Album::from).collect(),
-            artists: artists.into_iter().map(Artist::from).collect(),
-        })
+        hits_in(&answer, "searchResult3")
     }
 
     /// An artist with their albums.
@@ -357,9 +383,14 @@ impl Client {
     }
 
     pub fn starred(&self) -> Result<Vec<Song>, Error> {
+        Ok(self.stars()?.songs)
+    }
+
+    /// The songs, albums and artists with a heart.
+    pub fn stars(&self) -> Result<Hits, Error> {
         let answer = self.call("getStarred2", &[])?;
 
-        songs_in(&answer, "starred2")
+        hits_in(&answer, "starred2")
     }
 
     /// The words of a song: of several texts the first that is timed, with its words'
@@ -385,20 +416,7 @@ impl Client {
         progress: &mut dyn FnMut(u64),
     ) -> Result<(), Error> {
         let mut body = self.fetch(id, delivery)?;
-        let mut file = File::create(to)?;
-        let mut chunk = vec![0u8; CHUNK_BYTES];
-        let mut total = 0u64;
-
-        loop {
-            let read = body.read(&mut chunk)?;
-            if read == 0 {
-                return Ok(());
-            }
-            file.write_all(&chunk[..read])?;
-            file.flush()?;
-            total += read as u64;
-            progress(total);
-        }
+        fill(&mut body, to, MAX_SONG, progress)
     }
 
     /// The cover picture scaled to `size_px`, saved through a part file.
@@ -412,7 +430,7 @@ impl Client {
     /// Saves a body at `to` through a part file and an atomic rename.
     fn store(&self, body: Result<Box<dyn Read + Send>, Error>, to: &Path) -> Result<(), Error> {
         let part = part_path(to)?;
-        let result = body.and_then(|mut body| save(&mut body, &part));
+        let result = body.and_then(|mut body| fill(&mut body, &part, MAX_COVER, &mut |_| {}));
         if let Err(error) = result {
             let _ = fs::remove_file(&part);
             return Err(error);
@@ -568,6 +586,19 @@ fn songs_in(answer: &Value, key: &str) -> Result<Vec<Song>, Error> {
     Ok(raw.into_iter().map(Song::from).collect())
 }
 
+/// Songs, albums and artists under `result`, as search3 and getStarred2 put them.
+fn hits_in(answer: &Value, key: &str) -> Result<Hits, Error> {
+    let found: Value = wire::field(answer, key)?;
+    let albums: Vec<RawAlbum> = wire::field(&found, "album")?;
+    let artists: Vec<RawArtist> = wire::field(&found, "artist")?;
+
+    Ok(Hits {
+        songs: songs_in(answer, key)?,
+        albums: albums.into_iter().map(Album::from).collect(),
+        artists: artists.into_iter().map(Artist::from).collect(),
+    })
+}
+
 fn is_document(content_type: &str) -> bool {
     ["json", "xml", "text"]
         .iter()
@@ -589,12 +620,32 @@ fn part_path(to: &Path) -> Result<std::path::PathBuf, Error> {
     Ok(to.with_file_name(part))
 }
 
-fn save(body: &mut dyn Read, part: &Path) -> Result<(), Error> {
-    let mut file = File::create(part)?;
-    std::io::copy(body, &mut file)?;
-    file.flush()?;
+/// `body` into the file `to`, chunk by chunk, told to `progress`. Longer than `most` bytes is
+/// an error.
+fn fill(
+    body: &mut dyn Read,
+    to: &Path,
+    most: u64,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), Error> {
+    let mut file = File::create(to)?;
+    let mut chunk = vec![0u8; CHUNK_BYTES];
+    let mut total = 0u64;
 
-    Ok(())
+    loop {
+        let read = body.read(&mut chunk)?;
+        if read == 0 {
+            return Ok(());
+        }
+        total += read as u64;
+        if total > most {
+            let gb = most as f64 / BYTES_PER_GB;
+            return Err(Error::Io(format!("it is larger than {gb:.2} GB")));
+        }
+        file.write_all(&chunk[..read])?;
+        file.flush()?;
+        progress(total);
+    }
 }
 
 #[cfg(test)]
@@ -612,5 +663,19 @@ mod part_tests {
             to.parent(),
             "the rename must stay on one file system"
         );
+    }
+
+    #[test]
+    fn a_body_that_never_ends_is_cut_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let to = dir.path().join("a.flac");
+        let most = 3 * CHUNK_BYTES as u64;
+
+        // The bound itself still fits.
+        let whole = fill(&mut std::io::repeat(1).take(most), &to, most, &mut |_| {});
+        assert_eq!(whole, Ok(()));
+        let endless = fill(&mut std::io::repeat(1), &to, most, &mut |_| {});
+        assert_eq!(endless, Err(Error::Io("it is larger than 0.00 GB".into())));
+        assert!(fs::metadata(&to).unwrap().len() <= most);
     }
 }

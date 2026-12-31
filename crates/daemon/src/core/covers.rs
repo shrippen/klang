@@ -404,11 +404,11 @@ mod tests {
     fn the_servers_player_caches_in_the_tests_folder() {
         let (dir, mut core) = core();
         core.open(klang_player::Muse::Skip).unwrap();
-        let made = ["audio", "covers", "waves", "beats"]
+        let made = ["audio", "covers", "waves-1", "bands-1", "beats-1"]
             .iter()
             .map(|name| dir.path().join("cache").join(name).is_dir())
             .collect::<Vec<_>>();
-        assert_eq!(made, [true; 4]);
+        assert_eq!(made, [true; 5]);
     }
 
     /// A server that takes connections and never answers, then a new start on one that does:

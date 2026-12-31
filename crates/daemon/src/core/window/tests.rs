@@ -150,7 +150,7 @@ fn a_start_leaves_a_song_heard_alone() {
     core.window_left();
     // As if the last check had found no Navidrome.
     core.reach = Reach::No;
-    core.book.give_up("Navidrome is away");
+    core.book.give_up("Navidrome is away", None);
     core.start();
     let told = core.poll();
     assert_eq!(core.checks, 1);

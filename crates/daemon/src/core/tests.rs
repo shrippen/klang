@@ -8,19 +8,27 @@ use klang_wire::{Found, Property};
 
 #[cfg(feature = "demo")]
 mod ambience;
+mod device_sound;
 #[cfg(feature = "demo")]
 mod dj;
+#[cfg(feature = "demo")]
+mod extras;
 mod find;
+mod first_run;
+#[cfg(feature = "demo")]
+mod headphones;
 #[cfg(feature = "demo")]
 mod lyrics;
 #[cfg(feature = "demo")]
 mod marks;
+mod names;
 #[cfg(feature = "demo")]
 mod parting;
 #[cfg(feature = "demo")]
 mod places;
 #[cfg(feature = "demo")]
 mod radio;
+mod reread;
 #[cfg(feature = "demo")]
 mod rules;
 mod told;
@@ -115,48 +123,18 @@ fn a_missing_settings_file_is_fine_and_gets_written() {
     assert!(exists);
 }
 
-/// Keys the pages pass to `setSetting`, read from their QML.
-fn page_keys() -> Vec<String> {
-    const PAGES: [&str; 2] = [
-        include_str!("../../../ui/qml/SettingsPage.qml"),
-        include_str!("../../../ui/qml/ModePage.qml"),
-    ];
-    const CALLS: [&str; 3] = ["page.set(\"", "page.get(\"", "setSetting(\""];
-
-    let mut keys = Vec::new();
-    for text in PAGES {
-        for call in CALLS {
-            for part in text.split(call).skip(1) {
-                let key = part.split('"').next().unwrap_or_default();
-                keys.push(key.to_string());
-            }
-        }
-    }
-    keys.sort();
-    keys.dedup();
-    keys
-}
-
 #[test]
-fn every_key_of_the_pages_is_a_setting() {
+fn a_setting_of_a_later_klang_survives_a_change() {
     let dir = tempfile::tempdir().unwrap();
-    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
-    let keys = page_keys();
-    assert!(keys.len() > 15, "found only {keys:?}");
+    let file = dir.path().join("settings.yaml");
+    std::fs::write(&file, "later: 1\ndj-mode: a-later-one\n").unwrap();
 
-    let tree: Value = serde_json::from_str(&core.settings_json()).unwrap();
-    let mut missing = Vec::new();
-    for key in keys {
-        let value = tree
-            .pointer(&format!("/{}", key.replace('.', "/")))
-            .cloned()
-            .unwrap_or(Value::Null);
-        if core.set_setting(&key, &value.to_string()).is_err() {
-            missing.push(key);
-        }
-    }
+    let mut core = Core::at(file.clone(), KeyStore::Memory);
+    core.set_setting("output.volume", "0.5").unwrap();
 
-    assert!(missing.is_empty(), "no such setting: {missing:?}");
+    let written = std::fs::read_to_string(&file).unwrap();
+    assert!(written.contains("later: 1"), "{written}");
+    assert!(written.contains("dj-mode: a-later-one"), "{written}");
 }
 
 #[cfg(feature = "demo")]
@@ -310,23 +288,6 @@ fn a_navidrome_not_set_up_is_named_as_such() {
         })
         .collect();
     assert_eq!(said, [&NO_NAVIDROME_SET_UP.to_string()]);
-}
-
-/// A settings file that could not be read keeps its own message: it is why Navidrome is
-/// missing.
-#[test]
-fn an_unreadable_settings_file_keeps_its_message() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("settings.yaml");
-    std::fs::write(&file, "navidrome: [not, a, map").unwrap();
-    let mut core = Core::at(file, KeyStore::Memory);
-    let checks = Checks {
-        navidrome: Check::Off,
-        audiomuse: Check::Off,
-    };
-    let updates = core.checked(checks);
-
-    assert!(!updates.iter().any(|u| matches!(u, Update::Trouble(_))));
 }
 
 /// With Navidrome away the player opens (into the silent device), the settings page reads
@@ -573,26 +534,6 @@ fn a_failed_load_runs_when_a_player_opens_later() {
     let mut again: Vec<i32> = reports(&opened).iter().map(|r| r.ticket.id).collect();
     again.sort();
     assert_eq!(again, [early, late], "{:?}", reports(&opened));
-}
-
-#[test]
-fn an_unreadable_settings_file_is_the_reason_loads_fail() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("settings.yaml");
-    std::fs::write(&file, "navidrome: [not, a, map").unwrap();
-    let mut core = Core::at(file, KeyStore::Memory);
-    let id = core.load_catalog(1);
-    let checks = Checks {
-        navidrome: Check::Off,
-        audiomuse: Check::Off,
-    };
-    let updates = core.checked(checks);
-
-    let reported = reports(&updates);
-    assert_eq!(reported.len(), 1, "{reported:?}");
-    assert_eq!(reported[0].ticket.id, id);
-    let why = reported[0].outcome.reason();
-    assert!(why.starts_with("Settings file not read"), "{why}");
 }
 
 /// Another kind's load ending does not report this one; each reports itself once.

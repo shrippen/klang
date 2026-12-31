@@ -4,7 +4,8 @@ use std::pin::Pin;
 
 use cxx_qt_lib::QString;
 use klang_wire::{
-    BySound, Command, Endless, Lists, Load, Past, Query, Shelves, WayEnd, What, WorkedOut, Write,
+    BySound, Command, Endless, Lists, Load, Local, Past, Query, Shelves, WayEnd, What, WorkedOut,
+    Write,
 };
 
 use super::{list, qobject, s};
@@ -58,6 +59,14 @@ impl qobject::KlangApp {
         }))
     }
 
+    pub(super) fn load_on_day(self: Pin<&mut Self>, spans: &QString, named: i32) -> i32 {
+        let spans = serde_json::from_str(&s(spans)).unwrap_or_default();
+        self.id_of(Load::Past(Past::OnDay {
+            spans,
+            named: named.max(0) as usize,
+        }))
+    }
+
     pub(super) fn describe(self: Pin<&mut Self>, text: &QString, count: i32) -> i32 {
         let count = count.max(1) as usize;
         self.id_of(Load::Describe {
@@ -92,7 +101,7 @@ impl qobject::KlangApp {
     }
 
     pub(super) fn load_outputs(self: Pin<&mut Self>) -> i32 {
-        self.id_of(Load::Outputs)
+        self.id_of(Load::Local(Local::Outputs))
     }
 
     pub(super) fn load_artist(self: Pin<&mut Self>, id: &QString) -> i32 {
@@ -124,6 +133,14 @@ impl qobject::KlangApp {
 
     pub(super) fn load_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Lists(Lists::Playlist { id: s(id) }))
+    }
+
+    pub(super) fn smooth_playlist(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Lists(Lists::Smooth { id: s(id) }))
+    }
+
+    pub(super) fn load_suggestions(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::Lists(Lists::Suggest { id: s(id) }))
     }
 
     pub(super) fn load_rules(self: Pin<&mut Self>, id: &QString) -> i32 {
@@ -237,6 +254,10 @@ impl qobject::KlangApp {
         self.id_of(Load::WorkedOut(WorkedOut::Wave { id: s(id) }))
     }
 
+    pub(super) fn load_wave_fine(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::WorkedOut(WorkedOut::WaveFine { id: s(id) }))
+    }
+
     pub(super) fn load_grid(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::WorkedOut(WorkedOut::Grid { id: s(id) }))
     }
@@ -255,6 +276,36 @@ impl qobject::KlangApp {
 
     pub(super) fn load_place(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::Endless(Endless::Place { id: s(id) }))
+    }
+
+    pub(super) fn find_places(self: Pin<&mut Self>, text: &QString) -> i32 {
+        self.id_of(Load::Endless(Endless::FindPlaces { text: s(text) }))
+    }
+
+    pub(super) fn find_headphones(self: Pin<&mut Self>, text: &QString) -> i32 {
+        self.id_of(Load::Local(Local::FindHeadphones { text: s(text) }))
+    }
+
+    pub(super) fn load_kept(self: Pin<&mut Self>) -> i32 {
+        self.id_of(Load::Endless(Endless::KeptStations))
+    }
+
+    pub(super) fn keep_station(self: Pin<&mut Self>, id: &QString) {
+        self.tell(Command::KeepStation { id: s(id) });
+    }
+
+    pub(super) fn drop_station(self: Pin<&mut Self>, id: &QString) {
+        self.tell(Command::DropStation { id: s(id) });
+    }
+
+    pub(super) fn order_radios(self: Pin<&mut Self>, ids: &QString) {
+        let ids = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.tell(Command::OrderRadios { ids });
+    }
+
+    pub(super) fn order_kept(self: Pin<&mut Self>, ids: &QString) {
+        let ids = serde_json::from_str(&s(ids)).unwrap_or_default();
+        self.tell(Command::OrderKept { ids });
     }
 
     pub(super) fn tune_station(self: Pin<&mut Self>, id: &QString) -> i32 {

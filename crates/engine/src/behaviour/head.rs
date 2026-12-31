@@ -43,6 +43,23 @@ fn ears(path: &Path, hearing: Hearing, head: Option<Head>) -> [f32; 2] {
 }
 
 #[test]
+fn the_signal_names_the_room_only_where_it_is_heard() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = music(dir.path(), "a", 4);
+    let roomed = |hearing, head| {
+        let engine = on(hearing);
+        engine.listener().turn(head);
+        solo(&engine, track(&music, "a"));
+        render(&engine, 0.2);
+        engine.status().signal.expect("a signal").room
+    };
+
+    assert!(roomed(Hearing::Headphones, turned(0.0)));
+    assert!(!roomed(Hearing::Headphones, None));
+    assert!(!roomed(Hearing::Speakers, turned(0.0)));
+}
+
+#[test]
 fn a_head_turned_right_has_the_music_at_its_left() {
     let dir = tempfile::tempdir().unwrap();
     let music = music(dir.path(), "a", 4);

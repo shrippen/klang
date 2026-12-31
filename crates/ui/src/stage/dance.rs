@@ -14,6 +14,7 @@
 //!
 //! When the picture rests is said in `Dance::keep_pace`, nowhere else.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
@@ -48,7 +49,7 @@ pub(super) struct Told {
     pub(super) title: String,
     /// `KlangApp.grid`, the bars of a song.
     pub(super) grid: String,
-    /// A JSON list of preset paths.
+    /// A JSON list of preset fingerprints (`Preset::fingerprint`).
     pub(super) favorites: String,
     /// The preset another window chose; "": this one chooses.
     pub(super) follow: String,
@@ -95,6 +96,15 @@ struct Bars {
 }
 
 impl Bars {
+    /// The window has one grid, loaded for other songs too: what is held of `song`, the
+    /// one heard, is not given up for another's.
+    fn take(&mut self, grid: &str, song: &str) {
+        let read = Bars::read(grid);
+        if read.song == song || self.song != song {
+            *self = read;
+        }
+    }
+
     fn read(grid: &str) -> Bars {
         let value: Value = serde_json::from_str(grid).unwrap_or_default();
         let at = value["bars"].as_array();
@@ -112,6 +122,8 @@ pub(super) struct Dance {
     bars: Bars,
     shelf: Option<Shelf>,
     motion: Vec<Motion>,
+    /// Where the favorites are on the shelf.
+    kept: Vec<usize>,
     scan: Option<JoinHandle<Shelf>>,
     seed: u64,
     picker: Picker,
@@ -156,6 +168,7 @@ impl Dance {
             bars: Bars::default(),
             shelf: None,
             motion: Vec::new(),
+            kept: Vec::new(),
             scan: None,
             seed,
             picker: Picker::new(seed),
@@ -185,6 +198,7 @@ impl Dance {
             self.scan = None;
             self.current = None;
             self.motion.clear();
+            self.kept.clear();
             // what was shown and what did not load are numbers on the old shelf
             self.picker = Picker::new(self.seed);
             self.owed = true;
@@ -207,8 +221,8 @@ impl Dance {
                 self.turn.song_changed();
             }
         }
-        if told.grid != self.told.grid {
-            self.bars = Bars::read(&told.grid);
+        if told.grid != self.told.grid || told.song != self.told.song {
+            self.bars.take(&told.grid, &told.song);
         }
         if told.position != self.told.position || told.song != self.told.song {
             self.heard_at = self.time;
@@ -218,7 +232,11 @@ impl Dance {
             false => Hold::Free,
         };
         self.turn.set_hold(hold);
+        let chosen_anew = told.favorites != self.told.favorites;
         self.told = told.clone();
+        if chosen_anew {
+            self.find_kept();
+        }
     }
 
     /// Somebody asks, paused or not: the picture runs until the preset is there.
@@ -432,21 +450,26 @@ impl Dance {
     }
 
     fn pick(&mut self) -> Option<usize> {
-        let favorites = self.favorites();
-        let only = (!favorites.is_empty()).then_some(favorites.as_slice());
+        // without a favorite in the folder all of it, and `no_favorite` says so
+        let wanted = self.told.only_favorites && !self.kept.is_empty();
+        let only = wanted.then_some(self.kept.as_slice());
         self.picker.next(&self.motion, only, self.told.energy)
     }
 
-    /// Indices of the favorites where only those are wanted and some are there.
-    fn favorites(&self) -> Vec<usize> {
-        let Some(shelf) = self.shelf.as_ref().filter(|_| self.told.only_favorites) else {
-            return Vec::new();
+    /// Looks up the favorites on the shelf, by content.
+    fn find_kept(&mut self) {
+        let Some(shelf) = &self.shelf else {
+            return;
         };
-        let paths: Vec<String> = serde_json::from_str(&self.told.favorites).unwrap_or_default();
-        paths
-            .iter()
-            .filter_map(|p| shelf.find(Path::new(p)))
-            .collect()
+        // As the window reads the list: an entry that is no text is passed over.
+        let listed: Vec<serde_json::Value> =
+            serde_json::from_str(&self.told.favorites).unwrap_or_default();
+        let wanted: HashSet<&str> = listed.iter().filter_map(|kept| kept.as_str()).collect();
+        let presets = shelf.presets().iter().enumerate();
+        self.kept = presets
+            .filter(|(_, preset)| wanted.contains(preset.fingerprint().as_str()))
+            .map(|(index, _)| index)
+            .collect();
     }
 
     /// When the next bar begins, on the clock of `time`.
@@ -475,6 +498,7 @@ impl Dance {
         let shelf = scan.join().unwrap_or_else(|_| Shelf::scan(&[]));
         self.motion = shelf.presets().iter().map(|p| p.motion()).collect();
         self.shelf = Some(shelf);
+        self.find_kept();
     }
 
     /// Whether the folder is still being looked through: ask again.
@@ -501,6 +525,20 @@ impl Dance {
             State::Failed(_) if self.current.is_none() || self.following() => Status::Failed,
             _ => Status::Loading,
         }
+    }
+
+    /// Only favorites are wanted and the folder holds none.
+    pub(super) fn no_favorite(&self) -> bool {
+        self.told.only_favorites && self.presets() > 0 && self.kept.is_empty()
+    }
+
+    /// Of the preset at `path`. The one chosen may still be loading while another shows.
+    pub(super) fn fingerprint(&self, path: &Path) -> Option<String> {
+        let shelf = self.shelf.as_ref()?;
+        // Asked at every picture: the search through all is for the time of loading only.
+        let current = self.current.filter(|_| self.path() == Some(path));
+        let index = current.or_else(|| shelf.find(path))?;
+        Some(shelf.presets().get(index)?.fingerprint())
     }
 
     /// Presets found; 0 while looking.

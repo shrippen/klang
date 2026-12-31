@@ -121,6 +121,7 @@ Item {
                 }
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 x: map.endX + KanteStyle.unit(20)
                 y: map.lineY + KanteStyle.unit(12)
                 width: map.host.tail - KanteStyle.unit(40)
@@ -312,6 +313,7 @@ Item {
             }
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             x: -width / 2
             y: -KanteStyle.unit(66)
             horizontalAlignment: Text.AlignHCenter

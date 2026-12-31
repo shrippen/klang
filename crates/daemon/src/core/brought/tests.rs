@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
-    Album, Artist, ArtistInfo, Genre, HeardHour, HeardSong, Hits, InternetRadio, KeyStore, Line,
-    Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioKind, RadioPlace,
-    RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
+    Album, Artist, ArtistInfo, Genre, Headphone, HeardHour, HeardSong, Hits, InternetRadio,
+    KeyStore, Line, Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioFound,
+    RadioKind, RadioPlace, RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -180,6 +180,18 @@ fn heard_case() -> Case {
             told,
         )
     }
+}
+
+fn on_day_case() -> Case {
+    let back = LookBack {
+        from: 3600,
+        ..LookBack::default()
+    };
+    let json = Value::from(vec![views::look_back(&back)]);
+    let full = Ok(Brought::on_day(vec![back]));
+    let empty = Ok(Brought::on_day(Vec::new()));
+    let told = told("onday", json, Value::Array(Vec::new()));
+    case(Kind::OnDay, full, empty, told)
 }
 
 fn described_case() -> Case {
@@ -386,6 +398,20 @@ fn wave_case() -> Case {
     case(Kind::Wave, full, empty, told)
 }
 
+fn fine_wave_case() -> Case {
+    let fine = klang_player::FineWave {
+        rate: 50,
+        low: "A/".into(),
+        mid: "AA".into(),
+        high: "AA".into(),
+    };
+    let json = views::fine_wave("s1", Some(&fine));
+    let full = Ok(Brought::fine_wave(("s1".into(), Some(fine))));
+    let empty = Ok(Brought::fine_wave(("s1".into(), None)));
+    let told = told("wavefine", json, views::fine_wave("s1", None));
+    case(Kind::WaveFine, full, empty, told)
+}
+
 fn grid_case() -> Case {
     let beats = klang_player::SongBeats {
         bpm: 120.0,
@@ -398,6 +424,29 @@ fn grid_case() -> Case {
     let empty = Ok(Brought::grid(("s1".into(), None)));
     let told = told("grid", json, views::grid("s1", None));
     case(Kind::Grid, full, empty, told)
+}
+
+/// Tells nothing: the player gets the order.
+fn smooth_case() -> Case {
+    let full = Ok(Brought::smoothed(vec![song("s1"), song("s2")]));
+    let empty = Ok(Brought::smoothed(Vec::new()));
+    Case {
+        songs: &SONGS,
+        ..case(Kind::Smooth, full, empty, None)
+    }
+}
+
+fn suggestions_case() -> Case {
+    let songs = vec![song("s1"), song("s2")];
+    let json = views::suggestions("p1", &songs);
+    let full = Ok(Brought::suggestions(("p1".into(), songs)));
+    let empty = Ok(Brought::suggestions(("p1".into(), Vec::new())));
+    let told = told("suggestions", json, views::suggestions("p1", &[]));
+    Case {
+        songs: &SONGS,
+        hearts: &SONGS,
+        ..case(Kind::Suggestions, full, empty, told)
+    }
 }
 
 fn radio_case() -> Case {
@@ -460,6 +509,7 @@ fn directory() -> RadioDirectory {
         stations: vec![0],
     });
     directory.stations.push(RadioStation {
+        also: Vec::new(),
         id: "u1".into(),
         name: "Harbour".into(),
         url: "https://radio.invalid/u1".into(),
@@ -492,6 +542,44 @@ fn place_case() -> Case {
     let empty = Ok(Brought::place(&bare, &bare.places[0]));
     let told = told("place", full_json, empty_json);
     case(Kind::Place, full, empty, told)
+}
+
+fn hits_case() -> Case {
+    let (full, empty) = (directory(), RadioDirectory::default());
+    // A list made by hand has no words to search by.
+    let hit = RadioFound {
+        places: vec![0],
+        stations: vec![0],
+    };
+    let none = RadioFound::default();
+    let full_json = views::place_hits(&full, "u", &hit);
+    let empty_json = views::place_hits(&empty, "u", &none);
+    let told = told("placehits", full_json, empty_json);
+    let full = Ok(Brought::place_hits(&full, "u", &hit));
+    let empty = Ok(Brought::place_hits(&empty, "u", &none));
+    case(Kind::FindPlaces, full, empty, told)
+}
+
+fn headphones_case() -> Case {
+    let hit = Headphone {
+        id: "example::one".into(),
+        vendor: "Example".into(),
+        model: "One".into(),
+        profiles: Vec::new(),
+    };
+    let hits = std::slice::from_ref(&hit);
+    let (full_json, empty_json) = (views::headphones("o", hits), views::headphones("o", &[]));
+    let full = Ok(Brought::headphones("o", hits));
+    let empty = Ok(Brought::headphones("o", &[]));
+    let told = told("headphones", full_json, empty_json);
+    case(Kind::FindHeadphones, full, empty, told)
+}
+
+/// Told by the core, as the list stands when it arrives.
+fn kept_case() -> Case {
+    let (full, empty) = (Ok(Brought::kept(1)), Ok(Brought::kept(0)));
+    let none = || serde_json::json!([]);
+    case(Kind::Kept, full, empty, told("kept", none(), none()))
 }
 
 #[test]
@@ -530,6 +618,7 @@ fn cases() -> Vec<Case> {
         shelf_case(Kind::Album),
         history_case(),
         heard_case(),
+        on_day_case(),
         described_case(),
         found_case(),
         genres_case(),
@@ -541,13 +630,19 @@ fn cases() -> Vec<Case> {
         lyrics_case(),
         notes_case(),
         wave_case(),
+        fine_wave_case(),
         grid_case(),
         radio_case(),
+        smooth_case(),
+        suggestions_case(),
         stations_case(),
         tune_case(),
         radios_case(),
         places_case(),
         place_case(),
+        hits_case(),
+        headphones_case(),
+        kept_case(),
     ];
     cases.extend(albums_cases());
     cases.extend(playlists_cases());
@@ -567,6 +662,7 @@ fn core() -> (tempfile::TempDir, Core) {
     }
     core.marks.take_update();
     core.set_setting("radio-browser", "true").unwrap();
+    core.set_setting("opra", "true").unwrap();
     core.pending.clear();
     (dir, core)
 }

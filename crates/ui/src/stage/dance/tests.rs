@@ -192,19 +192,111 @@ fn it_changes_on_a_bar_of_the_song() {
     );
 }
 
+/// The window has one grid: another song's, loaded for something else, takes no bars.
+#[test]
+fn another_songs_grid_takes_none_of_its_bars() {
+    let folder = folder(3);
+    let mut dance = Dance::new(1);
+    let mut all = told(&folder, true);
+    let bars: Vec<String> = (0..80).map(|i| (i * 3).to_string()).collect();
+    all.grid = format!(r#"{{"id":"a","bars":[{}]}}"#, bars.join(","));
+    all.position = 100.0;
+    dance.tell(&all);
+    all.grid = r#"{"id":"b","bars":[1,2]}"#.to_string();
+    dance.tell(&all);
+    next_load(&mut dance, 1.0).unwrap();
+    next_load(&mut dance, 40.0).expect("a change after half a minute");
+    let position = 100.0 + dance.time();
+    assert!(position % 3.0 < 0.1, "{position} s is no bar");
+}
+
+/// The fingerprint a favorite of the text `zoom=3\n` is kept by.
+const ZOOM_3: &str = "3a087d7e5f524da0";
+
+fn only(folder: &tempfile::TempDir) -> Told {
+    let mut all = told(folder, true);
+    all.favorites = serde_json::json!([ZOOM_3, "/gone.milk"]).to_string();
+    all.only_favorites = true;
+    all
+}
+
+/// Every preset loaded is the one of that text.
+fn stays_with_the_favorite(dance: &mut Dance, kept: &std::path::Path) {
+    for _ in 0..3 {
+        assert_eq!(next_load(dance, 40.0).unwrap().1, kept);
+        dance.wish(Command::Next);
+    }
+}
+
 #[test]
 fn only_favorites_while_some_are_there() {
     let folder = folder(5);
     let mut dance = Dance::new(1);
-    let mut all = told(&folder, true);
-    let kept = folder.path().join("3.milk");
-    all.favorites = serde_json::json!([kept.to_string_lossy(), "/gone.milk"]).to_string();
-    all.only_favorites = true;
-    dance.tell(&all);
-    for _ in 0..3 {
-        assert_eq!(next_load(&mut dance, 40.0).unwrap().1, kept);
-        dance.wish(Command::Next);
+    dance.tell(&only(&folder));
+    stays_with_the_favorite(&mut dance, &folder.path().join("3.milk"));
+    assert!(!dance.no_favorite());
+}
+
+/// As the window reads the list: what is no text is passed over, not all of it.
+#[test]
+fn an_entry_that_is_no_text_is_passed_over() {
+    let folder = folder(5);
+    let mut dance = Dance::new(1);
+    let mut told = only(&folder);
+    told.favorites = serde_json::json!([ZOOM_3, 5, null, ["x"]]).to_string();
+    dance.tell(&told);
+    stays_with_the_favorite(&mut dance, &folder.path().join("3.milk"));
+    assert!(!dance.no_favorite());
+}
+
+/// While the next one loads the old one shows, and the star is about what shows.
+#[test]
+fn the_fingerprint_is_of_the_preset_that_shows() {
+    let folder = folder(5);
+    let mut dance = Dance::new(1);
+    dance.tell(&told(&folder, true));
+    let first = next_load(&mut dance, 1.0).unwrap().1;
+    let print = dance.fingerprint(&first).unwrap();
+    dance.wish(Command::Next);
+    let second = next_load(&mut dance, 40.0).unwrap().1;
+
+    assert_ne!(first, second);
+    assert_eq!(dance.fingerprint(&first), Some(print.clone()));
+    assert_ne!(dance.fingerprint(&second), Some(print));
+    assert_eq!(dance.fingerprint(std::path::Path::new("/gone.milk")), None);
+}
+
+/// Another folder, or a newer collection: other paths and names, the same text.
+#[test]
+fn a_favorite_is_known_wherever_it_lies() {
+    let collection = tempfile::tempdir().unwrap();
+    let deeper = collection.path().join("v2/Dancer");
+    fs::create_dir_all(&deeper).unwrap();
+    for i in 0..5 {
+        fs::write(
+            deeper.join(format!("new {i}.milk")),
+            format!("zoom={i}\r\n"),
+        )
+        .unwrap();
     }
+    let mut dance = Dance::new(1);
+    dance.tell(&only(&collection));
+    stays_with_the_favorite(&mut dance, &deeper.join("new 3.milk"));
+}
+
+#[test]
+fn a_changed_preset_is_no_favorite_and_that_is_said() {
+    let folder = folder(5);
+    fs::write(folder.path().join("3.milk"), "zoom=30\n").unwrap();
+    let mut dance = Dance::new(1);
+    dance.tell(&only(&folder));
+    next_load(&mut dance, 1.0).expect("any preset");
+    assert!(dance.no_favorite());
+
+    let mut all = only(&folder);
+    all.only_favorites = false;
+    dance.tell(&all);
+    assert!(!dance.no_favorite());
 }
 
 #[test]

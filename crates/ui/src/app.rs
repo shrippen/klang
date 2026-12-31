@@ -15,6 +15,8 @@ pub mod qobject {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
     }
 
     extern "RustQt" {
@@ -67,6 +69,8 @@ pub mod qobject {
         #[qproperty(QString, playlists)]
         /// The playlist of the last `loadPlaylist`: as above, plus `songs` as in `catalog`.
         #[qproperty(QString, playlist)]
+        /// What would fit a playlist, of the last `loadSuggestions`: {id, songs}.
+        #[qproperty(QString, suggestions)]
         /// What the last `loadRules` brought: {id, name, editable, bpm, plain, rules}.
         #[qproperty(QString, rules)]
         /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
@@ -87,11 +91,15 @@ pub mod qobject {
         /// seconds}], hours: [{at, seconds}]}; times are Unix seconds, `hours` the hours that
         /// had music.
         #[qproperty(QString, heard)]
+        /// What the last `loadOnDay` brought: one entry as `heard` per span with an album.
+        #[qproperty(QString, on_day, cxx_name = "onDay")]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
         /// The loudness of the last `loadWave`: {id, points: [0..1]}; `id` is the song's.
         #[qproperty(QString, wave)]
+        /// The last `loadWaveFine`: {id, rate, low, mid, high}, see `views::fine_wave`.
+        #[qproperty(QString, wave_fine, cxx_name = "waveFine")]
         /// The bars of the last `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]};
         /// no bars without a grid worth trusting.
         #[qproperty(QString, grid)]
@@ -103,6 +111,12 @@ pub mod qobject {
         #[qproperty(QString, radios)]
         #[qproperty(QString, places)]
         #[qproperty(QString, place)]
+        #[qproperty(QString, place_hits, cxx_name = "placeHits")]
+        /// What the last `findHeadphones` found: {text, hits: [{id, vendor, model, profiles:
+        /// [{author, details, preamp, bands, cut, unknown}]}]}.
+        #[qproperty(QString, headphones)]
+        /// [{id, kept, also?, name, placeId, place, country, gone}]: the stations kept, in the person's order, else newest first.
+        #[qproperty(QString, kept)]
         /// {id: {starred, rating}}: hearts and stars that lie over what the songs and albums
         /// above say of themselves; what is missing here is as they say.
         #[qproperty(QString, marks)]
@@ -114,6 +128,8 @@ pub mod qobject {
         #[qproperty(bool, muse)]
         /// A build with the demo; never a package.
         #[qproperty(bool, demo_build, cxx_name = "demoBuild")]
+        /// The file of the window's `Settings` objects (`memory.rs`).
+        #[qproperty(QUrl, memory_file, cxx_name = "memoryFile")]
         /// How each server answered the last connect: {navidrome, audiomuse, player}, each
         /// {state: checking|ok|off|failed, problem, detail}; haptik: {state: failed, problem}.
         #[qproperty(QString, connection)]
@@ -214,6 +230,12 @@ pub mod qobject {
         #[cxx_name = "loadHeard"]
         fn load_heard(self: Pin<&mut KlangApp>, from: f64, to: f64, named: i32) -> i32;
 
+        /// As `loadHeard` for each span of `spans` ([[from, to]]), into `onDay`; `empty`
+        /// without any listening in them.
+        #[qinvokable]
+        #[cxx_name = "loadOnDay"]
+        fn load_on_day(self: Pin<&mut KlangApp>, spans: &QString, named: i32) -> i32;
+
         /// Songs for a description, into `described`.
         #[qinvokable]
         fn describe(self: Pin<&mut KlangApp>, text: &QString, count: i32) -> i32;
@@ -267,6 +289,17 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "loadPlaylist"]
         fn load_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// Plays the playlist `id` with each song leading into the next; only the last
+        /// choice of music plays. Kind `smooth`.
+        #[qinvokable]
+        #[cxx_name = "smoothPlaylist"]
+        fn smooth_playlist(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
+        /// Songs that would fit the playlist `id`, into `suggestions`.
+        #[qinvokable]
+        #[cxx_name = "loadSuggestions"]
+        fn load_suggestions(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// The rules of the smart playlist `id` ("": of one to be made), into `rules`.
         #[qinvokable]
@@ -365,14 +398,20 @@ pub mod qobject {
         #[cxx_name = "loadWave"]
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// The waveform in three bands, into `waveFine`: as `loadWave`; `empty` for a song
+        /// too long for it.
+        #[qinvokable]
+        #[cxx_name = "loadWaveFine"]
+        fn load_wave_fine(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// The bar grid of a song, into `grid`: needs the whole file, as `loadWave` does;
         /// `empty` when there is none worth trusting.
         #[qinvokable]
         #[cxx_name = "loadGrid"]
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
-        /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way.
+        /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, onDay, describe, find,
+        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, waveFine, grid, radio, stations, tune, radios, outputs, way, places, place, findPlaces, findHeadphones, kept.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -473,6 +512,44 @@ pub mod qobject {
         #[cxx_name = "loadPlace"]
         fn load_place(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// What of the list holds every word of `text` into `placeHits`, as `loadPlaces`.
+        #[qinvokable]
+        #[cxx_name = "findPlaces"]
+        fn find_places(self: Pin<&mut KlangApp>, text: &QString) -> i32;
+
+        /// The headphones of OPRA that fit `text` into `headphones`; an empty one only loads
+        /// the list. Needs the setting `opra`, else `failed` with "no-consent". Kind
+        /// `findHeadphones`.
+        #[qinvokable]
+        #[cxx_name = "findHeadphones"]
+        fn find_headphones(self: Pin<&mut KlangApp>, text: &QString) -> i32;
+
+        /// The stations kept into `kept`; without the yes as the file has them.
+        #[qinvokable]
+        #[cxx_name = "loadKept"]
+        fn load_kept(self: Pin<&mut KlangApp>) -> i32;
+
+        /// Keeps the station `id` of the list; `kept` follows.
+        #[qinvokable]
+        #[cxx_name = "keepStation"]
+        fn keep_station(self: Pin<&mut KlangApp>, id: &QString);
+
+        /// Drops a station kept, by its `kept`.
+        #[qinvokable]
+        #[cxx_name = "dropStation"]
+        fn drop_station(self: Pin<&mut KlangApp>, id: &QString);
+
+        /// The person's order of the server's internet radios ([id]); the next
+        /// `loadRadios` brings them so.
+        #[qinvokable]
+        #[cxx_name = "orderRadios"]
+        fn order_radios(self: Pin<&mut KlangApp>, ids: &QString);
+
+        /// The same of the stations kept, by their `kept`; `kept` follows.
+        #[qinvokable]
+        #[cxx_name = "orderKept"]
+        fn order_kept(self: Pin<&mut KlangApp>, ids: &QString);
+
         /// As `tuneLive`, for a station of `place`; `status.onAir` names it (`station`) and
         /// its place (`placeId`).
         #[qinvokable]
@@ -485,8 +562,8 @@ pub mod qobject {
         fn load_radios(self: Pin<&mut KlangApp>) -> i32;
 
         /// Plays the internet radio `id` (from `radios`) until other music is asked for; the
-        /// queue waits. `status.onAir` is {id, name, cover, homePage, state, title, song, why}; `airWaits`, the same, is
-        /// the one waiting under a mode
+        /// queue waits. `status.onAir` is {id, name, cover, homePage, state, title, song, why, held, behind,
+        /// marks}; `airWaits`, the same, is the one waiting under a mode
         /// while it is on, `state` "connecting", "playing", "buffering", "retrying", "paused"
         /// or "failed"; else null. There is no song to sleep after then. Returns the id of the
         /// load (`loaded`, kind "tune"; `failed` without a server or for an unknown id).
@@ -567,6 +644,7 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "reopenOutput"]
         fn reopen_output(self: Pin<&mut KlangApp>);
+        /// To this second of the song; on a station, this long after the oldest held.
         #[qinvokable]
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
     }
@@ -678,27 +756,32 @@ pub mod qobject {
         #[cxx_name = "eqCurve"]
         fn eq_curve(self: Pin<&mut KlangApp>, eq: &QString, hz: &QString) -> QString;
 
+        /// The headphone profile (`ParametricEQ.txt`) in the file at `path`, at once:
+        /// {preamp, bands}, or {error, detail}.
+        #[qinvokable]
+        #[cxx_name = "eqFile"]
+        fn eq_file(self: Pin<&mut KlangApp>, path: &QString) -> QString;
+
         /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
         #[qinvokable]
         #[cxx_name = "setSetting"]
         fn set_setting(self: Pin<&mut KlangApp>, key: &QString, value: &QString);
+        #[qinvokable]
+        #[cxx_name = "setSound"]
+        fn set_sound(self: Pin<&mut KlangApp>, device: &QString, changes: &QString);
     }
 }
 
-use std::pin::Pin;
-
-use cxx_qt::CxxQtType;
-use cxx_qt_lib::QString;
-use klang_wire::{Collection, Command, Query, Reply, Window};
-
-use crate::link::Link;
+use call::{list, s};
 use state::KlangAppRust;
 
+mod call;
 mod eq;
 mod loads;
 mod marks;
 mod queue;
 mod samples;
+mod shell;
 mod sounds;
 mod state;
 mod transport;
@@ -706,82 +789,3 @@ mod updates;
 mod wired;
 
 pub(crate) use wired::{Meeting, meet};
-
-fn s(text: &QString) -> String {
-    text.to_string()
-}
-
-/// A JSON array from QML; empty if it is none.
-fn list(json: &QString) -> Vec<String> {
-    serde_json::from_str(&s(json)).unwrap_or_default()
-}
-
-impl qobject::KlangApp {
-    fn link(self: Pin<&mut Self>) -> &mut Link {
-        &mut self.rust_mut().get_mut().link
-    }
-
-    fn tell(self: Pin<&mut Self>, command: Command) {
-        self.link().send(command);
-    }
-
-    /// The text of the reply; `none` if no reply comes.
-    fn ask(self: Pin<&mut Self>, query: Query, none: &str) -> QString {
-        match self.link().ask(query) {
-            Some(Reply::Text(text)) => QString::from(&text),
-            Some(Reply::Json(json)) => QString::from(json.text()),
-            _ => QString::from(none),
-        }
-    }
-
-    fn start(mut self: Pin<&mut Self>) {
-        self.as_mut().set_trouble(QString::default());
-        self.tell(Command::Start);
-    }
-
-    fn raised(self: Pin<&mut Self>) {
-        self.link().raised();
-    }
-
-    fn quit(self: Pin<&mut Self>) {
-        self.tell(Command::Quit);
-    }
-
-    fn reconnect(mut self: Pin<&mut Self>) {
-        self.as_mut().set_trouble(QString::default());
-        self.tell(Command::Reconnect);
-    }
-
-    fn connect_haptik(self: Pin<&mut Self>) {
-        self.tell(Command::ConnectHaptik);
-    }
-
-    fn fetch_presets(self: Pin<&mut Self>) {
-        self.tell(Command::Presets(Collection::Fetch));
-    }
-
-    fn stop_presets(self: Pin<&mut Self>) {
-        self.tell(Command::Presets(Collection::Stop));
-    }
-
-    fn cover(self: Pin<&mut Self>, id: &QString, size: i32) -> QString {
-        QString::from(&self.link().cover(&s(id), size))
-    }
-
-    fn set_window_active(self: Pin<&mut Self>, active: bool) {
-        self.tell(Command::SetWindow(match active {
-            true => Window::Active,
-            false => Window::Inactive,
-        }));
-    }
-
-    fn set_window_mini(self: Pin<&mut Self>) {
-        self.tell(Command::SetWindow(Window::Mini));
-    }
-
-    fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {
-        if let Some(Reply::Json(json)) = self.as_mut().link().set_setting(s(key), s(value)) {
-            self.set_settings(QString::from(json.text()));
-        }
-    }
-}

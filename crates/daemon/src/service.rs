@@ -23,8 +23,8 @@ use std::time::Duration;
 use klang_player::{Edit, Mark, Tempo};
 use klang_wire as wire;
 use klang_wire::{
-    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Outbox, Past, Play, Query,
-    Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
+    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Local, Outbox, PROTOCOL,
+    Past, Play, Query, Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
 };
 use serde_json::json;
 
@@ -111,6 +111,8 @@ pub(crate) enum Seated {
     Quit,
     /// Its stream has ended.
     Left,
+    /// It speaks a newer protocol: the service is to end for the one beside it.
+    MakeWay,
 }
 
 /// What the service's thread tells whoever hosts it.
@@ -287,7 +289,7 @@ fn attend(core: &mut Core, ledger: &mut Ledger, window: &Attached, teller: &mut 
                 window.outgoing.push(ToWindow::Reply { id, reply });
             }
             // Heard already, by whoever seated the window.
-            Ok(ToService::Raised) | Err(RecvTimeoutError::Timeout) => {}
+            Ok(ToService::Raised | ToService::MakeWay) | Err(RecvTimeoutError::Timeout) => {}
             // All that was sent is carried out: the window is gone.
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -325,6 +327,7 @@ fn forward(stream: UnixStream, requests: Sender<ToService>, tell: &impl Fn(Seate
         // Told from here: at once, and before the end of the stream.
         match request {
             ToService::Raised => tell(Seated::Raised),
+            ToService::MakeWay => tell(Seated::MakeWay),
             ToService::Do(Command::Quit) => tell(Seated::Quit),
             _ => {}
         }
@@ -365,7 +368,7 @@ impl Shared {
     fn welcome(&self) {
         let mut held = self.lock();
         held.welcomed = true;
-        held.outbox.push(ToWindow::Welcome);
+        held.outbox.push(ToWindow::Welcome { protocol: PROTOCOL });
         if std::mem::take(&mut held.raise_due) {
             held.outbox.push(ToWindow::Update(RAISE));
         }
@@ -436,34 +439,57 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Start => core.start(),
         // As "Quit" on the session bus.
         Command::Quit => return vec![wire::Update::Quit],
-        Command::Reconnect => core.connect(),
+        Command::Reconnect => core.reconnect(),
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::Presets(wish) => core.collection(wish),
-        Command::SetSetting { key, value } => {
-            let result = core.set_setting(&key, &value);
-            return vec![
-                live(Live::Settings, core.settings_json()),
-                wire::Update::Trouble(result.err().unwrap_or_default()),
-            ];
-        }
+        Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
         Command::SetWindow(window) => core.set_window(window),
         Command::Wave(feed) => core.send_wave(feed),
         Command::Cover { id, size } => return cover(core, id, size),
         Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
-        // Told at once: an older list may still wait in the window.
-        Command::NoteLater { id } => {
-            core.note_later(&id);
-            return vec![core.told_later_ids()];
-        }
-        Command::UnnoteLater { id } => {
-            core.unnote_later(&id);
-            return vec![core.told_later_ids()];
+        Command::NoteLater { .. }
+        | Command::UnnoteLater { .. }
+        | Command::KeepStation { .. }
+        | Command::DropStation { .. }
+        | Command::OrderKept { .. } => return noted(core, command),
+        // The window asks for the radios anew: they are not told from here.
+        Command::OrderRadios { ids } => {
+            let failed = core.order_radios(&ids).err();
+            return failed.map(wire::Update::Trouble).into_iter().collect();
         }
         Command::Play(wanted) => play(core, wanted),
         Command::Transport(button) => transport(core, button),
         Command::Queue(change) => queue(core, change),
     }
     Vec::new()
+}
+
+/// A change of settings: told at once as they then are.
+fn set(core: &mut Core, command: Command) -> Vec<wire::Update> {
+    let said = match command {
+        Command::SetSetting { key, value } => core.change(&key, &value),
+        Command::SetSound { device, changes } => core.change_sound(device.as_deref(), &changes),
+        _ => return Vec::new(),
+    };
+    let mut updates = vec![live(Live::Settings, core.settings_json())];
+    updates.extend(said);
+    updates
+}
+
+/// What the person put aside or kept. Told at once: an older list may still wait in the window.
+/// What could not be written is said, and the list told as the file has it.
+fn noted(core: &mut Core, command: Command) -> Vec<wire::Update> {
+    let (done, told) = match command {
+        Command::NoteLater { id } => (core.note_later(&id), core.told_later_ids()),
+        Command::UnnoteLater { id } => (core.unnote_later(&id), core.told_later_ids()),
+        Command::KeepStation { id } => (core.keep_station(&id), core.told_kept()),
+        Command::DropStation { id } => (core.drop_station(&id), core.told_kept()),
+        Command::OrderKept { ids } => (core.order_kept(&ids), core.told_kept()),
+        _ => return Vec::new(),
+    };
+    let mut updates = vec![told];
+    updates.extend(done.err().map(wire::Update::Trouble));
+    updates
 }
 
 /// A picture loaded before is told at once: no report will come from the core.
@@ -586,7 +612,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::AlbumNotes { id } => core.load_album_notes(&id),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),
-        Load::Outputs => core.load_outputs(),
+        Load::Local(wanted) => local(core, wanted),
         Load::BySound(wanted) => by_sound(core, wanted),
         Load::Past(wanted) => from_log(core, wanted),
         Load::Lists(wanted) => lists(core, wanted),
@@ -607,13 +633,22 @@ fn from_log(core: &mut Core, wanted: Past) -> i32 {
     match wanted {
         Past::History => core.load_history(),
         Past::Heard { from, to, named } => core.load_heard(from, to, named),
+        Past::OnDay { spans, named } => core.load_on_day(spans, named),
     }
 }
 
 fn worked_out(core: &mut Core, wanted: WorkedOut) -> i32 {
     match wanted {
         WorkedOut::Wave { id } => core.load_wave(&id),
+        WorkedOut::WaveFine { id } => core.load_fine_wave(&id),
         WorkedOut::Grid { id } => core.load_grid(&id),
+    }
+}
+
+fn local(core: &mut Core, wanted: Local) -> i32 {
+    match wanted {
+        Local::Outputs => core.load_outputs(),
+        Local::FindHeadphones { text } => core.find_headphones(&text),
     }
 }
 
@@ -627,6 +662,8 @@ fn endless(core: &mut Core, wanted: Endless) -> i32 {
         Endless::Places => core.load_places(),
         Endless::Place { id } => core.load_place(&id),
         Endless::TuneStation { id } => core.tune_station(&id),
+        Endless::FindPlaces { text } => core.find_places(&text),
+        Endless::KeptStations => core.load_kept(),
     }
 }
 
@@ -651,6 +688,8 @@ fn lists(core: &mut Core, wanted: Lists) -> i32 {
         Lists::Playlists => core.load_playlists(),
         Lists::Playlist { id } => core.load_playlist(&id),
         Lists::Rules { id } => core.load_rules(id),
+        Lists::Smooth { id } => core.smooth_playlist(&id),
+        Lists::Suggest { id } => core.load_suggestions(&id),
     }
 }
 

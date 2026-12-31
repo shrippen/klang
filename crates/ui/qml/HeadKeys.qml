@@ -39,7 +39,9 @@ GridLayout {
     readonly property bool timed: on && Tempo.of(status) !== null
     readonly property var head: Tracking.of(status)
     readonly property bool filmed: Tracking.films(head)
-    readonly property int shown: [true, hearted, booked, added, on, timed, filmed]
+    // A song's badge stands beside its stars; a station has only this place for it.
+    readonly property bool pathed: !!air && !!status.path
+    readonly property int shown: [true, hearted, booked, added, on, timed, pathed, filmed]
         .filter(function (one) { return one }).length
     readonly property int inOneRow: 3
 
@@ -104,6 +106,12 @@ GridLayout {
                                                                    "Click: the front is where you look now.")
         QQC2.ToolTip.visible: hovered
         onClicked: keys.app.centreHead()
+    }
+    PathBadge {
+        Layout.alignment: Qt.AlignCenter
+        display: QQC2.AbstractButton.IconOnly
+        app: keys.app
+        status: keys.air ? keys.status : ({})
     }
     // As wide as its widest mark: nothing moves when the tempo changes.
     TempoButton {

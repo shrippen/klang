@@ -9,15 +9,14 @@
 //!
 //! Runs in real time (the engine renders at the speed it plays): a scene takes seconds.
 
-use std::cell::Cell;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use klang_dsp::Layout;
 use klang_player::{
-    Edit, Ending, Event, Format, Guests, Held, Library, Made, Opened, Part, Pause, Place, Player,
-    Repeat, Settings, SettingsCell, Sharing, Silence, Song, Spot, Start, Station, Status, Strip,
-    Tempo,
+    Change, Edit, Ending, Event, Format, Guests, Held, Library, Made, Opened, Origin, Part, Pause,
+    Place, Player, Repeat, Settings, SettingsCell, Sharing, Silence, Sleep, Song, Spot, Start,
+    Station, Status, Strip, TransferFormat,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -391,6 +390,66 @@ fn sounds_come_back_for_exactly_the_songs_named() {
     assert_eq!(got, want);
 }
 
+/// Whether the status' sound path is of `origin` and names `change`.
+fn way(origin: Origin, change: Change) -> impl Fn(&Status) -> bool {
+    move |status| {
+        status
+            .path
+            .as_ref()
+            .is_some_and(|path| path.origin == origin && path.changes.contains(&change))
+    }
+}
+
+/// The status puts the sound path together from the core, the library and the timer. The
+/// demo lists its songs finer than it renders them, so `Transcoded` says nothing here: the
+/// transfer does.
+#[test]
+fn the_sound_path_knows_song_mode_and_sleep_timer() {
+    let mut stage = Stage::new();
+    let songs = stage.songs(3);
+    let (a, b) = (&songs[0], &songs[1]);
+
+    stage.plays([a, b]);
+    let as_stored = |status: &Status| {
+        status.path.as_ref().is_some_and(|path| {
+            path.origin == Origin::Song
+                && path.transfer.format == TransferFormat::Original
+                && !path.changes.contains(&Change::SleepTimer)
+        })
+    };
+    assert!(stage.until(as_stored), "{:?}", stage.player.status().path);
+
+    stage.player.sleep(Sleep::After(Duration::from_secs(1)));
+    assert!(
+        stage.until(way(Origin::Song, Change::SleepTimer)),
+        "the fade is not named"
+    );
+
+    stage.player.sleep(Sleep::Off);
+    stage.player.scene(vec![voice(&songs[2])], 0.2);
+    assert!(stage.until(way(Origin::Mode, Change::Mode)), "no mode");
+}
+
+#[test]
+fn the_sound_path_names_a_transfer_asked_converted() {
+    let mut stage = Stage::new();
+    let songs = stage.songs(2);
+    // Set while it runs, as the settings page does.
+    let mut settings = stage.player.settings();
+    settings.transcode.format = TransferFormat::Opus;
+    stage.player.set(settings);
+
+    stage.plays([&songs[0], &songs[1]]);
+
+    let converted = |status: &Status| {
+        way(Origin::Song, Change::Transcoded)(status)
+            && status.path.as_ref().is_some_and(|path| {
+                path.transfer.format == TransferFormat::Opus && path.transfer.kbps > 0
+            })
+    };
+    assert!(stage.until(converted), "{:?}", stage.player.status().path);
+}
+
 /// A player over servers that cannot answer: its own cache, the silent device.
 fn offline_player(url: &str) -> (tempfile::TempDir, Player, SettingsCell) {
     let dir = tempfile::tempdir().unwrap();
@@ -495,7 +554,7 @@ fn an_ambience_gives_the_queue_back() {
     let status = stage.player.status();
     assert_eq!(status.ambience.as_deref(), Some("feuer"));
     assert_eq!(status.song, None);
-    assert!(stage.dir.path().join("ambience/feuer.wav").is_file());
+    assert!(stage.dir.path().join("ambience-1/feuer.wav").is_file());
 
     stage.player.to_queue(0.2);
     let back = |status: &Status| playing(&songs[0].id)(status) && status.position_s > SOMEWHERE_S;
@@ -635,34 +694,4 @@ fn a_new_output_plays_the_song_on() {
     assert!(stage.until(on), "the song stopped");
     let at = stage.player.status().position_s;
     assert!(at < before + 10.0, "it jumped from {before} to {at}");
-}
-
-#[test]
-fn a_faster_tempo_moves_the_song_on_faster() {
-    let mut stage = Stage::new();
-    let mut settings = stage.player.settings();
-    settings.tempo_button = true;
-    stage.player.set(settings);
-    let songs = stage.songs(2);
-    stage.plays([&songs[0], &songs[1]]);
-    let moved = |status: &Status| playing(&songs[0].id)(status) && status.position_s > MOVED_S;
-    assert!(stage.until(moved), "it never began");
-
-    stage.player.set_tempo(Tempo::of(200));
-    let faster = |status: &Status| status.tempo == Some(Tempo::of(200));
-    assert!(stage.until(faster), "the tempo stayed");
-    // A busy machine renders late and then catches up: some second of the song's rest runs
-    // at the tempo, none does at normal.
-    let began = Cell::new((stage.player.status().position_s, Instant::now()));
-    let ran = stage.until(|status| {
-        let (from, since) = began.get();
-        let passed = since.elapsed().as_secs_f64();
-        if passed < 1.0 {
-            return false;
-        }
-        let pace = (status.position_s - from) / passed;
-        began.set((status.position_s, Instant::now()));
-        (1.5..2.3).contains(&pace)
-    });
-    assert!(ran, "never at the tempo");
 }

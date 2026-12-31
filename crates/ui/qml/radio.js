@@ -8,6 +8,14 @@
 // The stations tab's sign, also the picture of a station without one.
 var ICON = "radio"
 
+// `list` with the entry at `from` moved to `to`, within the list.
+function moved(list, from, to) {
+    var out = list.slice()
+    var at = Math.max(0, Math.min(out.length - 1, to))
+    out.splice(at, 0, out.splice(from, 1)[0])
+    return out
+}
+
 // The reasons of `klang_live::Broke` and `Refusal` and of the player, as they are written
 // there (`(\d+)`: the HTTP status).
 var REASONS = [

@@ -231,6 +231,7 @@ ModePage {
         }
         // Text, not Label: Plasma's takes the pointer from the discs behind.
         Text {
+            textFormat: Text.PlainText
             anchors { top: parent.bottom; horizontalCenter: parent.horizontalCenter }
             width: Math.min(disc.field.width / 4, KanteStyle.unit(180))
             horizontalAlignment: Text.AlignHCenter
@@ -289,6 +290,7 @@ ModePage {
         Repeater {
             model: [0, 0.25, 0.5, 0.75, 1]
             delegate: QQC2.Label {
+                textFormat: Text.PlainText
                 required property real modelData
                 width: page.axisW - KanteStyle.unit(6)
                 y: stage.yPx(modelData) - height / 2
@@ -385,6 +387,7 @@ ModePage {
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             text: page.sharpNames.length > 0
@@ -411,6 +414,7 @@ ModePage {
                 Accessible.name: page.t("Fokus: Tiefe der scharfen Ebene", "Focus: depth of the sharp plane")
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 text: Math.round(page.metres(page.focusAt)) + " m"
                 color: KanteStyle.mutedTextColor
                 font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, false)
@@ -425,6 +429,7 @@ ModePage {
                 Accessible.name: page.t("Blende: Tiefe der scharfen Zone", "Aperture: depth of the sharp zone")
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 text: "±" + Math.round(page.zone * (page.farM - page.nearM)) + " m"
                 color: KanteStyle.mutedTextColor
                 font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, false)

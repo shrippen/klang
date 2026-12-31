@@ -8,6 +8,7 @@
 mod convert;
 mod exclusive;
 mod linger;
+mod sinks;
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -22,6 +23,10 @@ use crate::rates::Offered;
 use crate::reserve::Reserved;
 use crate::{Error, Event, Loss, Rates, Sharing};
 pub(crate) use linger::Lingering;
+pub use sinks::{Sink, SinkNews, SinkWatch};
+
+/// The id of the system's default device: the sound server decides where it plays.
+pub const DEFAULT_OUTPUT: &str = "alsa:default";
 
 /// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
 /// [`crate::render`]'s target only briefly.
@@ -39,6 +44,9 @@ pub struct OutputDevice {
     /// Its card can be opened alone ([`Sharing::Exclusive`]).
     pub alone: bool,
 }
+
+/// Frames per second while no device is open.
+const CLOSED_RATE: u32 = 48_000;
 
 /// Channels assumed of a device that does not tell.
 const STEREO: u16 = 2;
@@ -164,6 +172,24 @@ pub(crate) struct Output {
 }
 
 impl Output {
+    /// No device: nothing is rendered until one is asked for and opens.
+    pub(crate) fn closed(layout: Layout) -> Output {
+        // No room in the ring, so nothing is rendered into it.
+        let (ring, _) = RingBuffer::new(0);
+        Output {
+            stream: None,
+            reserved: None,
+            ring,
+            rate: CLOSED_RATE,
+            offered: Offered::default(),
+            layout,
+            latency_us: Arc::default(),
+            period_us: Arc::default(),
+            opened: None,
+            lost: Arc::default(),
+        }
+    }
+
     /// The device that still plays.
     pub(crate) fn opened(&self) -> Option<&Opened> {
         let opened = self.opened.as_ref();
@@ -206,10 +232,18 @@ pub(crate) fn open(
     match wanted.sharing {
         Sharing::Shared => {
             exclusive::hand_back(kept, lingering);
-            open_shared(wanted, events)
+            open_shared(wanted, events).map_err(listed_none)
         }
         Sharing::Exclusive => exclusive::open(wanted, kept, lingering, events),
     }
+}
+
+/// Where no output is listed at all, that is why, whatever the default said.
+fn listed_none(error: Error) -> Error {
+    if devices().is_empty() {
+        return Error::NoDevice;
+    }
+    error
 }
 
 fn open_shared(wanted: &Wanted, events: Sender<Event>) -> Result<Output, Error> {

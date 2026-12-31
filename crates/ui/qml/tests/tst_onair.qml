@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../troubles.js" as Troubles
 import ".."
 import "../lang.js" as Lang
 import "../comingqueue.js" as Coming
@@ -30,6 +31,7 @@ Item {
         property Component nowMaker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
         property Component miniMaker: Qt.createComponent(Qt.resolvedUrl("../MiniPlayer.qml"))
         property Component troubleMaker: Qt.createComponent(Qt.resolvedUrl("../TroubleMessage.qml"))
+        property Component noticeMaker: Qt.createComponent(Qt.resolvedUrl("../RadioNotice.qml"))
         property Component barMaker: Qt.createComponent(Qt.resolvedUrl("../ModePage.qml"))
 
         readonly property var radios: [{ id: "r1", name: "Welle Eins", cover: null }, { id: "r2", name: "Zwei", cover: null }]
@@ -78,7 +80,7 @@ Item {
         }
         function sent(t) {
             return t.app.calls.map(function (c) { return (c.kind + " " + c.args.join(" ")).trim() })
-                .filter(function (c) { return !/^(cover|load|watch|unwatch)/.test(c) && c !== "radios" && c !== "stations" })
+                .filter(function (c) { return !/^(cover|load|watch|unwatch)/.test(c) && c !== "radios" && c !== "stations" && c !== "kept" })
         }
 
         function test_the_radios_are_asked_for_with_the_tab() {
@@ -172,7 +174,11 @@ Item {
         }
         function test_the_way_out_and_the_transport_are_in_sight(row) {
             var why = row.state === "failed" ? "the station answers HTTP 404" : ""
-            var fake = createTemporaryObject(fakeMaker, root, { status: status({ state: row.state, why: why }),
+            // With the sound path's badge, which must take no height.
+            var told = JSON.parse(status({ state: row.state, why: why }))
+            told.path = { origin: "radio", changes: ["limiter"], transfer: { format: "original", kbps: 0 },
+                          file: { codec: "MP3", samples: "lossy", bits: null, channels: 2, rate: 44100 } }
+            var fake = createTemporaryObject(fakeMaker, root, { status: JSON.stringify(told),
                                                                 queue: waiting() })
             var page = createTemporaryObject(pageMaker, root, { app: fake, window: shell, width: row.width, height: row.height })
             verify(page, pageMaker.errorString())
@@ -292,6 +298,57 @@ Item {
             var german = message.told(said, true)
             verify(german !== said && german.indexOf("HE-AAC") === 0, "not translated: " + said)
             compare(message.told(said, false), said)
+        }
+
+        // Window and player of two versions: the window says which way out.
+        function test_the_version_sentences_are_translated() {
+            var source = text("ui/src/app/wired.rs")
+            var message = createTemporaryObject(troubleMaker, root, { app: null })
+            verify(message, troubleMaker.errorString())
+            var names = ["NEWER_SERVICE", "OLDER_SERVICE"]
+            for (var i = 0; i < names.length; i++) {
+                var written = new RegExp("const " + names[i] + ': &str = "((?:[^"\\\\]|\\\\[\\s\\S])+)"').exec(source)[1]
+                var said = written.replace(/\\\n\s*/g, "")
+                verify(message.told(said, true) !== said, "not translated: " + said)
+                compare(message.told(said, false), said)
+                // Without the panel symbol, the process is the way out.
+                verify(said.indexOf("the process klangd") >= 0, said)
+                // What `LoadState`, Haut and Theke word it with.
+                compare(Troubles.told(said, "", true), message.told(said, true))
+            }
+        }
+
+        // The window's end of the wire: its player is gone or silent.
+        function test_the_link_sentences_are_translated() {
+            var source = text("ui/src/link.rs")
+            var message = createTemporaryObject(troubleMaker, root, { app: null })
+            verify(message, troubleMaker.errorString())
+            var names = ["GONE", "SILENT"]
+            for (var i = 0; i < names.length; i++) {
+                var said = new RegExp("const " + names[i] + ': &str = "([^"]+)"').exec(source)[1]
+                verify(message.told(said, true) !== said, "not translated: " + said)
+                compare(message.told(said, false), said)
+                compare(Troubles.told(said, "", true), message.told(said, true))
+            }
+            // `Link::dead` appends the reason.
+            var gone = /const GONE: &str = "([^"]+)"/.exec(source)[1]
+            var dead = gone + ": klangd did not answer"
+            compare(message.told(dead, true), message.told(gone, true) + ": klangd did not answer")
+            compare(message.told(dead, false), dead)
+        }
+
+        // Kirigami's bars guess the format: a name in them must not be carried out.
+        function test_a_name_in_a_bar_is_no_markup() {
+            var name = "<b>Nord</b>"
+            var app = createTemporaryObject(fakeMaker, root)
+            var message = createTemporaryObject(troubleMaker, root, { app: app })
+            app.trouble = name + ": Navidrome does not have that item"
+            var notice = createTemporaryObject(noticeMaker, root, { air: { id: "r-1", name: name } })
+            var bars = [message, notice]
+            for (var i = 0; i < bars.length; i++) {
+                verify(bars[i].text.indexOf("Nord") > 0, bars[i].text)
+                verify(bars[i].text.indexOf("<b>") < 0, bars[i].text)
+            }
         }
 
         // As large as on main, where the dial has the whole tab's height.

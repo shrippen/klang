@@ -380,6 +380,7 @@ ModePage {
         Column {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: KanteStyle.unit(8) }
             QQC2.Label {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: plant.album.name
                 color: KanteStyle.strongTextColor
@@ -387,6 +388,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: plant.album.artist
                 color: KanteStyle.mutedTextColor
@@ -394,6 +396,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: plant.note
                 color: plant.days >= host.budDays ? KanteStyle.warningColor : KanteStyle.mutedTextColor
@@ -437,6 +440,7 @@ ModePage {
             Layout.fillWidth: true
             spacing: KanteStyle.unit(4)
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t(Qt.locale().toString(new Date(), "MMMM") + " im Garten", "The garden in " + Qt.locale().toString(new Date(), "MMMM"))
                 color: KanteStyle.strongTextColor
@@ -444,6 +448,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t(
                     page.bloomCount + " Alben blühen, " + page.dryCount + " brauchen Wasser. Nichts hier geht verloren, aber nicht alles wird gepflegt.",
@@ -497,6 +502,7 @@ ModePage {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             visible: page.upNext !== null
             text: page.upNext ? page.t("Als Nächstes bekommt Wasser: ", "Watered next: ") + page.upNext.name + " · " + page.upNext.artist : ""

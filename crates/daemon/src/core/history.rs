@@ -15,4 +15,11 @@ impl Core {
             library.look_back(from, to, named).map(Brought::heard)
         })
     }
+
+    /// The same for each of `spans`: what was heard on this day of earlier years.
+    pub(crate) fn load_on_day(&mut self, spans: Vec<(i64, i64)>, named: usize) -> i32 {
+        self.spawn(Kind::OnDay, move |library| {
+            library.on_days(&spans, named).map(Brought::on_day)
+        })
+    }
 }

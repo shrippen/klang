@@ -13,7 +13,7 @@ use crate::core::Ask;
 use crate::history::{Listen, YearShare};
 use crate::library::Error;
 use crate::source::Search;
-use crate::source::Source;
+use crate::source::{NoNames, Source};
 
 impl Source for Demo {
     fn has_audiomuse(&self) -> bool {
@@ -26,6 +26,14 @@ impl Source for Demo {
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         Ok(Demo::search(self, query, limit))
+    }
+
+    fn owner(&self) -> Option<String> {
+        Some("demo".into())
+    }
+
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, NoNames> {
+        Ok(Demo::listing(self, size, from))
     }
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {

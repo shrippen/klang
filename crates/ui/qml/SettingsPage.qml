@@ -4,7 +4,9 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "eq.js" as Eq
 import "theme.js" as Theme
+import "connection.js" as Connection
 import "volume.js" as Volume
 
 // The settings every mode shares: library, output, sound, mixing, haptics, look.
@@ -16,6 +18,30 @@ Kirigami.ScrollablePage {
 
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
     function t(de, en) { return Lang.t(de, en) }
+    // The device the equalizer and preamp belong to now, or the last one known while it is
+    // not; "" while to none.
+    readonly property string soundDevice: get("eq-device", "") || get("eq-left", "")
+    readonly property bool soundUnsure: get("eq-left", "") !== ""
+    // A key still repeating from before another device moves the preamp no further.
+    property bool slipping: false
+
+    function slipped(event) {
+        if (slipping && event.isAutoRepeat) {
+            return true
+        }
+        slipping = false
+        return false
+    }
+
+    // Lets go of what the pointer holds: it is not for the new device.
+    onSoundDeviceChanged: {
+        slipping = true
+        for (var control of [preamp, eqOn]) {
+            control.enabled = false
+            control.enabled = true
+        }
+    }
+    function setSound(device, changes) { app.setSound(device, JSON.stringify(changes)) }
     function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
     function get(path, fallback) {
         var node = settings
@@ -36,29 +62,25 @@ Kirigami.ScrollablePage {
     // Missing until the player is open, so no warning before it knows.
     readonly property bool binauralMissing: app ? JSON.parse(app.status).binaural === false : false
 
-    /** One server's answer as a sentence: what is wrong and what to do. */
-    function said(check) {
-        if (!check || !check.state) {
-            return ""
-        }
-        switch (check.state) {
-        case "ok": return t("Verbunden.", "Connected.")
-        case "off": return t("Aus: keine Adresse eingetragen.", "Off: no address set.")
-        case "checking": return t("Wird geprüft …", "Checking …")
-        case "asked": return t("Verbindung wird aufgebaut …", "Connecting …")
-        }
-        switch (check.problem) {
-        case "missing": return t("Keine Adresse eingetragen.", "No address set.")
-        case "bad-address": return t("Die Adresse muss mit http:// oder https:// beginnen.", "The address must start with http:// or https://.")
-                + (check.detail ? " (" + check.detail + ")" : "")
-        case "unreachable": return t("Keine Antwort unter dieser Adresse. Läuft der Server, stimmt der Port?", "No answer at this address. Is the server running, is the port right?")
-        case "timed-out": return t("Der Server hat zu lange gebraucht.", "The server took too long.")
-        case "rejected": return t("Zugang abgelehnt: Benutzer, Passwort oder Token stimmen nicht.", "Access refused: user, password or token are wrong.")
-        }
-        return t("Fehler: ", "Error: ") + (check.detail || "")
-    }
-    function failed(check) { return check && check.state === "failed" }
     function withState(hint, state) { return state === "" ? hint : hint + "\n" + state }
+
+    /** Fills the fields of "own" from a ready scheme; null: back to Kante's grounds. */
+    function dress(scheme) {
+        if (!scheme) {
+            set("theme.scheme", "")
+            return
+        }
+        set("theme", Object.assign({}, settings.theme, {
+            scheme: scheme.id, brightness: scheme.light ? "light" : "dark", accent: scheme.accent
+        }))
+    }
+    // Another brightness or tone: the scheme's grounds give way.
+    function retint(key, value) {
+        if (get("theme.scheme", "") !== "") {
+            set("theme.scheme", "")
+        }
+        set("theme." + key, value)
+    }
 
     /** Intiface's state, live from the haptics, or the problem of the last connect. */
     function haptikSaid() {
@@ -66,7 +88,7 @@ Kirigami.ScrollablePage {
         if (!app || !app.ready) {
             return t("Erst die Bibliothek verbinden.", "Connect the library first.")
         }
-        if (failed(asked)) {
+        if (Connection.failed(asked)) {
             return t("Ungültige Adresse: ", "Bad address: ") + asked.detail
         }
         if (!haptikLive) {
@@ -170,66 +192,51 @@ Kirigami.ScrollablePage {
             id: library
             width: cards.column
             title: page.t("Bibliothek", "Library")
-            KanteSettingRow {
+            NavidromeRows {
                 Layout.fillWidth: true
-                title: "Navidrome"
-                hint: page.withState(page.t("Adresse, z. B. http://musik.lan:4533", "Address, e.g. http://music.lan:4533"),
-                                     page.said(page.connection.navidrome))
-                Address {
-                    check: page.connection.navidrome
-                    key: "navidrome.url"
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Benutzer", "User")
-                KanteTextField {
-                    text: page.get("navidrome.user", "")
-                    onEditingFinished: page.set("navidrome.user", text)
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Passwort", "Password")
-                hint: page.t("Liegt im Schlüsselspeicher des Systems, nie in einer Datei.", "Kept in the system's key store, never in a file.")
-                KanteTextField {
-                    echoMode: TextInput.Password
-                    text: page.get("navidrome.password", "")
-                    onEditingFinished: page.set("navidrome.password", text)
-                }
+                app: page.app
             }
             KanteSettingRow {
                 objectName: "plainLogin"
                 Layout.fillWidth: true
-                visible: page.get("navidrome.plain_login", "") !== ""
+                visible: page.get("navidrome.plain-login", "") !== ""
                 title: page.t("Anmeldung über http", "Sign-in over http")
-                hint: page.t("Für Playlists nach Regeln erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules at %1. The password can be read in the network.").arg(page.get("navidrome.plain_login", ""))
+                hint: page.t("Für Playlists nach Regeln erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules at %1. The password can be read in the network.").arg(page.get("navidrome.plain-login", ""))
                 KanteButton {
                     objectName: "plainLoginOff"
                     text: page.t("Zurücknehmen", "Take back")
-                    onClicked: page.set("navidrome.plain_login", "")
+                    onClicked: page.set("navidrome.plain-login", "")
                 }
             }
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: "AudioMuse-AI"
                 hint: page.withState(page.t("Leer: kein Radio, keine Textsuche, keine Mix-Pläne vom Server.", "Empty: no radio, no text search, no mix plans from the server."),
-                                     page.said(page.connection.audiomuse)
-                                     + (page.failed(page.connection.audiomuse) && page.connection.navidrome && page.connection.navidrome.state === "ok"
+                                     Connection.said(page.connection.audiomuse)
+                                     + (Connection.failed(page.connection.audiomuse) && page.connection.navidrome && page.connection.navidrome.state === "ok"
                                         ? page.t(" klang läuft ohne AudioMuse-AI.", " klang runs without AudioMuse-AI.") : ""))
-                Address {
+                AddressField {
+                    field.objectName: "muse"
+                    name: "AudioMuse-AI"
                     check: page.connection.audiomuse
-                    key: "audiomuse.url"
+                    value: page.get("audiomuse.url", "")
+                    read: page.settings.read || 0
+                    onEdited: function (text) { page.set("audiomuse.url", text) }
                 }
             }
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("AudioMuse-Token", "AudioMuse token")
-                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. Liegt im Schlüsselspeicher des Systems.", "The API token from AudioMuse-AI; empty if it asks for none. Kept in the system's key store.")
-                KanteTextField {
-                    echoMode: TextInput.Password
-                    text: page.get("audiomuse.token", "")
-                    onEditingFinished: page.set("audiomuse.token", text)
+                hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. ", "The API token from AudioMuse-AI; empty if it asks for none. ")
+                    + (page.connection.keyless === true
+                        ? page.t("Kein Schlüsselspeicher antwortet. Das Token gilt vielleicht nur, bis klang beendet wird.", "No key store answers. The token may hold only until klang ends.")
+                        : page.t("Liegt im Schlüsselspeicher des Systems.", "Kept in the system's key store."))
+                SecretField {
+                    objectName: "token"
+                    Accessible.name: page.t("AudioMuse-Token", "AudioMuse token")
+                    value: page.get("audiomuse.token", "")
+                    read: page.settings.read || 0
+                    onEdited: function (text) { page.set("audiomuse.token", text) }
                 }
             }
             KanteSettingRow {
@@ -273,17 +280,9 @@ Kirigami.ScrollablePage {
                 }
             }
             LastRow {
-                KanteSettingRow {
+                ConnectRow {
                     width: parent.width
-                    title: page.t("Verbindung", "Connection")
-                    hint: page.failed(page.connection.player)
-                        ? page.t("Wiedergabe konnte nicht starten: ", "Playback could not start: ") + page.connection.player.detail
-                        : (page.app && page.app.ready ? page.t("Bereit.", "Ready.") : page.t("Nicht verbunden.", "Not connected."))
-                    KanteButton {
-                        text: page.t("Verbinden", "Connect")
-                        busy: !!page.connection.navidrome && page.connection.navidrome.state === "checking"
-                        onClicked: page.app.reconnect()
-                    }
+                    app: page.app
                 }
             }
         }
@@ -366,11 +365,26 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Vorverstärkung", "Preamp")
-                hint: page.t("−12 bis +6 dB", "−12 to +6 dB")
-                PageSlider {
-                    from: -12; to: 6; stepSize: 0.5
-                    value: page.get("dsp.preamp_db", 0)
-                    onMoved: page.set("dsp.preamp_db", value)
+                hint: page.t("−%1 bis +%2 dB", "−%1 to +%2 dB").arg(-Eq.MIN_PREAMP).arg(Eq.MAX_PREAMP)
+                Row {
+                    spacing: KanteStyle.unit(8)
+                    QQC2.Label {
+                        objectName: "preampValue"
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Eq.written(Eq.round(page.get("dsp.preamp-db", 0), 1), Lang.de) + " dB"
+                        color: KanteStyle.mutedTextColor
+                        font: KanteStyle.smallFont
+                    }
+                    PageSlider {
+                        id: preamp
+                        objectName: "preamp"
+                        Accessible.name: page.t("Vorverstärkung", "Preamp")
+                        from: Eq.MIN_PREAMP; to: Eq.MAX_PREAMP; stepSize: 0.5
+                        value: page.get("dsp.preamp-db", 0)
+                        onMoved: page.setSound(page.soundDevice, { "dsp.preamp-db": value })
+                        Keys.onPressed: function (event) { event.accepted = page.slipped(event) }
+                    }
                 }
             }
             KanteSettingRow {
@@ -484,10 +498,19 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: page.t("Eingeschaltet", "Enabled")
                 KanteSwitch {
+                    id: eqOn
                     objectName: "eqOn"
                     checked: page.get("dsp.eq.enabled", false)
-                    onToggled: page.set("dsp.eq.enabled", checked)
+                    onToggled: page.setSound(page.soundDevice, { "dsp.eq.enabled": checked })
                 }
+            }
+            EqDeviceRow {
+                Layout.fillWidth: true
+                app: page.app
+                on: page.get("eq-per-device", true)
+                unsure: page.soundUnsure
+                never: page.soundDevice === ""
+                onToggled: function (on) { page.set("eq-per-device", on) }
             }
             EqEditor {
                 objectName: "eqEditor"
@@ -495,10 +518,12 @@ Kirigami.ScrollablePage {
                 Layout.topMargin: KanteStyle.unit(12)
                 app: page.app
                 eq: page.get("dsp.eq", ({}))
-                preampDb: page.get("dsp.preamp_db", 0)
+                preampDb: page.get("dsp.preamp-db", 0)
                 limited: page.get("dsp.limiter.enabled", true)
-                onEnabledSet: function (on) { page.set("dsp.eq.enabled", on) }
-                onBandsSet: function (bands) { page.set("dsp.eq.bands", bands) }
+                device: page.soundDevice
+                agreed: page.get("opra", false)
+                profileName: page.get("eq-profile", "")
+                onSoundSet: function (device, changes) { page.setSound(device, changes) }
             }
         }
 
@@ -526,6 +551,21 @@ Kirigami.ScrollablePage {
                     from: 1; to: 15; stepSize: 1
                     value: page.get("mix.crossfade-s", 6)
                     onMoved: page.set("mix.crossfade-s", value)
+                }
+            }
+            KanteSettingRow {
+                id: tapRow
+                objectName: "tapRow"
+                Layout.fillWidth: true
+                narrow: width < KanteStyle.unit(480)
+                title: page.t("Tippen auf einen Song", "Tapping a song")
+                hint: page.t("In Alben, Playlists und Songlisten. Die Knöpfe zum Abspielen nehmen weiter alles. Bei „Nur diesen“ folgen danach ähnliche Songs.", "In albums, playlists and song lists. The play buttons still take all. With “Only this one”, similar songs follow.")
+                KanteSegmented {
+                    objectName: "tapSong"
+                    Accessible.name: tapRow.title
+                    model: [page.t("Liste ab hier", "List from here"), page.t("Nur diesen", "Only this one")]
+                    currentIndex: page.get("tap-plays-one", false) ? 1 : 0
+                    onActivated: function (index) { page.set("tap-plays-one", index === 1) }
                 }
             }
             LastRow {
@@ -570,8 +610,8 @@ Kirigami.ScrollablePage {
                 title: "Intiface Central"
                 hint: page.t("Leer: aus. Z. B. ws://127.0.0.1:12345", "Empty: off. E.g. ws://127.0.0.1:12345")
                 KanteTextField {
-                    text: page.get("haptik.url", "")
-                    onEditingFinished: page.set("haptik.url", text)
+                    text: page.get("haptics.url", "")
+                    onEditingFinished: page.set("haptics.url", text)
                 }
             }
             KanteSettingRow {
@@ -592,6 +632,7 @@ Kirigami.ScrollablePage {
                         ? page.t("Keine. In Intiface Central nach Geräten suchen lassen.", "None. Let Intiface Central scan for devices.")
                         : page.devices.map(function (d) { return d.name }).join(", ")
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         text: page.devices.length
                         color: KanteStyle.mutedTextColor
                     }
@@ -607,7 +648,8 @@ Kirigami.ScrollablePage {
             y: cards.under(cards.two ? notices : milkdrop)
             title: page.t("Darstellung", "Look")
             // The rows below belong to the style "own" (`theme` in the settings file).
-            readonly property bool own: !!page.window && page.window.uiStyle === Theme.OWN
+            readonly property int style: Theme.look(page.get("theme.style", "kante"))
+            readonly property bool own: style === Theme.OWN
             readonly property bool light: page.get("theme.brightness", "dark") === "light"
             // Four choices beside a title do not fit a narrower card: the control goes below.
             readonly property bool stacked: width < KanteStyle.unit(480)
@@ -620,9 +662,24 @@ Kirigami.ScrollablePage {
                     KanteSegmented {
                         objectName: "styleChoice"
                         model: ["System", "Kante", page.t("Kante Hell", "Kante Light"), page.t("Eigenes", "Own")]
-                        currentIndex: page.window ? page.window.uiStyle : 1
-                        onActivated: function (index) { page.window.uiStyle = index }
+                        currentIndex: look.style
+                        onActivated: function (index) { page.set("theme.style", Theme.STYLES[index]) }
                     }
+                }
+            }
+            // A ready scheme fills brightness and accent and brings its own grounds.
+            KanteSettingRow {
+                id: schemeRow
+                Layout.fillWidth: true
+                narrow: look.stacked
+                visible: look.own
+                title: page.t("Farbschema", "Colour scheme")
+                KanteComboBox {
+                    objectName: "themeScheme"
+                    Accessible.name: schemeRow.title
+                    model: [page.t("Keines", "None")].concat(Theme.SCHEMES.map(function (s) { return s.name }))
+                    currentIndex: 1 + Theme.SCHEMES.indexOf(Theme.scheme(page.get("theme.scheme", "")))
+                    onActivated: function (index) { page.dress(index > 0 ? Theme.SCHEMES[index - 1] : null) }
                 }
             }
             KanteSettingRow {
@@ -634,7 +691,7 @@ Kirigami.ScrollablePage {
                     objectName: "themeBrightness"
                     model: [page.t("Dunkel", "Dark"), page.t("Hell", "Light")]
                     currentIndex: look.light ? 1 : 0
-                    onActivated: function (index) { page.set("theme.brightness", index === 1 ? "light" : "dark") }
+                    onActivated: function (index) { page.retint("brightness", index === 1 ? "light" : "dark") }
                 }
             }
             KanteSettingRow {
@@ -662,8 +719,10 @@ Kirigami.ScrollablePage {
                 KanteSegmented {
                     objectName: "themeTone"
                     model: KanteStyle.toneNames.map(function (name) { return Theme.toneName(name, page.t) })
-                    currentIndex: KanteStyle.toneNames.indexOf(page.get("theme.tone", "warm"))
-                    onActivated: function (index) { page.set("theme.tone", KanteStyle.toneNames[index]) }
+                    // A scheme has its own grounds: none is chosen then.
+                    currentIndex: page.get("theme.scheme", "") === ""
+                        ? KanteStyle.toneNames.indexOf(page.get("theme.tone", "warm")) : -1
+                    onActivated: function (index) { page.retint("tone", KanteStyle.toneNames[index]) }
                 }
             }
             LastRow {
@@ -704,6 +763,7 @@ Kirigami.ScrollablePage {
                 onClicked: page.window.quit()
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "quitHint"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
@@ -726,22 +786,6 @@ Kirigami.ScrollablePage {
         Item {
             id: holder
             width: parent.width
-        }
-    }
-
-    // A server's address; its mark, once asked, before it so the fields stay in line.
-    component Address: RowLayout {
-        property var check
-        property string key
-        spacing: Kirigami.Units.smallSpacing
-        QQC2.Label {
-            visible: text !== ""
-            text: page.failed(parent.check) ? "✕" : parent.check && parent.check.state === "ok" ? "✓" : ""
-            color: page.failed(parent.check) ? KanteStyle.negativeTextColor : KanteStyle.positiveTextColor
-        }
-        KanteTextField {
-            text: page.get(parent.key, "")
-            onEditingFinished: page.set(parent.key, text)
         }
     }
 }

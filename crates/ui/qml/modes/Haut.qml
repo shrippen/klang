@@ -5,6 +5,8 @@ import Kante
 import ".."
 import "../range.js" as Range
 import "../radio.js" as Radio
+import "../troubles.js" as Troubles
+import "../lang.js" as Lang
 
 // Hautmusik: music you feel. A body map with three zones, each pulsing with one band of
 // what is heard.
@@ -16,7 +18,7 @@ import "../radio.js" as Radio
 //         / \
 //
 // Each zone swells with its band (smoothed) and flashes on every beat. This is a picture of
-// the music: the player has one drive value for all devices (`haptik.prefs.follow`:
+// the music: the player has one drive value for all devices (`haptics.prefs.follow`:
 // level, low or beat), not one per zone or band. With no device connected the page is a
 // preview. The page never connects by itself.
 //
@@ -51,7 +53,7 @@ ModePage {
 
     readonly property var haptik: status.haptik || null
     readonly property var devices: status.devices || []
-    readonly property string follow: settings.haptik && settings.haptik.prefs ? settings.haptik.prefs.follow : "level"
+    readonly property string follow: settings.haptics && settings.haptics.prefs ? settings.haptics.prefs.follow : "level"
     readonly property bool connected: haptik !== null && haptik.state === "connected"
     readonly property bool preview: !connected || devices.length === 0
     readonly property var followIds: ["level", "low", "beat"]
@@ -108,7 +110,8 @@ ModePage {
             return t("Lädt …", "Loading …")
         }
         if (start.phase === "failed") {
-            return t("Laden fehlgeschlagen: ", "Loading failed: ") + (start.reason !== "" ? start.reason : app.trouble)
+            return t("Laden fehlgeschlagen: ", "Loading failed: ")
+                + Troubles.told(start.reason !== "" ? start.reason : app.trouble, app.connection, Lang.de)
         }
         if (start.phase === "empty" || noSong) {
             return t("Die Bibliothek hat kein Album zum Starten.", "The library has no album to start.")
@@ -246,6 +249,7 @@ ModePage {
             color: meter.info.color
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.preferredWidth: KanteStyle.unit(130)
             text: meter.info.zone + " · " + meter.info.band
             color: KanteStyle.strongTextColor
@@ -262,6 +266,7 @@ ModePage {
             }
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.preferredWidth: KanteStyle.unit(44)
             horizontalAlignment: Text.AlignRight
             text: Math.round(meter.value * 100) + " %"
@@ -339,6 +344,7 @@ ModePage {
                     { slot: 1, u: 0.9, v: 0.56, beside: false }
                 ]
                 delegate: QQC2.Label {
+                    textFormat: Text.PlainText
                     required property var modelData
                     readonly property var info: page.bands[modelData.slot]
                     x: modelData.beside ? body.px(modelData.u) + KanteStyle.unit(36) : body.px(modelData.u) - width / 2
@@ -363,6 +369,7 @@ ModePage {
             spacing: KanteStyle.unit(12)
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.preview
                     ? page.t("Vorschau: kein Gerät verbunden. Du siehst die Musik, spürst sie nicht.",
@@ -385,6 +392,7 @@ ModePage {
                 Accessible.name: page.t("Dem folgt das Gerät: ", "What the device follows: ") + page.followText()
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t("Eingestellt: ", "Set: ") + page.followText()
                     + page.t(". Hier nur Anzeige.", ". Shown here only.")
@@ -409,6 +417,7 @@ ModePage {
                 }
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 visible: text !== ""
                 text: page.startText()
@@ -417,6 +426,7 @@ ModePage {
                 wrapMode: Text.WordWrap
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.haptikText()
                 color: KanteStyle.mutedTextColor

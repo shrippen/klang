@@ -192,7 +192,7 @@ TabPages {
                     objectName: "dir" + sortKey.at
                     text: sortKey.by.desc ? "↓" : "↑"
                     Accessible.name: sortKey.by.desc ? Lang.t("Absteigend", "Descending") : Lang.t("Aufsteigend", "Ascending")
-                    QQC2.ToolTip.text: Accessible.name
+                    QQC2.ToolTip.text: KanteStyle.tipText(Accessible.name)
                     QQC2.ToolTip.visible: hovered
                     onClicked: list.sortAt(sortKey.at, sortKey.by.key, !sortKey.by.desc)
                 }
@@ -244,6 +244,7 @@ TabPages {
                     visible: list.filtered
                     spacing: KanteStyle.unit(8)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         height: KanteStyle.heightMedium
                         verticalAlignment: Text.AlignVCenter
                         text: Lang.t("dann", "then")
@@ -290,6 +291,7 @@ TabPages {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "count"
                     visible: list.filtered && list.matched !== null
                     height: KanteStyle.heightMedium

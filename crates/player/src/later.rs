@@ -74,30 +74,35 @@ impl Later {
             .clone()
     }
 
-    pub(crate) fn note(&self, album_id: &str, day: i64) {
+    pub(crate) fn note(&self, album_id: &str, day: i64) -> Result<(), String> {
         self.change(|list| {
             note(list, album_id, day);
             true
-        });
+        })
     }
 
-    pub(crate) fn unnote(&self, album_id: &str) {
-        self.change(|list| unnote(list, album_id));
+    pub(crate) fn unnote(&self, album_id: &str) -> Result<(), String> {
+        self.change(|list| unnote(list, album_id))
     }
 
     pub(crate) fn heard(&self, album_id: &str, seconds: f64) {
-        self.change(|list| heard(list, album_id, seconds));
+        // Nobody waits to hear of it; the log has it.
+        let _ = self.change(|list| heard(list, album_id, seconds));
     }
 
-    /// Writes the list when `edit` says it changed.
-    fn change(&self, edit: impl FnOnce(&mut Vec<Noted>) -> bool) {
+    /// Writes the list when `edit` says it changed; what cannot be written does not change.
+    fn change(&self, edit: impl FnOnce(&mut Vec<Noted>) -> bool) -> Result<(), String> {
         let Ok(mut list) = self.list.lock() else {
-            return;
+            return Ok(());
         };
         let list = list.get_or_insert_with(|| keep::read_list(&self.file));
-        if edit(list) {
-            keep::write_list(&self.file, list);
+        let mut changed = list.clone();
+        if !edit(&mut changed) {
+            return Ok(());
         }
+        keep::write_list(&self.file, &changed)?;
+        *list = changed;
+        Ok(())
     }
 }
 
@@ -159,10 +164,10 @@ mod tests {
         let file = dir.path().join("new").join("later.yaml");
 
         let later = Later::open(file.clone());
-        later.note("a", 1);
-        later.note("b", 2);
-        later.note("c", 3);
-        later.unnote("b");
+        later.note("a", 1).unwrap();
+        later.note("b", 2).unwrap();
+        later.note("c", 3).unwrap();
+        later.unnote("b").unwrap();
         later.heard("c", 90.0);
 
         let back = Later::open(file).noted();
@@ -173,5 +178,30 @@ mod tests {
                 day: 1
             }]
         );
+    }
+
+    #[test]
+    fn a_link_stays_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, target) = (dir.path().join("later.yaml"), dir.path().join("there.yaml"));
+        std::fs::write(&target, "[]").unwrap();
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+
+        Later::open(file.clone()).note("a", 1).unwrap();
+        assert!(file.symlink_metadata().unwrap().is_symlink());
+        assert_eq!(Later::open(target).noted().len(), 1);
+    }
+
+    #[test]
+    fn what_cannot_be_written_is_not_noted() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(dir.path(), PermissionsExt::from_mode(0o500)).unwrap();
+        let later = Later::open(dir.path().join("later.yaml"));
+        assert!(later.note("a", 1).is_err());
+        let noted = later.noted();
+        std::fs::set_permissions(dir.path(), PermissionsExt::from_mode(0o700)).unwrap();
+        assert_eq!(noted, []);
     }
 }

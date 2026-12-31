@@ -38,6 +38,8 @@ Kirigami.Page {
         Modes
     }
     property int tab: PlayerPage.Tab.Now
+    /** No server set up yet: the greeting stands in the cards' place. */
+    readonly property bool greets: !!window && window.firstRun === true
     /** Room for two cards. */
     readonly property bool wide: width >= sizes.wideFrom
     /** What the second card shows. */
@@ -80,7 +82,7 @@ Kirigami.Page {
 
     Shortcut {
         sequences: [StandardKey.Find]
-        enabled: page.isCurrentPage
+        enabled: page.isCurrentPage && !page.greets
         onActivated: {
             page.searching().home()
             field.forceActiveFocus()
@@ -115,7 +117,7 @@ Kirigami.Page {
     readonly property real volumeStep: Volume.STEP
     component Key: Shortcut {
         objectName: "key " + sequence
-        enabled: page.isCurrentPage
+        enabled: page.isCurrentPage && !page.greets
         // Held down, it acts once: Space would pause and play on and on.
         autoRepeat: false
     }
@@ -207,7 +209,7 @@ Kirigami.Page {
     }
     Key {
         sequence: Commands.keys("toggle", "en")
-        enabled: page.isCurrentPage && !(page.Window.activeFocusItem instanceof T.AbstractButton)
+        enabled: page.isCurrentPage && !page.greets && !(page.Window.activeFocusItem instanceof T.AbstractButton)
         onActivated: now.toggle()
     }
     Key { sequence: Commands.keys("skip", "en"); onActivated: app.skip() }
@@ -219,9 +221,9 @@ Kirigami.Page {
     Key { sequence: "Ctrl+="; autoRepeat: true; onActivated: Tempo.nudge(app, Tempo.STEP) }
     Key { sequence: Commands.keys("slower", "en"); autoRepeat: true; onActivated: Tempo.nudge(app, -Tempo.STEP) }
     Key { sequence: Commands.keys("normalTempo", "en"); onActivated: Tempo.reset(app) }
-    Key { sequence: Commands.keys("settings", "en"); onActivated: page.window.openSettings() }
-    Key { sequence: "Ctrl+K"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
-    Key { sequence: "Ctrl+Shift+P"; enabled: page.isCurrentPage && !palette.opened; onActivated: palette.open() }
+    Key { sequence: Commands.keys("settings", "en"); enabled: page.isCurrentPage; onActivated: page.window.openSettings() }
+    Key { sequence: "Ctrl+K"; enabled: page.isCurrentPage && !page.greets && !palette.opened; onActivated: palette.open() }
+    Key { sequence: "Ctrl+Shift+P"; enabled: page.isCurrentPage && !page.greets && !palette.opened; onActivated: palette.open() }
     Key { sequence: Commands.keys("tab:now", "en"); onActivated: page.goTo("now") }
     Key { sequence: Commands.keys("tab:search", "en"); onActivated: page.goTo("search") }
     Key { sequence: Commands.keys("tab:albums", "en"); onActivated: page.goTo("albums") }
@@ -396,6 +398,7 @@ Kirigami.Page {
     KantePolygon {
         id: card
         objectName: "card"
+        visible: !page.greets
         x: page.wide ? sizes.edge : (parent.width - width) / 2
         y: sizes.edge
         height: parent.height - 2 * sizes.edge
@@ -407,7 +410,7 @@ Kirigami.Page {
     }
     KantePolygon {
         id: side
-        visible: page.wide
+        visible: page.wide && !page.greets
         anchors { left: card.right; right: parent.right; top: card.top; bottom: card.bottom }
         anchors { leftMargin: sizes.edge; rightMargin: sizes.edge }
         cutTopRight: KanteStyle.chamfer * 2
@@ -418,7 +421,7 @@ Kirigami.Page {
         id: now
         objectName: "now"
         anchors { fill: card; topMargin: sizes.top; bottomMargin: page.wide ? 0 : bar.height + sizes.barGap }
-        visible: page.wide || page.tab === PlayerPage.Tab.Now
+        visible: !page.greets && (page.wide || page.tab === PlayerPage.Tab.Now)
         app: page.app
         wide: page.wide
         // Kept by the window, among its other choices of look.
@@ -437,7 +440,7 @@ Kirigami.Page {
         id: rest
         objectName: "rest"
         anchors { fill: page.wide ? side : card; topMargin: sizes.top; bottomMargin: page.wide ? 0 : bar.height + sizes.barGap }
-        visible: page.wide || page.tab !== PlayerPage.Tab.Now
+        visible: !page.greets && (page.wide || page.tab !== PlayerPage.Tab.Now)
         spacing: KanteStyle.unit(12)
 
         KanteTextField {
@@ -540,7 +543,7 @@ Kirigami.Page {
     KanteTabBar {
         id: bar
         objectName: "tabBar"
-        visible: !page.wide
+        visible: !page.wide && !page.greets
         anchors { bottom: card.bottom; bottomMargin: sizes.barGap }
         // Centred, but clear of the gear.
         x: card.x + Math.max(0, Math.min((card.width - width) / 2, gear.x - card.x - width))
@@ -562,7 +565,7 @@ Kirigami.Page {
     Gear {
         id: gear
         objectName: "gear"
-        visible: !page.wide
+        visible: !page.wide && !page.greets
         anchors { right: card.right; rightMargin: sizes.barGap; verticalCenter: bar.verticalCenter }
     }
     // To the settings, from every tab. A click leaves the keys where they are.
@@ -572,16 +575,17 @@ Kirigami.Page {
         text: Lang.t("Einstellungen", "Settings")
         focusPolicy: Qt.TabFocus
         Accessible.name: text
-        QQC2.ToolTip.text: text + " (" + Commands.keys("settings", Lang.t("de", "en")) + ")"
+        QQC2.ToolTip.text: KanteStyle.tipText(text + " (" + Commands.keys("settings", Lang.t("de", "en")) + ")")
         QQC2.ToolTip.visible: hovered
         onClicked: page.window.openSettings()
     }
 
-    // Built when first opened, then kept: the place in its list stays.
+    // Built when first opened, then kept: the place in its list stays. Not while greeting, which
+    // nothing is asked of a server for.
     component LateTab: Loader {
-        readonly property bool due: StackLayout.isCurrentItem && (page.wide || page.tab !== PlayerPage.Tab.Now)
+        readonly property bool due: !page.greets && StackLayout.isCurrentItem && (page.wide || page.tab !== PlayerPage.Tab.Now)
         active: false
-        onDueChanged: active = active || due
+        onDueChanged: active = !page.greets && (active || due)
         Component.onCompleted: active = due
     }
 
@@ -593,6 +597,13 @@ Kirigami.Page {
             horizontalCenter: card.horizontalCenter
         }
         width: Math.min(implicitWidth, card.width - 2 * sizes.edge)
+    }
+
+    Welcome {
+        anchors.fill: parent
+        visible: page.greets
+        app: page.app
+        onSettingsWanted: page.window.openSettings()
     }
 
     TroubleMessage { app: page.app }

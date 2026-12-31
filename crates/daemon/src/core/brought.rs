@@ -3,8 +3,9 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist,
-    RadioDirectory, RadioPlace, RadioStation, Reason, RulesPage, Song, SongBeats, Sound, Station,
+    Album, FineWave, Genre, Headphone, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice,
+    Playlist, RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason, RulesPage, Song,
+    SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -37,12 +38,16 @@ pub(super) enum Then {
     Nothing,
     KeepSounds(Vec<Sound>),
     StartRadio(Vec<Song>),
+    /// A playlist's songs, smoothed: their ids in the order to play.
+    PlayOrder(Vec<String>),
     Tune(Station, Vec<Song>),
     TuneLive(InternetRadio),
     LiveBack(InternetRadio),
     /// A station of the list, at the place with this id.
     TuneListed(Box<RadioStation>, String),
     ListedBack(Box<RadioStation>, String),
+    /// The kept stations are told as they stand now, not as when the load ran.
+    TellKept,
 }
 
 impl Brought {
@@ -95,6 +100,19 @@ impl Brought {
             outcome: filled(back.hours.len()),
             said: named().map(Said::from).collect(),
             songs: named().cloned().collect(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// One entry per earlier year with an album heard on this day; empty without one.
+    pub(super) fn on_day(days: Vec<LookBack>) -> Brought {
+        let json = Value::from(days.iter().map(views::look_back).collect::<Vec<_>>());
+        Brought {
+            told: told(Property::Page(Page::OnDay), json),
+            outcome: filled(days.len()),
+            // Albums only: no song to remember or to show a heart for.
+            said: Vec::new(),
+            songs: Vec::new(),
             then: Then::Nothing,
         }
     }
@@ -289,6 +307,21 @@ impl Brought {
         }
     }
 
+    /// Of which song, and its waveform in bands; `empty` for a file too long for one.
+    pub(super) fn fine_wave((id, fine): (String, Option<FineWave>)) -> Brought {
+        let values = fine.as_ref().map_or(0, |fine| fine.low.len());
+        Brought {
+            told: told(
+                Property::Page(Page::WaveFine),
+                views::fine_wave(&id, fine.as_ref()),
+            ),
+            outcome: filled(values),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
     /// Of which song, and its bars; `empty` without a grid worth trusting.
     pub(super) fn grid((id, beats): (String, Option<SongBeats>)) -> Brought {
         let bars = beats.as_ref().map_or(0, |beats| beats.downbeats.len());
@@ -354,6 +387,41 @@ impl Brought {
         }
     }
 
+    /// What of the list holds every word of `text`.
+    pub(super) fn place_hits(
+        directory: &RadioDirectory,
+        text: &str,
+        found: &RadioFound,
+    ) -> Brought {
+        let json = views::place_hits(directory, text, found);
+        Brought {
+            told: told(Property::Page(Page::PlaceHits), json),
+            outcome: filled(found.places.len() + found.stations.len()),
+            ..Brought::added()
+        }
+    }
+
+    /// The headphones found for `text`, with their profiles.
+    pub(super) fn headphones(text: &str, hits: &[Headphone]) -> Brought {
+        Brought {
+            told: told(
+                Property::Page(Page::Headphones),
+                views::headphones(text, hits),
+            ),
+            outcome: filled(hits.len()),
+            ..Brought::added()
+        }
+    }
+
+    /// The stations kept, `count` of them.
+    pub(super) fn kept(count: usize) -> Brought {
+        Brought {
+            outcome: filled(count),
+            then: Then::TellKept,
+            ..Brought::added()
+        }
+    }
+
     /// The station of the list asked for, and where it is.
     pub(super) fn tuned_listed(station: RadioStation, place: String) -> Brought {
         Brought {
@@ -409,6 +477,33 @@ impl Brought {
             // None: the song playing is asked anew.
             said: Vec::new(),
             then: Then::Tune(station, pool),
+        }
+    }
+
+    /// The songs of a playlist in their new order.
+    pub(super) fn smoothed(songs: Vec<Song>) -> Brought {
+        let ids = songs.iter().map(|song| song.id.clone()).collect();
+        Brought {
+            told: None,
+            outcome: filled(songs.len()),
+            songs,
+            // None: the song playing is asked anew.
+            said: Vec::new(),
+            then: Then::PlayOrder(ids),
+        }
+    }
+
+    /// Of which playlist, and the songs that would fit it.
+    pub(super) fn suggestions((id, songs): (String, Vec<Song>)) -> Brought {
+        Brought {
+            told: told(
+                Property::Page(Page::Suggestions),
+                views::suggestions(&id, &songs),
+            ),
+            outcome: filled(songs.len()),
+            said: songs.iter().map(Said::from).collect(),
+            songs,
+            then: Then::Nothing,
         }
     }
 

@@ -359,6 +359,7 @@ fn the_own_theme_is_kept_and_starts_dark_yellow_warm() {
         accent: "violet".into(),
         tone: "cool".into(),
         from: AccentFrom::Cover,
+        ..Theme::default()
     };
     set.save(&file, KeyStore::Memory).unwrap();
     let text = std::fs::read_to_string(&file).unwrap();
@@ -393,6 +394,19 @@ fn an_unknown_look_is_kantes_own_and_the_file_still_reads() {
         assert_eq!(read.theme, Theme::default(), "{theme}");
         assert!(!read.notify, "{theme}: the rest is read");
     }
+}
+
+// The style is the window's word, beside the colours of "own": kept even if unknown.
+#[test]
+fn the_style_is_a_word_and_stays_as_written() {
+    let (_dir, file) = file();
+    std::fs::write(&file, "theme: { style: neon, accent: red }\n").unwrap();
+    let mut read = Settings::load(&file, KeyStore::Memory).unwrap();
+    read.save(&file, KeyStore::Memory).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+
+    assert!(text.contains("style: neon"), "{text}");
+    assert!(text.contains("accent: red"), "{text}");
 }
 
 // The key as `docs/PLAYER.md` names it.
@@ -475,13 +489,13 @@ navidrome: { url: http://music.lan, user: ada }
 loudness: a-later-one
 output: { layout: a-later-one, sharing: a-later-one, rates: a-later-one, volume: 0.3 }
 dsp:
-  preamp_db: -3.0
+  preamp-db: -3.0
   crossfeed: a-later-one
   hearing: a-later-one
   upmix: { layout: a-later-one, method: a-later-one }
   eq:
     enabled: true
-    bands: [{ kind: a-later-one, hz: 100.0, gain_db: 2.0, q: 1.0 }]
+    bands: [{ kind: a-later-one, hz: 100.0, gain-db: 2.0, q: 1.0 }]
 mix:
   mode: a-later-one
   audiomuse: a-later-one
@@ -492,7 +506,7 @@ mix:
     bars: a-later-one
     key-rule: a-later-one
 transcode: { format: a-later-one, kbps: 96 }
-haptik:
+haptics:
   url: ws://toys.lan
   prefs: { master: 0.2, follow: a-later-one, devices: { toy: { device-cap: 0.4, follow: a-later-one } } }
 ";
@@ -519,8 +533,8 @@ haptik:
     assert_eq!(read.haptik.prefs.device("toy").device_cap, 0.4);
 }
 
-/// The one setting with a value of its own, written as a YAML tag, and one a later klang
-/// may write the same way.
+/// The one choice that may be a number: written as that number, without a tag, which a
+/// person editing the file would have to know.
 #[test]
 fn a_fixed_length_of_the_mix_is_read_back() {
     let read = |bars: &str| {
@@ -528,12 +542,16 @@ fn a_fixed_length_of_the_mix_is_read_back() {
         serde_norway::from_str::<Settings>(&yaml).expect("readable")
     };
 
-    let fixed = read("!fixed 8");
+    let fixed = read("8");
     let written = serde_norway::to_string(&fixed).unwrap();
-    assert!(written.contains("bars: !fixed 8"), "{written}");
-    let later = read("!beats 4");
-    assert_eq!(later.mix.style, Settings::default().mix.style);
-    assert!(!later.notify);
+    assert!(written.contains("bars: 8\n"), "{written}");
+    assert_ne!(fixed.mix.style, Settings::default().mix.style);
+    // The forms from before, and one a later klang may write.
+    for other in ["!fixed 8", "{ fixed: 8 }", "!beats 4"] {
+        let later = read(other);
+        assert_eq!(later.mix.style, Settings::default().mix.style, "{other}");
+        assert!(!later.notify);
+    }
 }
 
 /// Every shape a later klang may write where this one expects a choice.
@@ -562,7 +580,7 @@ const CHOICES: &[(&str, &str)] = &[
     ("dsp: { upmix: { layout: ? } }", "stereo"),
     ("dsp: { upmix: { method: ? } }", "spectral"),
     (
-        "dsp: { eq: { bands: [{ kind: ?, hz: 100.0, gain_db: 2.0, q: 1.0 }] } }",
+        "dsp: { eq: { bands: [{ kind: ?, hz: 100.0, gain-db: 2.0, q: 1.0 }] } }",
         "peak",
     ),
     ("mix: { mode: ? }", "smart"),
@@ -573,9 +591,9 @@ const CHOICES: &[(&str, &str)] = &[
     ("mix: { style: { bars: ? } }", "auto"),
     ("mix: { style: { key-rule: ? } }", "ignore"),
     ("transcode: { format: ? }", "original"),
-    ("haptik: { prefs: { follow: ? } }", "level"),
+    ("haptics: { prefs: { follow: ? } }", "level"),
     (
-        "haptik: { prefs: { devices: { toy: { follow: ? } } } }",
+        "haptics: { prefs: { devices: { toy: { follow: ? } } } }",
         "~",
     ),
     ("dj: ?", "off"),
@@ -596,6 +614,10 @@ fn a_choice_of_any_shape_reads_as_the_default() {
     for (field, usual) in CHOICES {
         let expected = read(&field.replace('?', usual)).expect("the default");
         for shape in SHAPES {
+            // A whole number is a length of the mix.
+            if field.contains("bars") && *shape == "5" {
+                continue;
+            }
             let yaml = field.replace('?', shape);
             if read(&yaml).as_ref() != Ok(&expected) {
                 wrong.push(yaml);
@@ -614,7 +636,8 @@ fn a_choice_of_any_shape_reads_as_the_default() {
     }
     // The one choice with a number.
     for shape in [
-        "8",
+        "-8",
+        "8.5",
         "[4, 8]",
         "!fixed 8.5",
         "!fixed { min: 4 }",
@@ -640,4 +663,63 @@ fn a_value_left_aside_is_logged_without_its_words() {
         warned,
         ["unknown value for a setting or a queue: left aside"]
     );
+}
+
+/// The XDG rules ignore relative values; klang removes old files in these folders.
+#[test]
+fn a_relative_folder_variable_counts_as_unset() {
+    let cache = |set: Option<&str>| under(set.map(Into::into), "/home/ada".into(), ".cache");
+
+    assert_eq!(cache(Some("")), Path::new("/home/ada/.cache/klang"));
+    assert_eq!(cache(Some("cache")), Path::new("/home/ada/.cache/klang"));
+    assert_eq!(cache(None), Path::new("/home/ada/.cache/klang"));
+    assert_eq!(cache(Some("/tmp/c")), Path::new("/tmp/c/klang"));
+}
+
+/// A log line with `{:?}` must not carry them.
+#[test]
+fn debug_shows_no_secret() {
+    let mut settings = Settings::default();
+    settings.navidrome.password = "hunter2".into();
+    settings.audiomuse.token = "t0ken".into();
+
+    let shown = format!("{settings:?}");
+    assert!(
+        !shown.contains("hunter2") && !shown.contains("t0ken"),
+        "{shown}"
+    );
+    assert!(shown.contains("***"), "{shown}");
+}
+
+mod unknown;
+
+/// The player switches the sound while a single setting is written: neither is lost.
+#[test]
+fn a_change_and_a_switch_of_the_sound_both_hold() {
+    let cell = SettingsCell::default();
+    let other = cell.clone();
+    let switch = cell.change(|settings| {
+        let switch = std::thread::spawn(move || other.edit(|s| s.dsp.preamp_db = -6.0));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        settings.output.volume = 0.5;
+        switch
+    });
+    switch.join().unwrap();
+    assert_eq!(cell.get().output.volume, 0.5);
+    assert_eq!(cell.get().dsp.preamp_db, -6.0);
+}
+
+/// What is saved is kept for the device it belongs to, without a second save.
+#[test]
+fn a_save_keeps_the_sound_under_its_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
+    let mut settings = Settings {
+        eq_device: Some("sink:example".into()),
+        ..Settings::default()
+    };
+    settings.dsp.preamp_db = -3.0;
+    settings.save(&file, KeyStore::Memory).unwrap();
+    let read = Settings::load(&file, KeyStore::Memory).unwrap();
+    assert_eq!(read.device_eqs["sink:example"].preamp_db, -3.0);
 }

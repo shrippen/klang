@@ -33,6 +33,7 @@ pub mod upmix;
 
 pub use known::{Loose, known, known_some, left_aside};
 mod util;
+pub mod waveform;
 pub mod width;
 
 pub use analysis::{Analyzer, Levels, WAVE_FRAMES, Wave};

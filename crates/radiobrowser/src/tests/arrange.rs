@@ -108,7 +108,7 @@ fn one_station_in_several_formats_is_one_entry_with_the_best_address() {
             "http://s.invalid/mp3",
             "MP3",
             128,
-            50,
+            5000,
         ),
         variant(
             "b",
@@ -116,7 +116,7 @@ fn one_station_in_several_formats_is_one_entry_with_the_best_address() {
             "https://s.invalid/aac",
             "AAC",
             192,
-            5,
+            500,
         ),
         variant(
             "c",
@@ -124,10 +124,10 @@ fn one_station_in_several_formats_is_one_entry_with_the_best_address() {
             "https://s.invalid/opus",
             "OGG",
             24,
-            2,
+            200,
         ),
-        variant("d", "Funk", "http://s.invalid/mp3/", "MP3", 128, 1),
-        variant("e", "Funk Nova", "https://s.invalid/nova", "MP3", 128, 3),
+        variant("d", "Funk", "http://s.invalid/mp3/", "MP3", 128, 100),
+        variant("e", "Funk Nova", "https://s.invalid/nova", "MP3", 128, 300),
     ]);
 
     let mut found: Vec<_> = directory
@@ -139,8 +139,8 @@ fn one_station_in_several_formats_is_one_entry_with_the_best_address() {
     assert_eq!(
         found,
         [
-            ("Funk", "https://s.invalid/aac", Wire::Secure, 58),
-            ("Funk Nova", "https://s.invalid/nova", Wire::Secure, 3),
+            ("Funk", "https://s.invalid/aac", Wire::Secure, 5800),
+            ("Funk Nova", "https://s.invalid/nova", Wire::Secure, 300),
         ]
     );
 }
@@ -179,4 +179,128 @@ fn a_places_stations_come_busiest_first() {
         .map(|&i| directory.stations[i].id.as_str())
         .collect();
     assert_eq!(order, ["b", "c", "a"]);
+}
+
+/// Which entry gives the id may change with the clicks: the others are named too.
+#[test]
+fn a_station_names_its_other_entries() {
+    let entry = |id: &str, clicks: u32| {
+        let mut record = station(id, "Hafenfunk");
+        record.url = "https://radio.invalid/hafen".into();
+        record.clicks = clicks;
+        record
+    };
+    let directory = crate::Directory::arrange(vec![entry("a", 1), entry("b", 9), entry("c", 3)]);
+
+    let [only] = &directory.stations[..] else {
+        panic!("{:?}", directory.stations);
+    };
+    assert_eq!(only.id, "b");
+    assert_eq!(only.also, ["a", "c"]);
+}
+
+/// Anyone may enter a station: an entry like the real one in name, land and page.
+fn entry(id: &str, host: &str, bitrate: u32, clicks: u32) -> Record {
+    let mut record = station(id, "Hafenfunk");
+    record.homepage = "https://hafenfunk.invalid".into();
+    record.url = format!("https://{host}/{id}");
+    record.bitrate = bitrate;
+    record.clicks = clicks;
+    record
+}
+
+fn playing(records: Vec<Record>) -> String {
+    let directory = arranged(records);
+    assert_eq!(directory.stations.len(), 1, "one station");
+    directory.stations[0].id.clone()
+}
+
+#[test]
+fn an_unheard_entry_elsewhere_does_not_take_over_a_station() {
+    let real = entry("real", "radio.invalid", 192, 50_000);
+    let foreign = |clicks| entry("foreign", "elsewhere.invalid", 320, clicks);
+    assert_eq!(playing(vec![real.clone(), foreign(0)]), "real");
+    assert_eq!(playing(vec![foreign(4_999), real.clone()]), "real");
+    // Many stations stream from one host, a stranger's among them.
+    let beside = entry("beside", "radio.invalid", 320, 0);
+    assert_eq!(playing(vec![real.clone(), beside]), "real");
+    // With a tenth of the plays the better address wins.
+    assert_eq!(playing(vec![real.clone(), foreign(5_000)]), "foreign");
+
+    // The same address, only safer.
+    let (mut plain, mut safe) = (real.clone(), real);
+    plain.url = "http://radio.invalid/real".into();
+    (safe.id, safe.clicks) = ("safe".into(), 0);
+    assert_eq!(playing(vec![plain, safe]), "safe");
+}
+
+/// Nobody has played any: there is no one to take for the real one, the address decides.
+#[test]
+fn among_unheard_entries_the_better_address_plays() {
+    let low = entry("low", "radio.invalid", 64, 0);
+    let high = entry("high", "elsewhere.invalid", 320, 0);
+    assert_eq!(playing(vec![low, high]), "high");
+}
+
+/// A tenth of few plays is soon faked: under a least number the most heard one plays.
+#[test]
+fn a_few_plays_are_not_enough() {
+    let real = |clicks| entry("real", "radio.invalid", 192, clicks);
+    let foreign = |clicks| entry("foreign", "elsewhere.invalid", 320, clicks);
+    assert_eq!(playing(vec![real(10), foreign(1)]), "real");
+    assert_eq!(playing(vec![real(500), foreign(99)]), "real");
+    assert_eq!(playing(vec![real(500), foreign(100)]), "foreign");
+}
+
+/// Nearly as often played is no stranger, however few the plays.
+#[test]
+fn half_the_plays_are_enough() {
+    let mut old = entry("old", "x.invalid", 192, 60);
+    old.codec = "AAC+".into();
+    let mp3 = entry("mp3", "y.invalid", 192, 50);
+    assert_eq!(playing(vec![old, mp3]), "mp3");
+
+    let mut plain = entry("plain", "x.invalid", 192, 99);
+    plain.url = "http://x.invalid/plain".into();
+    let safe = entry("safe", "y.invalid", 192, 98);
+    assert_eq!(playing(vec![plain.clone(), safe]), "safe");
+    let few = entry("few", "y.invalid", 192, 49);
+    assert_eq!(playing(vec![plain, few]), "plain");
+}
+
+/// A port that speaks http need not speak https.
+#[test]
+fn the_same_address_over_https_only_on_its_usual_port() {
+    let pair = |plain: &str, safe: &str| {
+        let mut heard = entry("plain", "x.invalid", 192, 5_000);
+        heard.url = plain.into();
+        let mut other = entry("safe", "x.invalid", 192, 0);
+        other.url = safe.into();
+        playing(vec![heard, other])
+    };
+    let (plain, safe) = ("http://x.invalid:8000/s", "https://x.invalid:8000/s");
+    assert_eq!(pair(plain, safe), "plain");
+    assert_eq!(
+        pair("http://x.invalid:443/s", "https://x.invalid:443/s"),
+        "safe"
+    );
+    assert_eq!(
+        pair("http://[2001:4860::1]/s", "https://[2001:4860::1]/s"),
+        "safe"
+    );
+}
+
+#[test]
+fn each_entry_of_a_station_can_still_be_played() {
+    let real = entry("real", "radio.invalid", 192, 200);
+    let second = entry("second", "elsewhere.invalid", 320, 190);
+    let directory = arranged(vec![real, second]);
+    let station = &directory.stations[0];
+    assert_eq!(station.id, "second");
+
+    let through = directory.first_of(["gone", "real", "second"]).unwrap();
+    assert_eq!(through.url, "https://radio.invalid/real");
+    assert_eq!((through.id.as_str(), through.bitrate), ("second", 192));
+    assert_eq!(&directory.first_of(["second"]).unwrap(), station);
+    assert_eq!(directory.first_of(["unknown"]), None);
 }

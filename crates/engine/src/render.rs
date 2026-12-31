@@ -43,7 +43,7 @@ pub(crate) struct Wires {
 }
 
 /// Opens the output on the render thread (a cpal stream stays on the thread that made it)
-/// and returns once it is open or has failed.
+/// and returns once it is open, or known not to open.
 pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Error> {
     let (ready_tx, ready) = crossbeam_channel::bounded(1);
 
@@ -62,26 +62,19 @@ pub(crate) fn spawn(config: Config, wires: Wires) -> Result<JoinHandle<()>, Erro
             let mut lingering = Lingering::default();
             let open =
                 |wanted: &Wanted| output::open(wanted, None, &mut lingering, wires.events.clone());
-            let (out, wanted) = match first(wanted, &wires.events, open) {
-                Ok(open) => open,
-                Err(error) => {
-                    let _ = ready_tx.send(Err(error));
-                    return;
-                }
-            };
+            let (out, wanted) = first_or_closed(wanted, &wires.events, open);
             // The status is whole before the caller reads it: e.g. whether points can be
             // heard binaurally, known once the mixer is made.
             let mut render = Render::new(out, wanted, &config, wires);
             render.lingering = lingering;
             render.publish();
-            let _ = ready_tx.send(Ok(()));
+            let _ = ready_tx.send(());
             render.run();
         })
         .map_err(|e| Error::Device(e.to_string()))?;
 
     match ready.recv() {
-        Ok(Ok(())) => Ok(thread),
-        Ok(Err(error)) => Err(error),
+        Ok(()) => Ok(thread),
         Err(_) => Err(Error::Device("the render thread ended".into())),
     }
 }
@@ -144,6 +137,11 @@ fn open_first(
             }
             Err(error) => {
                 log::warn!("{error}");
+                // No device at all explains every other refusal.
+                if error == Error::NoDevice {
+                    first = Some(error);
+                    continue;
+                }
                 first.get_or_insert(error);
             }
         }
@@ -163,6 +161,25 @@ fn first(
         let _ = events.send(Event::output_failed(&error));
     }
     Ok((out, opened_as))
+}
+
+/// As [`first`]; where nothing opens, a closed output: klang runs on without sound, and the
+/// output is asked for again as after a loss (a computer whose card comes later).
+fn first_or_closed(
+    wanted: Wanted,
+    events: &Sender<Event>,
+    open: impl FnMut(&Wanted) -> Result<Output, Error>,
+) -> (Output, Wanted) {
+    match first(wanted.clone(), events, open) {
+        Ok(opened) => opened,
+        Err(error) => {
+            let _ = events.send(Event::DeviceLost {
+                why: error.to_string(),
+                cause: Loss::Gone,
+            });
+            (Output::closed(wanted.layout), wanted)
+        }
+    }
 }
 
 struct Render {
@@ -433,6 +450,20 @@ mod tests {
         assert_eq!(
             told.try_iter().collect::<Vec<_>>(),
             [Event::output_failed(&why)]
+        );
+    }
+
+    /// Exclusive and without any device: that there is none is the reason, not the card.
+    #[test]
+    fn no_device_is_the_reason_before_any_other() {
+        let none = |wanted: &Wanted| match wanted.sharing {
+            Sharing::Exclusive => Err(Error::NotExclusive(Denied::NoCard)),
+            Sharing::Shared => Err(Error::NoDevice),
+        };
+        let (events, _told) = crossbeam_channel::unbounded();
+        assert_eq!(
+            first(busy_card(), &events, none).err(),
+            Some(Error::NoDevice)
         );
     }
 

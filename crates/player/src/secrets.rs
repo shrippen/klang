@@ -15,6 +15,8 @@ pub enum KeyStore {
     System,
     /// A map in memory, per thread: for tests, never the person's key store.
     Memory,
+    /// None answers, as on a system without one: for tests.
+    Closed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,6 +41,7 @@ pub(crate) fn read(secret: Secret, store: KeyStore) -> Result<String, String> {
     let read = match store {
         KeyStore::System => system::read(secret.name()),
         KeyStore::Memory => memory::read(secret.name()),
+        KeyStore::Closed => Err(NONE_ANSWERS.into()),
     };
     read.map_err(|why| format!("key store: {why}"))
 }
@@ -53,9 +56,12 @@ pub(crate) fn keep(secret: Secret, value: &str, store: KeyStore) -> Result<(), S
         (KeyStore::System, false) => system::write(key, value),
         (KeyStore::Memory, true) => memory::remove(key),
         (KeyStore::Memory, false) => memory::write(key, value),
+        (KeyStore::Closed, _) => Err(NONE_ANSWERS.into()),
     };
     kept.map_err(|why| format!("key store: {why}"))
 }
+
+const NONE_ANSWERS: &str = "no key store";
 
 /// The system's key store.
 mod system {
@@ -82,6 +88,39 @@ mod system {
         match entry(key)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.to_string()),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use keyring::secret_service::SsCredential;
+
+        use super::super::Secret;
+        use super::entry;
+
+        /// What the system's key store is asked for. Renamed, klang starts without its
+        /// passwords and says nothing. Making an entry asks the store nothing.
+        #[test]
+        fn secrets_keep_the_names_0_1_filed_them_under() {
+            let kept = [
+                (Secret::NavidromePassword, "navidrome-password"),
+                (Secret::AudioMuseToken, "audiomuse-token"),
+            ];
+            for (secret, user) in kept {
+                let entry = entry(secret.name()).unwrap();
+                let credential = entry.get_credential().downcast_ref::<SsCredential>();
+                let expected = [
+                    ("service", "klang"),
+                    ("username", user),
+                    ("target", "default"),
+                    ("application", "rust-keyring"),
+                ];
+                let expected = expected.map(|(name, value)| (name.into(), value.into()));
+                assert_eq!(
+                    credential.expect("Secret Service").attributes,
+                    expected.into()
+                );
+            }
         }
     }
 }

@@ -10,7 +10,6 @@ Item {
 
     QtObject {
         id: fakeWindow
-        property int uiStyle: 1
         function closeSettings() {}
         function quit() {}
     }
@@ -22,7 +21,7 @@ Item {
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../SettingsPage.qml"))
 
-        readonly property var one: [{ kind: "peak", hz: 1000, gain_db: 0, q: 1 }]
+        readonly property var one: [{ kind: "peak", hz: 1000, "gain-db": 0, q: 1 }]
 
         // Settings that keep what is set, as the service does.
         function make(eq, more) {
@@ -32,19 +31,24 @@ Item {
             var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: root.width, height: root.height })
             verify(page, pageMaker.errorString())
             var editor = findChild(page, "eqEditor")
-            editor.bandsSet.connect(function (bands) { keep(app, "bands", bands) })
-            editor.enabledSet.connect(function (on) { keep(app, "enabled", on) })
+            editor.soundSet.connect(function (device, changes) {
+                var settings = JSON.parse(app.settings)
+                for (var key in changes) {
+                    var path = key.split(".")
+                    var name = path.pop()
+                    var at = path.reduce(function (node, part) { return node[part] }, settings)
+                    at[name] = changes[key]
+                }
+                app.settings = JSON.stringify(settings)
+            })
             waitForRendering(page)
             return { app: app, page: page, editor: editor, graph: findChild(page, "eqGraph") }
         }
-        function keep(app, key, value) {
-            var settings = JSON.parse(app.settings)
-            settings.dsp.eq[key] = value
-            app.settings = JSON.stringify(settings)
-        }
         function sets(app, key) {
-            return app.calls.filter(function (c) { return c.kind === "setSetting" && c.args[0] === key })
+            return app.calls.filter(function (c) { return c.kind === "setSound" })
                 .map(function (c) { return JSON.parse(c.args[1]) })
+                .filter(function (changes) { return key in changes })
+                .map(function (changes) { return changes[key] })
         }
         function handle(t, i) {
             var dot = t.graph.handleAt(i)
@@ -70,7 +74,7 @@ Item {
             mouseRelease(dot, x, y)
             var band = t.editor.bands[0]
             verify(band.hz > 1500, "hz " + band.hz)
-            verify(band.gain_db > 1, "gain " + band.gain_db)
+            verify(band["gain-db"] > 1, "gain " + band["gain-db"])
             var written = sets(t.app, "dsp.eq.bands")
             verify(written.length >= 1 && written.length <= 5, "writes: " + written.length)
             tryVerify(function () { return JSON.stringify(sets(t.app, "dsp.eq.bands").pop()) === JSON.stringify(t.editor.bands) })
@@ -81,7 +85,7 @@ Item {
             var dot = handle(t, 0)
             dot.forceActiveFocus()
             keyClick(Qt.Key_Up)
-            compare(t.editor.bands[0].gain_db, 0.5)
+            compare(t.editor.bands[0]["gain-db"], 0.5)
             keyClick(Qt.Key_Right)
             verify(t.editor.bands[0].hz > 1000)
             keyClick(Qt.Key_Left)
@@ -98,7 +102,7 @@ Item {
         }
 
         function test_tab_reaches_each_handle_and_picks_it() {
-            var t = make({ enabled: true, bands: one.concat([{ kind: "peak", hz: 4000, gain_db: 0, q: 1 }]) })
+            var t = make({ enabled: true, bands: one.concat([{ kind: "peak", hz: 4000, "gain-db": 0, q: 1 }]) })
             handle(t, 0).forceActiveFocus()
             keyClick(Qt.Key_Tab)
             verify(handle(t, 1).activeFocus)
@@ -142,18 +146,99 @@ Item {
         function test_typed_values_change_the_chosen_band() {
             var t = make({ enabled: true, bands: one })
             t.editor.typed("hz", "250")
-            t.editor.typed("gain_db", "-2,5")
+            t.editor.typed("gain-db", "-2,5")
             t.editor.typed("q", "99")
             t.editor.typed("hz", "abc")
-            compare(t.editor.bands[0], { kind: "peak", hz: 250, gain_db: -2.5, q: 12 })
+            compare(t.editor.bands[0], { kind: "peak", hz: 250, "gain-db": -2.5, q: 12 })
         }
 
         function test_a_boost_without_limiter_warns() {
-            var boost = { enabled: true, bands: [{ kind: "peak", hz: 1000, gain_db: 6, q: 1 }] }
+            var boost = { enabled: true, bands: [{ kind: "peak", hz: 1000, "gain-db": 6, q: 1 }] }
             var hint = function (t) { return findChild(t.page, "eqClips") }
             verify(!hint(make(boost)).visible, "the limiter is on")
             verify(hint(make(boost, { limiter: { enabled: false } })).visible)
-            verify(!hint(make(boost, { limiter: { enabled: false }, preamp_db: -7 })).visible)
+            verify(!hint(make(boost, { limiter: { enabled: false }, "preamp-db": -7 })).visible)
+        }
+
+        readonly property var headphones: [{ kind: "low-shelf", hz: 90, "gain-db": 4, q: 0.7 },
+                                            { kind: "peak", hz: 1500, "gain-db": -2.5, q: 1.4 }]
+
+        function test_a_profile_replaces_bands_and_preamp_and_undo_brings_both_back() {
+            var t = make({ enabled: false, bands: one }, { "preamp-db": -1 })
+            t.app.profile = { preamp: -4.2, bands: headphones }
+            t.editor.read("file:///tmp/My%20Phones/ParametricEQ.txt")
+            compare(t.app.calls.filter(function (c) { return c.kind === "eqFile" })[0].args[0],
+                    "/tmp/My Phones/ParametricEQ.txt")
+            compare(t.editor.bands, headphones)
+            verify(t.editor.on, "a profile is to be heard")
+            compare(sets(t.app, "dsp.preamp-db").pop(), -4.2)
+            verify(!findChild(t.page, "eqFileSaid").visible)
+
+            findChild(t.page, "eqUndo").clicked()
+            compare(t.editor.bands, one)
+            verify(!t.editor.on)
+            compare(sets(t.app, "dsp.preamp-db").pop(), -1)
+        }
+
+        function test_values_beyond_the_limits_are_limited_and_said() {
+            var t = make({ enabled: true, bands: one })
+            t.app.profile = { preamp: 40, bands: [{ kind: "peak", hz: 1000, "gain-db": 20, q: 1 }] }
+            t.editor.read("file:///x")
+            compare(t.editor.bands[0]["gain-db"], 12)
+            compare(sets(t.app, "dsp.preamp-db").pop(), 6)
+            verify(findChild(t.page, "eqFileSaid").visible)
+        }
+
+        function test_a_limited_cut_lowers_the_preamp_of_a_file_too() {
+            var t = make({ enabled: true, bands: one })
+            var boost = { kind: "peak", hz: 1000, "gain-db": 10, q: 1 }
+            t.app.profile = { preamp: -1, bands: [boost, boost, { kind: "peak", hz: 1000, "gain-db": -20, q: 1 }] }
+            t.editor.read("file:///x")
+            compare(sets(t.app, "dsp.preamp-db").pop(), -9)
+            var said = findChild(t.page, "eqFileSaid").text
+            verify(said.indexOf("um 8 dB gesenkt") >= 0 || said.indexOf("by 8 dB") >= 0, said)
+        }
+
+        function test_a_preamp_that_cannot_go_low_enough_is_said() {
+            var boost = { kind: "peak", hz: 1000, "gain-db": 10, q: 1 }
+            var bands = [boost, boost, { kind: "peak", hz: 1000, "gain-db": -20, q: 1 }]
+            var t = make({ enabled: true, bands: one })
+            var said = findChild(t.page, "eqFileSaid")
+            var enough = /damit nichts lauter|so nothing gets louder/
+            var short_ = /trotzdem lauter|still louder/
+            ;[-28, -30].forEach(function (preamp) {
+                t.app.profile = { preamp: preamp, bands: bands }
+                t.editor.read("file:///x")
+                compare(sets(t.app, "dsp.preamp-db").pop(), -30)
+                verify(!enough.test(said.text) && short_.test(said.text), preamp + ": " + said.text)
+            })
+        }
+
+        function test_a_file_that_is_none_changes_nothing_and_says_why() {
+            var t = make({ enabled: true, bands: one })
+            var said = findChild(t.page, "eqFileSaid")
+            var faults = [["read", null], ["size", null], ["no-filters", null], ["too-many", 12],
+                          ["kind", "BP"], ["line", 3]]
+            var texts = faults.map(function (fault) {
+                t.app.profile = { error: fault[0], detail: fault[1] }
+                t.editor.read("file:///x")
+                verify(said.visible, fault[0])
+                return said.text
+            })
+            compare(new Set(texts).size, faults.length)
+            verify(texts[3].indexOf("12") >= 0 && texts[4].indexOf("BP") >= 0 && texts[5].indexOf("3") >= 0, texts)
+            compare(t.editor.bands, one)
+            compare(sets(t.app, "dsp.preamp-db").length, 0)
+            findChild(t.page, "eqAdd").clicked()
+            verify(!said.visible)
+        }
+
+        function test_the_profile_button_is_reached_by_keyboard() {
+            var t = make({ enabled: true, bands: one })
+            var button = findChild(t.page, "eqFromFile")
+            button.forceActiveFocus()
+            verify(button.activeFocus)
+            verify(button.text.length > 0)
         }
 
         function test_the_graph_names_both_axes() {

@@ -13,6 +13,8 @@ pub(super) struct Lead {
     pub(super) key: Option<u32>,
     /// Where it is now (not the furthest second heard).
     pub(super) position_s: f64,
+    /// How long the engine found it to be.
+    pub(super) length_s: Option<f64>,
     pub(super) onset: Onset,
 }
 
@@ -78,6 +80,11 @@ impl Core {
 
     /// A seek before the lead has begun: it starts there, and only from there is it heard.
     pub(super) fn sought(&mut self, seconds: f64) {
+        // A station is sought on its tape.
+        if matches!(self.want, Want::Live) {
+            return self.air_sought(seconds);
+        }
+        self.mixed = None;
         let Some(lead) = self.lead.as_mut().filter(|lead| lead.onset != Onset::Begun) else {
             return;
         };

@@ -19,6 +19,7 @@ klang-http = { path = "crates/http" }
 klang-navidrome = { path = "crates/navidrome" }
 klang-audiomuse = { path = "crates/audiomuse" }
 klang-radiobrowser = { path = "crates/radiobrowser" }
+klang-opra = { path = "crates/opra" }
 klang-smartmix = { path = "crates/smartmix" }
 klang-haptik = { path = "crates/haptik" }
 klang-head = { path = "crates/head" }

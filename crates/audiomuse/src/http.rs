@@ -1,6 +1,7 @@
 //! The way to the server, a trait over "send request, get status and body", so the rest is
 //! tested without one. Limits and redirects: `klang-http`.
 
+use std::fmt;
 use std::time::Duration;
 
 use klang_http::{Agent, Body, Call, Failure};
@@ -13,7 +14,7 @@ pub(crate) enum Method {
     Post,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct Request {
     pub method: Method,
     /// Without query.
@@ -24,6 +25,21 @@ pub(crate) struct Request {
     /// Sent as a bearer token; empty sends none.
     pub bearer: String,
     pub timeout: Duration,
+}
+
+/// Without the token.
+impl fmt::Debug for Request {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let bearer = if self.bearer.is_empty() { "" } else { "***" };
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("url", &self.url)
+            .field("query", &self.query)
+            .field("body", &self.body)
+            .field("bearer", &bearer)
+            .field("timeout", &self.timeout)
+            .finish()
+    }
 }
 
 pub(crate) struct Reply {

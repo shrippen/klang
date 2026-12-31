@@ -23,7 +23,7 @@ Item {
             }
         }
 
-        readonly property var others: ["spectrum", "spectrogram", "loudness", "vu", "oscilloscope"]
+        readonly property var others: ["running", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope"]
 
         function status(paused) {
             var song = { id: "a", title: "Title", artist: "Artist", album: "Album", duration: 200, cover: "al" }

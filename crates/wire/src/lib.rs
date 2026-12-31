@@ -14,9 +14,9 @@ mod word;
 
 pub use frame::{FrameError, Lines, send};
 pub use message::{
-    BySound, Change, Collection, Command, Endless, Found, Json, Levels, Lists, Live, Load, Page,
-    Past, Play, Property, Query, Reply, Shelves, ToService, ToWindow, Transport, Update, Wave,
-    WayEnd, WorkedOut, Write,
+    BySound, Change, Collection, Command, Endless, Found, Json, Levels, Lists, Live, Load, Local,
+    Page, Past, Play, Property, Query, Reply, Shelves, ToService, ToWindow, Transport, Update,
+    Wave, WayEnd, WorkedOut, Write,
 };
 pub use outbox::Outbox;
 pub use place::{BUSY_EXIT, World, socket};
@@ -24,12 +24,23 @@ pub use word::{
     After, Feed, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window,
 };
 
+/// The version of what window and service say to each other; `Welcome` carries it. It goes
+/// up when a message changes so that a side of the version before would misread or reject it.
+pub const PROTOCOL: u32 = 2;
+
 /// The setting path of the Navidrome password.
 pub const PASSWORD: &str = "navidrome.password";
 /// The setting path of the AudioMuse-AI token.
 pub const TOKEN: &str = "audiomuse.token";
-/// The settings that lie in the key store, not in the file.
-pub const SECRETS: [&str; 2] = [PASSWORD, TOKEN];
+/// The settings that say how klang signs in. Setting one may write to the key store: a new
+/// address stores the secret for it.
+pub const SIGN_INS: [&str; 5] = [
+    "navidrome.url",
+    "navidrome.user",
+    PASSWORD,
+    "audiomuse.url",
+    TOKEN,
+];
 
 /// Where Wayland's activation token is handed on: with it a window may come to the front.
 pub const TOKEN_VAR: &str = "XDG_ACTIVATION_TOKEN";

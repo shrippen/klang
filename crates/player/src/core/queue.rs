@@ -37,10 +37,10 @@ pub enum Guest {
     Loved,
     Often,
     /// It sounds like the song before.
-    Alike,
+    Similar,
     SameArtist,
     /// Out about the same year as the song before.
-    SameEra,
+    SameTime,
     /// On the way by sound to the song after.
     Bridge,
     /// It keeps the mood.
@@ -57,9 +57,9 @@ impl Guest {
             Guest::LongAgo => "long-ago",
             Guest::Loved => "loved",
             Guest::Often => "often",
-            Guest::Alike => "alike",
+            Guest::Similar => "similar",
             Guest::SameArtist => "same-artist",
-            Guest::SameEra => "same-era",
+            Guest::SameTime => "same-time",
             Guest::Bridge => "bridge",
             Guest::Mood => "mood",
             Guest::Other => "other",
@@ -179,6 +179,7 @@ pub(crate) struct Kept {
     pub(crate) from: Option<String>,
     /// When that was, in Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "changed-s")]
     pub(crate) changed: Option<i64>,
     pub(crate) songs: Vec<Song>,
 }

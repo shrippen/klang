@@ -102,3 +102,79 @@ fn a_note_names_a_station_by_its_id_and_an_older_one_names_none() {
     let older: Note = serde_norway::from_str("playing: true\nsleep: off\n").unwrap();
     assert_eq!(older.on_air, None);
 }
+
+/// The note goes from one version to the next: its spellings stay. A station or a timer this
+/// klang cannot read brings silence, not other music or music without its end.
+#[test]
+fn a_note_of_another_version_keeps_what_it_can() {
+    let read = |text: &str| serde_norway::from_str::<Note>(text).map_err(|why| why.to_string());
+    let note = |playing, sleep, on_air: Option<&str>| {
+        Ok(Note {
+            playing,
+            sleep,
+            on_air: on_air.map(Into::into),
+        })
+    };
+
+    let known = read("playing: true\nsleep: !left 540.0\non-air: r-1\nlater: 1\n");
+    assert_eq!(known, note(true, NOTE.sleep, Some("r-1")));
+    let station = read("playing: true\nsleep: off\non-air: [r-1]\n");
+    assert_eq!(station, note(false, Timer::Off, None));
+    let timer = read("playing: true\nsleep: !until 3\non-air: r-1\n");
+    assert_eq!(timer, note(false, Timer::Off, None));
+    let odd = read("playing: maybe\nsleep: song-end\n");
+    assert_eq!(odd, note(false, Timer::SongEnd, None));
+}
+
+/// Every name in the note follows the rule of the files klang writes.
+#[test]
+fn its_names_are_small_letters_digits_and_dashes() {
+    let note = Note {
+        on_air: Some("r1".into()),
+        ..NOTE
+    };
+    let text = serde_norway::to_string(&note).unwrap();
+
+    let names = text.lines().filter_map(|line| line.split_once(':'));
+    let odd: Vec<_> = names
+        .map(|(name, _)| name)
+        .filter(|name| {
+            !name
+                .chars()
+                .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '-'))
+        })
+        .collect();
+    assert!(odd.is_empty(), "{odd:?} in {text}");
+}
+
+/// The note goes from one klangd to the next one, which may be a later version: the file of
+/// version 0.1 in `fixtures/0.1/note`.
+///
+/// **A red test means the note changed.** A renamed field or word: take it back. A new
+/// field: the old file must still read (give the field its default below); add the new file
+/// as `fixtures/<new version>/note`, let [`WRITTEN`] name it and keep reading the old one.
+/// Before the first release the 0.1 file may be written anew.
+const WRITTEN: &str = "0.1";
+
+#[test]
+fn the_note_of_a_version_stays() {
+    let expected = Note {
+        playing: true,
+        sleep: Timer::Left(540.5),
+        on_air: Some("demo-radio-1".into()),
+    };
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join(WRITTEN)
+        .join("note");
+    let fixed = std::fs::read_to_string(fixture).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("k.next");
+
+    // Read once, from a fresh copy.
+    std::fs::write(&path, &fixed).unwrap();
+    assert_eq!(take(&path).as_ref(), Some(&expected));
+
+    leave(&path, &expected);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), fixed);
+}

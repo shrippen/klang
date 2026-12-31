@@ -1,0 +1,11 @@
+# Rule files and tools for agents, not part of source archives (git archive).
+/CLAUDE.md export-ignore
+/agent.md export-ignore
+/REVIEW.md export-ignore
+/RELEASE.md export-ignore
+/ARCHITECTURE.md export-ignore
+/AUDIT.md export-ignore
+/structure.baseline export-ignore
+/tools/structure-check.py export-ignore
+/.gitea export-ignore
+/.github export-ignore

@@ -340,12 +340,14 @@ ModePage {
 
             // Axis: which way is still, which loud.
             Text {
+                textFormat: Text.PlainText
                 anchors { top: parent.top; left: parent.left; margins: page.margin; topMargin: page.headRoom }
                 text: "← " + page.t("still", "quiet")
                 color: KanteStyle.stageTextColor
                 font: KanteStyle.labelFont()
             }
             Text {
+                textFormat: Text.PlainText
                 anchors { top: parent.top; right: parent.right; margins: page.margin; topMargin: page.headRoom }
                 text: page.t("laut", "loud") + " →"
                 color: KanteStyle.stageTextColor
@@ -361,6 +363,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: KanteStyle.caps(!page.started ? page.t("Geh die Straße entlang", "Walk down the street")
                     : page.heard ? page.heard.title
@@ -370,6 +373,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: !page.started ? page.t("ziehen, wischen oder Pfeiltasten", "drag, swipe or arrow keys")
                     : page.chosen >= 0 ? page.heard.artist + " · " + page.t("Du bleibst: das Album läuft, dann mehr davon", "You stay: the album plays, then more like it")
@@ -454,6 +458,7 @@ ModePage {
             color: KanteStyle.stageTextColor
         }
         Text {
+            textFormat: Text.PlainText
             x: KanteStyle.unit(8)
             y: page.floorH * 0.5
             text: KanteStyle.caps(modelData.name, font)

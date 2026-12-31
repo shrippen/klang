@@ -359,6 +359,7 @@ mod tests {
                     title: String::new(),
                     song: None,
                     why: String::new(),
+                    tape: None,
                 })
             }),
             Seen::Silent

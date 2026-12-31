@@ -10,6 +10,7 @@ use crate::Rest;
 
 mod comeback;
 mod leaving;
+mod rewind;
 
 const SECRET: &str = "s3cret";
 /// The second the queue's song is at as the station comes.
@@ -54,6 +55,13 @@ fn counted(effects: &[Effect]) -> bool {
 
 fn on_air(run: &Run) -> OnAir {
     run.core.on_air(Heard::Sound).expect("a station is on air")
+}
+
+/// The same while nothing of it is heard: as it connects or breaks off.
+fn silent(run: &Run) -> OnAir {
+    run.core
+        .on_air(Heard::Nothing)
+        .expect("a station is on air")
 }
 
 fn tune(run: &mut Run, id: &str) -> u64 {
@@ -123,7 +131,7 @@ fn tuning_leaves_the_queue_waiting_and_connects() {
     assert_eq!(run.ids(), [station_source(&run).unwrap()]);
     assert_eq!(run.core.queue().waits(), Some(AT_S));
     assert_eq!(run.asks.len(), asked);
-    assert_eq!(on_air(&run).state, AirState::Connecting);
+    assert_eq!(silent(&run).state, AirState::Connecting);
     assert_eq!(run.core.playing(None), None);
 }
 
@@ -587,22 +595,22 @@ fn troubles(effects: &[Effect]) -> usize {
 fn a_station_that_keeps_breaking_off_says_why_once() {
     let mut run = Run::new();
     let take = tune(&mut run, "x");
-    assert_eq!(on_air(&run).why, "");
+    assert_eq!(silent(&run).why, "");
 
     assert_eq!(troubles(&retrying(&mut run, take)), 0);
-    assert_eq!(on_air(&run).why, "the station answers HTTP 503");
+    assert_eq!(silent(&run).why, "the station answers HTTP 503");
     // The next try does not end that it is asked again.
     news(&mut run, take, News::State(klang_live::State::Connecting));
-    assert_eq!(on_air(&run).state, AirState::Retrying);
+    assert_eq!(silent(&run).state, AirState::Retrying);
     assert_eq!(troubles(&retrying(&mut run, take)), 0);
     let told = Event::Trouble("Radio x: the station answers HTTP 503".into());
     assert_eq!(emitted(&retrying(&mut run, take)), [&told]);
     assert_eq!(troubles(&retrying(&mut run, take)), 0);
-    assert_eq!(on_air(&run).state, AirState::Retrying);
+    assert_eq!(silent(&run).state, AirState::Retrying);
     assert!(station_source(&run).is_some(), "it goes on trying");
 
     news(&mut run, take, News::State(klang_live::State::Playing));
-    assert_eq!(on_air(&run).why, "");
+    assert_eq!(silent(&run).why, "");
 }
 
 #[test]

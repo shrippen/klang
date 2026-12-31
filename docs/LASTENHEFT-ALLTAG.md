@@ -6,8 +6,8 @@ gewünscht ist, nicht wann und wie.
 **Ziel:** ein kleiner Player für den Alltag, eher minimalistisch, der zugleich Spielwiese für
 die experimentellen Modi bleibt.
 
-Bedienbare Entwürfe und der Vergleich mit Feishin, Kopuz, Plexamp und Roon:
-<https://claude.ai/artifact/VJDMRsDsi1gUqe31gy3cKC> (privat). „Vorhanden“ meint den Stand von
+Bedienbare Entwürfe und der Vergleich mit Feishin, Kopuz, Plexamp und Roon liegen beim
+Eigentümer. „Vorhanden“ meint den Stand von
 klang am 11.12.2026.
 
 ## Entwürfe
@@ -158,7 +158,7 @@ klang am 11.12.2026.
   dabei menschlich, warm und nahbar.
 - **Hauptfenster:** ein normaler Player, angelehnt an die untersuchten (Feishin, Kopuz, Plexamp,
   Roon), als ein Fenster mit zwei Breiten
-  (Entwurf: <https://claude.ai/artifact/9u1doftHrreqhfd9DuMDAu>, privat):
+  (Entwurf beim Eigentümer):
   - Schmal ist es die Karte mit den Reitern Jetzt, Suchen, Alben, Sender und Modi; die Farben kommen
     aus dem Cover. „Jetzt“ lässt sich scrollen: oben Cover und Steuerung, darunter die
     Warteschlange.
@@ -180,7 +180,7 @@ klang am 11.12.2026.
 - **Neue Modi:** Block (Alben als Wohnhaus; ein Album läuft ganz und lückenlos, danach Stille),
   Theke (Gespräch) und Linie (Warteschlange als Bahnstrecke mit Uhrzeiten; das Ende lässt sich
   verschieben). Sie stammen aus fünf ersten Entwürfen für das Hauptfenster
-  (<https://claude.ai/artifact/3yMsb4whKF7kygGo5xd1ic>, privat); die beiden anderen, Band
+  (beim Eigentümer); die beiden anderen, Band
   (Kassette) und Scanner, fallen weg. (Block, Theke, Linie: vorhanden)
 
 ## Inhalte von Navidrome und OpenSubsonic

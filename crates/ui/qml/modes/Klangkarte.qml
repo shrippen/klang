@@ -429,6 +429,7 @@ ModePage {
                 spacing: Kirigami.Units.smallSpacing
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     readonly property var first: page.near.length > 0 ? page.near[0].song : null
                     text: first ? page.t("Am nächsten: ", "Nearest: ") + first.title + " · " + first.artist
@@ -438,6 +439,7 @@ ModePage {
                     elide: Text.ElideRight
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.t("Tippen oder ziehen zum Gehen, Pfeiltasten oder WASD Schritt für Schritt.",
                                  "Tap or drag to walk, arrow keys or WASD step by step.")

@@ -50,6 +50,7 @@ Item {
     readonly property string follow: !milk ? ""
         : milk.leader === square && milk.adopted === square ? "" : milk.preset
     readonly property string shownPreset: stage ? stage.preset : ""
+    readonly property string shownPrint: stage ? stage.fingerprint : ""
     /** Another picture of this window chooses: this one tells the show nothing. */
     readonly property bool mute: !!milk && !!milk.leader && milk.leader !== square
         && milk.leader.Window.window === square.Window.window
@@ -98,12 +99,19 @@ Item {
         if (milk.adopted !== square && (milk.preset === "" || milk.preset === shownPreset || gone)) {
             milk.adopted = square
         }
+        // nothing to keep while the shown one has no name
+        if (milk.adopted === square && shownPrint === "") {
+            milk.fingerprint = ""
+        }
         // a picture may still show what another folder held
         if (milk.adopted === square && milk.holds(shownPreset)) {
+            milk.fingerprint = stage.fingerprint
             milk.preset = shownPreset
         }
     }
     onShownPresetChanged: settle()
+    // the same path may hold another text after a new collection
+    onShownPrintChanged: settle()
     Connections {
         target: square.stage
         function onMissingChanged() { square.settle() }
@@ -230,6 +238,7 @@ Item {
     }
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "milkWord"
         anchors.centerIn: parent
         visible: square.previews && !square.wanted
@@ -270,9 +279,36 @@ Item {
         }
     }
 
+    // Over the picture, which may be any colour.
+    Rectangle {
+        anchors.fill: unkept
+        visible: unkept.visible
+        color: KantePalette.dark.ground
+    }
+    QQC2.Label {
+        id: unkept
+        objectName: "milkNoFavorite"
+        // above the bar: the top is the visualizer's name's (CoverDisplay)
+        anchors.bottom: milkBar.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        // full screen has its transport there (MilkdropFull)
+        anchors.bottomMargin: KanteStyle.unit(square.role === MilkdropDisplay.Role.Full ? 56 : 4)
+        width: parent.width - KanteStyle.unit(24)
+        // the miniplayer's cover is too small for it; the settings say it
+        visible: !square.previews && square.role !== MilkdropDisplay.Role.Mini && square.ready && square.trouble === "" && square.stage.noFavorite
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        color: KantePalette.dark.strongText
+        font: KanteStyle.smallFont
+        text: Lang.t("Nur Favoriten: hier liegt keiner, darum laufen alle.",
+                     "Favourites only: there is none here, so all of them play.")
+    }
+
     HoverHandler { id: pointer }
 
     MilkdropBar {
+        id: milkBar
         objectName: "milkBar"
         // the whole width; in the miniplayer only as wide as its buttons, in the middle
         anchors.left: compact ? undefined : parent.left
@@ -313,6 +349,7 @@ Item {
                 }
                 QQC2.Label {
                     id: dampWord
+                    textFormat: Text.PlainText
                     text: Lang.t("Blitze dämpfen", "Soften flashes")
                 }
             }

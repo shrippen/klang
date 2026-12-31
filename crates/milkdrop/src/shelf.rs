@@ -31,11 +31,19 @@ pub struct Preset {
     name: String,
     group: String,
     motion: Motion,
+    /// `hash::content` of the text.
+    content: u64,
 }
 
 impl Preset {
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The name of its content, the same wherever the file lies and on every machine:
+    /// FNV-1a 64 as 16 hex digits, CRLF taken as LF. Favorites are kept by it.
+    pub fn fingerprint(&self) -> String {
+        format!("{:016x}", self.content)
     }
 
     /// The file name without its ending.
@@ -128,6 +136,7 @@ impl Scan {
                 .into(),
             group: folder.unwrap_or(Path::new("")).to_string_lossy().into(),
             motion: known::motion(hash),
+            content: hash,
         });
     }
 }
@@ -186,10 +195,20 @@ mod tests {
                 name: String::new(),
                 group: String::new(),
                 motion,
+                content: 0,
             })
             .collect();
         rank(&mut presets);
         presets.iter().map(Preset::motion).collect()
+    }
+
+    // Favorites are kept by it: the value stays over releases and machines.
+    #[test]
+    fn the_fingerprint_is_of_the_content() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("a.milk"), "zoom=3\r\n").unwrap();
+        let shelf = Shelf::scan(&[folder.path().into()]);
+        assert_eq!(shelf.presets()[0].fingerprint(), "3a087d7e5f524da0");
     }
 
     #[test]

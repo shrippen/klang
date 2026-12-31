@@ -148,7 +148,7 @@ ModePage {
     Settings {
         id: store
         category: "dieeine"
-        location: StandardPaths.writableLocation(StandardPaths.AppConfigLocation) + "/dieeine.conf"
+        location: page.app.memoryFile
         property string day: ""
         property int done: 0
     }
@@ -383,6 +383,7 @@ ModePage {
                     Column {
                         anchors { fill: parent; margins: parent.height * 0.12 }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: page.album ? page.album.name : ""
                             color: KanteStyle.strongTextColor
@@ -390,6 +391,7 @@ ModePage {
                             elide: Text.ElideRight
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             width: parent.width
                             text: page.album ? page.album.artist : ""
                             color: KanteStyle.mutedTextColor
@@ -420,11 +422,13 @@ ModePage {
                 spacing: KanteStyle.unit(8)
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     text: Qt.formatDate(page.now, "dd.MM.")
                     color: KanteStyle.strongTextColor
                     font: KanteStyle.headingFont(KanteStyle.defaultFont.pointSize * 5)
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.album ? page.album.name : ""
                     color: KanteStyle.strongTextColor
@@ -432,6 +436,7 @@ ModePage {
                     wrapMode: Text.WordWrap
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     Layout.bottomMargin: KanteStyle.unit(8)
                     text: page.album ? page.album.artist + " · " + page.album.year + " · " + page.album.genre : ""
@@ -480,11 +485,13 @@ ModePage {
                                 spacing: KanteStyle.unit(12)
                                 opacity: row.done ? KanteStyle.doneOpacity : 1
                                 QQC2.Label {
+                                    textFormat: Text.PlainText
                                     text: (row.index < page.sideA ? "A" : "B") + (row.index < page.sideA ? row.index + 1 : row.index - page.sideA + 1)
                                     color: KanteStyle.mutedTextColor
                                     font: KanteStyle.monoFont(KanteStyle.defaultFont.pointSize, false)
                                 }
                                 QQC2.Label {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     text: row.modelData.title
                                     color: row.on ? KanteStyle.strongTextColor : KanteStyle.textColor
@@ -503,6 +510,7 @@ ModePage {
                                     Bar { value: page.app.high }
                                 }
                                 QQC2.Label {
+                                    textFormat: Text.PlainText
                                     text: Time.clock(row.modelData.duration)
                                     color: KanteStyle.mutedTextColor
                                     font: KanteStyle.monoFont(KanteStyle.defaultFont.pointSize, false)
@@ -525,6 +533,7 @@ ModePage {
                     onClicked: page.needle()
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.t(
                         "Heute gibt es diese eine Platte. Kein Überspringen, keine andere. Morgen kommt eine neue, und du erfährst nicht vorher, welche.",
@@ -535,6 +544,7 @@ ModePage {
                 }
                 // The record is over; what sounds alike plays on, so the room is never silent.
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     Layout.topMargin: KanteStyle.unit(8)
                     visible: page.runningOut
@@ -592,12 +602,14 @@ ModePage {
                                 color: past.album ? KanteStyle.labelColor(KanteStyle.labels[page.hash(cover.seedOf(past.album.id)) % KanteStyle.labels.length]) : KanteStyle.sunkenColor
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: Qt.locale().toString(past.day, "ddd d.M.")
                                 color: KanteStyle.mutedTextColor
                                 font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, true)
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: past.album ? past.album.name : ""
                                 color: KanteStyle.mutedTextColor
@@ -605,6 +617,7 @@ ModePage {
                                 elide: Text.ElideRight
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: page.t("vorbei", "over")
                                 color: KanteStyle.mutedTextColor

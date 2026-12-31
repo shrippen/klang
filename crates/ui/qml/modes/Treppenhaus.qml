@@ -308,6 +308,7 @@ ModePage {
             Repeater {
                 model: page.floors
                 delegate: Text {
+                    textFormat: Text.PlainText
                     required property int index
                     x: stage.cx - stage.shaft / 2 - stage.flatW - KanteStyle.unit(8) - width - KanteStyle.unit(8)
                     y: stage.base - (index + 1) * stage.storey + (stage.storey - height) / 2
@@ -317,6 +318,7 @@ ModePage {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 x: page.margin
                 y: page.headRoom
                 text: page.ordered ? page.t("Stock ↑ lauter", "Floor ↑ louder") : page.t("Stock", "Floor")
@@ -333,6 +335,7 @@ ModePage {
 
             // The floor, large, beside the stairs.
             Text {
+                textFormat: Text.PlainText
                 anchors { right: parent.right; top: parent.top; margins: page.margin; topMargin: page.headRoom }
                 text: page.floorName(page.floor)
                 color: KanteStyle.stageTextColor
@@ -348,6 +351,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: KanteStyle.caps(page.opened ? page.opened.album.artist + " · " + page.opened.album.name
                     : page.t("Alle Türen zu", "All doors shut"), font)
@@ -356,6 +360,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.floorName(page.floor) + " · " + (page.opened
                     ? page.t("Tür offen: " + page.opened.song.title, "Door open: " + page.opened.song.title)
@@ -427,6 +432,7 @@ ModePage {
             y: parent.height - height - KanteStyle.unit(5)
             width: parent.width - KanteStyle.unit(16) - KanteStyle.unit(16)
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: flat.modelData.album.name
                 color: flat.mine ? KanteStyle.stageTextColor : page.stageMutedColor
@@ -434,6 +440,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: flat.modelData.album.artist
                 color: page.stageMutedColor

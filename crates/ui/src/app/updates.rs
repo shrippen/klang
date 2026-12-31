@@ -15,12 +15,20 @@ impl qobject::KlangApp {
         }
     }
 
+    // Told again is news again: a banner closed over the same words comes back.
+    fn troubled(self: Pin<&mut Self>, why: QString) {
+        if *self.trouble() == why {
+            return self.trouble_changed();
+        }
+        self.set_trouble(why);
+    }
+
     fn apply(mut self: Pin<&mut Self>, update: Update) {
         match update {
             Update::Set { property, value } => self.put(property, QString::from(value.text())),
             Update::Levels(levels) => self.levels(levels),
             Update::Wave(wave) => self.heard_samples(wave),
-            Update::Trouble(why) => self.set_trouble(QString::from(&why)),
+            Update::Trouble(why) => self.troubled(QString::from(&why)),
             Update::Haptik(said) => self.haptik(said.text()),
             Update::Loaded { id, kind, outcome } => self.loaded(
                 id,
@@ -79,23 +87,56 @@ impl qobject::KlangApp {
 
     fn put_page(self: Pin<&mut Self>, property: Page, json: QString) {
         match property {
-            Page::Playlists => self.set_playlists(json),
-            Page::Playlist => self.set_playlist(json),
+            Page::Playlists | Page::Playlist | Page::Suggestions => {
+                self.put_lists(property, json);
+            }
             Page::Rules => self.set_rules(json),
             Page::Picks => self.set_picks(json),
             Page::Lately => self.set_lately(json),
             Page::Later => self.set_later(json),
             Page::LaterIds => self.set_later_ids(json),
             Page::Unheard => self.set_unheard(json),
-            Page::Heard => self.set_heard(json),
+            Page::Heard | Page::OnDay => self.put_heard(property, json),
             Page::Lyrics => self.set_lyrics(json),
-            Page::Wave => self.set_wave(json),
-            Page::Grid => self.set_grid(json),
+            Page::Wave | Page::WaveFine | Page::Grid => self.put_shape(property, json),
             Page::AlbumNotes => self.set_album_notes(json),
-            Page::Stations | Page::Radios | Page::Places | Page::Place => {
+            Page::Stations
+            | Page::Radios
+            | Page::Places
+            | Page::Place
+            | Page::PlaceHits
+            | Page::Kept => {
                 self.put_dial(property, json);
             }
             Page::Outputs => self.set_outputs(json),
+            Page::Headphones => self.set_headphones(json),
+        }
+    }
+
+    /// What the listening log says.
+    fn put_heard(self: Pin<&mut Self>, property: Page, json: QString) {
+        match property {
+            Page::OnDay => self.set_on_day(json),
+            _ => self.set_heard(json),
+        }
+    }
+
+    fn put_lists(self: Pin<&mut Self>, property: Page, json: QString) {
+        match property {
+            Page::Playlists => self.set_playlists(json),
+            Page::Playlist => self.set_playlist(json),
+            Page::Suggestions => self.set_suggestions(json),
+            _ => {}
+        }
+    }
+
+    /// What a song's file says of its loudness and bars.
+    fn put_shape(self: Pin<&mut Self>, property: Page, json: QString) {
+        match property {
+            Page::Wave => self.set_wave(json),
+            Page::WaveFine => self.set_wave_fine(json),
+            Page::Grid => self.set_grid(json),
+            _ => {}
         }
     }
 
@@ -106,6 +147,8 @@ impl qobject::KlangApp {
             Page::Radios => self.set_radios(json),
             Page::Places => self.set_places(json),
             Page::Place => self.set_place(json),
+            Page::PlaceHits => self.set_place_hits(json),
+            Page::Kept => self.set_kept(json),
             _ => {}
         }
     }

@@ -337,6 +337,7 @@ ModePage {
             Repeater {
                 model: page.scaleMarks
                 delegate: QQC2.Label {
+                    textFormat: Text.PlainText
                     required property int modelData
                     x: page.cx + Math.cos(page.angle(modelData)) * (page.radius + KanteStyle.unit(24)) - width / 2
                     y: page.cy + Math.sin(page.angle(modelData)) * (page.radius + KanteStyle.unit(24)) - height / 2
@@ -347,6 +348,7 @@ ModePage {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 x: page.cx - width / 2
                 y: page.cy + page.radius * 0.88
                 text: page.t("SCHLÄGE PRO MINUTE", "BEATS PER MINUTE")
@@ -423,6 +425,7 @@ ModePage {
                 fragmentShader: "qrc:/klang/shaders/puls-heart.frag.qsb"
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: parent.height * 0.38 - height / 2
                     text: page.bpm > 0 ? page.bpm : "···"
@@ -469,6 +472,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing / 2
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: page.match ? page.match.title : page.t("Tippe deinen Takt", "Tap your beat")
@@ -477,6 +481,7 @@ ModePage {
                 font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.6)
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 text: page.match
@@ -519,6 +524,7 @@ ModePage {
             border.color: parent.dot
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             text: parent.label
             color: page.inkColor
             font: Kirigami.Theme.smallFont

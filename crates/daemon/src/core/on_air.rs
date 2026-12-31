@@ -15,6 +15,14 @@ impl Core {
         })
     }
 
+    /// An error: the order was not written.
+    pub(crate) fn order_radios(&self, ids: &[String]) -> Result<(), String> {
+        match self.library() {
+            Some(library) => library.order_radios(ids),
+            None => Ok(()),
+        }
+    }
+
     /// The list is asked for in the background; then the station plays. It counts as a
     /// station tuned to: only the last choice comes. The one on already goes on.
     /// Returns the id its report carries, as `tune`.
@@ -81,7 +89,7 @@ impl Core {
         self.book.coming_back(load);
     }
 
-    /// A pause asked while the station of load `id` was on its way holds it.
+    /// A pause asked while the music of load `id` was on its way holds it.
     pub(super) fn hold_back(&self, id: i32) {
         if self.book.holds(id) {
             self.with_player(|player| player.pause());

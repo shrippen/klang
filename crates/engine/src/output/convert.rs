@@ -60,6 +60,17 @@ mod tests {
     const I24_MAX: i32 = 8_388_607;
     const I24_MIN: i32 = -8_388_608;
 
+    /// What the status calls unchanged: the ring's `f32` of a 16 or 24 bit value comes to
+    /// a 24 or 32 bit card as the same value.
+    #[test]
+    fn whole_numbers_of_up_to_24_bits_reach_the_card_whole() {
+        for value in (I24_MIN..=I24_MAX).step_by(101).chain([I24_MAX]) {
+            let sample = (f64::from(value) / SCALE_I24) as f32;
+            assert_eq!(to_i24(sample).inner(), value);
+            assert_eq!(to_i32(sample), value << 8);
+        }
+    }
+
     #[test]
     fn full_scale_stays_inside_32_bits() {
         assert_eq!(to_i32(0.0), 0);

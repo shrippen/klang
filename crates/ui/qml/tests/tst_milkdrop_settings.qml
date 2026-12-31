@@ -21,7 +21,7 @@ Item {
             var row = find(card, "milkFolderRow")
             compare(card.counter.folder, milk.usualFolder)
             verify(row.hint.indexOf(milk.usualFolder) >= 0)
-            verify(row.hint.indexOf("12 Preset") >= 0, row.hint)
+            verify(/12 Presets/i.test(row.hint), row.hint)
             card.counter.status = 1
             verify(/nicht|not exist/.test(row.hint), row.hint)
             card.counter.status = 2
@@ -54,6 +54,31 @@ Item {
                                     why: why || (state === "failed" ? "full" : ""), run: 1 })
         }
 
+        function test_only_presets_kept_are_counted() {
+            var t = card()
+            var row = find(t.card, "milkFavoritesRow")
+            t.milk.favorites = JSON.stringify(["/gone/a.milk", "/gone/b.milk"])
+            verify(/Noch keine|None yet/.test(row.hint), row.hint)
+            t.milk.favorites = JSON.stringify(["3a087d7e5f524da0", "/gone/a.milk"])
+            verify(/^1 /.test(row.hint), row.hint)
+        }
+
+        function test_only_favorites_says_what_without_one_does() {
+            var t = card()
+            var row = find(t.card, "milkFavoritesRow")
+            verify(!/laufen alle|all of them/.test(row.hint), row.hint)
+            t.milk.onlyFavorites = true
+            verify(/laufen alle|all of them/.test(row.hint), row.hint)
+        }
+
+        function test_a_list_that_cannot_be_read_is_said() {
+            var t = card()
+            var row = find(t.card, "milkFavoritesRow")
+            t.milk.favorites = "{}"
+            verify(/window\.conf/.test(row.hint), row.hint)
+            verify(!/Noch keine|None yet/.test(row.hint), row.hint)
+        }
+
         function test_nothing_is_fetched_without_a_yes() {
             var t = card()
             verify(!find(t.card, "milkFetchWords").visible)
@@ -63,6 +88,8 @@ Item {
             verify(/GitHub/.test(words.text), words.text)
             verify(/36 MB/.test(words.text), words.text)
             verify(/unklar|unclear/.test(words.text), words.text)
+            // the demo's go elsewhere
+            verify(!/Datenordner|data folder|klang\/milkdrop/.test(words.text), words.text)
             compare(t.app.count("fetchPresets"), 0)
             waitForRendering(t.card)
             mouseClick(find(t.card, "milkFetchNo"))

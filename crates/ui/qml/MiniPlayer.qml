@@ -7,6 +7,7 @@ import "lang.js" as Lang
 import "comingqueue.js" as Coming
 import "radio.js" as Radio
 import "tempo.js" as Tempo
+import "connection.js" as Connection
 
 // The miniplayer's card, as high as what it holds. While a song is on it keeps that height:
 // room is held for two title lines, the sleep timer stands beside its button, and trouble
@@ -172,6 +173,7 @@ Item {
                         live: mini.air !== null
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "sleepText"
                         visible: text !== ""
                         Layout.fillWidth: true
@@ -197,6 +199,7 @@ Item {
             length: mini.air ? 0 : mini.heard.length
             playable: mini.heard.sounding
             live: mini.air !== null
+            air: mini.air
         }
         Controls {
             visible: mini.on
@@ -217,13 +220,15 @@ Item {
             app: mini.app
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "nothing"
             visible: !mini.on
             Layout.fillWidth: true
             Layout.topMargin: sizes.gap
             Layout.bottomMargin: sizes.gap
             horizontalAlignment: Text.AlignHCenter
-            text: KanteStyle.caps(Lang.t("Nichts aufgelegt", "Nothing on"), font)
+            text: KanteStyle.caps(mini.app && Connection.noServer(mini.app.connection)
+                ? Lang.t("Noch kein Server", "No server yet") : Lang.t("Nichts aufgelegt", "Nothing on"), font)
             font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.4)
             wrapMode: Text.WordWrap
         }

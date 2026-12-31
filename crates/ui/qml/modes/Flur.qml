@@ -236,6 +236,7 @@ ModePage {
             opacity: 0.15 + room.near * 0.6 + Math.min(1, room.level * 3) * 0.25
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             x: room.leftSide ? 0 : room.host.doorW + KanteStyle.unit(8)
             width: room.width - room.host.doorW - KanteStyle.unit(8)
             height: parent.height
@@ -402,6 +403,7 @@ ModePage {
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             text: page.atToday ? page.t("Du stehst bei heute.", "You stand at today.")
@@ -410,6 +412,7 @@ ModePage {
             font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, false)
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             visible: page.nearest !== null
@@ -419,6 +422,7 @@ ModePage {
             elide: Text.ElideRight
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
             visible: page.nearest !== null
@@ -454,7 +458,7 @@ ModePage {
                 onMoved: page.walk(value)
                 Accessible.name: page.t("Im Flur gehen: Jahr", "Walk the hall: year")
                 QQC2.ToolTip.visible: hovered || pressed
-                QQC2.ToolTip.text: Math.round(page.at)
+                QQC2.ToolTip.text: KanteStyle.tipText(Math.round(page.at))
             }
             KanteSectionLabel { text: page.t("Heute", "Today") }
         }

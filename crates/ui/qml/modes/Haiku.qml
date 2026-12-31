@@ -181,6 +181,7 @@ ModePage {
                 spacing: KanteStyle.unit(12)
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.text(verse.index, verse.turnNow)
                     color: KanteStyle.strongTextColor
@@ -188,12 +189,14 @@ ModePage {
                     wrapMode: Text.WordWrap
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     text: page.lines[verse.index][verse.turnNow].n + page.t(" Silben", " syllables")
                     color: KanteStyle.mutedTextColor
                     font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, false)
                 }
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t("nächste: ", "next: ") + page.text(verse.index, verse.turnNext)
                 color: KanteStyle.mutedTextColor
@@ -260,6 +263,7 @@ ModePage {
                 text: page.t("Antwort", "Answer")
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: KanteStyle.strongTextColor
@@ -286,6 +290,7 @@ ModePage {
                 }
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 visible: page.asked !== ""
                 text: page.t("Gesucht (englisch): ", "Searched (English): ") + page.asked

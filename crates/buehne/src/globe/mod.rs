@@ -39,6 +39,10 @@ use crate::view::{Lens, View};
 const RADIUS: f32 = 10.0;
 /// Radians from the top of the picture to its bottom.
 const HEIGHT_OF_VIEW: f32 = 0.61;
+/// Pixels of a picture 1080 high the crosshair reaches for the place whose name it asks for.
+const CROSS_REACH: f32 = 24.0;
+/// Of half a picture, the least left for the ball beside a card.
+const LEAST_ROOM: f32 = 0.1;
 /// Room around the ball in a narrow picture, as a factor of its rim.
 const RIM_ROOM: f32 = 1.02;
 /// The lowest and highest the eye may stand, in radii above the ground.
@@ -202,7 +206,7 @@ impl Globe {
         let turned = Quat::from_mat3(&Mat3::from_cols(right, out.cross(right), out));
         let (aspect, left) = self.shape;
         // A narrow picture sees wider, so that the ball fits from high up.
-        let room = aspect * (1.0 - left.abs());
+        let room = aspect * (1.0 - left.abs()).max(LEAST_ROOM);
         let rim = ((1.0 + HIGH).powi(2) - 1.0).sqrt().recip() * RIM_ROOM;
         let tall = 2.0 * (rim / room).atan().max(HEIGHT_OF_VIEW / 2.0);
         let mut lens = Lens::even(tall, aspect);
@@ -271,6 +275,7 @@ impl Scene for Globe {
             view: self.view(),
             pixels: self.pixels(),
             chosen: self.chosen.map(|c| c.place),
+            cross: self.under_cross(CROSS_REACH),
         };
         self.labels.step(&mut self.props, seconds, &seen);
 

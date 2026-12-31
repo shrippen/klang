@@ -87,6 +87,7 @@ fn station(title: &str) -> Status {
             title: title.into(),
             song: None,
             why: String::new(),
+            tape: None,
         }),
         position_s: 12.0,
         ..Status::default()
@@ -117,4 +118,44 @@ fn a_station_without_a_title_goes_by_its_name_and_a_paused_one_is_paused() {
     assert_eq!(now.playing, Playing::Paused);
     assert!(!running(&status));
     assert_eq!(now.track.unwrap().title, "Harbour");
+}
+
+/// Ten minutes of the station held, two of them behind.
+fn taped() -> Status {
+    let mut status = station("Vane - Salt Road");
+    let air = status.on_air.as_mut().unwrap();
+    air.tape = Some(klang_player::Taped {
+        from_s: 1000.0,
+        held_s: 600.0,
+        behind_s: 120.0,
+        marks: Vec::new(),
+    });
+    status
+}
+
+#[test]
+fn a_station_held_on_tape_is_sought_in_what_it_holds() {
+    let status = taped();
+    let told = now(&status, 0.5, |_| String::new());
+    assert!(told.can_seek && !told.can_skip);
+    // The second of the tape.
+    assert_eq!(told.position_s, 1480.0);
+    assert_eq!(told.track.unwrap().length_s, 0.0);
+
+    let shown = shown(&status).unwrap();
+    let by = |by_s| leap(&shown, &Wish::SeekBy(by_s));
+    assert_eq!(by(-30.0), Some(Leap::To(450.0)));
+    assert_eq!(by(-900.0), Some(Leap::To(0.0)));
+    // Past the end is live, not another station.
+    assert_eq!(by(900.0), Some(Leap::To(1380.0)));
+
+    let track = shown.path.clone();
+    let to = leap(
+        &shown,
+        &Wish::SeekTo {
+            track,
+            at_s: 1200.0,
+        },
+    );
+    assert_eq!(to, Some(Leap::To(200.0)));
 }

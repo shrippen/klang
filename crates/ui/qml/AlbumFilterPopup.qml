@@ -69,6 +69,7 @@ KantePopover {
             read: popup.library ? popup.library.read : 0
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             visible: failedAgain.visible
             text: popup.library ? popup.library.reason : ""
@@ -82,6 +83,7 @@ KantePopover {
             onClicked: popup.library.load()
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             visible: !!popup.library && popup.library.albums !== null && popup.sections.length === 0
             text: Lang.t("Die Alben sagen nichts, wonach sich filtern ließe.", "The albums say nothing to filter by.")
@@ -165,6 +167,7 @@ KantePopover {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 visible: values.count === 0
                 text: Lang.t("Nichts gefunden", "Nothing found")

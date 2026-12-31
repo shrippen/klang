@@ -178,7 +178,6 @@ Item {
 
         QtObject {
             id: fakeWindow
-            property int uiStyle: 3
             property string uiDisplay: "wave"
             property string uiVisual: "night"
             property var modes: []
@@ -231,8 +230,7 @@ Item {
             return [{ tag: "wide", width: 900 }, { tag: "narrow", width: 460 }]
         }
         function test_the_settings_offer_it(data) {
-            fakeWindow.uiStyle = 3
-            var app = createTemporaryObject(fakeMaker, root, { settings: settings({}) })
+            var app = createTemporaryObject(fakeMaker, root, { settings: settings({ style: "own" }) })
             var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: data.width, height: 2000 })
             verify(page, pageMaker.errorString())
             wait(50)
@@ -263,7 +261,7 @@ Item {
             cover.toggled()
             compare(sets(app).join(" "), 'theme.brightness="light" theme.tone="green" theme.accent="red" theme.from="cover"')
 
-            fakeWindow.uiStyle = 1
+            app.settings = settings({ style: "kante" })
             tryCompare(light, "visible", false)
         }
 
@@ -328,6 +326,84 @@ Item {
             KanteStyle.preferDark = false
             KanteStyle.preferLight = false
             compare(found.slice(0, 12).join("\n"), "")
+        }
+
+        // Every ready scheme reads: its own text on its ground, and what klang wears of it
+        // on every card.
+        function test_every_scheme_reads() {
+            var found = []
+            for (const scheme of Theme.SCHEMES) {
+                var raw = KanteStyle.contrastOf(Qt.color(scheme.text), Qt.color(scheme.ground))
+                if (raw < 4.5) {
+                    found.push(scheme.id + " raw text " + raw.toFixed(2))
+                }
+                var brightness = scheme.light ? KanteStyle.Brightness.Light : KanteStyle.Brightness.Dark
+                KanteStyle.ownPalette = Theme.dress(KanteStyle,
+                    KanteStyle.makePalette(brightness, scheme.accent, "warm"), scheme.id)
+                compare(String(KanteStyle.backgroundColor), scheme.ground, scheme.id)
+                readable(scheme.id, found)
+                // The signal colours are words too, on the ground and on a card.
+                var ground = KanteStyle.backgroundColor
+                var card = Qt.tint(ground, KanteStyle.cardColor)
+                for (const role of ["positive", "neutral", "negative", "info", "warning", "tag"]) {
+                    var signal = KanteStyle.ownPalette[role]
+                    var least = Math.min(KanteStyle.contrastOf(signal, ground), KanteStyle.contrastOf(signal, card))
+                    if (least < 4.5) {
+                        found.push(scheme.id + " " + role + " " + least.toFixed(2))
+                    }
+                }
+                for (const ink of [KanteStyle.textColor, KanteStyle.mutedTextColor, KanteStyle.accentTextColor]) {
+                    var ratio = KanteStyle.contrastOf(ink, KanteStyle.backgroundColor)
+                    if (ratio < 4.5) {
+                        found.push(scheme.id + " " + ink + " on the ground " + ratio.toFixed(2))
+                    }
+                }
+            }
+            compare(found.slice(0, 12).join("\n"), "")
+        }
+
+        // The scheme's accent is a hex one, not one of Kante's names.
+        function test_a_scheme_keeps_its_accent_without_a_covers() {
+            var t = make({ from: "cover", scheme: "nord", accent: "#88c0d0" })
+            var nords = String(Theme.dress(KanteStyle,
+                KanteStyle.makePalette(KanteStyle.Brightness.Dark, "#88c0d0", "cool"), "nord").accent)
+            compare(worn(), nords, "nothing known yet")
+            told(t, "a", "grey")
+            wait(100)
+            compare(worn(), nords, "grey cover")
+            t.app.status = playing("")
+            wait(800)
+            compare(worn(), nords, "silence")
+        }
+
+        function test_a_scheme_is_worn_only_in_its_brightness() {
+            var t = make({ scheme: "nord" })
+            compare(String(KanteStyle.backgroundColor), "#2e3440")
+            t.app.settings = settings({ scheme: "nord", brightness: "light" })
+            verify(String(KanteStyle.backgroundColor) !== "#2e3440")
+            t.app.settings = settings({ scheme: "a-later-one" })
+            verify(String(KanteStyle.backgroundColor) !== "#2e3440")
+        }
+
+        function test_the_settings_fill_in_a_scheme() {
+            var app = createTemporaryObject(fakeMaker, root, { settings: settings({ style: "own" }) })
+            var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: 360, height: 2000 })
+            verify(page, pageMaker.errorString())
+            wait(50)
+            var choice = findChild(page, "themeScheme")
+            compare(choice.currentIndex, 0)
+            verify(choice.mapToItem(page, choice.width, 0).x <= 360, "narrow")
+            choice.activated(1 + Theme.SCHEMES.indexOf(Theme.scheme("catppuccin-latte")))
+            var call = app.calls.filter(function (c) { return c.kind === "setSetting" }).pop()
+            compare(call.args[0], "theme")
+            var theme = JSON.parse(call.args[1])
+            compare([theme.style, theme.scheme, theme.brightness, theme.accent].join(), "own,catppuccin-latte,light,#8839ef")
+
+            app.settings = settings(theme)
+            compare(choice.currentIndex, 2)
+            compare(findChild(page, "themeTone").currentIndex, -1)
+            findChild(page, "themeTone").activated(0)
+            compare(sets(app).slice(-2).join(" "), 'theme.scheme="" theme.tone="warm"')
         }
 
         // An ordinary cover on Kante's own colours: the full share, as before.

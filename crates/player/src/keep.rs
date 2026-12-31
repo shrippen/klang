@@ -18,12 +18,14 @@
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_norway::Mapping;
 
 use crate::core::{Begun, Kept, Queue};
+use crate::favourites::Document;
 use crate::later::Noted;
 use crate::serverqueue::State;
 use crate::{history, settings};
@@ -33,6 +35,9 @@ const EVERY: Duration = Duration::from_secs(30);
 
 /// Ending a file gets that cannot be read.
 const ASIDE: &str = "yaml.unreadable";
+
+/// Links followed to a target at most, as the kernel does.
+const MOST_LINKS: usize = 40;
 
 /// The file of the queues laid aside, beside the queue's.
 const BEGUN_FILE: &str = "begun.yaml";
@@ -91,7 +96,7 @@ impl Keeper {
         self.queue = queue;
         self.position_s = kept.position_s;
         self.last = Instant::now();
-        write(&self.file, kept);
+        let _ = write(&self.file, kept);
     }
 
     /// The queues laid aside, if they are others than last written.
@@ -100,7 +105,7 @@ impl Keeper {
             return;
         }
         let kept: Vec<&Kept> = begun.iter().map(Begun::kept).collect();
-        write(&self.file.with_file_name(BEGUN_FILE), &kept);
+        let _ = write(&self.file.with_file_name(BEGUN_FILE), &kept);
         self.begun = begun;
     }
 }
@@ -110,8 +115,36 @@ pub(crate) fn read_list(file: &Path) -> Vec<Noted> {
     read(file).unwrap_or_default()
 }
 
-pub(crate) fn write_list(file: &Path, list: &[Noted]) {
-    write(file, &list);
+pub(crate) fn write_list(file: &Path, list: &[Noted]) -> Result<(), String> {
+    write(file, &list)
+}
+
+/// `stations.yaml`; none kept yet is empty.
+pub(crate) fn read_favourites(file: &Path) -> Document {
+    read(file).unwrap_or_default()
+}
+
+pub(crate) fn write_favourites(file: &Path, list: &Document) -> Result<(), String> {
+    write(file, list)
+}
+
+/// `radio-order.yaml`, as the YAML it is; none yet is empty. With one of `lists` that is no
+/// list it counts as not readable.
+pub(crate) fn read_order(file: &Path, lists: &[&str]) -> Mapping {
+    let order: Mapping = read(file).unwrap_or_default();
+    let odd = |list: &&str| {
+        let value = order.get(*list);
+        value.is_some_and(|value| !value.is_sequence() && !value.is_null())
+    };
+    if !lists.iter().any(odd) {
+        return order;
+    }
+    set_aside(file, "no list where one belongs");
+    Mapping::new()
+}
+
+pub(crate) fn write_order(file: &Path, order: &Mapping) -> Result<(), String> {
+    write(file, order)
 }
 
 /// What was kept of the server's queue; none yet is the default.
@@ -120,25 +153,70 @@ pub(crate) fn read_state(file: &Path) -> State {
 }
 
 pub(crate) fn write_state(file: &Path, state: &State) {
-    write(file, state);
+    let _ = write(file, state);
 }
 
-fn write(file: &Path, value: &impl Serialize) {
+/// What is written for `file`: a link (dotfiles) stays a link, so what it points to, there
+/// yet or not. One into a folder that is not there (not mounted, say) is not replaced.
+fn target(file: &Path) -> Result<PathBuf, String> {
+    let link = file.symlink_metadata().is_ok_and(|at| at.is_symlink());
+    let why = match std::fs::canonicalize(file) {
+        Ok(target) => return Ok(target),
+        Err(why) => why,
+    };
+    if !link {
+        return Ok(file.to_path_buf());
+    }
+
+    let mut target = file.to_path_buf();
+    for _ in 0..MOST_LINKS {
+        let Ok(next) = std::fs::read_link(&target) else {
+            break;
+        };
+        // A relative one starts beside the link; an absolute one replaces the path.
+        target = target.parent().unwrap_or(Path::new("")).join(next);
+    }
+    let still = target.symlink_metadata().is_ok_and(|at| at.is_symlink());
+    match target.parent() {
+        Some(folder) if !still && folder.is_dir() => Ok(target),
+        _ => Err(format!("the link leads nowhere: {why}")),
+    }
+}
+
+/// The error names the file, for the person too.
+fn write(file: &Path, value: &impl Serialize) -> Result<(), String> {
     let written = serde_norway::to_string(value)
         .map_err(|why| why.to_string())
-        .and_then(|text| settings::put(file, &text).map_err(|why| why.to_string()));
-    if let Err(why) = written {
-        log::warn!("queue {}: {why}", file.display());
-    }
+        .and_then(|text| settings::put(&target(file)?, &text).map_err(|why| why.to_string()));
+    written.map_err(|why| {
+        let why = format!("{}: {why}", file.display());
+        log::warn!("not written: {why}");
+        why
+    })
 }
 
 /// None: nothing was kept yet, or it cannot be read and is set aside.
 fn read<T: DeserializeOwned>(file: &Path) -> Option<T> {
     parse(file).unwrap_or_else(|why| {
-        log::warn!("queue {} not readable: {why}", file.display());
-        let _ = std::fs::rename(file, file.with_extension(ASIDE));
+        set_aside(file, &why);
         None
     })
+}
+
+fn set_aside(file: &Path, why: &str) {
+    log::warn!("queue {} not readable: {why}", file.display());
+    let _ = std::fs::rename(file, aside(file));
+}
+
+/// Where an unreadable `file` goes: never over one set aside before.
+fn aside(file: &Path) -> PathBuf {
+    let first = file.with_extension(ASIDE);
+    if !first.exists() {
+        return first;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_or(0, |since| since.as_millis());
+    file.with_extension(format!("{ASIDE}-{now}"))
 }
 
 fn parse<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
@@ -148,6 +226,9 @@ fn parse<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
         Err(why) => Err(why.to_string()),
     }
 }
+
+#[cfg(test)]
+mod formats;
 
 #[cfg(test)]
 mod tests {
@@ -301,5 +382,27 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// The first one may still be wanted back.
+    #[test]
+    fn a_second_unreadable_file_does_not_replace_the_first() {
+        let (_dir, file) = file();
+        let folder = file.parent().unwrap();
+        std::fs::create_dir_all(folder).unwrap();
+        for broken in [[0xff, 0xfe], [0xfe, 0xff]] {
+            std::fs::write(&file, broken).unwrap();
+            let _ = Keeper::open(file.clone(), Arc::default());
+        }
+
+        assert_eq!(
+            std::fs::read(file.with_extension(ASIDE)).unwrap(),
+            [0xff, 0xfe]
+        );
+        let files = std::fs::read_dir(folder).unwrap();
+        let kept: Vec<_> = files
+            .map(|one| std::fs::read(one.unwrap().path()).unwrap())
+            .collect();
+        assert!(kept.contains(&vec![0xfe, 0xff]), "{kept:?}");
     }
 }

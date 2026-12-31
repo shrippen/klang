@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
 import "lookback.js" as Back
+import "songs.js" as Songs
 
 // "Looking back": what was heard in a span, drawn.
 //
@@ -65,6 +66,11 @@ ColumnLayout {
     }
     function play(index) {
         app.playFrom(JSON.stringify(best.map(function (song) { return song.id })), index, "next", "welcome")
+        played()
+    }
+    // A tap on one of the songs; "Play all" is `play`.
+    function tap(index) {
+        Songs.tap(app, best, index)
         played()
     }
     function times(n) { return n + "×" }
@@ -160,6 +166,7 @@ ColumnLayout {
                 Block {
                     title: Lang.t("Tageszeit", "Time of day")
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "favouriteHour"
                         Layout.fillWidth: true
                         visible: clock.favourite >= 0
@@ -188,7 +195,7 @@ ColumnLayout {
                             share: modelData.plays / view.best[0].plays
                             art: modelData.cover
                             tip: Lang.t(modelData.plays + " Mal, ", modelData.plays + " times, ") + Back.amount(modelData.seconds, view.german)
-                            onPicked: view.play(index)
+                            onPicked: view.tap(index)
                         }
                     }
                     Lost {
@@ -282,6 +289,7 @@ ColumnLayout {
 
     // Why a block is empty though music was heard.
     component Lost: QQC2.Label {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         wrapMode: Text.Wrap
     }

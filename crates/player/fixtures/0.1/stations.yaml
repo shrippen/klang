@@ -1,0 +1,10 @@
+version: 1
+stations:
+- id: st-1
+  other-ids:
+  - st-2
+  name: Hafenfunk
+  place-id: town/DE/Nordhafen@53.55,9.99
+  place: Northport
+  place-german: Nordhafen
+  country: DE

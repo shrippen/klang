@@ -15,6 +15,9 @@ if [ "${1:-}" = "demo" ]; then
     shift
     features=(--features demo)
     args=(--demo)
+else
+    # Names in klang's files that changed before 0.1; stops while an old klangd runs.
+    python3 tools/migrate-0.1.py
 fi
 cargo build --release -p klang-ui -p klang-daemon "${features[@]}"
 
@@ -23,5 +26,6 @@ release="${CARGO_TARGET_DIR:-target}/release"
 # The newest, should an update have left an older one beside it.
 lib=$(find "$release/build" -path '*audionimbus-sys*/out/lib/libphonon.so' -printf '%T@ %p\n' |
     sort -n | tail -1 | cut -d' ' -f2-)
+scripts/check-phonon.sh "$lib"
 export LD_LIBRARY_PATH="$(dirname "$lib")${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$release/klang-ui" "${args[@]}" "$@"
+exec "$release/klang" "${args[@]}" "$@"

@@ -175,6 +175,7 @@ pub enum Kind {
     Album,
     History,
     Heard,
+    OnDay,
     Describe,
     Find,
     Albums,
@@ -191,6 +192,7 @@ pub enum Kind {
     Lyrics,
     AlbumNotes,
     Wave,
+    WaveFine,
     Grid,
     Radio,
     Stations,
@@ -200,15 +202,21 @@ pub enum Kind {
     Way,
     Places,
     Place,
+    FindPlaces,
+    FindHeadphones,
+    Kept,
+    Smooth,
+    Suggestions,
 }
 
 /// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 30] = [
+const NAMES: [(Kind, &str); 37] = [
     (Kind::Catalog, "catalog"),
     (Kind::Shelf, "shelf"),
     (Kind::Album, "album"),
     (Kind::History, "history"),
     (Kind::Heard, "heard"),
+    (Kind::OnDay, "onDay"),
     (Kind::Describe, "describe"),
     (Kind::Find, "find"),
     (Kind::Albums, "albums"),
@@ -225,6 +233,7 @@ const NAMES: [(Kind, &str); 30] = [
     (Kind::Lyrics, "lyrics"),
     (Kind::AlbumNotes, "albumNotes"),
     (Kind::Wave, "wave"),
+    (Kind::WaveFine, "waveFine"),
     (Kind::Grid, "grid"),
     (Kind::Radio, "radio"),
     (Kind::Stations, "stations"),
@@ -234,6 +243,11 @@ const NAMES: [(Kind, &str); 30] = [
     (Kind::Way, "way"),
     (Kind::Places, "places"),
     (Kind::Place, "place"),
+    (Kind::FindPlaces, "findPlaces"),
+    (Kind::FindHeadphones, "findHeadphones"),
+    (Kind::Kept, "kept"),
+    (Kind::Smooth, "smooth"),
+    (Kind::Suggestions, "suggestions"),
 ];
 
 impl Kind {

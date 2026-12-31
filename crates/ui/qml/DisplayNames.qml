@@ -4,6 +4,7 @@ import "lang.js" as Lang
 // What the displays are called, and their few words.
 QtObject {
     readonly property string wave: Lang.t("Wellenform", "Waveform")
+    readonly property string running: Lang.t("Laufende Wellenform", "Running waveform")
     readonly property string spectrum: Lang.t("Spektrum", "Spectrum")
     readonly property string spectrogram: Lang.t("Spektrogramm", "Spectrogram")
     readonly property string loudness: Lang.t("Lautheit", "Loudness")

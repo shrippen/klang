@@ -91,7 +91,7 @@ fn reports_take_the_place_of_now_playing() {
     let (library, asked, _dir) = library(200, LISTED);
     library.scrobble("a", Scrobble::NowPlaying).unwrap();
     assert_eq!(calls(&asked, "/scrobble"), 0);
-    library.report_playback(&playback(), "geralt").unwrap();
+    library.report_playback(&playback(), "desk").unwrap();
     assert_eq!(calls(&asked, "/reportPlayback"), 1);
     // The play still counts.
     library.scrobble("a", Scrobble::Played).unwrap();
@@ -102,7 +102,7 @@ fn reports_take_the_place_of_now_playing() {
 fn a_server_without_reports_is_told_now_playing() {
     let (library, asked, _dir) = library(200, PLAIN);
     library.scrobble("a", Scrobble::NowPlaying).unwrap();
-    library.report_playback(&playback(), "geralt").unwrap();
+    library.report_playback(&playback(), "desk").unwrap();
     assert_eq!(calls(&asked, "/scrobble"), 1);
     assert_eq!(calls(&asked, "/reportPlayback"), 0);
 }
@@ -111,7 +111,7 @@ fn a_server_without_reports_is_told_now_playing() {
 #[test]
 fn a_server_that_does_not_say_is_a_failure() {
     let (library, asked, _dir) = library(500, "");
-    assert!(library.report_playback(&playback(), "geralt").is_err());
+    assert!(library.report_playback(&playback(), "desk").is_err());
     library.scrobble("a", Scrobble::NowPlaying).unwrap();
     assert_eq!(calls(&asked, "/scrobble"), 1);
 }

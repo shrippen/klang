@@ -375,6 +375,8 @@ FocusScope {
                             playable: page.sounding
                             loader: page.display === "wave" ? displays.shownItem : null
                             inSight: list.contentY - list.originY < height
+                            within: list
+                            pager: pager
                             milk: page.milk
                             onPicked: function (name) { page.visualPicked(name) }
                         }
@@ -408,11 +410,22 @@ FocusScope {
                         onBookletWanted: page.bookletWanted(page.song)
                     }
                 }
-                StarPicker {
+                // The stars, and whether it arrives unchanged. A station has no row for them:
+                // its badge stands among `HeadKeys`.
+                RowLayout {
                     visible: page.song !== null
-                    Layout.leftMargin: -inset
-                    app: page.app
-                    item: page.song
+                    Layout.fillWidth: true
+                    StarPicker {
+                        Layout.leftMargin: -inset
+                        app: page.app
+                        item: page.song
+                    }
+                    Item { Layout.fillWidth: true }
+                    PathBadge {
+                        app: page.app
+                        status: page.air ? ({}) : page.status
+                        song: page.song
+                    }
                 }
                 AirLine {
                     id: airLine
@@ -431,6 +444,8 @@ FocusScope {
                     Displays {
                         id: displays
                         inSight: list.contentY - list.originY < parent.y + height
+                        within: list
+                        pager: pager
                         Layout.fillWidth: true
                         app: page.app
                         chosen: page.display
@@ -449,6 +464,7 @@ FocusScope {
                         length: page.length
                         playable: page.sounding
                         live: page.air !== null
+                        air: page.air
                         // The list scrolls, over the slider too.
                         onWheeled: function (wheel) { pager.turn(wheel) }
                     }
@@ -473,6 +489,7 @@ FocusScope {
                     pager: pager
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "sleepText"
                     visible: page.on && page.sleep.kind !== "off"
                     Layout.alignment: Qt.AlignHCenter
@@ -583,6 +600,7 @@ FocusScope {
                     }
                     QQC2.Label {
                         id: comingLabel
+                        textFormat: Text.PlainText
                         objectName: "comingText"
                         Layout.fillWidth: head.wraps
                         Layout.preferredHeight: head.wraps ? save.implicitHeight : implicitHeight
@@ -603,7 +621,7 @@ FocusScope {
                         visible: !page.showsPast && page.listed > 0
                         implicitWidth: save.implicitWidth
                         implicitHeight: save.implicitHeight
-                        QQC2.ToolTip.text: why
+                        QQC2.ToolTip.text: KanteStyle.tipText(why)
                         QQC2.ToolTip.visible: shown
                         HoverHandler { id: overSave }
 

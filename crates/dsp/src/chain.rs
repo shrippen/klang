@@ -16,7 +16,7 @@ use crate::crossfeed::Crossfeed;
 use crate::db;
 use crate::eq::Eq;
 use crate::layout::Layout;
-use crate::limiter::Limiter;
+use crate::limiter::{Limiter, Limiting};
 use crate::settings::{self, DspSettings};
 use crate::upmix::{self, Upmix};
 use crate::util::{Glide, glide_frames};
@@ -118,7 +118,8 @@ impl Chain {
 
     /// The second half: both together into interleaved `output` of `layout().channels()`
     /// channels. `output.len() / channels == input.len() / 2`. May change `input`.
-    pub fn finish(&mut self, input: &mut [f32], ears: &[f32], output: &mut [f32]) {
+    /// Returns what the limiter did to `output`.
+    pub fn finish(&mut self, input: &mut [f32], ears: &[f32], output: &mut [f32]) -> Limiting {
         for (sample, ear) in input.iter_mut().zip(ears) {
             *sample += ear;
         }
@@ -127,7 +128,7 @@ impl Chain {
             Some(up) => up.process(input, output),
             None => output.copy_from_slice(input),
         }
-        self.limiter.process(output);
+        self.limiter.process(output)
     }
 }
 
@@ -141,7 +142,7 @@ mod tests {
 
     fn process(chain: &mut Chain, input: &mut [f32], ears: &mut [f32], output: &mut [f32]) {
         chain.shape(input, ears);
-        chain.finish(input, ears, output);
+        let _ = chain.finish(input, ears, output);
     }
 
     fn sine(frames: usize, amp: f32) -> Vec<f32> {

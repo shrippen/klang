@@ -71,6 +71,9 @@ pub(crate) struct Decoder {
     stream: Option<Connection>,
     /// How its channels are placed; only more than two care.
     speakers: Speakers,
+    /// The file's channels, and codec and samples as [`format::described`] has them.
+    channels: u16,
+    coded: (&'static str, Samples),
     /// Seconds of the file, when the container says.
     pub(crate) length_s: Option<f64>,
 }
@@ -103,8 +106,11 @@ fn probe(source: Box<dyn MediaSource>, hint: &Hint) -> Result<Box<dyn FormatRead
 }
 
 mod fold;
+mod format;
 mod wave;
 use fold::stereo_planes;
+use format::channel_count;
+pub use format::{FileFormat, Samples};
 use wave::Speakers;
 
 /// SBR that the header does not announce (HE-AAC in ADTS) sits on a core this fast at most.
@@ -222,6 +228,7 @@ struct AudioTrack {
     time_base: Option<symphonia::core::units::TimeBase>,
     num_frames: Option<u64>,
     sample_rate: Option<u32>,
+    params: AudioCodecParameters,
 }
 
 fn open_track(
@@ -254,6 +261,7 @@ fn audio_track(format: Box<dyn FormatReader>) -> Result<AudioTrack, String> {
         time_base,
         num_frames,
         sample_rate: params.sample_rate,
+        params,
     })
 }
 
@@ -424,6 +432,7 @@ impl Decoder {
             time_base,
             num_frames,
             sample_rate,
+            params,
         } = track;
 
         let rate_in = sample_rate.unwrap_or(rate_out);
@@ -445,6 +454,8 @@ impl Decoder {
             growing: None,
             stream: None,
             speakers: Speakers::Named,
+            channels: channel_count(&params),
+            coded: format::described(&params),
             length_s,
         })
     }
@@ -456,6 +467,18 @@ impl Decoder {
             Codec::Fdk(decoder) if !decoder.started() => None,
             _ => Some(self.rate_in),
         }
+    }
+
+    /// The file's format; none until rate and channels are known.
+    pub(crate) fn format(&self) -> Option<FileFormat> {
+        let (codec, samples) = self.coded;
+        let rate = self.file_rate()?;
+        (self.channels > 0).then_some(FileFormat {
+            codec,
+            samples,
+            channels: self.channels,
+            rate,
+        })
     }
 
     /// Whether what it decodes may go into the ring now: a file's always.
@@ -505,6 +528,7 @@ impl Decoder {
             Err(e) => return self.skip(e),
         };
         let rate = decoded.spec().rate();
+        self.channels = decoded.num_planes() as u16;
         let start = start - lead as f64 / f64::from(rate);
         if let Some(connection) = &mut self.stream {
             connection.refused = false;
@@ -632,6 +656,8 @@ impl Decoder {
         self.track_id = track.id;
         self.time_base = track.time_base;
         self.decoder = audio_decoder(&params)?;
+        self.channels = channel_count(&params);
+        self.coded = format::described(&params);
 
         let rate_out = self.rate_out;
         self.rate_in = params.sample_rate.unwrap_or(rate_out);

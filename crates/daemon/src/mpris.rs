@@ -322,6 +322,12 @@ impl RootFace {
         "klang".into()
     }
 
+    /// Whose symbol the desktop shows beside what plays.
+    #[zbus(property)]
+    fn desktop_entry(&self) -> String {
+        crate::DESKTOP_ENTRY.into()
+    }
+
     #[zbus(property)]
     fn supported_uri_schemes(&self) -> Vec<String> {
         Vec::new()

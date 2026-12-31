@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtQuick.Controls as QQC2
 
 // Milkdrop in the cover's square, the miniplayer and full screen, against the fake app and
 // a stand-in for the picture. Its settings card: tst_milkdrop_settings.qml.
@@ -141,6 +142,27 @@ Item {
             })
         }
 
+        // The reason why the star does nothing is in its tip: the keyboard must get it too.
+        function test_the_keyboard_reads_why_the_star_does_nothing() {
+            var milk = state()
+            milk.favorites = "[broken"
+            var o = open(milk)
+            var star = find(find(o.display, "milkBar"), "milkFavorite")
+            tryCompare(star, "enabled", true)
+            star.forceActiveFocus(Qt.TabFocusReason)
+            verify(star.unreadable && star.visualFocus)
+            tryCompare(star.QQC2.ToolTip, "visible", true)
+        }
+
+        function test_an_entry_that_is_no_text_stays_in_the_list() {
+            var milk = state()
+            milk.favorites = '["3a05277e5f4f85a7",5]'
+            var o = open(milk)
+            tryVerify(function () { return milk.fingerprint !== "" })
+            milk.toggleFavorite()
+            compare(milk.favoriteList, ["3a05277e5f4f85a7", 5, milk.fingerprint])
+        }
+
         function test_every_button_works_by_key_and_is_named() {
             var o = open(state())
             var bar = find(o.display, "milkBar")
@@ -161,10 +183,107 @@ Item {
             keyClick(Qt.Key_Tab)
             keyClick(Qt.Key_Return)
             tryCompare(o.milk, "favorite", true)
-            compare(o.milk.favoritePaths, [o.display.stage.preset])
+            compare(o.milk.favoriteList, [o.display.stage.fingerprint])
             keyClick(Qt.Key_Return)
             tryCompare(o.milk, "favorite", false)
             compare(find(bar, "milkName").text, o.display.stage.presetName)
+        }
+
+        // Kept by content: the same preset in another folder is the favorite it was.
+        function test_a_favorite_is_the_content_not_the_path() {
+            var o = open(state())
+            o.milk.toggleFavorite()
+            compare(o.milk.favoriteList, ["print of first.milk"])
+            o.milk.chosenFolder = "/q"
+            o.display.stage.preset = "/q/other/first.milk"
+            tryCompare(o.milk, "favorite", true)
+        }
+
+        function test_a_list_that_cannot_be_read_is_not_written_over_data() {
+            return [{ tag: "cut", text: "[\"a" }, { tag: "no list", text: "{}" }, { tag: "word", text: "x" }]
+        }
+        function test_a_list_that_cannot_be_read_is_not_written_over(data) {
+            var milk = state()
+            milk.favorites = data.text
+            var o = open(milk)
+            compare(o.milk.favorite, false)
+            o.milk.toggleFavorite()
+            compare(o.milk.favorites, data.text)
+        }
+
+        function press(star, how) {
+            if (how === "click") {
+                mouseClick(star)
+                return
+            }
+            star.forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+        }
+
+        function test_the_star_shows_what_is_kept_data() {
+            return [{ tag: "click" }, { tag: "space" }]
+        }
+        function test_the_star_shows_what_is_kept(data) {
+            var o = open(state())
+            var star = find(o.display, "milkFavorite")
+            star.forceActiveFocus(Qt.TabFocusReason)
+            waitForRendering(o.display)
+            press(star, data.tag)
+            tryCompare(o.milk, "favorite", true)
+            compare(star.checked, true)
+            // gone by another way, e.g. the other window
+            o.milk.favorites = "[]"
+            compare(star.checked, false)
+            press(star, data.tag)
+            compare(star.checked, true)
+        }
+
+        function test_the_star_says_why_it_cannot_keep_data() {
+            return [{ tag: "click" }, { tag: "space" }]
+        }
+        function test_the_star_says_why_it_cannot_keep(data) {
+            var milk = state()
+            milk.favorites = "[\"a"
+            var o = open(milk)
+            var star = find(o.display, "milkFavorite")
+            star.forceActiveFocus(Qt.TabFocusReason)
+            waitForRendering(o.display)
+            press(star, data.tag)
+            compare(star.checked, false)
+            compare(star.icon.name, "non-starred-symbolic")
+            compare(milk.favorites, "[\"a")
+            verify(/window\.conf/.test(star.text), star.text)
+            verify(/nicht lesen|cannot read/.test(star.text), star.text)
+        }
+
+        function test_without_a_fingerprint_the_star_cannot_be_pressed() {
+            var o = open(state())
+            var star = find(o.display, "milkFavorite")
+            compare(star.enabled, true)
+            o.display.stage.fingerprint = ""
+            tryCompare(star, "enabled", false)
+        }
+
+        function test_only_favorites_without_one_here_says_so() {
+            var o = open(state())
+            var word = findChild(o.display, "milkNoFavorite")
+            verify(word, "the word")
+            compare(word.visible, false)
+            o.display.stage.noFavorite = true
+            compare(word.visible, true)
+            verify(/Favorit|favourite/i.test(word.text), word.text)
+            compare(word.textFormat, Text.PlainText)
+            // above the bar, away from what names the visualizer at the top
+            waitForRendering(o.display)
+            var bar = find(o.display, "milkBar")
+            verify(word.y > o.display.height / 2, "at " + word.y)
+            verify(word.y + word.height <= bar.y, word.y + word.height + " under the bar at " + bar.y)
+        }
+
+        function test_the_miniplayers_picture_stays_free() {
+            var o = open(state(), { role: mini, width: 96, height: 96 })
+            o.display.stage.noFavorite = true
+            compare(findChild(o.display, "milkNoFavorite").visible, false)
         }
 
         function test_both_windows_show_one_preset() {

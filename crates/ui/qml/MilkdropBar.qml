@@ -40,7 +40,7 @@ FocusScope {
         activeFocusOnTab: true
         Accessible.name: text
         QQC2.ToolTip.text: text
-        QQC2.ToolTip.visible: hovered
+        QQC2.ToolTip.visible: hovered || visualFocus
     }
 
     RowLayout {
@@ -73,13 +73,21 @@ FocusScope {
         }
         Key {
             objectName: "milkFavorite"
+            readonly property bool unreadable: !!bar.milk && bar.milk.readable === null
+            enabled: !!bar.milk && bar.milk.fingerprint !== ""
             visible: !bar.compact
             checkable: true
             checked: !!bar.milk && bar.milk.favorite
             icon.name: checked ? "starred-symbolic" : "non-starred-symbolic"
-            text: checked ? Lang.t("Preset aus den Favoriten nehmen", "Take the preset out of the favourites")
+            text: unreadable ? Lang.t("klang kann die Favoritenliste nicht lesen; sie bleibt in window.conf unverändert.",
+                                      "klang cannot read the list of favourites; it stays in window.conf as it is.")
+                : checked ? Lang.t("Preset aus den Favoriten nehmen", "Take the preset out of the favourites")
                           : Lang.t("Preset zu den Favoriten", "Add the preset to the favourites")
-            onClicked: bar.milk.toggleFavorite()
+            onClicked: {
+                bar.milk.toggleFavorite()
+                // the click has turned the button by itself, kept or not
+                checked = Qt.binding(function () { return !!bar.milk && bar.milk.favorite })
+            }
         }
         Key {
             objectName: "milkFull"
@@ -100,7 +108,7 @@ FocusScope {
             text: bar.name
             Accessible.name: Lang.t("Preset: %1", "Preset: %1").arg(bar.name)
             HoverHandler { id: over }
-            QQC2.ToolTip.text: bar.name
+            QQC2.ToolTip.text: KanteStyle.tipText(bar.name)
             QQC2.ToolTip.visible: over.hovered && truncated
         }
     }

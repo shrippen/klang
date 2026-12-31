@@ -23,6 +23,22 @@ pub const DIEEINE: Scene = scene_of(
     ],
 );
 
+/// Between the stations: the hiss of a receiver being turned.
+pub const GLOBUS: Scene = scene_of(
+    0.0,
+    &[
+        noise_layer(Color::Pink, LowPass, 2400.0, 0.8, 0.3)
+            .swell(3, 0.6)
+            .sweep(0.7),
+        events(
+            tone(Pitch::Hz(600.0, 1600.0), 1.6, SINE),
+            3,
+            (0.6, 1.4),
+            0.25,
+        ),
+    ],
+);
+
 pub const FUNKPEILUNG: Scene = scene_of(
     1.0,
     &[

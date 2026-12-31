@@ -1,10 +1,11 @@
 //! What `KlangApp` holds: a slot per property, the value it has before anything is
 //! loaded, and the link to the service. What a page may use is listed in `app.rs`.
 
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QString, QUrl};
 
 use super::{samples, wired};
 use crate::link::Link;
+use crate::memory;
 
 /// What was heard and added lately before it is loaded.
 const NO_LATELY: &str = r#"{"heard":[],"added":[]}"#;
@@ -17,10 +18,15 @@ const NO_HEARD: &str =
 const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 /// No waveform loaded yet.
 const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
+/// No waveform in bands loaded yet.
+const NO_FINE: &str = r#"{"id":"","rate":0,"low":"","mid":"","high":""}"#;
 /// No bar grid loaded yet.
 const NO_GRID: &str = r#"{"id":"","bpm":0,"bars":[],"loudness":[]}"#;
 /// No stations of a place loaded yet.
 const NO_PLACE: &str = r#"{"id":"","stations":[]}"#;
+/// Nothing searched yet.
+const NO_HITS: &str = r#"{"text":"","places":[],"stations":[]}"#;
+const NO_HEADPHONES: &str = r#"{"text":"","hits":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
@@ -48,6 +54,7 @@ pub struct KlangAppRust {
     pub(super) outputs: QString,
     pub(super) playlists: QString,
     pub(super) playlist: QString,
+    pub(super) suggestions: QString,
     pub(super) rules: QString,
     pub(super) picks: QString,
     pub(super) lately: QString,
@@ -55,19 +62,25 @@ pub struct KlangAppRust {
     pub(super) later_ids: QString,
     pub(super) unheard: QString,
     pub(super) heard: QString,
+    pub(super) on_day: QString,
     pub(super) lyrics: QString,
     pub(super) wave: QString,
+    pub(super) wave_fine: QString,
     pub(super) grid: QString,
     pub(super) album_notes: QString,
     pub(super) stations: QString,
     pub(super) radios: QString,
     pub(super) places: QString,
     pub(super) place: QString,
+    pub(super) place_hits: QString,
+    pub(super) headphones: QString,
+    pub(super) kept: QString,
     pub(super) marks: QString,
     pub(super) trouble: QString,
     pub(super) ready: bool,
     pub(super) muse: bool,
     pub(super) demo_build: bool,
+    pub(super) memory_file: QUrl,
     pub(super) settings: QString,
     pub(super) connection: QString,
     pub(super) presets: QString,
@@ -102,6 +115,7 @@ impl Default for KlangAppRust {
             outputs: QString::from("[]"),
             playlists: QString::from("[]"),
             playlist: QString::from(r#"{"songs":[]}"#),
+            suggestions: QString::from(r#"{"id":"","songs":[]}"#),
             rules: QString::from("{}"),
             picks: QString::from("[]"),
             lately: QString::from(NO_LATELY),
@@ -109,23 +123,34 @@ impl Default for KlangAppRust {
             later_ids: QString::from("[]"),
             unheard: QString::from("[]"),
             heard: QString::from(NO_HEARD),
+            on_day: QString::from("[]"),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
+            wave_fine: QString::from(NO_FINE),
             grid: QString::from(NO_GRID),
             album_notes: QString::from(NO_NOTES),
             stations: QString::from("[]"),
             radios: QString::from("[]"),
             places: QString::from("[]"),
             place: QString::from(NO_PLACE),
+            place_hits: QString::from(NO_HITS),
+            headphones: QString::from(NO_HEADPHONES),
+            kept: QString::from("[]"),
             marks: QString::from("{}"),
             trouble: QString::default(),
             ready: false,
             muse: false,
             demo_build: cfg!(feature = "demo"),
+            memory_file: memory_file(),
             settings: QString::from(&settings),
             connection: QString::from("{}"),
             presets: QString::from("{}"),
             link,
         }
     }
+}
+
+fn memory_file() -> QUrl {
+    let file = memory::own(wired::world());
+    QUrl::from_local_file(&QString::from(&*file.to_string_lossy()))
 }

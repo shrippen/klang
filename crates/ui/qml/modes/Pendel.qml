@@ -277,6 +277,7 @@ ModePage {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 x: page.margin
                 y: page.headRoom
                 text: page.t("← links · rechts: klingt →", "← left · right: sounds →")
@@ -292,6 +293,7 @@ ModePage {
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.swinging
                     ? (page.backIn === 0 ? page.t("Im Gleichschritt", "In step")
@@ -302,6 +304,7 @@ ModePage {
                 Accessible.name: text
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t("Acht Lieder um " + Math.round(page.tempo) + " Schläge je Minute. Ein Tipp auf ein Pendel schaltet es stumm.",
                              "Eight songs around " + Math.round(page.tempo) + " beats a minute. Tap a pendulum to mute it.")
@@ -336,6 +339,7 @@ ModePage {
                     Accessible.name: page.t("Neue Lieder um ein anderes Tempo", "New songs around another tempo")
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     text: page.t("Leertaste: anstoßen · 1–8: Pendel stumm", "Space: start · 1–8: mute a pendulum")
                     height: swingButton.height
                     verticalAlignment: Text.AlignVCenter
@@ -405,6 +409,7 @@ ModePage {
             y: stage.height - KanteStyle.unit(page.namesUnits) + KanteStyle.unit(4)
             width: pend.width - 2 * stage.namePad
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: (pend.index + 1) + " · " + pend.modelData.song.title
                 color: pend.modelData.muted ? page.stageMutedColor : stage.ink
@@ -413,6 +418,7 @@ ModePage {
                 horizontalAlignment: Text.AlignHCenter
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: pend.modelData.song.artist
                 color: page.stageMutedColor
@@ -421,6 +427,7 @@ ModePage {
                 horizontalAlignment: Text.AlignHCenter
             }
             Text {
+                textFormat: Text.PlainText
                 width: parent.width
                 text: Math.round(page.freq(pend.index) * page.waveS) + " / " + page.t("min", "min")
                 color: page.stageMutedColor

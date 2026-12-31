@@ -7,6 +7,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use common::{FRAME, MOST, gpu, luminance, worst_swing};
 use klang_buehne::globe::{Chosen, Eye, Globe, Kind, Place};
 use klang_buehne::gpu::Gpu;
+use klang_buehne::picture::{Picture, Refused};
 use klang_buehne::quality::Quality;
 use klang_buehne::scene::Scene;
 use klang_buehne::sound::Ear;
@@ -188,4 +189,100 @@ fn the_rings_never_flash() {
     assert!(swing < MOST, "{swing}");
     // They do breathe.
     assert!(apart(&pictures[97], &pictures[105]) > 0.02);
+}
+
+/// The app builds its stage before the places are known.
+#[test]
+fn a_stage_takes_the_things_of_another_globe() {
+    let Some(gpu) = gpu() else { return };
+    let places = || vec![place(10.0, 0.0, 200, Kind::Town)];
+    let mut fresh = Sight::new(&gpu, places());
+    let mut renewed = Sight::new(&gpu, Vec::new());
+    renewed.globe = Globe::new(places());
+    renewed.globe.frame(SIZE[0] as f32 / SIZE[1] as f32, 0.0);
+    renewed.stage.renew(&gpu, renewed.globe.props());
+    let [fresh, renewed] = [&mut fresh, &mut renewed].map(|sight| {
+        sight.clock(MIDNIGHT);
+        sight.look(10.0, 0.0, 1.0);
+        sight.shoot(&gpu)
+    });
+    // The town's light, at its strongest pixel.
+    let off = gained(&renewed, &fresh);
+    assert!(off.iter().all(|&c| c < 8), "{off:?}");
+}
+
+#[test]
+fn a_stage_takes_fewer_things_and_none() {
+    let Some(gpu) = gpu() else { return };
+    let two = || {
+        let other = place(20.0, 15.0, 200, Kind::Town);
+        vec![place(10.0, 0.0, 200, Kind::Town), other]
+    };
+    for fewer in [two()[..1].to_vec(), Vec::new()] {
+        let mut fresh = Sight::new(&gpu, fewer.clone());
+        let mut renewed = Sight::new(&gpu, two());
+        renewed.clock(MIDNIGHT);
+        renewed.look(10.0, 0.0, 1.0);
+        renewed.shoot(&gpu);
+        renewed.globe = Globe::new(fewer.clone());
+        renewed.globe.frame(SIZE[0] as f32 / SIZE[1] as f32, 0.0);
+        renewed.stage.renew(&gpu, renewed.globe.props());
+        let [fresh, renewed] = [&mut fresh, &mut renewed].map(|sight| {
+            sight.clock(MIDNIGHT);
+            sight.look(10.0, 0.0, 1.0);
+            sight.shoot(&gpu)
+        });
+        let off = [gained(&renewed, &fresh), gained(&fresh, &renewed)];
+        assert!(off.as_flattened().iter().all(|&c| c < 8), "{off:?}");
+    }
+}
+
+/// The names of the things before are not those of the new ones: their room is free.
+#[test]
+fn renew_lets_go_of_the_letters() {
+    let Some(gpu) = gpu() else { return };
+    let mut sight = Sight::new(&gpu, Vec::new());
+    let letters = || Picture::ink(8, 8, &[255; 64]).expect("letters");
+    let mut id = 100;
+    while sight.stage.picture(id, letters()).is_ok() {
+        id += 1;
+    }
+    assert_eq!(sight.stage.picture(id, letters()), Err(Refused::Full));
+    sight.stage.renew(&gpu, sight.globe.props());
+    assert_eq!(sight.stage.picture(id, letters()), Ok(()));
+}
+
+/// How far right of the light of `lon` the name's picture brightens, on the mean, in pixels.
+fn name_off(gpu: &Gpu, lon: f32) -> f32 {
+    let mut sight = Sight::new(gpu, vec![place(10.0, lon, 1, Kind::Town)]);
+    sight.clock(MIDNIGHT);
+    sight.look(10.0, 0.0, 0.3);
+    let bare = sight.shoot(gpu);
+    let named = sight.globe.names();
+    let letters = Picture::ink(96, 32, &[255; 96 * 32]).expect("letters");
+    sight.stage.picture(named[0].id, letters).expect("room");
+    // Until it is on the card and faded in.
+    for _ in 0..30 {
+        sight.shoot(gpu);
+    }
+    let lit = sight.shoot(gpu);
+    let light = sight.globe.seen_at(10.0, lon).expect("in sight").x * SIZE[0] as f32;
+    let pixels = bare.as_chunks::<4>().0.iter().zip(lit.as_chunks::<4>().0);
+    let (mut sum, mut count) = (0.0, 0.0);
+    for (i, (a, b)) in pixels.enumerate() {
+        if b[0].saturating_sub(a[0]) > 40 {
+            sum += (i % SIZE[0] as usize) as f32 - light;
+            count += 1.0;
+        }
+    }
+    assert!(count > 0.0, "no name");
+    sum / count
+}
+
+/// The shader puts a name where its room was found: right of the light, at the edge left.
+#[test]
+fn a_name_is_drawn_on_its_side() {
+    let Some(gpu) = gpu() else { return };
+    let (middle, edge) = (name_off(&gpu, 0.0), name_off(&gpu, 9.4));
+    assert!(middle > 4.0 && edge < -4.0, "{middle} {edge}");
 }

@@ -77,12 +77,7 @@ pub struct Heard {
 
 /// Where the log lives: `$XDG_DATA_HOME/klang/history.yaml`.
 pub fn path() -> PathBuf {
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share")
-        });
-    base.join("klang").join("history.yaml")
+    crate::settings::data_dir().join("history.yaml")
 }
 
 /// The log; none yet is empty. An unreadable log is an error naming the file, so the
@@ -119,11 +114,14 @@ pub(crate) fn append(path: &Path, listen: Listen) {
 /// break first, so the item does not glue onto the cut.
 fn append_item(path: &Path, item: &str) -> std::io::Result<()> {
     use std::io::{Read, Seek, SeekFrom, Write};
+    use std::os::unix::fs::OpenOptionsExt;
 
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .append(true)
         .create(true)
+        // What someone hears is theirs alone.
+        .mode(crate::settings::OWNER_ONLY)
         .open(path)?;
     let mut text = String::new();
     if file.metadata()?.len() > 0 {
@@ -339,6 +337,18 @@ mod tests {
             artist: None,
             at: None,
         }
+    }
+
+    #[test]
+    fn the_log_is_its_owners_alone() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.yaml");
+        append_item(&path, "- a\n").unwrap();
+
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

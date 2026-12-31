@@ -39,6 +39,10 @@ fn commands() -> Vec<Command> {
         Command::ConnectHaptik,
         Command::Presets(Collection::Fetch),
         Command::Presets(Collection::Stop),
+        Command::SetSound {
+            device: Some("sink:example".into()),
+            changes: vec![("dsp.preamp-db".into(), "-3.0".into())],
+        },
         Command::SetSetting {
             key: id(),
             value: "0.5".into(),
@@ -53,6 +57,8 @@ fn commands() -> Vec<Command> {
         },
         Command::NoteLater { id: id() },
         Command::UnnoteLater { id: id() },
+        Command::KeepStation { id: id() },
+        Command::DropStation { id: id() },
         Command::Play(Play::Follow { ids: ids() }),
         Command::Transport(Transport::Pause),
         Command::Transport(Transport::CentreHead),
@@ -159,11 +165,14 @@ fn loads() -> Vec<Load> {
             count: 2,
         },
         Load::Genres,
-        Load::Outputs,
+        Load::Local(Local::Outputs),
+        Load::Local(Local::FindHeadphones { text: id() }),
         Load::Artist { id: id() },
         Load::Lists(Lists::Playlists),
         Load::Lists(Lists::Playlist { id: id() }),
         Load::Lists(Lists::Rules { id: None }),
+        Load::Lists(Lists::Smooth { id: id() }),
+        Load::Lists(Lists::Suggest { id: id() }),
         Load::Way {
             from: WayEnd {
                 what: What::Song,
@@ -190,6 +199,7 @@ fn loads() -> Vec<Load> {
         Load::Endless(Endless::Places),
         Load::Endless(Endless::Place { id: id() }),
         Load::Endless(Endless::TuneStation { id: id() }),
+        Load::Endless(Endless::KeptStations),
     ]
     .into_iter()
     .chain(albums)
@@ -299,7 +309,7 @@ fn every_request_comes_through() {
 /// pinned: the groups of the enum do not show on the wire.
 #[test]
 fn every_load_keeps_its_line_and_kind() {
-    const TABLE: [(&str, &str); 31] = [
+    const TABLE: [(&str, &str); 33] = [
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
@@ -318,6 +328,7 @@ fn every_load_keeps_its_line_and_kind() {
         ),
         (r#"{"Lyrics":{"id":"a"}}"#, "lyrics"),
         (r#"{"Wave":{"id":"a"}}"#, "wave"),
+        (r#"{"WaveFine":{"id":"a"}}"#, "waveFine"),
         (r#"{"Grid":{"id":"a"}}"#, "grid"),
         (r#"{"AlbumNotes":{"id":"a"}}"#, "albumNotes"),
         (r#"{"Radio":{"what":"Album","id":"a"}}"#, "radio"),
@@ -335,6 +346,7 @@ fn every_load_keeps_its_line_and_kind() {
         (r#"{"Albums":{"Unheard":{"count":1}}}"#, "unheard"),
         (r#"{"Albums":{"Lately":{"count":1}}}"#, "lately"),
         (r#"{"Albums":"Later"}"#, "later"),
+        (r#"{"FindHeadphones":{"text":"a"}}"#, "findHeadphones"),
         (r#"{"Write":{"Delete":{"id":"a"}}}"#, "toPlaylist"),
         (r#"{"Write":{"New":{"name":"a","ids":[]}}}"#, "toPlaylist"),
     ];
@@ -404,7 +416,7 @@ fn every_reply_and_update_comes_through() {
         Update::Quit,
     ];
     messages.extend(updates.into_iter().map(ToWindow::Update));
-    messages.extend([ToWindow::Welcome, ToWindow::Taken]);
+    messages.extend([ToWindow::Welcome { protocol: 1 }, ToWindow::Taken]);
     round(&messages);
 }
 
@@ -527,4 +539,22 @@ fn a_shows_click_is_a_word_for_qml() {
     assert_eq!(Show::Mini { at }.at(), "-5,30");
     assert_eq!(Show::Mini { at: None }.at(), "");
     assert_eq!(Show::Window.at(), "");
+}
+
+/// What two versions of klang say first: these spellings are for good.
+#[test]
+fn the_greeting_of_versions_is_spelled_for_good() {
+    let mut wire = Vec::new();
+    send(&mut wire, &ToWindow::Welcome { protocol: 1 }).unwrap();
+    send(&mut wire, &ToService::MakeWay).unwrap();
+    send(&mut wire, &ToWindow::Taken).unwrap();
+    assert_eq!(
+        wire,
+        b"{\"Welcome\":{\"protocol\":1}}\n\"MakeWay\"\n\"Taken\"\n"
+    );
+
+    // A later one says more.
+    let later = b"{\"Welcome\":{\"protocol\":7,\"build\":\"x\"}}\n";
+    let read = Lines::new(Cursor::new(later)).read::<ToWindow>().unwrap();
+    assert_eq!(read, Some(ToWindow::Welcome { protocol: 7 }));
 }

@@ -23,12 +23,15 @@ use klang_navidrome::{InternetRadio, Scrobble, Song};
 
 use crate::fetches::Fetches;
 use crate::mixer::{Made, Transition};
+use crate::tape::{Gone, TapeSpot};
 use crate::{Event, Part, Start};
 
 mod ambience;
 mod begun;
+mod device;
 mod dj;
 mod engine;
+mod handover;
 mod lead;
 mod level;
 mod live;
@@ -38,6 +41,7 @@ mod outlet;
 mod parts;
 mod piece;
 mod queue;
+mod shown;
 mod sleep;
 mod tempo;
 mod tuning;
@@ -46,14 +50,16 @@ mod undo;
 use ambience::Before;
 use begun::Aside;
 pub use begun::{Begun, What};
+pub(crate) use device::{Sync as SoundSync, follow as follow_device_sound};
 use dj::Booth;
 #[cfg(test)]
 pub(crate) use dj::Taste;
 pub(crate) use dj::{Ask, Take, Wish};
 use engine::Losses;
+pub use handover::{Handover, Meeting};
 use lead::{Lead, Onset};
 use live::Air;
-pub use live::{AirState, OnAir, RadioOrigin};
+pub use live::{AirState, OnAir, RadioOrigin, Taped, TitleMark};
 pub(crate) use live::{Heard, News, find_song};
 use next::waiting;
 pub(crate) use outlet::{Outlet, heard_on};
@@ -161,6 +167,11 @@ pub(crate) enum Input {
         take: u64,
         news: News,
     },
+    /// The first and last second on the tape of reception `take`; none without one.
+    Tape {
+        take: u64,
+        held: Option<(f64, f64)>,
+    },
     /// The library's song of the title station `radio` named, if it has one.
     Found {
         radio: String,
@@ -213,6 +224,11 @@ pub(crate) enum Input {
         id: String,
         seconds: f64,
     },
+    /// How long the engine found a source's song to be.
+    Measured {
+        id: String,
+        length_s: f64,
+    },
 }
 
 #[derive(Debug)]
@@ -259,8 +275,21 @@ pub(crate) enum Effect {
         origin: RadioOrigin,
         stream: Stream,
     },
-    /// Receive nothing.
+    /// Receive nothing, and drop the tape.
     Untune,
+    /// Read the tape from `spot` into `stream`; what read it before ends.
+    Replay {
+        stream: Stream,
+        spot: TapeSpot,
+    },
+    /// Receive nothing; the tape stays.
+    Hangup(Gone),
+    /// Receive `radio` again, onto the same tape.
+    Redial {
+        take: u64,
+        radio: InternetRadio,
+        origin: RadioOrigin,
+    },
     /// Look for the title station `radio` named in the library.
     Search {
         radio: String,
@@ -316,6 +345,10 @@ pub(crate) struct Core {
     how: Start,
     lead: Option<Lead>,
     pick: Pick,
+    /// How the lead came in by a transition, under its source id.
+    mixed: Option<(String, Handover)>,
+    /// The source a mix began into, and the second of the one going out it began at.
+    mix_began: Option<(String, f64)>,
     /// The lead the pick was asked for: its entry and song.
     asked_for: Option<(Option<u32>, String)>,
     queue: Arc<Queue>,
@@ -386,6 +419,8 @@ impl Core {
             how: Start::Cut,
             lead: None,
             pick: Pick::None,
+            mixed: None,
+            mix_began: None,
             asked_for: None,
             queue: Arc::default(),
             booth: Booth::default(),
@@ -496,8 +531,11 @@ impl Core {
             | Input::NothingMore { .. }
             | Input::AlbumPair { .. }) => self.pick_fact(pick),
             Input::Position { id, seconds } => self.position(id, seconds),
-            station @ (Input::OnAir { .. } | Input::Found { .. }) => self.air_fact(station),
+            station @ (Input::OnAir { .. } | Input::Found { .. } | Input::Tape { .. }) => {
+                self.air_fact(station)
+            }
             Input::Sought(seconds) => self.sought(seconds),
+            Input::Measured { id, length_s } => self.measured(&id, length_s),
             // The person's wishes went to `person`.
             other => self.booth_fact(other),
         }
@@ -688,6 +726,7 @@ impl Core {
             song,
             key: self.queue.playing(),
             position_s,
+            length_s: None,
             onset,
         });
         self.resume = std::mem::take(&mut self.wake);
@@ -725,52 +764,6 @@ impl Core {
 
     fn emit(&mut self, event: Event) {
         self.effects.push(Effect::Emit(event));
-    }
-
-    // ── what the status shows ────────────────────────────────────────────────────────
-
-    /// The song playing: the lead once it is on, or the loudest voice.
-    /// `followed` is the source whose position and length the engine reports: a part
-    /// played once, it is the song shown, so title and progress belong together.
-    pub(crate) fn playing(&self, followed: Option<&str>) -> Option<Song> {
-        if let Some(lead) = self.lead.as_ref().filter(|lead| lead.onset.on()) {
-            return Some(lead.song.clone());
-        }
-        let part = |id: &&str| self.parts.iter().any(|part| part == id);
-        if let Some(song) = followed.filter(part).and_then(|id| self.song(id)) {
-            return Some(song);
-        }
-        self.loudest.as_ref().and_then(|id| match &self.want {
-            Want::Scene { parts, .. } => parts
-                .iter()
-                .filter_map(|part| part.piece.song())
-                .find(|song| &song.id == id)
-                .cloned(),
-            _ => None,
-        })
-    }
-
-    pub(crate) fn in_scene(&self) -> bool {
-        matches!(&self.want, Want::Scene { parts, .. } if !parts.is_empty())
-    }
-
-    /// The voices the engine reports, each named by its song.
-    pub(crate) fn voices(&self, engine: Vec<(String, f32, f32)>) -> Vec<(String, f32, f32)> {
-        engine
-            .into_iter()
-            .filter_map(|(id, level, heard)| match self.names.get(&id) {
-                Some(piece) => Some((piece.song()?.id.clone(), level, heard)),
-                None => Some((id, level, heard)),
-            })
-            .collect()
-    }
-
-    /// What follows, once picked.
-    pub(crate) fn next(&self) -> Option<(Song, Made)> {
-        match &self.pick {
-            Pick::Ready(next) => Some((next.song.clone(), next.made.clone())),
-            _ => None,
-        }
     }
 }
 

@@ -1,0 +1,116 @@
+# Public mirror: Gitea pushes every branch and tag here. This runs the checks and reports them
+# back to the commit on Gitea as the status "github / test", where the pull requests live.
+#
+# Stays local: whatever needs a graphics card (the stage's pictures, tools/modes-check.sh) or a
+# sound card; those tests end early here.
+#
+# Needs the secret GITEA_TOKEN: a Gitea token that may write commit statuses, of an account that
+# reaches this repository only (Gitea has no narrower right than writing to it).
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+
+# No concurrency group: every commit keeps its own status.
+
+permissions:
+  contents: read
+
+env:
+  GITEA_STATUS: https://git.arianw.de/api/v1/repos/shrippen/klang/statuses/${{ github.sha }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  # A job of its own: the token never lies where foreign code is built.
+  pending:
+    if: github.server_url == 'https://github.com' && github.repository == 'shrippen/klang'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    outputs:
+      started: ${{ steps.start.outputs.t }}
+    steps:
+      # A missing status is no reason to fail the checks.
+      - id: start
+        name: Report pending to Gitea
+        run: |
+          echo "t=$(date +%s)" >> "$GITHUB_OUTPUT"
+          curl -fsS -X POST "$GITEA_STATUS" \
+            -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" \
+            -d "{\"state\":\"pending\",\"context\":\"github / test\",\"description\":\"running\",\"target_url\":\"$RUN_URL\"}" \
+            || echo "::warning::Gitea status not reported"
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+
+  test:
+    if: github.server_url == 'https://github.com' && github.repository == 'shrippen/klang'
+    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    env:
+      LANG: en_US.UTF-8
+      QT_QPA_PLATFORM: offscreen
+      KLANG_DEVICE: "alsa:null"
+      DBUS_SESSION_BUS_ADDRESS: "disabled:"
+      # No card there: the tests of the stage and of Milkdrop that draw end early.
+      KLANG_NO_VULKAN: skip
+      # The runner's disk is small.
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    # Not as root, who may write where a test expects a refusal.
+    defaults:
+      run:
+        shell: runuser -u tester -- env HOME=/home/tester bash -eo pipefail {0}
+    steps:
+      - name: Tools
+        shell: bash
+        run: >
+          pacman -Syu --noconfirm --needed git nodejs python python-pipx base-devel rust clang
+          cmake curl dbus alsa-lib qt6-base qt6-declarative qt6-shadertools qt6-svg kirigami
+          qqc2-desktop-style breeze-icons vulkan-headers vulkan-icd-loader noto-fonts plasma-integration libfdk-aac
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # Names sort by the locale; without klang's fonts the texts are wider.
+      - name: Locale and fonts
+        shell: bash
+        run: |
+          echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
+          locale-gen
+          install -Dm644 -t /usr/local/share/fonts crates/ui/qml/Kante/fonts/*.ttf
+          fc-cache
+      - name: A user of its own
+        shell: bash
+        run: |
+          useradd -m tester
+          chown -R tester: "$GITHUB_WORKSPACE"
+      - name: Structure limits
+        run: pipx run tools/structure-check.py
+      - run: scripts/release-notes.sh --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: >
+          cargo test --workspace --locked --no-fail-fast
+          --features klang-daemon/demo,klang-player/demo,klang-ui/demo
+      - run: tools/qml-test.sh
+
+  # Also runs when test failed or was cancelled, so Gitea never keeps a stale "pending".
+  report:
+    needs: [pending, test]
+    if: always() && github.server_url == 'https://github.com' && github.repository == 'shrippen/klang'
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report result to Gitea
+        run: |
+          case "$RESULT" in
+            success) state=success ;;
+            failure) state=failure ;;
+            *) state=error ;;
+          esac
+          desc=$RESULT
+          if [ -n "$STARTED" ]; then desc="$RESULT in $(( ($(date +%s) - STARTED) / 60 )) min"; fi
+          curl -fsS -X POST "$GITEA_STATUS" \
+            -H "Authorization: token $GITEA_TOKEN" -H "Content-Type: application/json" \
+            -d "{\"state\":\"$state\",\"context\":\"github / test\",\"description\":\"$desc\",\"target_url\":\"$RUN_URL\"}"
+        env:
+          RESULT: ${{ needs.test.result }}
+          STARTED: ${{ needs.pending.outputs.started }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}

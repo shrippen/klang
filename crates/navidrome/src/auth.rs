@@ -24,7 +24,7 @@ pub(crate) fn salt() -> String {
     format!("{:016x}{:016x}", word(), word())
 }
 
-/// klang on one machine, e.g. "klang (geralt)".
+/// klang on one machine, e.g. "klang (desk)".
 pub(crate) fn named(device: &str) -> String {
     format!("{CLIENT_NAME} ({device})")
 }

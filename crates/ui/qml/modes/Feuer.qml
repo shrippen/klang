@@ -179,11 +179,20 @@ ModePage {
         fresh.slice(0, actLogs).forEach(function (a) { feed(a) })
     }
 
+    // A damaged list must not keep the wood from loading.
+    function burned() {
+        try {
+            var ids = JSON.parse(keep.ids)
+            return Array.isArray(ids) ? ids : []
+        } catch (why) {
+            return []
+        }
+    }
+
     Component.onCompleted: {
         if (keep.day === today()) {
-            var ids = JSON.parse(keep.ids)
             var restored = {}
-            ids.forEach(function (id) { restored[id] = true })
+            burned().forEach(function (id) { restored[id] = true })
             ash = restored
         }
         shelfLoad.request = app.loadShelf("random", pileCount)
@@ -214,6 +223,7 @@ ModePage {
     // What has burned today; a new day starts with a full pile.
     Settings {
         id: keep
+        location: page.app.memoryFile
         category: "feuer"
         property string day: ""
         property string ids: "[]"
@@ -335,6 +345,7 @@ ModePage {
                 spacing: Kirigami.Units.smallSpacing / 2
 
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
@@ -346,6 +357,7 @@ ModePage {
                     font: KanteStyle.headingFont(Kirigami.Theme.defaultFont.pointSize * 1.8)
                 }
                 Text {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
@@ -434,6 +446,7 @@ ModePage {
             spacing: 0
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: KanteStyle.caps(log.modelData.name, font)
                 color: log.free ? KanteStyle.textColor : KanteStyle.mutedTextColor
@@ -441,6 +454,7 @@ ModePage {
                 elide: Text.ElideRight
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: log.phase === "ash" ? page.t("Asche", "Ash")
                     : log.phase === "burning" ? page.t("brennt", "burning")

@@ -225,6 +225,7 @@ ModePage {
 
     Settings {
         id: keep
+        location: page.app.memoryFile
         category: "webstuhl"
         property string cells: ""
     }
@@ -288,6 +289,7 @@ ModePage {
 
             // The axis: each column's number and time, the head's lit.
             Text {
+                textFormat: Text.PlainText
                 x: stage.pad
                 y: stage.gridY - stage.headH + KanteStyle.unit(2)
                 width: stage.nameW - KanteStyle.unit(8)
@@ -306,6 +308,7 @@ ModePage {
                     width: stage.cellW
                     spacing: KanteStyle.unit(2)
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
                         text: tick.index + 1
@@ -313,6 +316,7 @@ ModePage {
                         font: KanteStyle.labelFont()
                     }
                     Text {
+                        textFormat: Text.PlainText
                         width: parent.width
                         horizontalAlignment: Text.AlignHCenter
                         text: Time.clock(tick.index * page.columnS)
@@ -341,6 +345,7 @@ ModePage {
                     height: stage.cellH
 
                     Text {
+                        textFormat: Text.PlainText
                         anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
                         text: (label.index === 0 ? "★ " : "") + label.modelData.title
                         color: Qt.hsla(label.modelData.hue, 0.55, 0.65, 1)
@@ -451,6 +456,7 @@ ModePage {
                     onClicked: { page.clear(); stage.forceActiveFocus() }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.statusLine
                     color: KanteStyle.mutedTextColor

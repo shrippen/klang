@@ -1,9 +1,10 @@
 import QtQuick
 import Kante
 import "comingqueue.js" as Coming
+import "theme.js" as Theme
 
 // Puts the `theme` setting into Kante while the style is "own": brightness, accent and tone,
-// the accent from the cover of what plays if wanted. One per program: `KanteStyle` is shared
+// a ready scheme's grounds, the accent from the cover of what plays if wanted. One per program: `KanteStyle` is shared
 // by all its windows.
 QtObject {
     id: own
@@ -32,6 +33,8 @@ QtObject {
 
     // What the cover's accent fades to: its colour, else the chosen one's.
     readonly property color wanted: cover.colour.a > 0 ? cover.colour
+        // A scheme's accent is a hex one, the others are Kante's names.
+        : String(theme.accent).startsWith("#") ? theme.accent
         : KantePalette.ownAccents[theme.accent] || KantePalette.dark.accent
     property color faded: wanted
     Behavior on faded {
@@ -48,8 +51,8 @@ QtObject {
         Binding {
             target: KanteStyle
             property: "ownPalette"
-            value: own.chosen ? KanteStyle.makePalette(own.brightness, own.fromCover ? own.faded : own.theme.accent,
-                                                       own.theme.tone) : null
+            value: own.chosen ? Theme.dress(KanteStyle, KanteStyle.makePalette(
+                own.brightness, own.fromCover ? own.faded : own.theme.accent, own.theme.tone), own.theme.scheme) : null
         }
     ]
 }

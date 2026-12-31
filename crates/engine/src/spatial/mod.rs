@@ -146,12 +146,17 @@ impl Spatial {
         self.bus.fill(0.0);
     }
 
+    /// The head is followed on headphones: the flat mix goes into the room.
+    pub(crate) fn roomed(&self) -> bool {
+        self.head.is_some() && self.hearing() == Hearing::Headphones
+    }
+
     /// Once per block of output, after `finish`: while the head is followed on headphones,
     /// the block's `flat` mix goes to the `ears` as from two speakers that stand still.
     pub(crate) fn room(&mut self, flat: &mut [f32], ears: &mut [f32]) {
-        let wanted = match (self.head, self.hearing()) {
-            (Some(_), Hearing::Headphones) => 1.0,
-            _ => 0.0,
+        let wanted = match self.roomed() {
+            true => 1.0,
+            false => 0.0,
         };
         let Some(binaural) = &mut self.binaural else {
             return;

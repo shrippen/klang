@@ -8,7 +8,7 @@ publish.workspace = true
 description = "klang's Qt Quick / Kirigami app: the modes, with the GUI from Kante."
 
 [[bin]]
-name = "klang-ui"
+name = "klang"
 path = "src/main.rs"
 
 [dependencies]

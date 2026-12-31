@@ -364,9 +364,9 @@ Item {
         }
 
         function test_a_guest_says_why_in_every_mode_data() {
-            return [{ tag: "alike", de: "klingt ähnlich", en: "sounds alike" },
+            return [{ tag: "similar", de: "klingt ähnlich", en: "sounds alike" },
                     { tag: "same-artist", de: "gleicher Künstler", en: "same artist" },
-                    { tag: "same-era", de: "gleiche Zeit", en: "same time" },
+                    { tag: "same-time", de: "gleiche Zeit", en: "same time" },
                     { tag: "bridge", de: "als Brücke", en: "as a bridge" },
                     { tag: "mood", de: "gleiche Stimmung", en: "same mood" }]
         }

@@ -116,6 +116,7 @@ Item {
                         text: step.modelData.label
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "text"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap

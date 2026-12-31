@@ -154,3 +154,17 @@ fn accept(listener: UnixListener, events: Sender<Event>) -> io::Result<()> {
         })?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The next klangd, maybe a later version, finds the note and the lock by these names.
+    #[test]
+    fn the_note_and_the_lock_keep_their_names() {
+        let socket = Path::new("/run/user/1/klang/klang.sock");
+        let beside = [NOTE_ENDING, LOCK_ENDING].map(|ending| beside(socket, ending));
+        let expected = ["klang.sock.next", "klang.sock.lock"];
+        assert_eq!(beside, expected.map(|name| socket.with_file_name(name)));
+    }
+}

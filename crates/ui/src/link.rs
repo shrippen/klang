@@ -68,9 +68,14 @@ impl Link {
 
     /// A link to nothing: every ask is neutral, and the next poll says why.
     pub(crate) fn dead(why: &str) -> Link {
+        Link::silent(format!("{GONE}: {why}"))
+    }
+
+    /// As `dead`, with `said` as all the person reads.
+    pub(crate) fn silent(said: String) -> Link {
         let mut link = Link {
             to: None,
-            gone: format!("{GONE}: {why}"),
+            gone: said,
             from: channel().1,
             held: Outbox::default(),
             last_ask: 0,
@@ -148,15 +153,25 @@ impl Link {
     }
 
     /// Changes a setting; the settings after it, for a slider reads them back at each step.
-    /// None for a secret: the key store may ask the person first. This call does not wait
+    /// None for how klang signs in: the key store may ask the person first. This call does not wait
     /// for that; the next question does, for the service works in order. The settings come
     /// with a later poll.
     pub(crate) fn set_setting(&mut self, key: String, value: String) -> Option<Reply> {
-        let secret = wire::SECRETS.contains(&key.as_str());
+        let signs_in = wire::SIGN_INS.contains(&key.as_str());
         self.send(Command::SetSetting { key, value });
-        if secret {
+        if signs_in {
             return None;
         }
+        self.ask(Query::Settings)
+    }
+
+    /// Changes the sound of `device`; the settings after it, which show what holds.
+    pub(crate) fn set_sound(
+        &mut self,
+        device: Option<String>,
+        changes: Vec<(String, String)>,
+    ) -> Option<Reply> {
+        self.send(Command::SetSound { device, changes });
         self.ask(Query::Settings)
     }
 
@@ -220,7 +235,7 @@ impl Link {
             // The service started anew: what failed may be asked for again.
             ToWindow::Update(Update::Ready { .. }) => self.forget_failed(),
             // A reply nobody waits for any more; the greeting is read before the link is.
-            ToWindow::Reply { .. } | ToWindow::Welcome | ToWindow::Taken => return,
+            ToWindow::Reply { .. } | ToWindow::Welcome { .. } | ToWindow::Taken => return,
             _ => {}
         }
         self.held.push(message);

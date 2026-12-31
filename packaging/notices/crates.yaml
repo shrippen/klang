@@ -1,0 +1,18 @@
+# Crates that ship no licence text: the file here that holds it. All offer Apache-2.0.
+cxx-qt: texts/Apache-2.0
+cxx-qt-gen: texts/Apache-2.0
+cxx-qt-lib: texts/Apache-2.0
+cxx-qt-macro: texts/Apache-2.0
+dasp: texts/Apache-2.0
+dasp_envelope: texts/Apache-2.0
+dasp_frame: texts/Apache-2.0
+dasp_interpolate: texts/Apache-2.0
+dasp_peak: texts/Apache-2.0
+dasp_ring_buffer: texts/Apache-2.0
+dasp_rms: texts/Apache-2.0
+dasp_sample: texts/Apache-2.0
+dasp_signal: texts/Apache-2.0
+dasp_slice: texts/Apache-2.0
+dasp_window: texts/Apache-2.0
+profiling: texts/Apache-2.0
+spirv: texts/Apache-2.0

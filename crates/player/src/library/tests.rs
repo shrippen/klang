@@ -1,4 +1,10 @@
 use super::*;
+#[cfg(feature = "demo")]
+use std::os::unix::fs::OpenOptionsExt;
+#[cfg(feature = "demo")]
+use std::sync::Arc;
+#[cfg(feature = "demo")]
+use std::time::Duration;
 
 #[test]
 fn a_cover_id_cannot_leave_its_folder() {
@@ -183,12 +189,146 @@ fn a_waveform_is_kept_after_the_first_ask() {
     let first = library.waveform(&song).unwrap();
     library.forget(&song.id);
     let again = library.waveform(&song).unwrap();
-    let files = std::fs::read_dir(dir.path().join("waves")).unwrap().count();
+    let files = std::fs::read_dir(dir.path().join("waves-1"))
+        .unwrap()
+        .count();
 
     assert_eq!(first.len(), waveform::POINTS);
     assert!(first.iter().all(|p| (0.0..=1.0).contains(p)));
     assert_eq!(first, again, "from the kept file, the audio being gone");
     assert_eq!(files, 1);
+}
+
+/// One decoding keeps both waveforms: the fine one is there without the audio.
+#[cfg(feature = "demo")]
+#[test]
+fn a_waveform_keeps_the_fine_one_too() {
+    let world = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo/world.json"
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
+    let song = library.search("", 1).unwrap().songs.remove(0);
+
+    library.waveform(&song).unwrap();
+    library.forget(&song.id);
+    let fine = library.fine_wave(&song).unwrap().expect("a fine waveform");
+    let files = std::fs::read_dir(dir.path().join("bands-1"))
+        .unwrap()
+        .count();
+
+    let seconds = fine.low.len() as u32 / fine.rate;
+    assert!(seconds.abs_diff(song.duration_s) <= 1, "{seconds}");
+    assert_eq!(files, 1);
+}
+
+#[cfg(feature = "demo")]
+fn demo_library(dir: &Path) -> Library {
+    let world = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo/world.json"
+    ));
+    Library::demo(world, dir).unwrap()
+}
+
+/// How many fine waveforms are kept.
+#[cfg(feature = "demo")]
+fn fine_kept(dir: &Path) -> usize {
+    std::fs::read_dir(dir.join("bands-1")).unwrap().count()
+}
+
+/// `O_NONBLOCK` of Linux.
+#[cfg(feature = "demo")]
+const NONBLOCKING: i32 = 0o4000;
+
+/// Another song's decoding, however long it takes, holds up no other song's waveform.
+#[cfg(feature = "demo")]
+#[test]
+fn a_waveform_does_not_wait_for_another_songs() {
+    const SOON: Duration = Duration::from_secs(30);
+    let dir = tempfile::tempdir().unwrap();
+    let library = Arc::new(demo_library(dir.path()));
+    let mut songs = library.search("", 2).unwrap().songs;
+    let (stuck, other) = (songs.remove(0), songs.remove(0));
+    // Its file is a pipe without a writer: opening it to decode waits until one comes.
+    let (key, suffix) = file_name(&stuck.id, &stuck.suffix, library.note_fetch(&stuck.id));
+    let pipe = dir.path().join("audio").join(format!("{key}.{suffix}"));
+    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.unwrap().success());
+    // A reader that does not wait, so the cache can touch the file.
+    let _reader = std::fs::File::options()
+        .read(true)
+        .custom_flags(NONBLOCKING)
+        .open(&pipe)
+        .unwrap();
+
+    let first = library.clone();
+    let waits = std::thread::spawn(move || first.waveform(&stuck));
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!waits.is_finished(), "the first one is not held");
+    let (done, came) = std::sync::mpsc::channel();
+    let second = library.clone();
+    std::thread::spawn(move || done.send(second.waveform(&other).is_ok()));
+    let came = came.recv_timeout(SOON);
+    // A writer that comes and goes: the first one reads its end.
+    drop(std::fs::File::options().write(true).open(&pipe).unwrap());
+    let _ = waits.join();
+
+    assert_eq!(came, Ok(true), "it waited for the other song");
+}
+
+/// Who never opens the display that shows them fills no folder with them.
+#[cfg(feature = "demo")]
+#[test]
+fn fine_waveforms_are_kept_only_once_asked_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = demo_library(dir.path());
+    let song = library.search("", 1).unwrap().songs.remove(0);
+
+    library.waveform(&song).unwrap();
+    assert_eq!(fine_kept(dir.path()), 0);
+    library.fine_wave(&song).unwrap().expect("a fine waveform");
+    assert_eq!(fine_kept(dir.path()), 1);
+}
+
+/// Trimming takes the oldest: one shown again is not among them.
+#[cfg(feature = "demo")]
+#[test]
+fn a_fine_waveform_read_again_counts_as_used() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = demo_library(dir.path());
+    let song = library.search("", 1).unwrap().songs.remove(0);
+    library.fine_wave(&song).unwrap().expect("a fine waveform");
+    let kept = std::fs::read_dir(dir.path().join("bands-1")).unwrap();
+    let kept = kept.flatten().next().unwrap().path();
+    let long_ago = std::time::SystemTime::UNIX_EPOCH;
+    let file = std::fs::File::options().append(true).open(&kept).unwrap();
+    file.set_modified(long_ago).unwrap();
+
+    library.fine_wave(&song).unwrap().expect("a fine waveform");
+
+    let used = std::fs::metadata(&kept).unwrap().modified().unwrap();
+    assert!(used > long_ago);
+}
+
+#[cfg(feature = "demo")]
+#[test]
+fn the_oldest_fine_waveforms_make_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = demo_library(dir.path());
+    let song = library.search("", 1).unwrap().songs.remove(0);
+    // Sparse: over the limit on paper only.
+    let old = dir.path().join("bands-1").join("old.yaml");
+    let file = std::fs::File::create(&old).unwrap();
+    file.set_len(200 * 1024 * 1024).unwrap();
+    file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+
+    library.fine_wave(&song).unwrap().expect("a fine waveform");
+
+    assert!(!old.exists());
+    assert_eq!(fine_kept(dir.path()), 1);
 }
 
 /// The demo's made music has bars; the second ask is answered from disk alone.
@@ -206,7 +346,9 @@ fn a_grid_is_kept_after_the_first_ask() {
     let first = library.grid(&song).unwrap().expect("a grid");
     library.forget(&song.id);
     let again = library.grid(&song).unwrap();
-    let files = std::fs::read_dir(dir.path().join("grids")).unwrap().count();
+    let files = std::fs::read_dir(dir.path().join("grids-1"))
+        .unwrap()
+        .count();
 
     let bar = 240. / f64::from(song.bpm.unwrap());
     let bars = f64::from(song.duration_s) / bar;
@@ -221,4 +363,60 @@ fn a_grid_is_kept_after_the_first_ask() {
         "from the kept file, the audio being gone"
     );
     assert_eq!(files, 1);
+}
+
+/// What an analysis without a version left is of no use to this one.
+#[cfg(feature = "demo")]
+#[test]
+fn analyses_without_a_version_are_removed() {
+    let world = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo/world.json"
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    for old in ["waves", "grids"] {
+        std::fs::create_dir(dir.path().join(old)).unwrap();
+        std::fs::write(dir.path().join(old).join("s.yaml"), "- 0.1\n").unwrap();
+    }
+    let _library = Library::demo(world, dir.path()).unwrap();
+
+    for old in ["waves", "grids"] {
+        assert!(!dir.path().join(old).exists(), "{old}");
+    }
+}
+
+/// The kept station list carries its version in its name, as the analyses do.
+#[cfg(feature = "demo")]
+#[test]
+fn a_station_list_without_a_version_is_removed() {
+    let world = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo/world.json"
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    for old in ["radios.yaml", "radios.failed"] {
+        std::fs::write(dir.path().join(old), "[]").unwrap();
+    }
+    let _library = Library::demo(world, dir.path()).unwrap();
+
+    for old in ["radios.yaml", "radios.failed"] {
+        assert!(!dir.path().join(old).exists(), "{old}");
+    }
+}
+
+/// "On this day": one entry per span with something heard, the others left out.
+#[cfg(feature = "demo")]
+#[test]
+fn on_days_leaves_out_the_silent_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../demo/world.json");
+    let library = Library::demo(&world, dir.path()).unwrap();
+    let past = library.listens().unwrap();
+    let at = past.iter().find_map(|listen| listen.at).unwrap();
+
+    let silent = (at - 1_000_000_000, at - 999_999_000);
+    let days = library.on_days(&[silent, (at, at + 1)], 3).unwrap();
+
+    assert_eq!(days.len(), 1);
+    assert_eq!((days[0].from, days[0].albums.len()), (at, 1));
 }

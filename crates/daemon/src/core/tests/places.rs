@@ -1,5 +1,7 @@
 //! The list of the world's radios in the service, on the demo library.
 
+mod kept;
+
 use std::time::{Duration, Instant, SystemTime};
 
 use klang_player::{
@@ -18,7 +20,7 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const STATION: &str = "tram-nine";
 const HOST: &str = "radio.invalid";
 /// Where the demo keeps the list.
-const LIST_FILE: &str = "demo/radios.yaml";
+const LIST_FILE: &str = "demo/radios-1.yaml";
 
 fn core() -> (tempfile::TempDir, Core) {
     let dir = tempfile::tempdir().unwrap();
@@ -92,7 +94,8 @@ fn no_consent() -> Outcome {
 #[test]
 fn without_the_yes_every_ask_says_no_consent_and_no_trouble() {
     let (dir, mut core) = core();
-    let asks: [Ask; 3] = [
+    let asks: [Ask; 4] = [
+        |core| core.find_places("tram"),
         |core| core.load_places(),
         |core| core.load_place("x"),
         |core| core.tune_station(STATION),
@@ -281,6 +284,7 @@ fn one_station() -> RadioDirectory {
         stations: vec![0],
     });
     directory.stations.push(RadioStation {
+        also: Vec::new(),
         id: "u".into(),
         name: "U".into(),
         url: "http://radio.invalid/u".into(),
@@ -312,6 +316,42 @@ fn the_kinds_are_places_place_and_tune() {
         });
         assert_eq!(of, Some(kind));
     }
+}
+
+fn found(core: &mut Core, text: &str) -> (Outcome, Option<Value>) {
+    let id = core.find_places(text);
+    let (updates, outcome) = ended(core, id);
+    let property = Property::Page(Page::PlaceHits);
+    let json = updates.iter().find_map(|update| value_of(update, property));
+    (
+        outcome,
+        json.map(|json| serde_json::from_str(json).unwrap()),
+    )
+}
+
+#[test]
+fn a_search_brings_places_by_id_and_stations_without_addresses() {
+    let (_dir, mut core) = consenting();
+    let (_, list) = places(&mut core);
+
+    let (outcome, hits) = found(&mut core, "tram");
+    let hits = hits.unwrap();
+    assert_eq!(outcome, Outcome::Ok);
+    assert_eq!(hits["text"], "tram");
+    let station = &hits["stations"][0];
+    assert_eq!(station["id"], STATION);
+    let known = list.as_array().unwrap().iter().map(|place| &place["id"]);
+    assert!(known.into_iter().any(|id| *id == station["placeId"]));
+    assert!(!hits.to_string().contains(HOST), "{hits}");
+
+    let town = list[0]["name"].as_str().unwrap().to_string();
+    let hits = found(&mut core, &town).1.unwrap();
+    let first = hits["places"].as_array().unwrap();
+    assert!(first.contains(&list[0]["id"]), "{town}: {hits}");
+
+    let (outcome, hits) = found(&mut core, "zzzz-nothing");
+    assert_eq!(outcome, Outcome::Empty);
+    assert_eq!(hits.unwrap()["stations"], Value::Array(Vec::new()));
 }
 
 /// Long enough for a load of the demo to lie there, not yet taken.

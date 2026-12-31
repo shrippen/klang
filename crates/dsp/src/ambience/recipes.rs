@@ -54,6 +54,7 @@ const SCENES: &[(&str, Scene)] = &[
     ("linie", rooms::LINIE),
     ("block", rooms::BLOCK),
     ("theke", rooms::THEKE),
+    ("globus", machines::GLOBUS),
 ];
 
 const IDS: [&str; SCENES.len()] = {

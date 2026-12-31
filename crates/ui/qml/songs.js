@@ -1,6 +1,15 @@
 .pragma library
 
-// Finding a song in a list: by its id, or by how near it is.
+// Finding a song in a list: by its id, or by how near it is. And what a tap on one plays.
+
+// A tap on the song at `at` of `songs`: the list from there, or, with the setting
+// `tap-plays-one`, only that song. Either way alike songs follow.
+function tap(app, songs, at) {
+    var one = JSON.parse(app.settings)["tap-plays-one"] === true
+    var played = one ? [songs[at]] : songs
+    var ids = played.map(function (song) { return song.id })
+    app.playFrom(JSON.stringify(ids), one ? 0 : at, "next", "welcome")
+}
 
 // The song `id` of `list`, or null.
 function byId(list, id) {

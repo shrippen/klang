@@ -29,7 +29,7 @@ class MilkdropItem : public VulkanItem
     Q_PROPERTY(bool damped MEMBER m_damped NOTIFY changed)
     // Grows when presets arrive: the folder is looked through anew.
     Q_PROPERTY(int stocked MEMBER m_stocked NOTIFY changed)
-    // A JSON list of preset paths.
+    // A JSON list of preset fingerprints.
     Q_PROPERTY(QString favorites MEMBER m_favorites NOTIFY changed)
     Q_PROPERTY(bool onlyFavorites MEMBER m_onlyFavorites NOTIFY changed)
     // The preset another window chose: this one shows it and chooses nothing; "" none.
@@ -45,6 +45,10 @@ class MilkdropItem : public VulkanItem
     // The path and name of the preset shown.
     Q_PROPERTY(QString preset READ preset NOTIFY stateChanged)
     Q_PROPERTY(QString presetName READ presetName NOTIFY stateChanged)
+    // Of the preset shown: the name of its content, what a favorite is kept by.
+    Q_PROPERTY(QString fingerprint READ fingerprint NOTIFY stateChanged)
+    // Only favorites are wanted and the folder holds none: all of it plays.
+    Q_PROPERTY(bool noFavorite READ noFavorite NOTIFY stateChanged)
     // Paused on a black picture.
     Q_PROPERTY(bool dark READ dark NOTIFY stateChanged)
     // Pictures are being drawn: the samples are wanted.
@@ -63,6 +67,8 @@ public:
     bool cut() const { return m_cut; }
     QString preset() const { return m_preset; }
     QString presetName() const;
+    QString fingerprint() const { return m_fingerprint; }
+    bool noFavorite() const { return m_noFavorite; }
     bool dark() const { return m_dark; }
     QString missing() const { return m_missing; }
     bool drawing() const { return m_drawing; }
@@ -91,10 +97,11 @@ private:
     static QList<MilkdropItem *> &items();
 
     Dancer *m_dancer;
-    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_follow, m_title, m_preset, m_missing;
+    QString m_folder, m_song, m_grid, m_samples, m_favorites, m_follow, m_title, m_preset, m_missing, m_fingerprint;
     qreal m_position = 0, m_energy = -1;
     bool m_live = false, m_held = false, m_damped = false, m_onlyFavorites = false, m_mute = false;
-    bool m_dark = false, m_cut = false, m_drawing = false, m_presented = false;
+    bool m_dark = false, m_cut = false, m_drawing = false, m_presented = false,
+         m_noFavorite = false;
     int m_presets = 0, m_stocked = 0;
     Status m_status = Resting;
     QMetaObject::Connection m_swap;

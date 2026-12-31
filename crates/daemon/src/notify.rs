@@ -17,6 +17,8 @@ const SERVICE: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 /// How long the notice stays, in milliseconds.
 const EXPIRE_MS: i32 = 5000;
+/// What a server that reads markup in the body names among its capabilities.
+const MARKUP: &str = "body-markup";
 
 /// What a message is about: of the songs' notices only one stays, none in the history; one
 /// about klang itself is left alone.
@@ -79,12 +81,23 @@ pub(crate) fn text(title: &str, artist: &str, album: &str) -> (String, String) {
     (title.to_string(), parts.join(" · "))
 }
 
+/// `body` for a server that reads markup: a name with `<b>` shows as it is.
+fn escaped(body: &str) -> String {
+    let body = body.replace('&', "&amp;");
+    body.replace('<', "&lt;").replace('>', "&gt;")
+}
+
 async fn serve(bus: Connection, told: async_channel::Receiver<Message>) -> zbus::Result<()> {
     let server = Proxy::new(&bus, SERVICE, PATH, SERVICE).await?;
     // The last song's notice, closed before the next: Plasma updates a replaced one that
     // has expired silently, with no popup and the old picture.
     let mut last_song = None;
-    while let Ok(message) = told.recv().await {
+    while let Ok(mut message) = told.recv().await {
+        // Asked each time: another server may have taken over. No answer counts as yes:
+        // `&amp;` is ugly, a foreign picture is worse.
+        if reads_markup(&server).await {
+            message.body = escaped(&message.body);
+        }
         let about = message.about;
         if about == About::Song
             && let Some(id) = last_song.take()
@@ -98,6 +111,11 @@ async fn serve(bus: Connection, told: async_channel::Receiver<Message>) -> zbus:
         }
     }
     Ok(())
+}
+
+async fn reads_markup(server: &Proxy<'_>) -> bool {
+    let able: zbus::Result<Vec<String>> = server.call("GetCapabilities", &()).await;
+    able.map_or(true, |able| able.iter().any(|one| one == MARKUP))
 }
 
 async fn close(server: &Proxy<'_>, id: u32) {
@@ -114,6 +132,7 @@ async fn notify(server: &Proxy<'_>, message: Message) -> zbus::Result<u32> {
         .map_or(String::new(), |path| path.to_string_lossy().into_owned());
     let actions: Vec<&str> = Vec::new();
     let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+    hints.insert("desktop-entry", Variant::from(crate::DESKTOP_ENTRY));
     if message.about == About::Song {
         hints.insert("transient", Variant::from(true));
     }
@@ -158,6 +177,8 @@ mod tests {
     struct Server {
         calls: Arc<Mutex<Vec<Call>>>,
         last: Arc<Mutex<u32>>,
+        bodies: Arc<Mutex<Vec<String>>>,
+        able: Vec<String>,
     }
 
     #[interface(name = "org.freedesktop.Notifications")]
@@ -169,17 +190,22 @@ mod tests {
             replaces: u32,
             _icon: String,
             _summary: String,
-            _body: String,
+            body: String,
             _actions: Vec<String>,
             hints: HashMap<String, OwnedVariant>,
             _expire: i32,
         ) -> u32 {
+            self.bodies.lock().unwrap().push(body);
             let transient = hints.get("transient") == Some(&OwnedVariant::from(true));
             let call = Call::Notify(replaces, transient);
             self.calls.lock().unwrap().push(call);
             let mut last = self.last.lock().unwrap();
             *last += 1;
             *last
+        }
+
+        fn get_capabilities(&self) -> Vec<String> {
+            self.able.clone()
         }
 
         /// Fails, as for a notice that is gone already.
@@ -192,6 +218,11 @@ mod tests {
     /// What the server hears of these messages, over a pair of sockets instead of the bus.
     fn calls(messages: Vec<Message>) -> Vec<Call> {
         let server = Server::default();
+        hear(&server, messages);
+        std::mem::take(&mut server.calls.lock().unwrap())
+    }
+
+    fn hear(server: &Server, messages: Vec<Message>) {
         let (ours, theirs) = UnixStream::pair().unwrap();
         let fake = server.clone();
         let far = std::thread::spawn(move || {
@@ -211,7 +242,6 @@ mod tests {
         }
         drop(send);
         zbus::block_on(serve(bus, told)).unwrap();
-        std::mem::take(&mut server.calls.lock().unwrap())
     }
 
     fn message(about: About, title: &str) -> Message {
@@ -242,6 +272,23 @@ mod tests {
             Call::Notify(0, true),
         ];
         assert_eq!(asked, wanted);
+    }
+
+    #[test]
+    fn a_name_is_never_read_as_markup() {
+        for (able, shown) in [
+            (MARKUP, "&lt;b&gt;A &amp; B&lt;/b&gt;"),
+            ("body", "<b>A & B</b>"),
+        ] {
+            let server = Server {
+                able: vec![able.into()],
+                ..Server::default()
+            };
+            let mut song = message(About::Song, "a");
+            song.body = "<b>A & B</b>".into();
+            hear(&server, vec![song]);
+            assert_eq!(*server.bodies.lock().unwrap(), [shown]);
+        }
     }
 
     #[test]

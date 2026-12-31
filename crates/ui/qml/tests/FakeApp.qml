@@ -17,6 +17,8 @@ QtObject {
     property string queue: '{"playing":null,"waits":null,"entries":[]}'
     property string begun: "[]"
     property string settings: "{}"
+    // "" is Qt's own place.
+    property url memoryFile
     property string shelf: "[]"
     property string catalog: "[]"
     property string history: "[]"
@@ -29,6 +31,7 @@ QtObject {
     property string artist: '{"albums":[],"similar":[],"top":[]}'
     property string playlists: "[]"
     property string playlist: '{"songs":[]}'
+    property string suggestions: '{"id":"","songs":[]}'
     property string rules: "{}"
     property string picks: "[]"
     property string lately: '{"heard":[],"added":[]}'
@@ -36,13 +39,18 @@ QtObject {
     property string laterIds: "[]"
     property string unheard: "[]"
     property string heard: '{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}'
+    property string onDay: "[]"
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'
+    property string waveFine: '{"id":"","rate":0,"low":"","mid":"","high":""}'
     property string grid: '{"id":"","bpm":0,"bars":[],"loudness":[]}'
     property string albumNotes: '{"id":"","notes":""}'
     property string stations: "[]"
     property string radios: "[]"
     property string places: "[]"
+    property string placeHits: '{"text":"","places":[],"stations":[]}'
+    property string headphones: '{"text":"","hits":[]}'
+    property string kept: "[]"
     property string place: '{"id":"","stations":[]}'
     property string marks: "{}"
     property string spectrum: "[]"
@@ -59,11 +67,15 @@ QtObject {
     signal quitAsked()
 
     // test-only begin
+    // What the next profile file read says.
+    property var profile: ({ error: "read" })
     // Ids of songs a page does not know, put in front of every nearest-song answer: the
     // player's catalog may hold songs a page left out.
     property var foreign: []
     // Every command the mode sent: {kind, args}.
     property var calls: []
+    // What the service does of a `setSound` before it answers: (device, changes).
+    property var serve: null
     // The id each kind of load was last given.
     property var pending: ({})
     property int lastId: 0
@@ -96,7 +108,7 @@ QtObject {
         return hz.map(function (f) {
             return (eq.enabled ? eq.bands : []).reduce(function (db, b) {
                 var octaves = Math.log(f / b.hz) / Math.LN2
-                return db + b.gain_db / (1 + Math.pow(octaves * b.q * 2, 2))
+                return db + b["gain-db"] / (1 + Math.pow(octaves * b.q * 2, 2))
             }, 0)
         })
     }
@@ -117,12 +129,17 @@ QtObject {
     function loadAlbumNotes(id) { return begin("albumNotes", [id]) }
     function loadHistory() { return begin("history", []) }
     function loadHeard(from, to, named) { return begin("heard", [from, to, named]) }
+    function loadOnDay(spans, named) { return begin("onDay", [spans, named]) }
     function describe(text, n) { return begin("describe", [text, n]) }
 
     function find(text, n) { return begin("find", [text, n]) }
     function loadAlbums(order, n, offset) { return begin("albums", [order, n, offset]) }
     function loadGenres() { return begin("genres", []) }
     function loadOutputs() { return begin("outputs", []) }
+    function eqFile(path) {
+        record("eqFile", [path])
+        return JSON.stringify(profile)
+    }
     function eqCurve(eq, hz) { return JSON.stringify(fakeCurve(JSON.parse(eq), JSON.parse(hz))) }
     function loadArtist(id) { return begin("artist", [id]) }
     function loadWay(fromWhat, from, toWhat, to, count) { return begin("way", [fromWhat, from, toWhat, to, count]) }
@@ -130,17 +147,27 @@ QtObject {
     function loadUnheard(n) { return begin("unheard", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }
     function loadWave(id) { return begin("wave", [id]) }
+    function loadWaveFine(id) { return begin("waveFine", [id]) }
     function loadGrid(id) { return begin("grid", [id]) }
     function loadStations() { return begin("stations", []) }
     function tune(id) { return begin("tune", [id]) }
     function loadRadios() { return begin("radios", []) }
     function tuneLive(id) { return begin("tuneLive", [id]) }
     function loadPlaces() { return begin("places", []) }
+    function findPlaces(text) { return begin("findPlaces", [text]) }
     function loadPlace(id) { return begin("place", [id]) }
     function tuneStation(id) { return begin("tuneStation", [id]) }
+    function findHeadphones(text) { return begin("findHeadphones", [text]) }
+    function loadKept() { return begin("kept", []) }
+    function keepStation(id) { record("keepStation", [id]) }
+    function dropStation(id) { record("dropStation", [id]) }
+    function orderRadios(ids) { record("orderRadios", [ids]) }
+    function orderKept(ids) { record("orderKept", [ids]) }
     function leaveLive() { record("leaveLive", []) }
     function loadPlaylists() { return begin("playlists", []) }
     function loadPlaylist(id) { return begin("playlist", [id]) }
+    function smoothPlaylist(id) { return begin("smooth", [id]) }
+    function loadSuggestions(id) { return begin("suggestions", [id]) }
     function loadRules(id) { return begin("rules", [id]) }
     function saveRules(id, name, rules) { begin("toPlaylist", [id, name, rules]); record("saveRules", [id, name, rules]); return lastId }
     function addToPlaylist(id, ids) { begin("toPlaylist", [id, ids]); record("addToPlaylist", [id, ids]); return lastId }
@@ -214,6 +241,12 @@ QtObject {
     function stop() { record("stop", []) }
     function reopenOutput() { record("reopenOutput", []) }
     function setSetting(key, value) { record("setSetting", [key, value]) }
+    function setSound(device, changes) {
+        record("setSound", [device, changes])
+        if (serve) {
+            serve(device, changes)
+        }
+    }
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function start() { record("start", []) }
     function reconnect() { record("reconnect", []) }

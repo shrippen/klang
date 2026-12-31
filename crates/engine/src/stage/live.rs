@@ -8,12 +8,16 @@
 
 use klang_dsp::{DeckFilter, DeckState, Place, Strip, StripFilter, db};
 
+use crate::Signal;
 use crate::deck::{Deck, Opener};
 use crate::scene::{Ending, Ramp, Side, Source};
 use crate::spatial::{Spatial, Spot};
 
 use super::retune::Held;
 use super::{CORRECT_S, glide, rescaled};
+
+/// A level this close to its target, relative to it, is there (0.0001 dB).
+const UNHEARD: f32 = 1e-5;
 
 /// Below this level, curves included, a source cannot be heard: it gives up its deck.
 const AUDIBLE: f32 = 1e-3;
@@ -313,6 +317,24 @@ impl Live {
         self.now * self.curve(clock, rate).map_or(1.0, |state| state.volume)
     }
 
+    /// What becomes of its file on the way into the mix, at frame `clock`; none while
+    /// virtual or its format is unknown.
+    pub(super) fn signal(&self, clock: u64, rate: u32) -> Option<Signal> {
+        let deck = self.deck.as_ref().filter(|_| !self.catching_up)?;
+        let ramped = self.running(clock, rate).next().is_some();
+        Some(Signal {
+            file: deck.format()?,
+            rate: deck.rate(),
+            between: deck.between(),
+            level: self.heard(clock, rate),
+            correction: self.correction,
+            joined: ramped || self.strip.is_some() || self.source.place != Place::Flat,
+            room: false,
+            stretched: false,
+            limited: false,
+        })
+    }
+
     /// How loud it sounds now: the signal after its strip, gain and curve, scaled by the
     /// fall-off of its place (flat: 1). 0 while it has no deck.
     pub(super) fn loudness(&self) -> f32 {
@@ -416,9 +438,18 @@ impl Live {
     fn level(&mut self, gain: f32, correct: f32, stereo: &mut [f32]) {
         let target = self.target();
         let correction = db(self.source.track.gain_db);
+        // Both arrived, the common case: one factor for the block.
+        if self.now == target && self.correction == correction {
+            let level = target * correction * gain;
+            for sample in stereo.iter_mut() {
+                *sample *= level;
+            }
+            return;
+        }
+
         for frame in stereo.as_chunks_mut::<2>().0 {
-            self.now += (target - self.now) * self.glide;
-            self.correction += (correction - self.correction) * correct;
+            self.now = toward(self.now, target, self.glide);
+            self.correction = toward(self.correction, correction, correct);
             let level = self.now * self.correction * gain;
             frame[0] *= level;
             frame[1] *= level;
@@ -494,6 +525,27 @@ impl Live {
         }
         let keep = (1.0 - self.glide).powi(frames as i32);
         self.now = self.target() + (self.now - self.target()) * keep;
+    }
+}
+
+/// `now` one frame nearer `target`, closing `share` of the gap; there once the rest cannot
+/// be heard. Where `f32` rounds the step away (a slow glide would stall 0.01 dB short), it
+/// moves by the smallest step there is.
+fn toward(now: f32, target: f32, share: f32) -> f32 {
+    let scale = match target == 0.0 {
+        true => 1.0,
+        false => target.abs(),
+    };
+    let mut next = now + (target - now) * share;
+    if next == now && now < target {
+        next = now.next_up();
+    } else if next == now && now > target {
+        next = now.next_down();
+    }
+
+    match (target - next).abs() <= UNHEARD * scale {
+        true => target,
+        false => next,
     }
 }
 

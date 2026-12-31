@@ -23,6 +23,8 @@ Item {
     property bool dimmed: false
     /** A handle is held by the pointer. */
     property bool dragging: false
+    /** What was held or repeating moves nothing until pressed anew: see `stop`. */
+    property bool stopped: false
 
     signal picked(int index)
     /** A band with new values, `at` its index. */
@@ -54,13 +56,36 @@ Item {
         switch (event.key) {
         case Qt.Key_Left: next.hz = band.hz / leap; break
         case Qt.Key_Right: next.hz = band.hz * leap; break
-        case Qt.Key_Up: next.gain_db = band.gain_db + rise; break
-        case Qt.Key_Down: next.gain_db = band.gain_db - rise; break
+        case Qt.Key_Up: next["gain-db"] = band["gain-db"] + rise; break
+        case Qt.Key_Down: next["gain-db"] = band["gain-db"] - rise; break
         case Qt.Key_Plus: next.q = band.q * Eq.Q_STEP; break
         case Qt.Key_Minus: next.q = band.q / Eq.Q_STEP; break
         default: return null
         }
         return Eq.tidy(next)
+    }
+
+    /** The bands became others: the drag and a held key end here. */
+    function stop() {
+        stopped = true
+        dragging = false
+    }
+
+    /** A key pressed on the handle of band `index`; true if it was one of the graph's. */
+    function key(index, event) {
+        if (stopped && event.isAutoRepeat) {
+            return true
+        }
+        stopped = false
+        if (event.key === Qt.Key_Delete) {
+            graph.removed(index)
+            return true
+        }
+        var next = graph.keyed(graph.bands[index], event)
+        if (next) {
+            graph.moved(index, next)
+        }
+        return !!next
     }
 
     implicitHeight: KanteStyle.unit(240)
@@ -86,6 +111,7 @@ Item {
                 color: modelData === 0 ? KanteStyle.frameColor : KanteStyle.ruleColor
             }
             Text {
+                textFormat: Text.PlainText
                 x: graph.padLeft - width - KanteStyle.unit(6)
                 y: graph.yOf(modelData) - height / 2
                 text: (modelData > 0 ? "+" : "") + modelData
@@ -106,6 +132,7 @@ Item {
                 color: KanteStyle.ruleColor
             }
             Text {
+                textFormat: Text.PlainText
                 x: Math.min(graph.width - width, graph.xOf(modelData) - width / 2)
                 y: graph.handle / 2 + graph.plotH + KanteStyle.unit(6)
                 text: graph.axisText(modelData)
@@ -115,6 +142,7 @@ Item {
         }
     }
     Text {
+        textFormat: Text.PlainText
         objectName: "hzTitle"
         x: graph.padLeft + (graph.plotW - width) / 2
         y: graph.height - height
@@ -123,6 +151,7 @@ Item {
         font: KanteStyle.smallFont
     }
     Text {
+        textFormat: Text.PlainText
         objectName: "dbTitle"
         x: -width / 2 + height / 2
         y: graph.handle / 2 + (graph.plotH - height) / 2
@@ -153,7 +182,7 @@ Item {
         delegate: Rectangle {
             id: dot
             required property int index
-            readonly property var band: graph.bands[index] || ({ kind: "peak", hz: Eq.MIN_HZ, gain_db: 0, q: 1 })
+            readonly property var band: graph.bands[index] || ({ kind: "peak", hz: Eq.MIN_HZ, "gain-db": 0, q: 1 })
             readonly property bool chosen: graph.selected === index
             readonly property string words: Lang.t("Band ", "Band ") + (index + 1) + ": " + Eq.said(band, Lang.de)
 
@@ -161,7 +190,7 @@ Item {
             width: graph.handle
             height: graph.handle
             x: graph.xOf(band.hz) - width / 2
-            y: graph.yOf(Eq.hasGain(band.kind) ? band.gain_db : 0) - height / 2
+            y: graph.yOf(Eq.hasGain(band.kind) ? band["gain-db"] : 0) - height / 2
             z: chosen ? 2 : 1
             color: chosen ? KanteStyle.focusColor : KanteStyle.cardColor
             border.width: activeFocus ? 3 : 2
@@ -173,18 +202,7 @@ Item {
             Accessible.description: words
             onActiveFocusChanged: if (activeFocus) graph.picked(index)
 
-            Keys.onPressed: function (event) {
-                if (event.key === Qt.Key_Delete) {
-                    graph.removed(dot.index)
-                    event.accepted = true
-                    return
-                }
-                var next = graph.keyed(dot.band, event)
-                if (next) {
-                    graph.moved(dot.index, next)
-                    event.accepted = true
-                }
-            }
+            Keys.onPressed: function (event) { event.accepted = graph.key(dot.index, event) }
 
             KanteHoverTip { text: dot.words }
 
@@ -194,15 +212,19 @@ Item {
                 anchors.margins: -KanteStyle.unit(6)
                 preventStealing: true
                 onPressed: {
+                    graph.stopped = false
                     dot.forceActiveFocus()
                     graph.picked(dot.index)
                 }
                 onPositionChanged: function (mouse) {
+                    if (graph.stopped) {
+                        return
+                    }
                     var at = mapToItem(graph, mouse.x, mouse.y)
                     var next = Eq.tidy(dot.band)
                     next.hz = graph.hzOf(at.x)
                     if (Eq.hasGain(next.kind)) {
-                        next.gain_db = graph.dbOf(at.y)
+                        next["gain-db"] = graph.dbOf(at.y)
                     }
                     graph.dragging = true
                     graph.moved(dot.index, Eq.tidy(next))

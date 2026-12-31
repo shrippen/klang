@@ -1,5 +1,6 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
+import Kante
 import "lang.js" as Lang
 import "radio.js" as Radio
 
@@ -16,8 +17,9 @@ Kirigami.InlineMessage {
 
     objectName: "radioNotice"
     type: Kirigami.MessageType.Information
-    text: air ? Lang.t("Internetradio: %1. Einen Song aus deiner Bibliothek gibt es gerade nicht.",
-                       "Internet radio: %1. There is no song of your library right now.").arg(air.name) : ""
+    // Kirigami guesses the format.
+    text: KanteStyle.tipText(air ? Lang.t("Internetradio: %1. Einen Song aus deiner Bibliothek gibt es gerade nicht.",
+                                          "Internet radio: %1. There is no song of your library right now.").arg(air.name) : "")
     showCloseButton: true
 
     // How long it stands until it counts as read.
