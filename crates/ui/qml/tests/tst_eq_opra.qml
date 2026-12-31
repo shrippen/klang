@@ -78,6 +78,9 @@ Item {
             child(t, "profile-0-" + (i || 0)).clicked()
         }
 
+        // Also after a test that failed.
+        function cleanup() { KanteStyle.kind = KanteStyle.Kind.System }
+
         function test_nothing_is_asked_without_the_yes() {
             var t = make()
             open(t)
@@ -108,10 +111,8 @@ Item {
             verify(child(t, "opraCredit").text.indexOf("CC BY-SA 4.0") >= 0)
         }
 
-        /** Found, the load state leaves no gap over the headphones. */
         // Kante's own headings: letters apart by a share of the size, which must be given.
         function test_the_name_of_the_headphones_is_one_word_after_another() {
-            var before = KanteStyle.kind
             KanteStyle.kind = KanteStyle.Kind.Kante
             var t = make({ opra: true })
             open(t)
@@ -119,13 +120,13 @@ Item {
             tryVerify(function () { return findChild(t.page, "hit-0") })
             var name = child(t, "hit-0")
             var apart = name.font.letterSpacing, size = name.font.pointSize, wide = name.contentWidth
-            KanteStyle.kind = before
 
             verify(size > Kirigami.Theme.defaultFont.pointSize, "size " + size)
             verify(apart >= 0 && apart < size / 4, "apart " + apart)
             verify(wide < name.text.length * size * 2, "width " + wide)
         }
 
+        /** Found, the load state leaves no gap over the headphones. */
         function test_the_hits_follow_the_field_without_a_gap() {
             var t = make()
             open(t)
