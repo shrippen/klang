@@ -378,14 +378,24 @@ mod tests {
             bend.play(&mut deck, &mut out, |_| (1.0, want));
         }
         bend.join();
-        bend.play(&mut deck, &mut out, |_| (1.0, Some(Want {
-            tempo: 0.95,
-            pitch: NORMAL,
-        })));
-        bend.play(&mut deck, &mut out, |_| (1.0, Some(Want {
-            tempo: 0.95,
-            pitch: NORMAL,
-        })));
+        bend.play(&mut deck, &mut out, |_| {
+            (
+                1.0,
+                Some(Want {
+                    tempo: 0.95,
+                    pitch: NORMAL,
+                }),
+            )
+        });
+        bend.play(&mut deck, &mut out, |_| {
+            (
+                1.0,
+                Some(Want {
+                    tempo: 0.95,
+                    pitch: NORMAL,
+                }),
+            )
+        });
         let made = allocations() - before;
 
         assert_eq!(made, 0, "playing allocated {made} times");

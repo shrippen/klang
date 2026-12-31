@@ -69,8 +69,7 @@ pub fn plan_from(
     let a: Vec<f64> = tail.downbeats.iter().map(|&at| heard_at(at)).collect();
     let b = grid::steady(head_b);
     let b = b.get(..a.len()).ok_or(Refusal::NoFit)?;
-    let (mut plan, speed) =
-        plan::onto(&a, b, tail.downbeats[0], style).ok_or(Refusal::NoFit)?;
+    let (mut plan, speed) = plan::onto(&a, b, tail.downbeats[0], style).ok_or(Refusal::NoFit)?;
     // The key around the middle of the mix.
     let playing = song.key_at(tail.downbeats[1]).map(|key| key.raised(moved));
     plan.pitch = crate::pitch(playing, head_b.key, plan.length);
@@ -134,8 +133,10 @@ mod tests {
     /// A itself still gliding, 5 % fast: B comes in at what is heard.
     #[test]
     fn b_comes_in_at_the_tempo_a_is_heard_at() {
-        let (plan, back) =
-            plan_from(&song(40), 10.3, &head(), &Style::default(), 0, |at| at / 1.05).expect("a plan");
+        let (plan, back) = plan_from(&song(40), 10.3, &head(), &Style::default(), 0, |at| {
+            at / 1.05
+        })
+        .expect("a plan");
 
         assert!((back.expect("a way back").from - 1.05).abs() < 1e-5);
         assert!((plan.length - 2. * BAR_S / 1.05).abs() < 1e-9);
@@ -158,8 +159,7 @@ mod tests {
         let (plan, _) =
             plan_from(song, from_s, &head, &style, lead_moved, |at| at).expect("a plan");
         assert!(plan.incoming.speed.iter().all(|&speed| speed == 1.));
-        plan.pitch
-            .map(|way| (12. * way.from.log2()).round() as i8)
+        plan.pitch.map(|way| (12. * way.from.log2()).round() as i8)
     }
 
     /// B major against C major where the mix falls: up one. Against what sounds there: a

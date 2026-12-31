@@ -281,7 +281,11 @@ fn a_plan_at_normal_tempo_is_the_music_bit_for_bit() {
 }
 
 /// Renders block by block, `what` seeing the seconds heard after each.
-pub(super) fn block_by_block(engine: &Engine, seconds: f64, mut what: impl FnMut(&Engine, f64)) -> Vec<f32> {
+pub(super) fn block_by_block(
+    engine: &Engine,
+    seconds: f64,
+    mut what: impl FnMut(&Engine, f64),
+) -> Vec<f32> {
     let mut out = Vec::new();
     while out.len() / 2 < frames(seconds) {
         out.extend(engine.render(BLOCK).expect("offline"));

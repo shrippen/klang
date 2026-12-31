@@ -666,13 +666,7 @@ struct Ways {
 }
 
 /// The song seconds heard in a second at frame `clock`: the curves' speeds and the way back's.
-fn speed_at(
-    ramps: &[Ramp],
-    runs: &[Run],
-    ways: Option<Ways>,
-    clock: u64,
-    rate: u32,
-) -> f64 {
+fn speed_at(ramps: &[Ramp], runs: &[Run], ways: Option<Ways>, clock: u64, rate: u32) -> f64 {
     let curve = curve_at(ramps, runs, clock, rate);
     let curves = curve.map_or(1.0, |state| f64::from(state.speed));
     let back = ways.and_then(|ways| Some(ways.tempo?.speed(since(ways.began, clock, rate))));

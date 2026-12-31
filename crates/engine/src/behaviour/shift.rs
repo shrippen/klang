@@ -65,22 +65,39 @@ fn heard_at(b: f64, all: f64) -> f64 {
 fn a_moved_song_is_heard_moved_then_at_its_own_pitch() {
     let dir = tempfile::tempdir().unwrap();
     // Up and down; with its own tempo bent by the plan and everything by the control.
-    for (by, tempo, all) in [(1.0, 1.0, 1.0), (-1.0, 1.0, 1.0), (1.0, 1.06, 1.0), (-1.0, 0.94, 1.25)] {
+    for (by, tempo, all) in [
+        (1.0, 1.0, 1.0),
+        (-1.0, 1.0, 1.0),
+        (1.0, 1.06, 1.0),
+        (-1.0, 0.94, 1.25),
+    ] {
         let engine = shifted(dir.path(), by, tempo, all);
 
         let out = render(&engine, heard_at(10.0, all));
 
         let back = moved(by);
-        for (b, what) in [(1.0, "in the mix"), (BEGIN_S + LENGTH_S / 2.0, "on the way")] {
+        for (b, what) in [
+            (1.0, "in the mix"),
+            (BEGIN_S + LENGTH_S / 2.0, "on the way"),
+        ] {
             let by = 12.0 * back.speed(b).log2();
             let cents = off(&out, by, heard_at(b, all));
-            assert!(cents.abs() < 2.0 * CENTS, "{by}, {tempo}, {all}, {what}: {cents} cents off {by}");
+            assert!(
+                cents.abs() < 2.0 * CENTS,
+                "{by}, {tempo}, {all}, {what}: {cents} cents off {by}"
+            );
         }
         let cents = off(&out, 0.0, heard_at(8.5, all));
-        assert!(cents.abs() < CENTS, "{by}, {tempo}, {all}, after: {cents} cents off");
+        assert!(
+            cents.abs() < CENTS,
+            "{by}, {tempo}, {all}, after: {cents} cents off"
+        );
         // Only the tempo control still holds a stretcher.
         if all == 1.0 {
-            assert!(!engine.status().signal.expect("a signal").stretched, "{by}, {tempo}");
+            assert!(
+                !engine.status().signal.expect("a signal").stretched,
+                "{by}, {tempo}"
+            );
         }
     }
 }
@@ -113,12 +130,20 @@ fn commands_on_the_way_leave_the_pitch_on_its_way() {
     engine.move_to(OTHER);
     engine.move_to(RATE);
     let held = render(&engine, 1.0);
-    assert!(off(&held, 1.0, 0.6).abs() < 2.0 * CENTS, "{} cents", off(&held, 1.0, 0.6));
+    assert!(
+        off(&held, 1.0, 0.6).abs() < 2.0 * CENTS,
+        "{} cents",
+        off(&held, 1.0, 0.6)
+    );
 
     engine.seek(10.0);
     let sought = render(&engine, 1.0);
 
-    assert!(off(&sought, 0.0, 0.6).abs() < CENTS, "{} cents", off(&sought, 0.0, 0.6));
+    assert!(
+        off(&sought, 0.0, 0.6).abs() < CENTS,
+        "{} cents",
+        off(&sought, 0.0, 0.6)
+    );
     assert!(!engine.status().signal.expect("a signal").stretched);
 }
 

@@ -51,6 +51,7 @@ pub struct SongBeats {
     /// RMS in dBFS of each bar, one per downbeat.
     pub loudness_db: Vec<f32>,
     /// The key of each stretch of the song, one every few seconds from its start.
+    #[serde(default)]
     pub keys: Vec<Option<Key>>,
 }
 
@@ -176,7 +177,12 @@ mod tests {
     /// A song that changes its key half way: each place has its own.
     #[test]
     fn the_key_is_that_of_the_place() {
-        const C: [[u8; 4]; 4] = [[48, 60, 64, 67], [53, 65, 69, 72], [55, 67, 71, 74], [48, 60, 64, 67]];
+        const C: [[u8; 4]; 4] = [
+            [48, 60, 64, 67],
+            [53, 65, 69, 72],
+            [55, 67, 71, 74],
+            [48, 60, 64, 67],
+        ];
         let sharp = C.map(|chord| chord.map(|note| note + 6));
         let mut mono = song();
         let half = mono.len() / 2;
@@ -185,7 +191,12 @@ mod tests {
 
         let beats = whole(&clip(mono), None).expect("a grid");
 
-        let major = |tonic| Some(Key { tonic, mode: crate::key::Mode::Major });
+        let major = |tonic| {
+            Some(Key {
+                tonic,
+                mode: crate::key::Mode::Major,
+            })
+        };
         let at = [10., 60., 180., 235.].map(|second| beats.key_at(second));
         assert_eq!(at, [major(0), major(0), major(6), major(6)]);
     }

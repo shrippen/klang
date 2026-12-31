@@ -232,7 +232,12 @@ mod tests {
     #[test]
     fn nothing_moves_where_it_does_not_help_or_a_key_is_unknown() {
         // D major into C major stays two fifths off either way.
-        for (playing, next) in [(Some(0), Some(2)), (Some(0), Some(7)), (None, Some(11)), (Some(0), None)] {
+        for (playing, next) in [
+            (Some(0), Some(2)),
+            (Some(0), Some(7)),
+            (None, Some(11)),
+            (Some(0), None),
+        ] {
             let (tail, head) = keyed_pair(playing, next);
 
             let plan = plan(&tail, &head, &Style::default()).expect("a plan");

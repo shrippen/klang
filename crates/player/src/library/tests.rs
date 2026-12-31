@@ -346,7 +346,7 @@ fn a_grid_is_kept_after_the_first_ask() {
     let first = library.grid(&song).unwrap().expect("a grid");
     library.forget(&song.id);
     let again = library.grid(&song).unwrap();
-    let files = std::fs::read_dir(dir.path().join("grids-1"))
+    let files = std::fs::read_dir(dir.path().join(format!("grids-{}", crate::grid::VERSION)))
         .unwrap()
         .count();
 
