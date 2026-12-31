@@ -54,7 +54,6 @@ fn answer(mut socket: TcpStream, asked: &Mutex<Vec<String>>, replies: &Replies) 
     let _ = socket.write_all(reply.as_bytes());
 }
 
-/// A library on a server that answers as `replies` says, the calls it got, its address.
 /// The yes to read the plays at `url`.
 fn said_yes(library: &Library, url: &str) {
     let mut settings = Settings::default();
@@ -62,6 +61,7 @@ fn said_yes(library: &Library, url: &str) {
     library.follow_consent(&SettingsCell::new(settings));
 }
 
+/// A library on a server that answers as `replies` says, the calls it got, its address.
 pub(crate) fn fake(
     replies: Replies,
 ) -> (Library, Arc<Mutex<Vec<String>>>, String, tempfile::TempDir) {
