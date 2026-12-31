@@ -4,7 +4,7 @@ use klang_navidrome::Rules;
 use klang_navidrome::SignInFor;
 
 use super::{Error, Library};
-use crate::PlainYes;
+use crate::SettingsCell;
 
 /// Songs looked at to tell whether the library carries tempos.
 const BPM_SAMPLE: usize = 50;
@@ -24,12 +24,11 @@ pub struct RulesPage {
 }
 
 impl Library {
-    /// Where the person said yes to a readable sign-in, and what for.
-    pub fn allow_plain_login(&self, yes: &PlainYes) {
+    /// From now on each readable sign-in needs the yes `settings` hold at that moment.
+    /// Without this call there is none.
+    pub fn follow_consent(&self, settings: &SettingsCell) {
         if let Ok(source) = self.source() {
-            // In this order: the yes for the plays covers the rules.
-            source.allow_plain_login(&yes.rules, SignInFor::Rules);
-            source.allow_plain_login(&yes.plays, SignInFor::Plays);
+            source.follow_consent(settings.consent());
         }
     }
 

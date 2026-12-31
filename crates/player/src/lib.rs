@@ -101,7 +101,7 @@ pub use presets::{
 pub use secrets::KeyStore;
 pub use settings::{
     AccentFrom, AskServer, Brightness, DeviceEq, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
-    OutputSharing, PlainYes, Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir,
+    OutputSharing, Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir,
     path as settings_path, write_private,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
@@ -383,6 +383,7 @@ impl Player {
         library: Library,
         cache: std::path::PathBuf,
     ) -> Result<Player, Error> {
+        library.follow_consent(&settings);
         let held = settings.get();
         let engine = klang_engine::Engine::start(held.engine()).map_err(Error::Engine)?;
 

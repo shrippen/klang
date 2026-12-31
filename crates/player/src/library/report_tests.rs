@@ -1,6 +1,5 @@
 //! Playback reports against a server that takes them, one that does not, and one that fails.
 
-use crate::PlainYes;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
@@ -9,9 +8,9 @@ use std::time::{Duration, Instant};
 use klang_navidrome::{PlayState, Playback, Scrobble};
 
 use super::Library;
-use crate::Settings;
 use crate::core::{Outbox, Outcome, Sent, Unsent};
 use crate::source::Servers;
+use crate::{Settings, SettingsCell};
 
 const LISTED: &str = r#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[{"name":"playbackReport","versions":[1]}]}}"#;
 const PLAIN: &str = r#"{"subsonic-response":{"status":"ok"}}"#;
@@ -56,6 +55,13 @@ fn answer(mut socket: TcpStream, asked: &Mutex<Vec<String>>, replies: &Replies) 
 }
 
 /// A library on a server that answers as `replies` says, the calls it got, its address.
+/// The yes to read the plays at `url`.
+fn said_yes(library: &Library, url: &str) {
+    let mut settings = Settings::default();
+    settings.navidrome.plain_login_plays = url.to_string();
+    library.follow_consent(&SettingsCell::new(settings));
+}
+
 pub(crate) fn fake(
     replies: Replies,
 ) -> (Library, Arc<Mutex<Vec<String>>>, String, tempfile::TempDir) {
@@ -164,7 +170,7 @@ fn a_play_that_cannot_be_looked_up_is_not_sent_twice() {
 #[test]
 fn an_empty_list_of_plays_proves_nothing() {
     let (library, asked, url, _dir) = serve(200, PLAIN, "[]");
-    library.allow_plain_login(&PlainYes::plays(&url));
+    said_yes(&library, &url);
     let play = Unsent {
         song_id: "a".into(),
         at: 100,
@@ -181,7 +187,7 @@ fn an_empty_list_of_plays_proves_nothing() {
 fn a_play_missing_from_a_list_with_plays_is_sent() {
     let other = r#"[{"mediaFileId":"b","submissionTime":50}]"#;
     let (library, asked, url, _dir) = serve(200, PLAIN, other);
-    library.allow_plain_login(&PlainYes::plays(&url));
+    said_yes(&library, &url);
     let play = Unsent {
         song_id: "a".into(),
         at: 100,
@@ -252,7 +258,7 @@ fn a_play_that_cannot_be_looked_up_holds_up_no_other() {
     let html = (200, "<html></html>");
     for own in [(401, ""), (403, ""), (405, ""), (302, ""), html] {
         let (library, asked, url, _dir) = fake(walled(own));
-        library.allow_plain_login(&PlainYes::plays(&url));
+        said_yes(&library, &url);
         let mut outbox = with_lost_play(&library);
         for n in 0..10 {
             outbox.add(format!("s{n}"), 200 + n);
@@ -268,7 +274,7 @@ fn a_play_that_cannot_be_looked_up_holds_up_no_other() {
 #[test]
 fn a_refused_look_up_is_not_repeated_at_each_answer() {
     let (library, asked, url, _dir) = fake(walled((401, "")));
-    library.allow_plain_login(&PlainYes::plays(&url));
+    said_yes(&library, &url);
     let mut outbox = with_lost_play(&library);
     let now = Instant::now();
     deliver(&library, &mut outbox, now);
@@ -289,7 +295,7 @@ fn a_404_for_everything_drops_nothing() {
     let (library, _, url, _dir) = fake(Arc::new(|_: &str| (404, "")));
     for yes in [false, true] {
         if yes {
-            library.allow_plain_login(&PlainYes::plays(&url));
+            said_yes(&library, &url);
         }
         let mut outbox = with_lost_play(&library);
         outbox.add("b".into(), 200);
@@ -309,7 +315,7 @@ fn a_404_for_everything_drops_nothing() {
 #[test]
 fn what_cannot_be_told_or_is_unknown_leaves_the_list() {
     let (library, _, url, _dir) = fake(walled((404, "")));
-    library.allow_plain_login(&PlainYes::plays(&url));
+    said_yes(&library, &url);
     let mut outbox = with_lost_play(&library);
     deliver(&library, &mut outbox, Instant::now());
     assert_eq!(outbox.plays().len(), 0);
@@ -336,10 +342,9 @@ fn a_server_that_does_not_say_is_a_failure() {
 #[test]
 fn the_yes_of_0_1_signs_in_for_the_rules_only() {
     let (library, asked, url, _dir) = serve(200, PLAIN, "[]");
-    library.allow_plain_login(&PlainYes {
-        rules: url,
-        ..PlainYes::default()
-    });
+    let mut settings = Settings::default();
+    settings.navidrome.plain_login = url;
+    library.follow_consent(&SettingsCell::new(settings));
     let listed = || {
         let asked = asked.lock().unwrap();
         asked

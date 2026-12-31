@@ -20,7 +20,7 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
-pub use client::{Client, Config, Scrobbled, SignInFor, SmartList};
+pub use client::{Client, Config, Consent, Scrobbled, SignInFor, SmartList};
 pub use error::{Error, Undelivered};
 pub use klang_http::Arrival;
 pub use model::{

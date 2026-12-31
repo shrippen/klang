@@ -12,7 +12,7 @@
 //! once. Password and token stay in memory: no log, no error text, no `Debug`, no file.
 
 use std::io::Read;
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 
 use klang_http::{Body, Call};
@@ -81,6 +81,9 @@ pub enum SignInFor {
     Plays,
 }
 
+/// The address the person allows a sign-in over http at, for a purpose; empty: none.
+pub type Consent = Arc<dyn Fn(SignInFor) -> String + Send + Sync>;
+
 /// Whether others in the network can read what is sent to `base`.
 fn is_plain(base: &str) -> bool {
     base.to_ascii_lowercase().starts_with(INSECURE)
@@ -95,24 +98,21 @@ enum Way<'a> {
 }
 
 impl Client {
-    /// The person said yes to signing in to `url` over http for `purpose`; the yes counts
-    /// for no other server. An address of another server takes it back.
-    pub fn allow_plain_login(&self, url: &str, purpose: SignInFor) {
-        let same = klang_http::base(url).is_ok_and(|base| base == self.inner.base);
-        let yes = match purpose {
-            SignInFor::Rules => &self.inner.plain_rules,
-            SignInFor::Plays => &self.inner.plain_plays,
-        };
-        yes.store(same, Ordering::Relaxed);
+    /// From now on `consent` is asked where the person allows a sign-in over http, right
+    /// before each. Set once; without it none is allowed.
+    pub fn follow_consent(&self, consent: Consent) {
+        let _ = self.inner.consent.set(consent);
     }
 
-    /// Whether the person allows a readable sign-in for `purpose`.
+    /// Whether the person allows a readable sign-in for `purpose` at this server now.
     fn allowed(&self, purpose: SignInFor) -> bool {
-        let plays = self.inner.plain_plays.load(Ordering::Relaxed);
-        match purpose {
-            SignInFor::Rules => plays || self.inner.plain_rules.load(Ordering::Relaxed),
-            SignInFor::Plays => plays,
-        }
+        let Some(consent) = self.inner.consent.get() else {
+            return false;
+        };
+        let here =
+            |purpose| klang_http::base(&consent(purpose)).is_ok_and(|base| base == self.inner.base);
+
+        here(SignInFor::Plays) || (purpose == SignInFor::Rules && here(SignInFor::Rules))
     }
 
     /// The address a sign-in would send the password to over http without a yes to that.

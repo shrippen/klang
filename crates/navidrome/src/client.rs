@@ -1,8 +1,7 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use klang_http::Agent;
@@ -23,7 +22,7 @@ use crate::wire::{
 use klang_http::Arrival;
 
 mod native;
-pub use native::SignInFor;
+pub use native::{Consent, SignInFor};
 mod report;
 
 pub use native::{Scrobbled, SmartList};
@@ -63,10 +62,9 @@ struct Inner {
     /// For Navidrome's own API (`client/native.rs`): its sign-in, in memory only.
     agent: Agent,
     token: Mutex<Option<native::Session>>,
-    /// The person said yes to a sign-in that others in the network can read, for each
-    /// thing it is used for (`SignInFor`).
-    plain_rules: AtomicBool,
-    plain_plays: AtomicBool,
+    /// Where the person said yes to a sign-in that others in the network can read, for
+    /// each thing it is used for. Asked anew each time: a yes may be taken back any time.
+    consent: OnceLock<native::Consent>,
 }
 
 #[derive(Clone)]
@@ -99,8 +97,7 @@ impl Client {
                 transport,
                 agent: Agent::new(),
                 token: Mutex::new(None),
-                plain_rules: AtomicBool::new(false),
-                plain_plays: AtomicBool::new(false),
+                consent: OnceLock::new(),
             }),
             limit: None,
         })

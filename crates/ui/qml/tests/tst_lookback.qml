@@ -154,6 +154,18 @@ Item {
             var set = plain.app.calls.filter(function (c) { return c.kind === "setSetting" })
             compare(set[0].args, ["navidrome.plain-login-plays", JSON.stringify("http://navi.lan")])
             compare(plain.app.count("heard"), before + 1)
+            // Said: not asked again while it loads.
+            verify(!part(plain, "signInAnyway").visible)
+            verify(!part(plain, "plainAsk").visible)
+        }
+
+        // What the yes covers: also the look before a play is told again. No mode reads the
+        // server's plays yet.
+        function test_the_question_names_what_the_yes_covers() {
+            var t = opened(heard({ by: "plain" }))
+            var says = part(t, "plainAsk").text
+            verify(says.indexOf(Lang.t("Nachmelden", "reported again")) > 0, says)
+            compare(says.indexOf(Lang.t("Modi", "modes")), -1, says)
         }
 
         // The yes given in the listening history counts when one comes back.

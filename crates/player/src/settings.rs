@@ -16,6 +16,7 @@
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
+use klang_navidrome::{Consent, SignInFor};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
@@ -220,31 +221,6 @@ fn account(user: &str, url: &str) -> String {
 impl Navidrome {
     pub fn account(&self) -> String {
         account(&self.user, &self.url)
-    }
-
-    /// The addresses the person allowed a sign-in over http for.
-    pub fn plain_yes(&self) -> PlainYes {
-        PlainYes {
-            rules: self.plain_login.clone(),
-            plays: self.plain_login_plays.clone(),
-        }
-    }
-}
-
-/// Per purpose the address a readable sign-in is allowed at; empty: none.
-#[derive(Clone, Debug, Default)]
-pub struct PlainYes {
-    pub rules: String,
-    pub plays: String,
-}
-
-impl PlainYes {
-    /// The yes that names everything, given at `url`.
-    pub fn plays(url: &str) -> PlainYes {
-        PlainYes {
-            plays: url.to_string(),
-            ..PlainYes::default()
-        }
     }
 }
 
@@ -678,6 +654,21 @@ impl SettingsCell {
         if let Ok(mut held) = self.0.try_lock() {
             change(&mut held);
         }
+    }
+
+    /// The address the person allows a sign-in over http at for `purpose`, as it is now.
+    fn allowed_at(&self, purpose: SignInFor) -> String {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match purpose {
+            SignInFor::Rules => held.navidrome.plain_login.clone(),
+            SignInFor::Plays => held.navidrome.plain_login_plays.clone(),
+        }
+    }
+
+    /// What a client asks before it signs in: always the value held, never a copy.
+    pub(crate) fn consent(&self) -> Consent {
+        let cell = self.clone();
+        Arc::new(move |purpose| cell.allowed_at(purpose))
     }
 
     /// [`Settings::save`] of the value held.

@@ -12,9 +12,9 @@ use std::time::Duration;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, Scrobbled, SignInFor, SmartList,
-    Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Consent, Delivery, Genre, Hits, InternetRadio, Lyrics,
+    Mark, Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, Scrobbled, SignInFor,
+    SmartList, Song,
 };
 
 mod company;
@@ -197,8 +197,8 @@ pub(crate) trait Source: Send + Sync {
     /// Writes a playlist's songs anew, in the order of `song_ids`.
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
 
-    /// The person said yes to a readable sign-in at the server `url`.
-    fn allow_plain_login(&self, _url: &str, _purpose: SignInFor) {}
+    /// Where the person allows a readable sign-in; asked before each.
+    fn follow_consent(&self, _consent: Consent) {}
 
     /// The server a sign-in for `purpose` would send the password to readable, without a yes to that.
     fn login_needs_yes(&self, _purpose: SignInFor) -> Result<Option<String>, Error> {
@@ -486,8 +486,8 @@ impl Source for Servers {
         self.navidrome.set_playlist_songs(id, song_ids).map_err(nd)
     }
 
-    fn allow_plain_login(&self, url: &str, purpose: SignInFor) {
-        self.navidrome.allow_plain_login(url, purpose);
+    fn follow_consent(&self, consent: Consent) {
+        self.navidrome.follow_consent(consent);
     }
 
     fn login_needs_yes(&self, purpose: SignInFor) -> Result<Option<String>, Error> {

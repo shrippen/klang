@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -56,7 +57,8 @@ fn config() -> Config {
 /// The test server speaks http only: its sign-in is said yes to.
 fn allowed(config: &Config) -> Client {
     let client = Client::new(config).unwrap();
-    client.allow_plain_login(&config.url, SignInFor::Plays);
+    let url = config.url.clone();
+    client.follow_consent(Arc::new(move |_| url.clone()));
 
     client
 }

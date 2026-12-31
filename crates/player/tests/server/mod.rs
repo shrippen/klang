@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use klang_navidrome::{Client, Config, SignInFor};
+use klang_navidrome::{Client, Config};
 use klang_player::{Guests, Muse, Player, Settings, SettingsCell, Silence, Song, Status};
 
 const URL_VAR: &str = "KLANG_TEST_NAVIDROME_URL";
@@ -50,7 +50,7 @@ pub fn client() -> Client {
         password: var(PASSWORD_VAR),
     })
     .unwrap();
-    client.allow_plain_login(&url(), SignInFor::Plays);
+    client.follow_consent(Arc::new(|_| url()));
 
     client
 }

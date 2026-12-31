@@ -1,5 +1,6 @@
 //! Against a listener on this machine: what goes over the wire, and what comes back.
 
+use std::sync::Mutex;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
@@ -44,9 +45,21 @@ fn client(replies: Vec<Answer>) -> (Client, Receiver<Seen>) {
     }
 
     let (client, seen) = client_of(all);
-    client.allow_plain_login(&client.inner.base, SignInFor::Plays);
+    client.follow_consent(yes(&client.inner.base, SignInFor::Plays));
 
     (client, seen)
+}
+
+/// A yes to `url` for `purpose`, and to nothing else.
+fn yes(url: &str, purpose: SignInFor) -> Consent {
+    let url = url.to_string();
+    Arc::new(move |asked| {
+        if asked == purpose {
+            url.clone()
+        } else {
+            String::new()
+        }
+    })
 }
 
 fn status(line: &str, body: &'static str) -> Answer {
@@ -114,18 +127,26 @@ fn a_plain_sign_in_waits_for_a_yes() {
     let (client, seen) = client_of(vec![open(), open(), open(), open(), ok(LOGIN), ok(SMART)]);
 
     let own = client.inner.base.clone();
+    let said = Arc::new(Mutex::new(String::new()));
+    let now = said.clone();
+    client.follow_consent(Arc::new(move |_| now.lock().unwrap().clone()));
+    let say = |url: &str| *said.lock().unwrap() = url.to_string();
     assert_eq!(client.login_needs_yes(SignInFor::Plays), Ok(Some(own)));
     assert_eq!(client.smart_list("p1"), Err(Error::PlainLogin));
     // A yes to another server is none to this one.
-    client.allow_plain_login("http://other.lan", SignInFor::Plays);
+    say("http://other.lan");
     assert_eq!(client.create_smart("x", &folk()), Err(Error::PlainLogin));
     let asked: Vec<Seen> = seen.try_iter().collect();
     assert_eq!(asked.len(), 3);
     assert!(asked.iter().all(|sent| !sent.body.contains(PASSWORD)));
 
-    client.allow_plain_login(&format!("{}/", client.inner.base), SignInFor::Plays);
+    say(&format!("{}/", client.inner.base));
     assert_eq!(client.login_needs_yes(SignInFor::Plays), Ok(None));
     assert!(client.smart_list("p1").is_ok());
+
+    // Taken back: the token held is not used on.
+    say("");
+    assert_eq!(client.smart_list("p1"), Err(Error::PlainLogin));
 }
 
 #[test]
@@ -382,7 +403,7 @@ fn a_yes_for_rules_reads_no_plays() {
     let probe = || status("405 Method Not Allowed", "");
     let replies = vec![probe(), probe(), probe(), ok(LOGIN), ok(SMART), probe()];
     let (client, seen) = client_of(replies);
-    client.allow_plain_login(&client.inner.base, SignInFor::Rules);
+    client.follow_consent(yes(&client.inner.base, SignInFor::Rules));
     let asks = Ok(Some(client.inner.base.clone()));
 
     assert_eq!(client.login_needs_yes(SignInFor::Plays), asks);
