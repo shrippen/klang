@@ -5,6 +5,7 @@ import Kante
 import "lang.js" as Lang
 import "lookback.js" as Back
 import "songs.js" as Songs
+import "troubles.js" as Troubles
 
 // "Looking back": what was heard in a span, drawn.
 //
@@ -92,7 +93,47 @@ ColumnLayout {
                         : Lang.t(by + " weniger als davor", by + " less than before")
     }
 
+    /** Whose plays the numbers are (`by` of an answer), and what of them is missing. */
+    function reckoned(heard) {
+        var parts = [counter(heard.by)]
+        if (heard.unread === 1) {
+            parts.push(Lang.t("1 Wiedergabe fehlt: ihr Song ließ sich nicht laden.", "1 play is missing: its song could not be loaded."))
+        } else if (heard.unread > 1) {
+            parts.push(Lang.t("%1 Wiedergaben fehlen: ihre Songs ließen sich nicht laden.", "%1 plays are missing: their songs could not be loaded.").arg(heard.unread))
+        }
+        return parts.join(" ")
+    }
+    function counter(by) {
+        if (by === "navidrome") {
+            return Lang.t("Von Navidrome gezählt, aus allen Programmen.", "Counted by Navidrome, from every app.")
+        }
+        var told = function (said) { return Troubles.told(said, view.app.connection, view.german) }
+        var why = {
+            tooOld: Lang.t("Navidrome ist älter als 0.64.", "Navidrome is older than 0.64."),
+            plain: Lang.t("Über http ist die Anmeldung für Navidromes Liste nicht erlaubt.", "signing in for Navidrome's list over http is not allowed."),
+            empty: Lang.t("Navidrome listet keine Wiedergaben.", "Navidrome lists no plays."),
+            away: told(Troubles.NO_ANSWER),
+            refused: told(Troubles.REFUSED),
+            closed: Lang.t("Der Weg /api ist gesperrt, vielleicht durch einen Proxy vor dem Server.", "The way /api is closed, perhaps by a proxy in front of the server."),
+            unread: Lang.t("Navidromes Liste war nicht zu lesen.", "Navidrome's list could not be read.")
+        }[by]
+        return why === undefined ? "" : Lang.t("Nur was klang gespielt hat: ", "Only what klang played: ") + why
+    }
+
+    // As in the listening history: the yes to a readable sign-in, for the server set.
+    function signInAnyway() {
+        var server = JSON.parse(app.settings).navidrome.url
+        app.setSetting("navidrome.plain-login-plays", JSON.stringify(server))
+        show(spanName)
+    }
+
     Component.onCompleted: show(spanName)
+    // The yes may have been given in the listening history meanwhile.
+    onVisibleChanged: {
+        if (visible && heard.by === "plain") {
+            show(spanName)
+        }
+    }
 
     Shortcut {
         sequence: "Escape"
@@ -139,6 +180,49 @@ ColumnLayout {
                 onClicked: view.show(modelData.name)
             }
         }
+    }
+
+    QQC2.Label {
+        objectName: "reckoned"
+        Layout.fillWidth: true
+        Layout.leftMargin: sizes.margin
+        Layout.rightMargin: sizes.margin
+        visible: text !== "" && (load.shown === "ok" || load.shown === "empty")
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        font: KanteStyle.smallFont
+        text: view.reckoned(view.heard)
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: sizes.margin
+        Layout.rightMargin: sizes.margin
+        // Once said, not asked again while it loads.
+        visible: view.heard.by === "plain" && (load.shown === "ok" || load.shown === "empty")
+        spacing: KanteStyle.unit(6)
+
+        QQC2.Label {
+            objectName: "plainAsk"
+            Layout.fillWidth: true
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            text: parent.visible
+                ? Back.plainAsk((JSON.parse(view.app.settings).navidrome || {}).url || "", view.german) : ""
+        }
+        KanteButton {
+            objectName: "signInAnyway"
+            text: Lang.t("Trotzdem anmelden", "Sign in anyway")
+            Accessible.description: Lang.t("klang merkt sich das für diesen Server.", "klang remembers this for this server.")
+            onClicked: view.signInAnyway()
+        }
+    }
+    KanteButton {
+        objectName: "retryUnread"
+        Layout.leftMargin: sizes.margin
+        visible: view.heard.unread > 0
+        enabled: !load.running
+        text: Lang.t("Erneut versuchen", "Try again")
+        onClicked: view.show(view.spanName)
     }
 
     Item {

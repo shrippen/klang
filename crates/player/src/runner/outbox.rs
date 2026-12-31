@@ -17,7 +17,6 @@ use crate::core::{Outbox, Outcome, Unsent};
 use crate::keep;
 use crate::library::Library;
 use crate::pool::Pool;
-use crate::settings::SettingsCell;
 
 /// What the jobs tell back.
 pub(super) enum News {
@@ -82,9 +81,8 @@ impl Mail {
         }
     }
 
-    /// Takes in what came and sends what is due. `settings` say where the person allowed the
-    /// password to go over http, which the server's list needs.
-    pub(super) fn tick(&mut self, pool: &Pool, settings: &SettingsCell) {
+    /// Takes in what came and sends what is due.
+    pub(super) fn tick(&mut self, pool: &Pool) {
         for play in std::mem::take(&mut self.unkept) {
             let library = self.library.clone();
             pool.run(move || {
@@ -124,13 +122,11 @@ impl Mail {
 
         let (library, news) = (self.library.clone(), self.news.0.clone());
         let (turn, open) = (self.turn.clone(), self.open.clone());
-        let yes = settings.get().navidrome.plain_login;
         pool.run(move || {
             let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
             if !open.load(Ordering::Acquire) {
                 return;
             }
-            library.allow_plain_login(&yes);
             report(&news, || library.tell(&play));
         });
     }

@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
 import "diary.js" as Days
+import "lookback.js" as Back
 import "songs.js" as Songs
 
 // "Listening history": what Navidrome counted as heard in the last 90 days, day by day. An
@@ -171,9 +172,9 @@ ColumnLayout {
         played()
     }
 
-    // The yes counts for the server named, as for the rules of playlists.
+    // The yes counts for the server named; it covers the rules of playlists too.
     function signInAnyway() {
-        app.setSetting("navidrome.plain-login", JSON.stringify(view.missing.detail))
+        app.setSetting("navidrome.plain-login-plays", JSON.stringify(view.missing.detail))
         load()
     }
 
@@ -426,8 +427,7 @@ ColumnLayout {
                 : view.missing.why === "plain" ? Lang.t("Nur über http", "Over http only")
                 : Lang.t("Navidrome ist zu alt", "Navidrome is too old")
             text: !view.missing ? ""
-                : view.missing.why === "plain" ? Lang.t("Dein Navidrome (%1) ist nur über http erreichbar. Für den Verlauf muss klang sich dort eigens anmelden und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen.",
-                                                        "Your Navidrome (%1) is reached over http only. The history needs a sign-in of its own, which sends your password unencrypted. Anyone listening in your network can read it.").arg(view.missing.detail)
+                : view.missing.why === "plain" ? Back.plainAsk(view.missing.detail, Lang.t(true, false))
                 : Lang.t("Den Hörverlauf gibt Navidrome erst ab Version 0.64 heraus.",
                          "Navidrome tells the listening history from version 0.64 on.")
 

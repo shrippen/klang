@@ -91,7 +91,8 @@ pub mod qobject {
         /// seconds}], hours: [{at, seconds}]}; times are Unix seconds, `hours` the hours that
         /// had music.
         #[qproperty(QString, heard)]
-        /// What the last `loadOnDay` brought: one entry as `heard` per span with an album.
+        /// What the last `loadOnDay` brought: {days, partial}, `days` one entry as `heard`
+        /// per span with an album.
         #[qproperty(QString, on_day, cxx_name = "onDay")]
         /// What the last `loadDiary` brought: {days: [{from, runs: [{kind, songs}]}],
         /// missing: null or {why, detail}}; `songs` as in the catalog, each with `at`.
@@ -228,7 +229,7 @@ pub mod qobject {
         #[cxx_name = "loadHeard"]
         fn load_heard(self: Pin<&mut KlangApp>, from: f64, to: f64, named: i32) -> i32;
 
-        /// As `loadHeard` for each span of `spans` ([[from, to]]), into `onDay`; `empty`
+        /// As `loadHeard` for each span of `spans` ([[from, to]]), into `onDay` ({days, partial}); `empty`
         /// without any listening in them.
         #[qinvokable]
         #[cxx_name = "loadOnDay"]
