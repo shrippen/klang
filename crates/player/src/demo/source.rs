@@ -13,7 +13,7 @@ use crate::core::Ask;
 use crate::history::{Listen, YearShare};
 use crate::library::Error;
 use crate::source::Search;
-use crate::source::{NoNames, Source};
+use crate::source::{Listed, Miss, NoNames, Source};
 
 impl Source for Demo {
     fn has_audiomuse(&self) -> bool {
@@ -142,6 +142,14 @@ impl Source for Demo {
         _device: &str,
     ) -> Result<(), Error> {
         Ok(())
+    }
+
+    fn scrobble_at(&self, _id: &str, _at: i64) -> Result<(), Miss> {
+        Ok(())
+    }
+
+    fn counted(&self, _id: &str, _at: i64) -> Result<Listed, Miss> {
+        Ok(Listed::Untold)
     }
 
     fn scrobble(&self, _id: &str, _kind: Scrobble) -> Result<(), Error> {

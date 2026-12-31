@@ -622,14 +622,14 @@ impl Stage {
             return;
         }
         let outbox = &mut self.outbox;
-        self.lives.retain(|live| {
+        self.lives.retain_mut(|live| {
             let stays = live.source.id == id
                 || !live
                     .running(clock, rate)
                     .any(|(_, ramp, _)| ramp.side == Side::Outgoing);
             // One left out of the scene already is nobody's news.
             if !stays && live.state != State::Leaving {
-                let id = live.source.id.clone();
+                let id = std::mem::take(&mut live.source.id);
                 outbox.push(Event::Ended { id });
             }
             stays

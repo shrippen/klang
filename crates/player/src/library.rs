@@ -14,6 +14,7 @@ mod playqueue;
 mod radios;
 mod renewed;
 mod smart;
+mod unsent;
 mod waves;
 
 use std::collections::{HashMap, VecDeque};
@@ -111,6 +112,14 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// Whether a report reached out to the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asked {
+    Server,
+    /// The server takes no such report.
+    Nobody,
+}
 
 /// Cheap to clone; every clone talks to the same servers and cache.
 #[derive(Clone)]
@@ -461,22 +470,28 @@ impl Library {
             .collect())
     }
 
-    pub(crate) fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
+    pub(crate) fn scrobble(&self, id: &str, kind: Scrobble) -> Result<Asked, Error> {
         let source = self.source()?;
         // The playback reports say what plays; this would add a second entry at 0:00.
         if kind == Scrobble::NowPlaying && source.reports_playback().unwrap_or(false) {
-            return Ok(());
+            return Ok(Asked::Nobody);
         }
-        source.scrobble(id, kind)
+        source.scrobble(id, kind).map(|()| Asked::Server)
     }
 
     /// Where a song of `device` is, if the server takes that.
-    pub(crate) fn report_playback(&self, playback: &Playback, device: &str) -> Result<(), Error> {
+    pub(crate) fn report_playback(
+        &self,
+        playback: &Playback,
+        device: &str,
+    ) -> Result<Asked, Error> {
         let source = self.source()?;
         if !source.reports_playback()? {
-            return Ok(());
+            return Ok(Asked::Nobody);
         }
-        source.report_playback(playback, device)
+        source
+            .report_playback(playback, device)
+            .map(|()| Asked::Server)
     }
 
     /// A heart or stars on a song or an album, as the person set them.
@@ -767,4 +782,4 @@ mod no_server_tests;
 mod find_tests;
 
 #[cfg(test)]
-mod report_tests;
+pub(crate) mod report_tests;

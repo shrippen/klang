@@ -37,3 +37,13 @@ fn a_playback_report_carries_no_scrobble() {
         assert_eq!(fake.param(key).as_deref(), Some(value), "{key}");
     }
 }
+
+#[test]
+fn a_play_told_later_names_its_time_in_milliseconds() {
+    let fake = Fake::default().json("scrobble", PING);
+
+    fake.client().scrobble_at("s-1", 1_793_650_000).unwrap();
+
+    assert_eq!(fake.param("submission").as_deref(), Some("true"));
+    assert_eq!(fake.param("time").as_deref(), Some("1793650000000"));
+}

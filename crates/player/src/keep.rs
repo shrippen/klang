@@ -24,7 +24,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_norway::Mapping;
 
-use crate::core::{Begun, Kept, Queue};
+use crate::core::{Begun, Kept, Queue, Unsent};
 use crate::favourites::Document;
 use crate::later::Noted;
 use crate::serverqueue::State;
@@ -44,6 +44,9 @@ const BEGUN_FILE: &str = "begun.yaml";
 
 /// The albums put aside for later, beside the queue's file.
 pub(crate) const LATER_FILE: &str = "later.yaml";
+
+/// The plays still to be told to the server, beside the listening log.
+pub(crate) const UNSENT_FILE: &str = "unsent.yaml";
 
 /// Where the app keeps the person's queue: beside the listening log.
 pub fn path() -> PathBuf {
@@ -117,6 +120,15 @@ pub(crate) fn read_list(file: &Path) -> Vec<Noted> {
 
 pub(crate) fn write_list(file: &Path, list: &[Noted]) -> Result<(), String> {
     write(file, &list)
+}
+
+/// `unsent.yaml`; none kept yet is empty.
+pub(crate) fn read_unsent(file: &Path) -> Vec<Unsent> {
+    read(file).unwrap_or_default()
+}
+
+pub(crate) fn write_unsent(file: &Path, plays: &[Unsent]) -> Result<(), String> {
+    write(file, &plays)
 }
 
 /// `stations.yaml`; none kept yet is empty.

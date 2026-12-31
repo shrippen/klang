@@ -2,6 +2,8 @@
 //! many threads. Two lanes, so a transition plan, which may take a minute, never holds
 //! up a download.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use crossbeam_channel::Sender;
 
 /// What a pool's threads do.
@@ -54,7 +56,9 @@ impl Pool {
                 .spawn(move || {
                     // Ends when the pool is dropped and the queue is empty.
                     for job in queue {
-                        job();
+                        // One that panics (the hook has said so) takes only itself along: a
+                        // lane that lost its threads would load no song any more.
+                        let _ = catch_unwind(AssertUnwindSafe(job));
                     }
                 })
                 .expect("a job thread starts");
@@ -97,5 +101,20 @@ mod tests {
         let prompt = finished.recv_timeout(PROMPT).is_ok();
         drop(release);
         assert!(prompt, "the download waited behind plans");
+    }
+
+    #[test]
+    fn a_job_that_panics_costs_no_thread() {
+        let downloads = Pool::new(Lane::Downloads);
+        for _ in 0..Lane::Downloads.threads() {
+            downloads.run(|| panic!("a job's own fault"));
+        }
+
+        let (done, finished) = crossbeam_channel::bounded(1);
+        downloads.run(move || {
+            let _ = done.send(());
+        });
+
+        assert!(finished.recv_timeout(PROMPT).is_ok(), "no thread is left");
     }
 }

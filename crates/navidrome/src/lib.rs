@@ -21,7 +21,8 @@ mod wire;
 mod tests;
 
 pub use client::{Client, Config, Scrobbled, SmartList};
-pub use error::Error;
+pub use error::{Error, Undelivered};
+pub use klang_http::Arrival;
 pub use model::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Codec, Contributor, Delivery, DiscTitle, Genre,
     Hits, InternetRadio, Line, Lyrics, Mark, Markable, Movement, Person, PlayQueue, PlayState,

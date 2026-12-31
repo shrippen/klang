@@ -24,7 +24,7 @@ use crate::verdict::{self, Verdict};
 
 /// Of the kept beats of the songs' ends. It goes up when `klang_smartmix` analyses an end
 /// otherwise, or what is kept means something else.
-const BEATS_VERSION: u32 = 1;
+const BEATS_VERSION: u32 = 2;
 
 /// How the song after the lead joins it.
 // One value per transition; a box would only add a step for every reader.
@@ -347,6 +347,10 @@ mod tests {
         }
     }
 
+    fn beats_folder() -> String {
+        format!("beats-{BEATS_VERSION}")
+    }
+
     fn beats(mixer: &Mixer, path: &Path) -> Result<EndBeats, String> {
         let song = Song {
             id: "s".into(),
@@ -359,7 +363,7 @@ mod tests {
     #[test]
     fn kept_beats_of_an_old_file_are_read() {
         let (dir, mixer) = mixer();
-        let file = dir.path().join("beats-1").join("s-tail.yaml");
+        let file = dir.path().join(beats_folder()).join("s-tail.yaml");
         let gone = dir.path().join("no-such.wav");
 
         std::fs::write(
@@ -382,7 +386,7 @@ mod tests {
     #[test]
     fn a_kept_end_short_of_a_loudness_is_not_read() {
         let (dir, mixer) = mixer();
-        let file = dir.path().join("beats-1").join("s-tail.yaml");
+        let file = dir.path().join(beats_folder()).join("s-tail.yaml");
         std::fs::write(
             &file,
             "!beats\nbpm: 120.0\nconfidence: 0.75\nresidual_ms: 4.25\n\
@@ -397,10 +401,28 @@ mod tests {
         assert!(read.is_err(), "{read:?}");
     }
 
+    /// Version 1 heard keys with other profiles: its files are analysed anew.
+    #[test]
+    fn a_key_kept_by_version_1_is_not_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("beats-1");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("s-tail.yaml"), "!untrusted kept by version 1\n").unwrap();
+
+        let settings = crate::Settings::default();
+        let history = dir.path().join("history.yaml");
+        let library = Library::open(&settings, dir.path(), history).unwrap();
+        let mixer = Mixer::new(library, dir.path());
+        let read = beats(&mixer, &dir.path().join("no-such.wav"));
+
+        assert_ne!(read, Err("kept by version 1".to_string()));
+        assert!(!old.exists());
+    }
+
     #[test]
     fn a_verdict_is_written_and_read_again() {
         let (dir, mixer) = mixer();
-        let file = dir.path().join("beats-1").join("s-tail.yaml");
+        let file = dir.path().join(beats_folder()).join("s-tail.yaml");
         let audio = dir.path().join("silence.wav");
         wav(&audio, &vec![0.0; RATE as usize]);
 
@@ -420,7 +442,8 @@ mod tests {
         wav(&audio, &thumps());
 
         let first = beats(&mixer, &audio);
-        let text = std::fs::read_to_string(dir.path().join("beats-1").join("s-tail.yaml")).unwrap();
+        let text =
+            std::fs::read_to_string(dir.path().join(beats_folder()).join("s-tail.yaml")).unwrap();
         let again = beats(&mixer, &dir.path().join("no-such.wav"));
 
         assert!(first.is_ok(), "{first:?}");
@@ -431,7 +454,7 @@ mod tests {
     #[test]
     fn a_broken_or_empty_beats_file_is_analysed_anew() {
         let (dir, mixer) = mixer();
-        let file = dir.path().join("beats-1").join("s-tail.yaml");
+        let file = dir.path().join(beats_folder()).join("s-tail.yaml");
         let audio = dir.path().join("silence.wav");
         wav(&audio, &vec![0.0; RATE as usize]);
 
