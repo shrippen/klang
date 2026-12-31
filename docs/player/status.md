@@ -114,11 +114,12 @@ Without a kept middle the front is the first way the head looks calmly for 0.7 s
 it as calibrating does. A head out of sight is held for 0.5 s, then the music
 goes to the front over 1.5 s. A head lost more than 30° aside of the camera is held for 5 s:
 there the camera loses a face that is still there.
-The music never jumps (but to "Front is here"): it turns 300° a second at most, and 60° to a
+The music never jumps (but to "Front is here"): it turns 400° a second at most, and 60° to a
 head found again far from what is heard after 0.6 s or more. A measure is doubted when it lies
 further off the course of the two before it than a head can get (speeding up by 6500° a second
-each second, at least 6°), for 1.8 s, and while the points model is not sure of the face (below
-0.97): then the music follows sluggishly, at 60° a second at most, without looking ahead. The
+each second, at least 6°), for 1.8 s or until three looks of a sure model are on a smooth course
+again, and while the points model is not sure of the face (below 0.97): then the music follows
+sluggishly, at 60° a second at most, without looking ahead. The
 model reads a turned head as turned less than it is, and is unsure from about 50° (tried on a
 rendered head; a face there is also sought in a tighter piece). A look counts from when its
 picture was taken (the driver's stamps), not from when it was worked out; the look ahead counts

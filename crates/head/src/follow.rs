@@ -7,10 +7,9 @@
 //!
 //! ```text
 //!  a value no head can have reached (by the two looks before and their times) ─┐
-//!                                                                             ├─▶ doubt 0 … 1
-//!  a model that is not sure of the face ──────────────────────────────────────┘      │
-//!                                      sluggish, a low top speed, no look ahead ◀───┘
-//!                                      fades once that is over
+//!    over after three looks on a smooth course, if the model is sure           ├─▶ doubt 0 … 1
+//!  a model that is not sure of the face ───────────────────────────────────────┘      │
+//!                                       sluggish, a low top speed, no look ahead ◀───┘
 //! ```
 //!
 //! ```text
@@ -47,10 +46,10 @@ const MOST_AGE_S: f64 = 0.1;
 const MOST_LEAD: f32 = 0.052;
 /// Radians per second from which on the look ahead counts in full; slower is mostly noise.
 const FAST: f32 = 1.0;
-/// Radians per second the music turns at most: 300°, gliding down to 60° in full doubt and on
+/// Radians per second the music turns at most: 400°, gliding down to 60° in full doubt and on
 /// the way back from far away. One step counts for no more than 0.2 s (a lost picture of a
 /// slow camera), on the way back for no more than 0.1 s.
-const MOST: f32 = 5.24;
+const MOST: f32 = 6.98;
 const GENTLE: f32 = 1.05;
 const LONGEST_STEP_S: f32 = 0.2;
 const BACK_STEP_S: f32 = 0.1;
@@ -65,10 +64,12 @@ const ARRIVED: f32 = 0.017;
 /// and by no less than 6°. A head stays below that; a jumping measure does not.
 const SPEEDING_UP: f32 = 113.0;
 const NOISE: f32 = 0.105;
-/// Seconds of doubt after such a jump, and over how many at their end it fades: a hand before
-/// the face jumps again soon.
+/// Seconds of doubt after such a jump, and over how many at their end it fades. With a model
+/// that is sure it is over after so many looks without a jump: a head that only seemed to jump
+/// must not drag.
 const DOUBT_S: f32 = 1.8;
 const FADE_S: f32 = 0.3;
+const SMOOTH_LOOKS: u8 = 3;
 /// How sure the model is of a face seen well, and from where down it is not trusted at all.
 const SURE: f32 = 0.97;
 const UNSURE: f32 = 0.8;
@@ -106,8 +107,11 @@ pub(crate) struct Follow {
     returning: bool,
     /// What the last look read against the front, unfiltered; none where it saw no head.
     measured: Option<Head>,
-    /// Seconds of doubt left.
-    doubt_s: f32,
+    /// Seconds of doubt left after a jump, and because the model is not sure.
+    jump_s: f32,
+    unsure_s: f32,
+    /// Looks without a jump by a model that was sure, in a row.
+    smooth: u8,
 }
 
 impl Follow {
@@ -148,7 +152,8 @@ impl Follow {
     pub(crate) fn step_aged(&mut self, now: f64, age: f64, turn: Option<Turn>, sure: f32) -> Head {
         let passed = self.at.map_or(0.0, |at| (now - at).max(0.0) as f32);
         self.at = Some(now);
-        self.doubt_s = (self.doubt_s - passed).max(0.0);
+        self.jump_s = (self.jump_s - passed).max(0.0);
+        self.unsure_s = (self.unsure_s - passed).max(0.0);
         match turn {
             Some(turn) => self.look(now, age, turn, sure),
             // A head that went and came back begins anew.
@@ -179,7 +184,7 @@ impl Follow {
 
     /// 0 for a measure to follow, 1 for one that cannot be trusted.
     fn doubt(&self) -> f32 {
-        (self.doubt_s / FADE_S).min(1.0)
+        (self.jump_s.max(self.unsure_s) / FADE_S).min(1.0)
     }
 
     /// Seconds a lost head stays where it was.
@@ -243,16 +248,7 @@ impl Follow {
         let age = age.clamp(0.0, MOST_AGE_S);
         let taken = now - age;
         let values = [head.yaw, head.pitch, head.roll];
-        if self
-            .angles
-            .iter()
-            .zip(values)
-            .any(|(a, v)| a.jumps(taken, v))
-        {
-            self.doubt_s = DOUBT_S;
-        }
-        let unsure = ((SURE - sure) / (SURE - UNSURE)).clamp(0.0, 1.0);
-        self.doubt_s = self.doubt_s.max(unsure * FADE_S);
+        self.weigh(taken, values, sure);
 
         let doubt = self.doubt();
         self.angles
@@ -280,6 +276,26 @@ impl Follow {
             pitch: lead(pitch),
             roll: lead(roll),
         };
+    }
+
+    /// Doubts a look that jumped, or one the model is not sure of.
+    fn weigh(&mut self, taken: f64, values: [f32; 3], sure: f32) {
+        let mut angles = self.angles.iter().zip(values);
+        let jumped = angles.any(|(angle, value)| angle.jumps(taken, value));
+        let unsure = ((SURE - sure) / (SURE - UNSURE)).clamp(0.0, 1.0);
+        self.unsure_s = self.unsure_s.max(unsure * FADE_S);
+        if jumped {
+            self.jump_s = DOUBT_S;
+        }
+
+        if jumped || unsure > 0.0 {
+            self.smooth = 0;
+            return;
+        }
+        self.smooth = self.smooth.saturating_add(1);
+        if self.smooth >= SMOOTH_LOOKS {
+            self.jump_s = 0.0;
+        }
     }
 
     /// Whether the head has looked this way for long enough.
