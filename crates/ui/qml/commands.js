@@ -110,7 +110,15 @@ function sleepEntries(live) {
 }
 
 function headEntries(context) {
-    return context && context.head ? [entry("centreHead", "Kopf: Vorn ist hier", "Head: front is here")] : []
+    var list = [entry("headphones", "Kopfhörer einstellen", "Set up headphones")]
+    if (context && context.follow !== undefined) {
+        list.push(entry("headFollow:" + !context.follow, "Headtracking " + (context.follow ? "aus" : "an"),
+                        "Headtracking " + (context.follow ? "off" : "on")))
+    }
+    if (context && context.head) {
+        list.push(entry("centreHead", "Kopf: Vorn ist hier", "Head: front is here"))
+    }
+    return list
 }
 
 function tabEntries() {
@@ -204,7 +212,9 @@ var RUNNERS = {
         }
         Tempo.nudge(page.app, parts[1] === "faster" ? Tempo.STEP : -Tempo.STEP)
     },
-    centreHead: function (page) { page.app.centreHead() },
+    centreHead: function (page) { page.app.headWish("front") },
+    headFollow: function (page, parts) { page.app.setSetting("head.follow", parts[1]) },
+    headphones: function (page) { Qt.callLater(page.window.openSettings, "headphones") },
     sleep: function (page, parts) { page.app.sleep(parts[1], parseInt(parts[2])) },
     tab: function (page, parts) { page.goTo(parts[1]) },
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.

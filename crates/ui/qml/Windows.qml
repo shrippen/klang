@@ -118,6 +118,13 @@ QtObject {
         }
     }
 
+    function openHeadphones() {
+        openBig()
+        if (big) {
+            big.openSettings("headphones")
+        }
+    }
+
     function front() {
         // show() would take a maximised window back to its normal size.
         if (big.visibility !== Window.Maximized && big.visibility !== Window.FullScreen) {
@@ -146,6 +153,7 @@ QtObject {
         }
         mini = made
         made.openAsked.connect(openBig)
+        made.headphonesAsked.connect(openHeadphones)
         made.closeAsked.connect(closeMini)
         made.abandoned.connect(function () {
             if (made === windows.mini) {

@@ -95,7 +95,8 @@ Item {
             verify(found.read.y < found.sleep.y, JSON.stringify(found))
             // The name keeps the most room: the buttons take three columns at most.
             var line = findChild(t.page, "nowLine")
-            var left = Math.min.apply(null, Object.keys(found).map(function (n) { return found[n].x }))
+            // The headphones' button stands between the name and these.
+            var left = findChild(t.page, "headphones").mapToItem(t.page, 0, 0).x
             verify(line.width >= left - line.mapToItem(t.page, 0, 0).x - 20, line.width + " " + left)
         }
 
@@ -138,6 +139,15 @@ Item {
             }
         }
 
+        // Also on speakers: the panel behind it is the way back to headphones.
+        function test_the_headphones_button_always_stands_there() {
+            var t = open(null, false, 360)
+            var button = findChild(t.page, "headphones")
+            verify(button && button.visible, "no headphones button")
+            var at = button.mapToItem(t.page, 0, 0)
+            verify(at.x >= 0 && at.x + button.width <= t.page.width, at.x + " + " + button.width)
+        }
+
         // The camera goes off 10 s after a pause and on again: the page must not jump.
         function test_the_camera_changes_no_height_data() {
             return [{ tag: "a song at 360", wide: false, width: 360, station: false },
@@ -163,13 +173,10 @@ Item {
                 return [line.parent.height, JSON.stringify(places(t.page))]
             }
             var off = measured("rests")
-            compare(findChild(t.page, "headMark").visible, false)
+            compare(findChild(t.page, "headSign").visible, false)
             ;["opens", "seen"].forEach(function (state) {
                 var on = measured(state)
-                var mark = findChild(t.page, "headMark")
-                verify(mark.visible, state)
-                var at = mark.mapToItem(t.page, 0, 0)
-                verify(at.x >= 0 && at.x + mark.width <= t.page.width, at.x + " + " + mark.width)
+                verify(findChild(t.page, "headSign").visible, state)
                 compare(on[0], off[0], "height with the camera " + state)
                 compare(on[1], off[1], "the other buttons stay")
             })

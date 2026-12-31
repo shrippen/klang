@@ -311,8 +311,10 @@ Item {
             status.sleep = { kind: "after", left: 750 }
             status.head = { state: "seen", yaw: 0 }
             var t = open({ status: JSON.stringify(status) })
-            var mark = find(t.mini, "cameraMark")
+            var mark = find(t.mini, "headphones")
             verify(mark.visible)
+            var sign = findChild(mark, "headSign")
+            verify(sign.visible)
             verify(mark.Accessible.name !== "")
             verify(mark.Accessible.description !== "")
             var box = mark.mapToItem(t.mini, 0, 0, mark.width, mark.height)
@@ -324,7 +326,8 @@ Item {
                        || box.y >= its.y + its.height || box.y + box.height <= its.y, name)
             }
             t.app.status = paced(100)
-            verify(!mark.visible)
+            verify(!sign.visible)
+            verify(mark.visible)
         }
 
         function test_the_mini_marks_another_tempo_and_a_tap_resets_it() {

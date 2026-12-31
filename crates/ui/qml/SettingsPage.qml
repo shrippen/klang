@@ -44,11 +44,16 @@ Kirigami.ScrollablePage {
 
     // Scrolls to the card `name`, once the page is in and laid out.
     function show(name) {
-        if (name === "equalizer") {
-            toEqualizer.restart()
+        var card = { equalizer: equalizer, headphones: headphones }[name]
+        if (card) {
+            toCard.item = card
+            toCard.restart()
         }
     }
-    property ScrollLater toEqualizer: ScrollLater { view: page.flickable; item: equalizer }
+    property ScrollLater toCard: ScrollLater { view: page.flickable }
+    // The page is on the screen: the camera of a test is on only then.
+    readonly property bool inSight: visible && isCurrentPage && Window.visibility !== Window.Minimized
+        && Window.visibility !== Window.Hidden
     function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
     function get(path, fallback) {
         var node = settings
@@ -120,8 +125,6 @@ Kirigami.ScrollablePage {
     }
 
     readonly property var layouts: ["stereo", "stereo21", "quad", "surround51", "surround71"]
-    readonly property var crossfeeds: ["off", "light", "medium", "strong"]
-    readonly property var hearings: ["speakers", "headphones"]
     readonly property var mixModes: ["gapless", "crossfade", "smart"]
     readonly property var loudnesses: ["off", "track", "album", "smart"]
     // How song files come from the server: the setting `transcode` and its label.
@@ -151,7 +154,7 @@ Kirigami.ScrollablePage {
     // its own cards, about equally high; narrow, one column in the order written.
     //
     //   Bibliothek    | Ausgabe
-    //   Equalizer     | Klang
+    //   Equalizer     | Klang, Kopfhörer
     //   Haptik        | Übergänge, Meldungen, Darstellung
     //   Milkdrop      |
     Item {
@@ -377,35 +380,6 @@ Kirigami.ScrollablePage {
             }
             KanteSettingRow {
                 Layout.fillWidth: true
-                title: page.t("Kopfhörer-Crossfeed", "Headphone crossfeed")
-                KanteSegmented {
-                    model: [page.t("Aus", "Off"), page.t("Leicht", "Light"), page.t("Mittel", "Medium"), page.t("Stark", "Strong")]
-                    currentIndex: Math.max(0, page.crossfeeds.indexOf(page.get("dsp.crossfeed", "off")))
-                    onActivated: function (index) { page.set("dsp.crossfeed", page.crossfeeds[index]) }
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                title: page.t("Hören über", "Listen on")
-                hint: page.get("dsp.hearing", "speakers") === "headphones" && page.binauralMissing
-                    ? page.t("Binaurales Hören ist auf diesem Ausgabegerät nicht verfügbar, meist weil es weder mit 44,1 noch mit 48 kHz läuft: Klänge an einem Ort kommen über die Lautsprecher.", "Binaural hearing is not available on this output device, mostly because it runs at neither 44.1 nor 48 kHz: sounds at a place come through the speakers.")
-                    : page.t("Kopfhörer: Klänge an einem Ort kommen binaural von dort, auch von hinten und oben.", "Headphones: sounds at a place come binaurally from there, also from behind and above.")
-                KanteSegmented {
-                    model: [page.t("Lautsprecher", "Speakers"), page.t("Kopfhörer", "Headphones")]
-                    currentIndex: Math.max(0, page.hearings.indexOf(page.get("dsp.hearing", "speakers")))
-                    onActivated: function (index) { page.set("dsp.hearing", page.hearings[index]) }
-                }
-            }
-            HeadRow {
-                objectName: "headRow"
-                Layout.fillWidth: true
-                app: page.app
-                headphones: page.get("dsp.hearing", "speakers") === "headphones"
-                asked: page.get("head", ({}))
-                onPicked: function (key, value) { page.set(key, value) }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
                 title: page.t("Hochmischen", "Upmix")
                 hint: page.t("Spektral: was beide Seiten teilen, geht in die Mitte, der Raum nach hinten.", "Spectral: what both sides share goes to the centre, the room to the rear.")
                 KanteSegmented {
@@ -467,10 +441,19 @@ Kirigami.ScrollablePage {
             }
         }
 
+        HeadphoneCard {
+            id: headphones
+            objectName: "headphoneCard"
+            page: page
+            width: cards.column
+            x: cards.second
+            y: cards.under(sound)
+        }
+
         Card {
             id: equalizer
             width: cards.column
-            y: cards.under(cards.two ? library : sound)
+            y: cards.under(cards.two ? library : headphones)
             title: "Equalizer"
             KanteSettingRow {
                 Layout.fillWidth: true
@@ -512,7 +495,7 @@ Kirigami.ScrollablePage {
             id: transitions
             width: cards.column
             x: cards.second
-            y: cards.under(cards.two ? sound : equalizer)
+            y: cards.under(cards.two ? headphones : equalizer)
             title: page.t("Übergänge", "Transitions")
             KanteSettingRow {
                 Layout.fillWidth: true

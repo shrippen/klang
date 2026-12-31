@@ -46,3 +46,48 @@ function said(head) {
     }
     return ""
 }
+
+/** A calibration is under way. */
+function calibrating(head) {
+    var how = head.calibration
+    return !!how && (how.step === "countdown" || how.step === "hold")
+}
+
+/** Calibrating in words; "" before and without one. */
+function calibration(head) {
+    var how = head.calibration
+    if (!how) {
+        return ""
+    }
+    var look = Lang.t("Schau geradeaus auf den Bildschirm, vor dem du Musik hörst. ",
+                      "Look straight at the screen you listen to music in front of. ")
+    switch (how.step) {
+    case "countdown": return look + how.left + " …"
+    case "hold": return look + Lang.t("Still halten …", "Hold still …")
+    case "done": return Lang.t("Mitte eingestellt.", "The middle is set.")
+    case "moved": return Lang.t("Der Kopf hat sich bewegt: nichts geändert. Versuch es noch einmal.",
+                                "Your head moved: nothing changed. Try again.")
+    case "unseen": return Lang.t("Die Kamera hat keinen Kopf gesehen: nichts geändert. Versuch es noch einmal.",
+                                 "The camera saw no head: nothing changed. Try again.")
+    }
+    return Lang.t("Ohne Kamera keine Mitte: nichts geändert.", "No middle without a camera: nothing changed.")
+}
+
+/** Where the camera stands from the middle set for it. */
+function place(head) {
+    var at = head.middle
+    if (!at) {
+        return Lang.t("Keine Mitte eingestellt: Vorn ist der erste ruhige Blick.",
+                      "No middle set: the front is where you first look calmly.")
+    }
+    var aside = at.yaw === 0 ? Lang.t("vor deiner Mitte", "in front of your middle")
+        : Math.abs(at.yaw) + (at.yaw < 0 ? Lang.t("° links von deiner Mitte", "° left of your middle")
+                                         : Lang.t("° rechts von deiner Mitte", "° right of your middle"))
+    return Lang.t("Die Kamera steht ", "The camera stands ") + aside + "."
+}
+
+/** Whether following is on, where it can be switched; undefined where it cannot. */
+function switchable(settings) {
+    var on = !!settings.head && settings.head.follow === true
+    return on || (!!settings.dsp && settings.dsp.hearing === "headphones") ? on : undefined
+}

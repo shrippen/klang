@@ -20,6 +20,7 @@ Window {
     /** As `Mini.corner` says. */
     property var corner: Mini.corner(null, [])
     signal openAsked()
+    signal headphonesAsked()
     signal closeAsked()
     signal abandoned()
 
@@ -120,6 +121,7 @@ Window {
         milk: window.milk
         seen: window.revealed
         onOpenAsked: window.openAsked()
+        onHeadphonesAsked: window.headphonesAsked()
         opacity: window.revealed ? 1 : 0
         Behavior on opacity {
             NumberAnimation { duration: KanteStyle.motion ? Kirigami.Units.longDuration : 0 }

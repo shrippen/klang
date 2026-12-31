@@ -255,7 +255,8 @@ Kirigami.Page {
         commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)),
                                       radios: JSON.parse(page.app.radios), live: now.air !== null, muse: page.app.muse,
                                       tempo: Tempo.changeable(page.app) !== null,
-                                      head: Tracking.films(Tracking.of(JSON.parse(page.app.status))) },
+                                      head: Tracking.films(Tracking.of(JSON.parse(page.app.status))),
+                                      follow: Tracking.switchable(JSON.parse(page.app.settings || "{}")) },
                                     Lang.t("de", "en"))
         // The stations are asked for when the list of them is first wanted.
         onOpenedChanged: {
@@ -434,6 +435,7 @@ Kirigami.Page {
         onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
         onBookletWanted: function (song) { page.openBooklet(song) }
         onMagicWanted: page.window.openMagic()
+        onHeadphonesWanted: page.window.openSettings("headphones")
     }
 
     // Everything but "Jetzt": in its place, or beside it.

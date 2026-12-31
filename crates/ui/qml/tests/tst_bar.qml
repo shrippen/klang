@@ -358,14 +358,15 @@ Item {
             t.app.status = JSON.stringify({ head: { state: "seen", yaw: 3 } })
             move(t)
             here(t)
-            var mark = part(t, "cameraMark")
+            var mark = part(t, "headphones")
             verify(mark.visible)
+            verify(part(t, "headSign").visible)
             verify(mark.Accessible.name !== "")
             verify(mark.Accessible.description !== "")
             var strip = part(t, "barStrip")
             // Without an icon theme (Fusion here) every button shows its words instead.
-            var names = part(t, "mute").iconMissing ? ["cameraMark"]
-                : ["barPlayer", "barModes", "cameraMark", "barPlay", "mute", "volume", "barIdea", "barSettings"]
+            var names = part(t, "mute").iconMissing ? ["headphones"]
+                : ["barPlayer", "barModes", "headphones", "barPlay", "mute", "volume", "barIdea", "barSettings"]
             names.forEach(function (name) {
                 var item = part(t, name)
                 tryVerify(function () {
@@ -374,7 +375,8 @@ Item {
                 }, 1000, name)
             })
             t.app.status = JSON.stringify({ head: { state: "rests" } })
-            tryCompare(mark, "visible", false)
+            tryCompare(part(t, "headSign"), "visible", false)
+            verify(mark.visible, "the button stays: it is the way to the panel")
         }
 
         function test_narrow_every_part_stays_in_reach() {
@@ -388,7 +390,7 @@ Item {
                 // Without an icon theme (Fusion here) every button shows its words instead.
                 skip("no icon theme in this style")
             }
-            var names = ["barPlayer", "barModes", "barPlay", "mute", "volume", "barIdea", "barSettings"]
+            var names = ["barPlayer", "barModes", "headphones", "barPlay", "mute", "volume", "barIdea", "barSettings"]
             names.forEach(function (name) {
                 var item = part(t, name)
                 tryVerify(function () {

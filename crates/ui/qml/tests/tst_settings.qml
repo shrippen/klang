@@ -196,7 +196,7 @@ Item {
             var order = cards(t.page).map(function (card) { return { y: card.mapToItem(t.page.contentItem, 0, 0).y, title: card.title } })
                 .sort(function (a, b) { return a.y - b.y }).map(function (c) { return c.title })
             compare(order, [Lang.t("Bibliothek", "Library"), Lang.t("Ausgabe", "Output"), Lang.t("Klang", "Sound"),
-                "Equalizer", Lang.t("Übergänge", "Transitions"), Lang.t("Meldungen", "Notifications"), Lang.t("Haptik", "Haptics"),
+                Lang.t("Kopfhörer", "Headphones"), "Equalizer", Lang.t("Übergänge", "Transitions"), Lang.t("Meldungen", "Notifications"), Lang.t("Haptik", "Haptics"),
                 "Milkdrop", Lang.t("Darstellung", "Look")])
         }
 

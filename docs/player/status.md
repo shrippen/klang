@@ -59,17 +59,33 @@ length, and it can be sought (a step past the end is live); else no seek. Runs o
 ### The head
 
 Setting `head`: `{follow (default false), source ("webcam"), camera (a name, or null for the
-first)}`, the row "Keep the music in the room" (`HeadRow.qml`, words in `headtracking.js`). On
-headphones (`dsp.hearing`), in stereo at 44.1 or 48 kHz, the flat mix then comes from two
-speakers at ±30° that stand still while the head turns, points keep their place, and
-crossfeed is off. The camera is on only while music plays and 10 s after, never otherwise; its
-pictures stay in memory for the moment they are looked at. Without an output, or while a
-stream has nothing to play, no music plays. A `source` klang does not know reads as
-`follow` false.
+first), middles}`. On headphones (`dsp.hearing`), in stereo at 44.1 or 48 kHz, the flat mix
+then comes from two speakers at ±30° that stand still while the head turns, points keep their
+place, and crossfeed is off. The camera is on only while music plays and 10 s after, or while a
+test or calibrating is on; its pictures stay in memory for the moment they are looked at.
+Without an output, or while a stream has nothing to play, no music plays. A `source` klang does
+not know reads as `follow` false.
 
-The front is the first way the head looks calmly for 0.7 s, or on `centreHead()` ("Front is
-here": the row, the camera button in "Jetzt" (`HeadKey.qml`), the palette). It holds until following is
-switched off or another camera is chosen. A head out of sight is held for 0.5 s, then the music
+Where it is changed: the settings card "Headphones" (`HeadphoneCard.qml`, `HeadSection.qml`,
+words in `headtracking.js`), the headphones button in "Jetzt", over a mode and in the
+miniplayer (`HeadphoneButton.qml`, its panel `HeadphonePanel.qml`), and the palette
+("Headtracking on or off", "Front is here", "Set up headphones").
+
+`headWish(wish)`: `test` switches the camera on, also in silence and with `follow` false (on
+headphones the music follows meanwhile); `calibrate` finds the middle: 3 s countdown from the
+camera's first look, then the mean of 1 s of looks, taken only if a face was in most of them
+and held still (within 5°); `reset` forgets the camera's middle; `done` ends test and
+calibrating. A test also ends after 2 minutes without music, and with its window. The window
+ends both when the section leaves the screen.
+
+The middle is kept per camera name in `head.middles`: `{<name>: {front: [w, x, y, z], yaw,
+pitch}}`, `front` the head looking there in the camera's frame, `yaw` and `pitch` where the
+camera stands from it (degrees to the right, up). A camera without one takes the first calm
+look. However a camera stands, turning the head about the upright it had then reads as pure yaw.
+
+Without a kept middle the front is the first way the head looks calmly for 0.7 s.
+`centreHead()` ("Front is here") makes the next look with a face the camera's middle and keeps
+it as calibrating does. A head out of sight is held for 0.5 s, then the music
 goes to the front over 1.5 s. A head lost more than 30° aside of the camera is held for 5 s:
 there the camera loses a face that is still there.
 The music never jumps (but to "Front is here"): it turns 300° a second at most. Where a measured
@@ -80,16 +96,19 @@ points model reads a turned head as turned less than it is, and is unsure from a
 on a rendered head; a face there is also sought in a tighter piece). A look counts from when
 its picture was taken (the driver's stamps), not from when it was worked out, and is looked
 ahead by that age too.
-`status.head` is `{state, yaw, trouble, detail, cameras}`: `state` `off`, `unheard` (speakers,
+`status.head` is `{state, yaw, trouble, detail, cameras, camera, middle: {yaw, pitch} | null,
+test, heard, calibration: {step, left} | null}` (`step`: `countdown`, `hold`, `done`, `moved`,
+`unseen`, `failed`; `heard`: the head turns the music): `state` `off`, `unheard` (speakers,
 surround or the rate), `rests` (no music: camera off), `opens`, `seen` (`yaw` in degrees to the
 right), `lost`, `failed` (`trouble`: `no-camera`, `gone` (the chosen one; no other stands in), `busy`, `denied`, `unfit`, `failed`; tried
-again every 3 s). While the camera is on, the symbol in the panel says so too, and a sign
-(`HeadMark.qml`, no button) stands in the bar over a mode and in the miniplayer. Try it without
+again every 3 s). While the camera is on, the symbol in the panel says so too, and so does the
+headphones button. A page that draws the head calls `watchHead()`: `headYaw` (degrees to the
+right, as the music gets it) then follows about thirty times a second, until `unwatchHead()`. Try it without
 klang: `cargo run --release -p klang-head --example head`; with `--record FILE` it leads
 through a minute of moves and writes every look as numbers (YAML, never a picture), which
 `KLANG_HEAD_RECORD=FILE cargo test -p klang-head replay_a_recording -- --nocapture` plays
-through the filter again. Tests: `tst_headtracking.qml`,
-`tst_bar.qml`, `tst_mini.qml`,
+through the filter again. Tests: `tst_headtracking.qml`, `tst_headphones.qml`,
+`tst_bar.qml`, `tst_mini.qml`, `crates/player/src/runner/heed/tests.rs`,
 `crates/engine/src/behaviour/head.rs`.
 
 ### Notification

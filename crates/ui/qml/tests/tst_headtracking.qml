@@ -1,14 +1,15 @@
 import QtQuick
 import QtTest
+import Kante
 import "../headtracking.js" as Tracking
 import "../lang.js" as Lang
 
-// The music stays in the room while the head turns: the settings row, what it says of the
-// camera, and the mark beside the song that shows as long as the camera is on.
+// The settings' card "Headphones": what only headphones have, and headtracking with its
+// test and its middle. The camera never stays on behind a page that is gone.
 Item {
     id: root
     width: 900
-    height: 2400
+    height: 3200
 
     QtObject {
         id: fakeWindow
@@ -23,68 +24,179 @@ Item {
 
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../SettingsPage.qml"))
-        property Component keyMaker: Qt.createComponent(Qt.resolvedUrl("../HeadKey.qml"))
 
-        function make(hearing, asked, head) {
+        function make(hearing, asked, head, width, more) {
             var app = createTemporaryObject(fakeMaker, root)
-            app.settings = JSON.stringify({ dsp: { hearing: hearing }, head: asked })
+            app.settings = JSON.stringify(Object.assign({ dsp: { hearing: hearing }, head: asked }, more || {}))
             app.status = JSON.stringify({ binaural: true, head: head })
             var page = createTemporaryObject(pageMaker, root,
-                { app: app, window: fakeWindow, width: root.width, height: root.height })
+                { app: app, window: fakeWindow, width: width || root.width, height: root.height })
             verify(page, pageMaker.errorString())
             waitForRendering(page)
             return { app: app, page: page }
         }
         function part(t, name) { return findChild(t.page, name) }
-        function lastSet(app) {
-            var sets = app.calls.filter(function (c) { return c.kind === "setSetting" })
-            var last = sets[sets.length - 1]
-            return { key: last.args[0], value: JSON.parse(last.args[1]) }
+        function sent(t, kind) {
+            return t.app.calls.filter(function (c) { return c.kind === kind }).map(function (c) { return c.args })
+        }
+        // The wishes that switch the camera, without those for the fast values.
+        function wishes(t) {
+            return sent(t, "headWish").map(function (a) { return a[0] })
+                .filter(function (w) { return w !== "watch" && w !== "unwatch" })
+        }
+        function heard(t, wish) {
+            return sent(t, "headWish").filter(function (a) { return a[0] === wish }).length
+        }
+        function lastSet(t) {
+            var last = sent(t, "setSetting").pop()
+            return { key: last[0], value: JSON.parse(last[1]) }
+        }
+        function click(t, name) {
+            var button = part(t, name)
+            verify(button && button.visible, name)
+            mouseClick(button)
         }
 
-        function test_only_headphones_can_switch_it_on() {
-            var t = make("speakers", { follow: false, camera: null }, { state: "off", cameras: [] })
+        function test_one_card_holds_what_only_headphones_have() {
+            var t = make("headphones", { follow: false }, { state: "off", cameras: [] }, 900,
+                         { "eq-profile": "Example Studio 400" })
+            var card = part(t, "headphoneCard")
+            verify(card, "the card")
+            compare(card.title, Lang.t("Kopfhörer", "Headphones"))
+            ;["hearing", "crossfeed", "headFollow", "headTest"].forEach(function (name) {
+                verify(findChild(card, name), name)
+            })
+            verify(findChild(card, "profileRow").hint.indexOf("Example Studio 400") >= 0)
+        }
+
+        function test_on_speakers_the_rows_say_why_and_offer_headphones() {
+            var t = make("speakers", { follow: false }, { state: "off", cameras: [] })
+            compare(part(t, "crossfeed").enabled, false)
+            compare(part(t, "toProfile").enabled, false)
             compare(part(t, "headFollow").enabled, false)
-            t = make("headphones", { follow: false, camera: null }, { state: "off", cameras: [] })
-            var toggle = part(t, "headFollow")
-            verify(toggle.enabled)
-            compare(part(t, "headCentre").visible, false)
-            compare(part(t, "headCamera").visible, false)
-            mouseClick(toggle)
-            compare(lastSet(t.app), { key: "head.follow", value: true })
+            var why = Lang.t("Kopfhörer", "Headphones")
+            verify(part(t, "crossfeedRow").hint.indexOf(why) >= 0)
+            verify(part(t, "headRow").hint.indexOf(why) >= 0)
+            click(t, "headPhones")
+            compare(lastSet(t), { key: "dsp.hearing", value: "headphones" })
         }
 
-        // Left on when one goes back to speakers, it can still be switched off.
-        function test_on_speakers_it_can_be_switched_off() {
-            var t = make("speakers", { follow: true, camera: null }, { state: "unheard", cameras: [] })
-            mouseClick(part(t, "headFollow"))
-            compare(lastSet(t.app), { key: "head.follow", value: false })
+        function test_the_switch_asks_for_following() {
+            var t = make("headphones", { follow: false }, { state: "off", cameras: [] })
+            click(t, "headFollow")
+            compare(lastSet(t), { key: "head.follow", value: true })
+            compare(part(t, "headPhones").visible, false)
         }
 
-        function test_the_row_says_what_the_camera_does_data() {
+        function test_the_section_says_what_the_camera_does_data() {
             return [
-                { tag: "rests", head: { state: "rests" }, says: Lang.t("aus, bis Musik läuft", "off until music plays"), on: false },
-                { tag: "right", head: { state: "seen", yaw: 12 }, says: Lang.t("12° nach rechts", "12° to the right"), on: true },
-                { tag: "left", head: { state: "seen", yaw: -7 }, says: Lang.t("7° nach links", "7° to the left"), on: true },
-                { tag: "ahead", head: { state: "seen", yaw: 0 }, says: Lang.t("geradeaus", "straight ahead"), on: true },
-                { tag: "lost", head: { state: "lost" }, says: Lang.t("keinen Kopf", "no head"), on: true },
-                { tag: "none", head: { state: "failed", trouble: "no-camera" }, says: Lang.t("Keine Kamera", "No camera"), on: false },
-                { tag: "busy", head: { state: "failed", trouble: "busy" }, says: Lang.t("anderes Programm", "Another program"), on: false },
-                { tag: "broken", head: { state: "failed", trouble: "failed", detail: "xyz" }, says: "xyz", on: false },
-                { tag: "rate", head: { state: "unheard" }, says: "48 kHz", on: false }
+                { tag: "rests", head: { state: "rests" }, says: Lang.t("aus, bis Musik läuft", "off until music plays") },
+                { tag: "right", head: { state: "seen", yaw: 12 }, says: Lang.t("12° nach rechts", "12° to the right") },
+                { tag: "left", head: { state: "seen", yaw: -7 }, says: Lang.t("7° nach links", "7° to the left") },
+                { tag: "ahead", head: { state: "seen", yaw: 0 }, says: Lang.t("geradeaus", "straight ahead") },
+                { tag: "lost", head: { state: "lost" }, says: Lang.t("keinen Kopf", "no head") },
+                { tag: "none", head: { state: "failed", trouble: "no-camera" }, says: Lang.t("Keine Kamera", "No camera") },
+                { tag: "broken", head: { state: "failed", trouble: "failed", detail: "xyz" }, says: "xyz" },
+                { tag: "rate", head: { state: "unheard" }, says: "48 kHz" }
             ]
         }
-        function test_the_row_says_what_the_camera_does(data) {
-            var t = make("headphones", { follow: true, camera: null }, data.head)
-            var hint = part(t, "headRow").hint
-            verify(hint.indexOf(data.says) >= 0, hint)
-            compare(part(t, "headCentre").visible, data.on)
+        function test_the_section_says_what_the_camera_does(data) {
+            var t = make("headphones", { follow: true }, data.head)
+            var said = part(t, "headState").text
+            verify(said.indexOf(data.says) >= 0, said)
+            compare(part(t, "headView").visible, Tracking.films(data.head))
         }
 
-        function test_the_front_is_set_from_the_row() {
-            var t = make("headphones", { follow: true, camera: null }, { state: "seen", yaw: 20, cameras: ["A"] })
-            mouseClick(part(t, "headCentre"))
-            compare(t.app.count("centreHead"), 1)
+        function test_a_head_lost_is_said_to_have_been_seen_last_there() {
+            var t = make("headphones", { follow: true }, { state: "seen", yaw: 30 })
+            t.app.status = JSON.stringify({ head: { state: "lost" } })
+            var said = part(t, "headState").text
+            verify(said.indexOf(Lang.t("Zuletzt: 30° nach rechts", "Last: 30° to the right")) >= 0, said)
+        }
+
+        function test_a_test_is_started_and_ended() {
+            var t = make("headphones", { follow: false }, { state: "off", cameras: [] })
+            click(t, "headTest")
+            compare(wishes(t), ["test"])
+            t.app.status = JSON.stringify({ head: { state: "seen", yaw: 30, test: true, heard: true } })
+            t.app.headYaw = 30
+            waitForRendering(t.page)
+            var view = part(t, "headView")
+            verify(view.visible)
+            compare(view.yaw, 30)
+            compare(view.lost, false)
+            compare(heard(t, "watch"), 1)
+            // No music: it cannot be heard.
+            verify(part(t, "headHear").visible)
+            t.app.status = JSON.stringify({ song: { id: "a" }, head: { state: "seen", yaw: 30, test: true, heard: true } })
+            compare(part(t, "headHear").visible, false)
+
+            click(t, "headTest")
+            compare(wishes(t), ["test", "done"])
+            t.app.status = JSON.stringify({ head: { state: "off", test: false } })
+            compare(heard(t, "unwatch"), 1)
+        }
+
+        function test_leaving_the_page_ends_the_test_data() {
+            return [{ tag: "hidden", how: function (page) { page.visible = false } },
+                    { tag: "gone", how: function (page) { page.destroy() } }]
+        }
+        function test_leaving_the_page_ends_the_test(data) {
+            var t = make("headphones", { follow: false }, { state: "off", cameras: [] })
+            click(t, "headCalibrate")
+            data.how(t.page)
+            tryVerify(function () { return wishes(t).length === 2 })
+            compare(wishes(t), ["calibrate", "done"])
+        }
+
+        function test_a_page_left_untried_sends_nothing() {
+            var t = make("headphones", { follow: true }, { state: "seen", yaw: 0 })
+            t.page.visible = false
+            compare(wishes(t), [])
+            compare(heard(t, "unwatch"), 1)
+        }
+
+        function test_setting_the_middle_is_guided_data() {
+            var look = Lang.t("Schau geradeaus", "Look straight")
+            return [
+                { tag: "countdown", how: { step: "countdown", left: 3 }, says: [look, "3 …"], busy: true },
+                { tag: "hold", how: { step: "hold", left: 0 }, says: [look, Lang.t("Still halten", "Hold still")], busy: true },
+                { tag: "done", how: { step: "done" }, says: [Lang.t("Mitte eingestellt", "The middle is set")], busy: false },
+                { tag: "moved", how: { step: "moved" }, says: [Lang.t("bewegt", "moved"), Lang.t("nichts geändert", "nothing changed")], busy: false },
+                { tag: "unseen", how: { step: "unseen" }, says: [Lang.t("keinen Kopf", "no head")], busy: false },
+                { tag: "failed", how: { step: "failed" }, says: [Lang.t("Ohne Kamera", "without a camera")], busy: false }
+            ]
+        }
+        function test_setting_the_middle_is_guided(data) {
+            var t = make("headphones", { follow: true }, { state: "seen", yaw: 0, calibration: data.how })
+            var said = part(t, "headCalibration").text
+            data.says.forEach(function (words) { verify(said.indexOf(words) >= 0, said) })
+            compare(part(t, "headCalibrate").enabled, !data.busy)
+        }
+
+        function test_the_camera_place_is_told_and_forgotten_data() {
+            return [
+                { tag: "left", middle: { yaw: -12, pitch: 3 }, says: Lang.t("12° links von deiner Mitte", "12° left of your middle") },
+                { tag: "right", middle: { yaw: 40, pitch: 0 }, says: Lang.t("40° rechts von deiner Mitte", "40° right of your middle") },
+                { tag: "ahead", middle: { yaw: 0, pitch: 0 }, says: Lang.t("vor deiner Mitte", "in front of your middle") },
+                { tag: "none", middle: null, says: Lang.t("Keine Mitte", "No middle") }
+            ]
+        }
+        function test_the_camera_place_is_told_and_forgotten(data) {
+            var t = make("headphones", { follow: true }, { state: "seen", yaw: 0, middle: data.middle })
+            var said = part(t, "headPlace").text
+            verify(said.indexOf(data.says) >= 0, said)
+            compare(part(t, "headReset").visible, data.middle !== null)
+            if (data.middle) {
+                click(t, "headReset")
+                compare(wishes(t), ["reset"])
+            }
+        }
+
+        function test_the_front_is_set_from_the_section() {
+            var t = make("headphones", { follow: true }, { state: "seen", yaw: 20 })
+            click(t, "headCentre")
+            compare(wishes(t), ["front"])
         }
 
         function test_a_camera_is_chosen_where_there_are_several() {
@@ -93,36 +205,25 @@ Item {
             verify(choice.visible)
             compare(choice.currentText, "B")
             choice.activated(1)
-            compare(lastSet(t.app), { key: "head.camera", value: "A" })
+            compare(lastSet(t), { key: "head.camera", value: "A" })
             choice.activated(0)
-            compare(lastSet(t.app), { key: "head.camera", value: null })
+            compare(lastSet(t), { key: "head.camera", value: null })
 
             t = make("headphones", { follow: true, camera: null }, { state: "seen", yaw: 0, cameras: ["A"] })
             compare(part(t, "headCamera").visible, false)
-        }
-
-        function test_a_chosen_camera_that_is_gone_is_named() {
-            var t = make("headphones", { follow: true, camera: "B" }, { state: "failed", trouble: "gone", cameras: ["A"] })
+            t = make("headphones", { follow: true, camera: "B" }, { state: "failed", trouble: "gone", cameras: ["A"] })
             compare(part(t, "headCamera").currentText, "B")
-            verify(part(t, "headRow").hint.indexOf(Lang.t("nicht angeschlossen", "not connected")) >= 0)
         }
 
-        function test_the_mark_shows_as_long_as_the_camera_is_on() {
-            var app = createTemporaryObject(fakeMaker, root)
-            var mark = createTemporaryObject(keyMaker, root, { app: app, status: { head: { state: "rests" } } })
-            verify(mark, keyMaker.errorString())
-            compare(mark.visible, false)
-            ;["opens", "seen", "lost"].forEach(function (state) {
-                mark.status = { head: { state: state, yaw: 3 } }
-                verify(mark.visible, state)
-                // A screen reader hears it too.
-                compare(mark.Accessible.description, Tracking.said(mark.head))
+        // Nothing sticks out of a narrow window.
+        function test_the_section_fits_at_360() {
+            var t = make("speakers", { follow: true }, { state: "seen", yaw: 30, test: true, middle: { yaw: -12, pitch: 0 }, cameras: ["A", "B"] }, 360)
+            var card = part(t, "headphoneCard")
+            ;["headView", "headTest", "headCalibrate", "headCentre", "headReset", "headPhones", "headFollow"].forEach(function (name) {
+                var item = part(t, name)
+                var at = item.mapToItem(card, 0, 0)
+                verify(at.x >= 0 && at.x + item.width <= card.width + 0.5, name + ": " + at.x + " + " + item.width + " in " + card.width)
             })
-            waitForRendering(mark)
-            mouseClick(mark)
-            compare(app.count("centreHead"), 1)
-            mark.status = { head: { state: "failed", trouble: "busy" } }
-            compare(mark.visible, false)
         }
 
         // An older service names no head.
