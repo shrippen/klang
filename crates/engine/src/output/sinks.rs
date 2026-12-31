@@ -227,7 +227,7 @@ fn read(said: Option<ChildStdout>, notes: &Sender<Note>) {
 fn listener(program: &str) -> io::Result<Child> {
     let spawn = |command: &mut Command| {
         command
-            .env("LC_ALL", "C")
+            .env("LC_ALL", "C.UTF-8")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -247,7 +247,7 @@ fn listener(program: &str) -> io::Result<Child> {
 fn run(program: &str, args: &[&str]) -> io::Result<String> {
     let done = Command::new(program)
         .args(args)
-        .env("LC_ALL", "C")
+        .env("LC_ALL", "C.UTF-8")
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()?;
