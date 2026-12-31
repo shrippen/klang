@@ -382,7 +382,7 @@ impl Mixer {
         status.binaural = self.stage.binaural();
         let stretched = !self.tempo.idle();
         status.signal = self.stage.signal().map(|signal| Signal {
-            stretched,
+            stretched: stretched || signal.stretched,
             limited: self.limited.hit(),
             ..signal
         });

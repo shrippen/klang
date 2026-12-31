@@ -34,9 +34,6 @@ pub use style::Style;
 use plan::Planned;
 use style::KeyRule;
 
-/// Semitones per octave, for the pitch a turntable's speed change moves.
-const SEMITONES: f64 = 12.;
-
 /// Why a pair of tracks is not mixed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
@@ -57,14 +54,13 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// Whether the keys clash, with A moved by the pitch its speed change
-/// brings; unknown keys never clash.
-fn keys_clash(tail: &EndBeats, head: &EndBeats, speed: f64) -> bool {
+/// Whether the keys clash; unknown keys never do. The engine keeps each song's pitch at
+/// any tempo, so they are the songs' own.
+fn keys_clash(tail: &EndBeats, head: &EndBeats) -> bool {
     let (Some(a), Some(b)) = (tail.key, head.key) else {
         return false;
     };
-    let shift = (SEMITONES * speed.log2()).round() as i32;
-    !a.shifted(shift).mixes_with(b)
+    !a.mixes_with(b)
 }
 
 /// The plan for mixing out of `tail_a` into `head_b`. `plan.start` is
@@ -73,7 +69,6 @@ pub fn plan(tail_a: &EndBeats, head_b: &EndBeats, style: &Style) -> Result<Plan,
     let Some(Planned {
         plan,
         bars,
-        speed,
         cut_bars,
     }) = plan::plan(tail_a, head_b, style)
     else {
@@ -84,7 +79,7 @@ pub fn plan(tail_a: &EndBeats, head_b: &EndBeats, style: &Style) -> Result<Plan,
         return Err(Refusal::NoFit);
     };
 
-    if style.key_rule == KeyRule::Match && keys_clash(tail_a, head_b, speed) {
+    if style.key_rule == KeyRule::Match && keys_clash(tail_a, head_b) {
         info!(
             "smartmix: the keys ({:?} and {:?}) clash",
             tail_a.key, head_b.key
@@ -189,9 +184,9 @@ mod tests {
     fn the_key_rule_refuses_clashing_keys() {
         // C major against F# major: far apart on the wheel.
         let (a, b) = (keyed(0, Mode::Major), keyed(6, Mode::Major));
-        assert!(keys_clash(&a, &b, 1.));
-        assert!(!keys_clash(&a, &keyed(7, Mode::Major), 1.));
-        assert!(!keys_clash(&a, &EndBeats::fixture(), 1.));
+        assert!(keys_clash(&a, &b));
+        assert!(!keys_clash(&a, &keyed(7, Mode::Major)));
+        assert!(!keys_clash(&a, &EndBeats::fixture()));
     }
 
     #[test]

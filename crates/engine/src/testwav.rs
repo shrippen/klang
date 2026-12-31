@@ -69,6 +69,45 @@ pub(crate) fn tone_then_silence(dir: &Path, name: &str, tone: u32, silence: u32)
     path
 }
 
+/// Seconds a click of [`clicks`] lasts.
+pub(crate) const CLICK_S: f64 = 0.003;
+
+/// `<dir>/<name>.wav`: short bursts of 1 kHz around each of `at` (seconds), on one side
+/// only (0 left, 1 right), so two songs' beats are told apart in the mix.
+pub(crate) fn clicks(dir: &Path, name: &str, seconds: u32, side: usize, at: &[f64]) -> PathBuf {
+    let path = dir.join(format!("{name}.wav"));
+    write(&path, seconds, |_| 0);
+    let mut bytes = std::fs::read(&path).unwrap();
+    let frames = bytes[HEADER_BYTES..].as_chunks_mut::<4>().0;
+    let half = CLICK_S / 2.0;
+    for &centre in at {
+        let from = ((centre - half) * f64::from(RATE)).round() as usize;
+        let to = ((centre + half) * f64::from(RATE)).round() as usize;
+        for (frame, pair) in frames.iter_mut().enumerate().take(to).skip(from) {
+            let t = frame as f64 / f64::from(RATE) - centre;
+            let hann = (std::f64::consts::PI * t / CLICK_S).cos().powi(2);
+            let level = (std::f64::consts::TAU * 1000.0 * t).cos() * hann * 0.5;
+            let sample = ((level * f64::from(i16::MAX)) as i16).to_le_bytes();
+            pair[side * 2..][..2].copy_from_slice(&sample);
+        }
+    }
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+/// Writes a tone at `hz` over one side of a file of [`clicks`].
+pub(crate) fn tone_into(path: &Path, side: usize, hz: f32) {
+    let mut bytes = std::fs::read(path).unwrap();
+    let frames = bytes[HEADER_BYTES..].as_chunks_mut::<4>().0;
+    for (frame, pair) in frames.iter_mut().enumerate() {
+        let t = frame as f64 / f64::from(RATE);
+        let turn = (t * f64::from(hz)).fract() as f32 * std::f32::consts::TAU;
+        let sample = ((turn.sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16).to_le_bytes();
+        pair[side * 2..][..2].copy_from_slice(&sample);
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
 /// The amplitude of `hz` in the left channel of `samples` (interleaved, `channels`) from
 /// frame `from` for `frames` frames: Goertzel, about 0.25 for a full tone of this file.
 pub(crate) fn heard(samples: &[f32], channels: usize, hz: f32, from: usize, frames: usize) -> f32 {

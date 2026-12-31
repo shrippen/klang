@@ -41,13 +41,6 @@ pub struct Key {
 }
 
 impl Key {
-    /// The key `semitones` up (or down), as a turntable's pitch moves it.
-    pub fn shifted(self, semitones: i32) -> Key {
-        let classes = PITCH_CLASSES as i32;
-        let tonic = (self.tonic as i32 + semitones).rem_euclid(classes) as u8;
-        Key { tonic, ..self }
-    }
-
     /// The Camelot number, 1..=12: C major and A minor are 8.
     fn camelot(self) -> u8 {
         let major = match self.mode {
@@ -238,15 +231,5 @@ mod tests {
         };
         assert_eq!((e_major.camelot(), b_major.camelot()), (12, 1));
         assert!(e_major.mixes_with(b_major));
-    }
-
-    #[test]
-    fn a_shift_wraps() {
-        let b = Key {
-            tonic: 11,
-            mode: Mode::Minor,
-        };
-        assert_eq!(b.shifted(1).tonic, 0);
-        assert_eq!(b.shifted(-12), b);
     }
 }

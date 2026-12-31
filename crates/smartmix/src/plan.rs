@@ -178,8 +178,6 @@ fn align(a: &[f64], b: &[f64], m: usize, bars: usize, entry: &Entry) -> Option<M
 pub struct Planned {
     pub plan: Plan,
     pub bars: usize,
-    /// A's mean speed across the mix bars.
-    pub speed: f64,
     /// How many bars of A are left out after the mix.
     pub cut_bars: usize,
 }
@@ -196,7 +194,6 @@ pub fn plan(a: &EndBeats, b: &EndBeats, style: &Style) -> Option<Planned> {
             return Some(Planned {
                 plan: curves(&mix, style),
                 bars,
-                speed: mix.speeds.iter().sum::<f64>() / bars as f64,
                 cut_bars: a.downbeats.len() - 1 - (m + bars),
             });
         }
@@ -572,7 +569,6 @@ mod tests {
 
         let planned = plan(&a, &b, &style).expect("a plan");
         assert_eq!(planned.bars, 4);
-        assert!((planned.speed - 1.).abs() < 1e-9);
     }
 
     #[test]

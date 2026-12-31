@@ -780,6 +780,7 @@ mod glide;
 mod handover;
 mod level;
 mod output;
+mod pitch;
 mod place;
 mod rates;
 mod scale;
