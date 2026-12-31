@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import Kante
 import "eq.js" as Eq
 import "lang.js" as Lang
@@ -17,9 +18,12 @@ ColumnLayout {
     property real preampDb: 0
     /** The limiter is on. */
     property bool limited: true
+    /** The output device the equalizer belongs to now, or the last one known; "" while there
+        is one for all. */
+    property string device: ""
 
-    signal enabledSet(bool on)
-    signal bandsSet(var bands)
+    /** Changes to the sound, {key: value}, that belong together; made for `device`. */
+    signal soundSet(string device, var changes)
 
     // How long between two writes of the setting while bands move.
     readonly property int saveEveryMs: 100
@@ -27,9 +31,14 @@ ColumnLayout {
     readonly property bool on: eq.enabled === true
     property var bands: []
     property int selected: 0
-    /** What the last preset replaced, {bands, on}; null after any other change. */
+    /** What presets or a profile replaced, {bands, on, preamp?}; null after any other change. */
     property var replaced: null
     property bool unsaved: false
+    // The device a button was pressed on, and the one a profile file is chosen for.
+    property var since: null
+    property var picked: null
+    // What there is to say of the last profile file; "" for nothing.
+    property string said: ""
 
     readonly property var chosen: bands[selected] || null
     readonly property var frequencies: Eq.frequencies(bands)
@@ -51,12 +60,22 @@ ColumnLayout {
         selected = Eq.clamp(selected, 0, Math.max(0, bands.length - 1))
     }
 
+    /** A press began: what it does is for the device there now. */
+    function begin() { since = device }
+
+    /** False where the action began on another device than the one there now. */
+    function meant() {
+        var same = since === null || since === device
+        since = null
+        return same
+    }
+
     function write() {
         if (!unsaved) {
             return
         }
         unsaved = false
-        bandsSet(bands)
+        soundSet(device, { "dsp.eq.bands": bands })
     }
 
     function show(next) {
@@ -70,6 +89,7 @@ ColumnLayout {
 
     function change(next) {
         replaced = null
+        said = ""
         show(next)
     }
 
@@ -83,7 +103,7 @@ ColumnLayout {
     }
 
     function add() {
-        if (bands.length >= Eq.MAX_BANDS) {
+        if (!meant() || bands.length >= Eq.MAX_BANDS) {
             return
         }
         selected = bands.length
@@ -91,7 +111,7 @@ ColumnLayout {
     }
 
     function remove(at) {
-        if (at < 0 || at >= bands.length) {
+        if (!meant() || at < 0 || at >= bands.length) {
             return
         }
         var focused = graph.handleAt(at) && graph.handleAt(at).activeFocus
@@ -106,29 +126,84 @@ ColumnLayout {
     }
 
     function preset(chosenPreset) {
+        if (!meant()) {
+            return
+        }
+        said = ""
+        replace(Eq.copy(chosenPreset.bands), {})
+    }
+
+    /** Asks for a profile file. */
+    function pick() {
+        picked = device
+        chooser.open()
+    }
+
+    /** Takes the headphone profile in the file at `url`, or says why not. */
+    function read(url) {
+        since = picked
+        picked = null
+        if (!meant()) {
+            // The dialog was open while the device changed: the choice would go unheard of.
+            said = t("Das Profil wurde nicht übernommen, weil jetzt ein anderes Gerät gilt.",
+                     "The profile was not applied, because another device is in use now.")
+            return
+        }
+        var got = JSON.parse(app.eqFile(Eq.path(url)))
+        if (got.error) {
+            said = Eq.fault(got, Lang.de)
+            return
+        }
+        var profile = Eq.fitted(got)
+        replaced = Object.assign({ bands: bands, on: on, preamp: preampDb }, replaced)
+        said = profile.limited ? t("Werte außerhalb der Grenzen wurden begrenzt.",
+                                   "Values beyond the limits were limited.") : ""
+        replace(profile.bands, { "dsp.preamp-db": profile.preamp })
+    }
+
+    // Bands from elsewhere, heard at once and undone by "Undo".
+    function replace(next, changes) {
         // Over two presets the person's own bands stay the ones to go back to.
         replaced = replaced || { bands: bands, on: on }
         selected = 0
-        show(Eq.copy(chosenPreset.bands))
         if (!on) {
-            enabledSet(true)
+            changes["dsp.eq.enabled"] = true
         }
+        whole(next, changes)
+    }
+
+    // Sent at once and in one piece, so that it all lands on one device. Last in an action:
+    // the answer may show another device.
+    function whole(next, changes) {
+        pace.stop()
+        unsaved = false
+        bands = next
+        changes["dsp.eq.bands"] = next
+        soundSet(device, changes)
     }
 
     function undo() {
+        if (!meant() || !replaced) {
+            return
+        }
         var back = replaced
         replaced = null
+        said = ""
         selected = 0
-        show(back.bands)
-        if (back.on !== on) {
-            enabledSet(back.on)
+        var changes = {}
+        if (back.preamp !== undefined) {
+            changes["dsp.preamp-db"] = back.preamp
         }
+        if (back.on !== on) {
+            changes["dsp.eq.enabled"] = back.on
+        }
+        whole(back.bands, changes)
     }
 
     /** One typed value of the chosen band; what is no number leaves it. */
     function typed(key, text) {
         var value = Eq.parsed(text)
-        if (!chosen || isNaN(value) || value === chosen[key]) {
+        if (!meant() || !chosen || isNaN(value) || value === chosen[key]) {
             return
         }
         var next = Eq.tidy(chosen)
@@ -138,6 +213,16 @@ ColumnLayout {
 
     spacing: KanteStyle.unit(12)
     onEqChanged: follow()
+    // Another device: nothing on its way, held or replaced is for it.
+    onDeviceChanged: {
+        graph.stop()
+        kind.popup.close()
+        pace.stop()
+        unsaved = false
+        replaced = null
+        said = ""
+        follow()
+    }
     Component.onCompleted: follow()
 
     Timer {
@@ -161,8 +246,16 @@ ColumnLayout {
                 objectName: "preset-" + modelData.id
                 size: KanteButton.Size.Small
                 text: editor.t(modelData.de, modelData.en)
+                onPressed: editor.begin()
+                onCanceled: editor.since = null
                 onClicked: editor.preset(modelData)
             }
+        }
+        KanteButton {
+            objectName: "eqFromFile"
+            size: KanteButton.Size.Small
+            text: editor.t("Profil aus Datei …", "Profile from file …")
+            onClicked: editor.pick()
         }
         KanteButton {
             objectName: "eqUndo"
@@ -170,8 +263,18 @@ ColumnLayout {
             emphasis: KanteButton.Emphasis.Primary
             visible: editor.replaced !== null
             text: editor.t("Rückgängig", "Undo")
+            onPressed: editor.begin()
+            onCanceled: editor.since = null
             onClicked: editor.undo()
         }
+    }
+
+    KanteCallout {
+        objectName: "eqFileSaid"
+        Layout.fillWidth: true
+        visible: editor.said !== ""
+        kind: KanteCallout.Kind.Warn
+        text: editor.said
     }
 
     EqGraph {
@@ -206,6 +309,7 @@ ColumnLayout {
         Field {
             label: editor.t("Art von Band ", "Kind of band ") + (editor.selected + 1)
             KanteComboBox {
+                id: kind
                 objectName: "eqKind"
                 Accessible.name: parent.label
                 model: Eq.KINDS.map(function (k) { return editor.t(k.de, k.en) })
@@ -243,14 +347,27 @@ ColumnLayout {
             objectName: "eqAdd"
             text: editor.t("Band hinzufügen", "Add band")
             enabled: editor.bands.length < Eq.MAX_BANDS
+            onPressed: editor.begin()
+            onCanceled: editor.since = null
             onClicked: editor.add()
         }
         KanteButton {
             objectName: "eqRemove"
             text: editor.t("Band entfernen", "Remove band")
             enabled: editor.bands.length > 0
+            onPressed: editor.begin()
+            onCanceled: editor.since = null
             onClicked: editor.remove(editor.selected)
         }
+    }
+
+    FileDialog {
+        id: chooser
+        objectName: "eqChooser"
+        title: editor.t("Profil wählen (ParametricEQ.txt)", "Choose a profile (ParametricEQ.txt)")
+        nameFilters: [editor.t("Textdateien", "Text files") + " (*.txt)",
+                      editor.t("Alle Dateien", "All files") + " (*)"]
+        onAccepted: editor.read(selectedFile)
     }
 
     // A value with its name above.
@@ -274,9 +391,17 @@ ColumnLayout {
             Accessible.name: field.label
             readonly property string held: editor.chosen ? Eq.written(editor.chosen[field.key], Lang.de) : ""
             // Set, not bound: typing would end a binding.
-            onHeldChanged: text = held
+            // The device the typing began on: two may hold the same value.
+            property var since: null
+            onHeldChanged: {
+                since = null
+                text = held
+            }
             Component.onCompleted: text = held
+            onTextEdited: since = since === null ? editor.device : since
             onEditingFinished: {
+                editor.since = since
+                since = null
                 editor.typed(field.key, text)
                 text = held
             }

@@ -18,7 +18,9 @@ ColumnLayout {
     /** Enter in one of the fields. */
     signal accepted()
 
-    readonly property var settings: app ? JSON.parse(app.settings).navidrome || ({}) : ({})
+    readonly property var all: app ? JSON.parse(app.settings) : ({})
+    readonly property var settings: all.navidrome || ({})
+    readonly property int read: all.read || 0
     readonly property var connection: app ? JSON.parse(app.connection) : ({})
     readonly property var check: connection.navidrome
     readonly property bool narrow: roomy && width < KanteStyle.unit(460)
@@ -44,6 +46,7 @@ ColumnLayout {
             fieldWidth: rows.fieldWidth
             check: rows.answer === "" ? undefined : rows.check
             value: rows.settings.url || ""
+            read: rows.read
             onEdited: function (text) { rows.setSetting("navidrome.url", text) }
             onAccepted: rows.accepted()
         }
@@ -52,16 +55,13 @@ ColumnLayout {
         Layout.fillWidth: true
         narrow: rows.narrow || width < KanteStyle.unit(360)
         title: Lang.t("Benutzer", "User")
-        KanteTextField {
+        SentField {
             objectName: "user"
             width: rows.fieldWidth > 0 ? rows.fieldWidth : implicitWidth
             Accessible.name: Lang.t("Benutzer", "User")
-            text: rows.settings.user || ""
-            onEditingFinished: {
-                if (text !== (rows.settings.user || "")) {
-                    rows.setSetting("navidrome.user", text)
-                }
-            }
+            value: rows.settings.user || ""
+            read: rows.read
+            onEdited: function (text) { rows.setSetting("navidrome.user", text) }
             // `editingFinished` comes after `accepted`.
             onAccepted: Qt.callLater(rows.accepted)
         }
@@ -71,13 +71,14 @@ ColumnLayout {
         narrow: rows.narrow || width < KanteStyle.unit(360)
         title: Lang.t("Passwort", "Password")
         hint: rows.connection.keyless === true
-            ? Lang.t("Kein Schlüsselspeicher antwortete beim Start. Das Passwort gilt vielleicht nur, bis klang beendet wird.", "No key store answered at the start. The password may hold only until klang ends.")
+            ? Lang.t("Kein Schlüsselspeicher antwortet. Das Passwort gilt vielleicht nur, bis klang beendet wird.", "No key store answers. The password may hold only until klang ends.")
             : Lang.t("Liegt im Schlüsselspeicher des Systems, nie in einer Datei.", "Kept in the system's key store, never in a file.")
         SecretField {
             objectName: "password"
             width: rows.fieldWidth > 0 ? rows.fieldWidth : implicitWidth
             Accessible.name: Lang.t("Passwort", "Password")
             value: rows.settings.password || ""
+            read: rows.read
             onEdited: function (text) { rows.setSetting("navidrome.password", text) }
             onAccepted: Qt.callLater(rows.accepted)
         }

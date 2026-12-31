@@ -500,3 +500,104 @@ fn a_stream_that_ends_silent_ends_while_the_card_follows() {
         assert!(!engine.status().waiting);
     }
 }
+
+/// Where the header pages of an Ogg file end: the first page with audio.
+fn head_of_ogg(file: &[u8]) -> usize {
+    let mut at = 0;
+    while u64::from_le_bytes(file[at + 6..at + 14].try_into().unwrap()) == 0 {
+        let segments = usize::from(file[at + 26]);
+        let table = &file[at + 27..at + 27 + segments];
+        at += 27 + segments + table.iter().map(|&n| usize::from(n)).sum::<usize>();
+    }
+    at
+}
+
+/// A tape lets a decoder in at any place: MP3 and AAC as they are, Ogg behind its header
+/// pages.
+#[test]
+fn a_stream_is_joined_in_the_middle() {
+    for (name, content_type, hz) in [
+        ("a.mp3", MP3, A_HZ),
+        ("b.aac", AAC, B_HZ),
+        ("a.ogg", OGG, A_HZ),
+        ("b.opus", OGG, B_HZ),
+    ] {
+        let file = fixture(name);
+        let stream = Stream::new();
+        stream.connect(content_type);
+        // An odd place, in the middle of a frame or page.
+        let mut from = file.len() / 3 + 1;
+        if content_type == OGG {
+            let head = head_of_ogg(&file);
+            stream.push(&file[..head]);
+            let page = file[from..].windows(4).position(|w| w == b"OggS");
+            from += page.unwrap_or(0);
+        }
+        stream.push(&file[from..]);
+        stream.ended();
+        let engine = playing(&stream);
+
+        let out = render(&engine, 2.0);
+
+        assert!(at(&out, hz, 0.5) > THERE, "{name} is silent");
+        assert!(failures(&engine).is_empty(), "{name}");
+    }
+}
+
+/// A filler that reads from a store may be a connection ahead before the deck opens.
+#[test]
+fn a_stream_kept_in_order_begins_with_its_first_connection() {
+    let stream = Stream::new();
+    stream.keep_order();
+    stream.connect(MP3);
+    stream.push(&fixture("a.mp3"));
+    stream.connect(AAC);
+    stream.push(&fixture("b.aac"));
+    stream.ended();
+    let engine = playing(&stream);
+
+    let out = render(&engine, 6.0);
+
+    let first = onset(&out, A_HZ, 0).expect("the first connection");
+    let second = onset(&out, B_HZ, 0).expect("the second one");
+    assert!(first < second);
+}
+
+/// What is no audio, ended, ahead of the rest.
+fn junk(stream: &Stream) {
+    stream.connect(MP3);
+    stream.push(&[0; 500]);
+}
+
+/// A connection given up is not come back to.
+#[test]
+fn a_stream_kept_in_order_passes_what_does_not_open() {
+    for unreadable in [1, 3] {
+        let stream = Stream::new();
+        stream.keep_order();
+        (0..unreadable).for_each(|_| junk(&stream));
+        stream.connect(MP3);
+        stream.push(&fixture("a.mp3"));
+        stream.ended();
+        let engine = playing(&stream);
+
+        let out = render(&engine, 6.0);
+
+        assert!(onset(&out, A_HZ, 0).is_some(), "silent after {unreadable}");
+    }
+}
+
+#[test]
+fn a_stream_kept_in_order_of_nothing_readable_fails() {
+    let stream = Stream::new();
+    stream.keep_order();
+    junk(&stream);
+    junk(&stream);
+    stream.ended();
+    let engine = playing(&stream);
+
+    render(&engine, 2.0);
+
+    let failed = |event: &Event| matches!(event, Event::Failed { .. });
+    assert!(engine.events().try_iter().any(|event| failed(&event)));
+}

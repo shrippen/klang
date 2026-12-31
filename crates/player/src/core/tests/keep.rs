@@ -278,7 +278,7 @@ fn hear(run: &mut Run, seconds: &[f64]) -> (f64, bool) {
     }
     let effects = run.step(Input::Stop);
     let logged = effects.iter().find_map(|effect| match effect {
-        Effect::Listen(_, seconds, _) => Some(*seconds),
+        Effect::Listen(_, seconds) => Some(*seconds),
         _ => None,
     });
     let played = effects

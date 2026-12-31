@@ -94,13 +94,15 @@ pub mod qobject {
         /// What the last `loadOnDay` brought: one entry as `heard` per span with an album.
         #[qproperty(QString, on_day, cxx_name = "onDay")]
         /// What the last `loadDiary` brought: {days: [{from, runs: [{kind, songs}]}],
-        /// onlyKlang: null or {why, detail}}; `songs` as in the catalog, each with `at`.
+        /// missing: null or {why, detail}}; `songs` as in the catalog, each with `at`.
         #[qproperty(QString, diary)]
         /// The words of the last `loadLyrics`: {id, lines: [{at, text}]}; `id` is the song's,
         /// `at` the second a line is sung at, null in a text without times.
         #[qproperty(QString, lyrics)]
         /// The loudness of the last `loadWave`: {id, points: [0..1]}; `id` is the song's.
         #[qproperty(QString, wave)]
+        /// The last `loadWaveFine`: {id, rate, low, mid, high}, see `views::fine_wave`.
+        #[qproperty(QString, wave_fine, cxx_name = "waveFine")]
         /// The bars of the last `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]};
         /// no bars without a grid worth trusting.
         #[qproperty(QString, grid)]
@@ -397,6 +399,12 @@ pub mod qobject {
         #[cxx_name = "loadWave"]
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// The waveform in three bands, into `waveFine`: as `loadWave`; `empty` for a song
+        /// too long for it.
+        #[qinvokable]
+        #[cxx_name = "loadWaveFine"]
+        fn load_wave_fine(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// The bar grid of a song, into `grid`: needs the whole file, as `loadWave` does;
         /// `empty` when there is none worth trusting.
         #[qinvokable]
@@ -404,7 +412,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, onDay, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way.
+        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, waveFine, grid, radio, stations, tune, radios, outputs, way.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
@@ -548,8 +556,8 @@ pub mod qobject {
         fn load_radios(self: Pin<&mut KlangApp>) -> i32;
 
         /// Plays the internet radio `id` (from `radios`) until other music is asked for; the
-        /// queue waits. `status.onAir` is {id, name, cover, homePage, state, title, song, why}; `airWaits`, the same, is
-        /// the one waiting under a mode
+        /// queue waits. `status.onAir` is {id, name, cover, homePage, state, title, song, why, held, behind,
+        /// marks}; `airWaits`, the same, is the one waiting under a mode
         /// while it is on, `state` "connecting", "playing", "buffering", "retrying", "paused"
         /// or "failed"; else null. There is no song to sleep after then. Returns the id of the
         /// load (`loaded`, kind "tune"; `failed` without a server or for an unknown id).
@@ -630,6 +638,7 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "reopenOutput"]
         fn reopen_output(self: Pin<&mut KlangApp>);
+        /// To this second of the song; on a station, this long after the oldest held.
         #[qinvokable]
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
     }
@@ -741,18 +750,27 @@ pub mod qobject {
         #[cxx_name = "eqCurve"]
         fn eq_curve(self: Pin<&mut KlangApp>, eq: &QString, hz: &QString) -> QString;
 
+        /// The headphone profile (`ParametricEQ.txt`) in the file at `path`, at once:
+        /// {preamp, bands}, or {error, detail}.
+        #[qinvokable]
+        #[cxx_name = "eqFile"]
+        fn eq_file(self: Pin<&mut KlangApp>, path: &QString) -> QString;
+
         /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
         #[qinvokable]
         #[cxx_name = "setSetting"]
         fn set_setting(self: Pin<&mut KlangApp>, key: &QString, value: &QString);
+        #[qinvokable]
+        #[cxx_name = "setSound"]
+        fn set_sound(self: Pin<&mut KlangApp>, device: &QString, changes: &QString);
     }
 }
 
-use helpers::{list, s};
+use call::{list, s};
 use state::KlangAppRust;
 
+mod call;
 mod eq;
-mod helpers;
 mod loads;
 mod marks;
 mod queue;

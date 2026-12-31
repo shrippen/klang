@@ -5,17 +5,15 @@ import Kante
 import "lang.js" as Lang
 import "diary.js" as Days
 import "songs.js" as Songs
-import "troubles.js" as Troubles
 
-// "Listening history": what was heard in the last 90 days, day by day. An album heard in one
-// go and a stretch of radio are one row each that opens. A tap on a song plays the day from
-// there on.
+// "Listening history": what Navidrome counted as heard in the last 90 days, day by day. An
+// album heard in one go and a stretch of radio are one row each that opens. A tap on a song
+// plays the day from there on.
 //
 //   ← Hörverlauf
-//   Nur klangs Protokoll: …                    only if the server does not tell its side
-//   HEUTE
-//   [cover] Album name        4 Songs  17:05  ▸ ▾
-//   [cover] Song                       12:10
+//   HEUTE                                      or, where the server cannot tell:
+//   [cover] Album name        4 Songs  17:05  ▸ ▾     NAVIDROME IS TOO OLD / HTTP ONLY /
+//   [cover] Song                       12:10          CANNOT BE REACHED, what helps
 //   GESTERN
 ColumnLayout {
     id: view
@@ -27,10 +25,11 @@ ColumnLayout {
     signal back()
     signal played()
 
-    property var diary: ({ days: [], onlyKlang: null })
+    property var diary: ({ days: [], missing: null })
     /** The `Days.key` of each open album or radio. */
     property var open: ({})
-    readonly property var missing: diary.onlyKlang
+    /** Why the server cannot tell; only of the load on screen. */
+    readonly property var missing: request.shown === "empty" ? diary.missing : null
     readonly property var locale: Qt.locale(Lang.t("de_DE", "en_GB"))
 
     spacing: KanteStyle.unit(12)
@@ -126,45 +125,6 @@ ColumnLayout {
             level: 2
             elide: Text.ElideRight
             text: Lang.t("Hörverlauf", "Listening history")
-        }
-    }
-
-    ColumnLayout {
-        objectName: "onlyKlang"
-        Layout.fillWidth: true
-        Layout.leftMargin: sizes.margin
-        Layout.rightMargin: sizes.margin
-        visible: !!view.missing
-        spacing: KanteStyle.unit(8)
-        QQC2.Label {
-            objectName: "onlyKlangText"
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            color: KanteStyle.mutedTextColor
-            text: {
-                if (!view.missing) {
-                    return ""
-                }
-                var only = Lang.t("Nur klangs Protokoll: ", "klang's own log only: ")
-                switch (view.missing.why) {
-                case "tooOld":
-                    return only + Lang.t("Dein Navidrome gibt den Verlauf erst ab Version 0.64 heraus.",
-                                         "your Navidrome tells the history from version 0.64 on.")
-                case "plain":
-                    return only + Lang.t("Dein Navidrome (%1) ist nur über http erreichbar. Für den Verlauf muss klang sich dort eigens anmelden und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen.",
-                                         "your Navidrome (%1) is reached over http only. The history needs a sign-in of its own, which sends your password unencrypted. Anyone listening in your network can read it.").arg(view.missing.detail)
-                default:
-                    return only + Troubles.told(view.missing.detail, view.app.connection, Lang.de)
-                }
-            }
-        }
-        KanteButton {
-            objectName: "signInAnyway"
-            visible: !!view.missing && view.missing.why === "plain"
-            text: Lang.t("Trotzdem anmelden", "Sign in anyway")
-            Accessible.description: Lang.t("klang merkt sich das für diesen Server.", "klang remembers this for this server.")
-            onClicked: view.signInAnyway()
         }
     }
 
@@ -286,13 +246,48 @@ ColumnLayout {
             id: request
             objectName: "load"
             app: view.app
+            display: !view.missing
+            failedTitle: Lang.t("Navidrome ist nicht erreichbar", "Navidrome cannot be reached")
             emptyTitle: Lang.t("Noch nichts gehört", "Nothing heard yet")
-            emptyText: Lang.t("Was du in den letzten 90 Tagen gehört hast, steht hier Tag für Tag.",
-                              "What you heard in the last 90 days shows here day by day.")
+            emptyText: Lang.t("Navidrome führt für die letzten 90 Tage nichts. Der Verlauf lässt sich dort auch abschalten.",
+                              "Navidrome lists nothing for the last 90 days. Its history can also be switched off there.")
             onFinished: function (kind, outcome) {
                 if (outcome === "ok" || outcome === "empty") {
                     view.show(JSON.parse(view.app.diary))
                 }
+            }
+
+            KanteButton {
+                objectName: "retry"
+                Layout.alignment: Qt.AlignHCenter
+                visible: request.shown === "failed" && !request.noServer
+                text: Lang.t("Erneut versuchen", "Try again")
+                onClicked: view.load()
+            }
+        }
+
+        KanteEmptyState {
+            objectName: "missing"
+            anchors.centerIn: parent
+            width: request.width
+            visible: !!view.missing
+            title: !view.missing ? ""
+                : view.missing.why === "plain" ? Lang.t("Nur über http", "Over http only")
+                : Lang.t("Navidrome ist zu alt", "Navidrome is too old")
+            text: !view.missing ? ""
+                : view.missing.why === "plain" ? Lang.t("Dein Navidrome (%1) ist nur über http erreichbar. Für den Verlauf muss klang sich dort eigens anmelden und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen.",
+                                                        "Your Navidrome (%1) is reached over http only. The history needs a sign-in of its own, which sends your password unencrypted. Anyone listening in your network can read it.").arg(view.missing.detail)
+                : Lang.t("Den Hörverlauf gibt Navidrome erst ab Version 0.64 heraus.",
+                         "Navidrome tells the listening history from version 0.64 on.")
+
+            KanteButton {
+                objectName: "signInAnyway"
+                visible: !!view.missing && view.missing.why === "plain"
+                // Hidden, it takes no room under the text.
+                height: visible ? implicitHeight : 0
+                text: Lang.t("Trotzdem anmelden", "Sign in anyway")
+                Accessible.description: Lang.t("klang merkt sich das für diesen Server.", "klang remembers this for this server.")
+                onClicked: view.signInAnyway()
             }
         }
     }

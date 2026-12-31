@@ -296,13 +296,40 @@ fn a_plan_starts_on_the_frame_it_names() {
         .into_iter()
         .filter(|event| matches!(event, Event::Mixing { .. }))
         .collect();
-    assert_eq!(
-        mixing,
-        vec![Event::Mixing {
-            from: "a".into(),
-            to: "b".into()
-        }]
+    assert!(
+        matches!(&mixing[..], [Event::Mixing { from, to, .. }] if from == "a" && to == "b"),
+        "{mixing:?}"
     );
+}
+
+/// The second of the song going out that `Mixing` names is where the next one is heard to
+/// come in: on time, and with the moment already past as it is set.
+#[test]
+fn a_mix_names_the_second_it_began_at() {
+    // A fade of half a second is heard some 60 ms after it begins.
+    const FADE_S: f64 = 0.5;
+    const NEAR_S: f64 = 0.12;
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 3, A_HZ);
+    let b = tone_at(dir.path(), "b", 3, B_HZ);
+    // Seconds of A played before B is set, and where the mix then begins.
+    for (before, begins) in [(0.0, 3.0 - FADE_S), (2.75, 2.75)] {
+        let engine = engine();
+        let mut lineup = solo(&engine, track(&a, "a"));
+        let mut out = render(&engine, before);
+
+        follow(&engine, &mut lineup, track(&b, "b"), Join::Crossfade(FADE_S));
+        out.extend(render(&engine, 3.5));
+
+        let named = events(&engine).into_iter().find_map(|event| match event {
+            Event::Mixing { from_s, .. } => Some(from_s),
+            _ => None,
+        });
+        let named = named.expect("a mix");
+        let heard = onset(&out, B_HZ, 0).expect("B never entered") as f64 / f64::from(RATE);
+        assert!((named - begins).abs() < 0.02, "named {named}, not {begins}");
+        assert!((heard - named).abs() < NEAR_S, "heard at {heard}, named {named}");
+    }
 }
 
 #[test]
@@ -749,3 +776,4 @@ mod rates;
 mod scale;
 mod stream;
 mod tempo;
+mod unchanged;

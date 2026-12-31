@@ -61,6 +61,7 @@ struct Held {
 /// What a held source says of the plays it counted, and of the songs asked one by one.
 #[derive(Default)]
 struct Past {
+    plays: Vec<Scrobbled>,
     /// Why it does not tell its plays.
     silent: Option<Error>,
     /// The address a sign-in would need a yes for.
@@ -140,7 +141,6 @@ impl Source for Held {
     }
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
-        self.past.asked.fetch_add(1, Ordering::SeqCst);
         Source::album(&self.demo, id)
     }
 
@@ -203,7 +203,10 @@ impl Source for Held {
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
         match &self.past.silent {
             Some(why) => Err(why.clone()),
-            None => Source::scrobbled(&self.demo, from, to),
+            None => {
+                let inside = |play: &&Scrobbled| (from..to).contains(&play.at);
+                Ok(self.past.plays.iter().filter(inside).cloned().collect())
+            }
         }
     }
 

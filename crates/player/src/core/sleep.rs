@@ -91,8 +91,10 @@ impl Core {
         }
     }
 
-    /// Time passed: the fade begins when it is due and ends in a pause.
+    /// Time passed: a station's long pause counts on, and the fade begins when it is due and
+    /// ends in a pause.
     pub(super) fn tick(&mut self, now: Instant) {
+        self.air_tick(now);
         let (Timer::At(at) | Timer::Fading(at)) = self.sleep else {
             return;
         };

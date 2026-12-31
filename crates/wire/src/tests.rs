@@ -39,6 +39,10 @@ fn commands() -> Vec<Command> {
         Command::ConnectHaptik,
         Command::Presets(Collection::Fetch),
         Command::Presets(Collection::Stop),
+        Command::SetSound {
+            device: Some("sink:example".into()),
+            changes: vec![("dsp.preamp-db".into(), "-3.0".into())],
+        },
         Command::SetSetting {
             key: id(),
             value: "0.5".into(),
@@ -306,7 +310,7 @@ fn every_request_comes_through() {
 /// pinned: the groups of the enum do not show on the wire.
 #[test]
 fn every_load_keeps_its_line_and_kind() {
-    const TABLE: [(&str, &str); 32] = [
+    const TABLE: [(&str, &str); 33] = [
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
@@ -326,6 +330,7 @@ fn every_load_keeps_its_line_and_kind() {
         ),
         (r#"{"Lyrics":{"id":"a"}}"#, "lyrics"),
         (r#"{"Wave":{"id":"a"}}"#, "wave"),
+        (r#"{"WaveFine":{"id":"a"}}"#, "waveFine"),
         (r#"{"Grid":{"id":"a"}}"#, "grid"),
         (r#"{"AlbumNotes":{"id":"a"}}"#, "albumNotes"),
         (r#"{"Radio":{"what":"Album","id":"a"}}"#, "radio"),

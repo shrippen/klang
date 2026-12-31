@@ -13,6 +13,7 @@ mod playlists;
 mod playqueue;
 mod radios;
 mod report;
+mod scan;
 mod sonic;
 
 const PASSWORD: &str = "hunter2-secret";

@@ -192,6 +192,24 @@ fn it_changes_on_a_bar_of_the_song() {
     );
 }
 
+/// The window has one grid: another song's, loaded for something else, takes no bars.
+#[test]
+fn another_songs_grid_takes_none_of_its_bars() {
+    let folder = folder(3);
+    let mut dance = Dance::new(1);
+    let mut all = told(&folder, true);
+    let bars: Vec<String> = (0..80).map(|i| (i * 3).to_string()).collect();
+    all.grid = format!(r#"{{"id":"a","bars":[{}]}}"#, bars.join(","));
+    all.position = 100.0;
+    dance.tell(&all);
+    all.grid = r#"{"id":"b","bars":[1,2]}"#.to_string();
+    dance.tell(&all);
+    next_load(&mut dance, 1.0).unwrap();
+    next_load(&mut dance, 40.0).expect("a change after half a minute");
+    let position = 100.0 + dance.time();
+    assert!(position % 3.0 < 0.1, "{position} s is no bar");
+}
+
 /// The fingerprint a favorite of the text `zoom=3\n` is kept by.
 const ZOOM_3: &str = "3a087d7e5f524da0";
 

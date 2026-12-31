@@ -99,6 +99,7 @@ impl qobject::KlangApp {
             Page::Heard | Page::OnDay | Page::Diary => self.put_heard(property, json),
             Page::Lyrics => self.set_lyrics(json),
             Page::Wave => self.set_wave(json),
+            Page::WaveFine => self.set_wave_fine(json),
             Page::Grid => self.set_grid(json),
             Page::AlbumNotes => self.set_album_notes(json),
             Page::Stations

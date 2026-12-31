@@ -32,8 +32,15 @@ pub const PROTOCOL: u32 = 2;
 pub const PASSWORD: &str = "navidrome.password";
 /// The setting path of the AudioMuse-AI token.
 pub const TOKEN: &str = "audiomuse.token";
-/// The settings that lie in the key store, not in the file.
-pub const SECRETS: [&str; 2] = [PASSWORD, TOKEN];
+/// The settings that say how klang signs in. Setting one may write to the key store: a new
+/// address stores the secret for it.
+pub const SIGN_INS: [&str; 5] = [
+    "navidrome.url",
+    "navidrome.user",
+    PASSWORD,
+    "audiomuse.url",
+    TOKEN,
+];
 
 /// Where Wayland's activation token is handed on: with it a window may come to the front.
 pub const TOKEN_VAR: &str = "XDG_ACTIVATION_TOKEN";

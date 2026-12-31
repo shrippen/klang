@@ -8,7 +8,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    Begun, Event, Haptics, KeyStore, Library, Muse, Part, Player, Queue, SettingsCell, Song, Sound,
+    Begun, Event, Haptics, Hits, KeyStore, Library, Muse, Part, Player, Queue, SettingsCell, Song,
+    Sound,
 };
 use klang_wire::{Feed, Guests, Json, Levels, Live, Update, Wave};
 use serde_json::{Value, json};
@@ -41,6 +42,7 @@ mod queue;
 mod radio;
 mod remote;
 mod repeat;
+mod reread;
 mod scene;
 mod search;
 mod settings;
@@ -70,10 +72,9 @@ use marks::Marks;
 pub use opening::Scratch;
 use opening::Whose;
 pub(crate) use queue::After;
+use reread::Edits;
 use scene::part;
-#[cfg(feature = "demo")]
-use settings::Found;
-use settings::{NO_KEY_STORE, SettingsFile, read_settings, settings_unread};
+use settings::{Found, NO_KEY_STORE, SettingsFile, read_settings, settings_unread, standing};
 pub(crate) use tell::live;
 use window::Reach;
 
@@ -91,10 +92,14 @@ const NO_NAVIDROME_SET_UP: &str = "Navidrome is not set up; see the settings";
 /// What the background threads hand to `poll`.
 enum Arrived {
     Load(Ticket, Loaded),
+    /// Settings file and key store, read anew.
+    Read(Box<Found>),
     /// Of which `connect`, and what it found.
     Checked(u32, Checks),
     Cover(covers::Done),
     Marked(marks::Done),
+    /// klang's own answer to a search whose server is away, and why it is.
+    Own(Ticket, String, Box<Hits>),
     /// Of which `connect`, the load's number, and the song playing as the server has it now.
     Playing(u32, i32, Box<Song>),
 }
@@ -123,10 +128,18 @@ pub(crate) struct Core {
     keyless: bool,
     /// Why nothing loads, as the window was told; empty: no such reason.
     standing: String,
-    /// The last change was not saved.
-    failed_save: bool,
+    /// Why the last change was not saved; empty: it was.
+    unsaved: String,
+    /// What was set and is not saved.
+    edits: Edits,
+    /// File and key store are being read anew; what is set waits.
+    reading: bool,
+    /// How often they were: the window's fields then show what was read.
+    reads: u32,
     player: Option<Player>,
     songs: HashMap<String, Song>,
+    /// What the last search asked for, and up to how many of each.
+    searched: (String, usize),
     sounds: Vec<Sound>,
     loads: (Sender<Arrived>, Receiver<Arrived>),
     /// Updates made outside `poll`, handed out by the next one.
@@ -188,11 +201,7 @@ impl Core {
             #[cfg(feature = "demo")]
             Origin::Demo => Found::default(),
         };
-        let standing = match &found.file {
-            SettingsFile::Unread(why) => settings_unread(why),
-            SettingsFile::Read if found.keyless => NO_KEY_STORE.to_string(),
-            _ => String::new(),
-        };
+        let standing = standing(&found);
         let mut pending = Vec::new();
         if !standing.is_empty() {
             pending.push(Update::Trouble(standing.clone()));
@@ -208,9 +217,13 @@ impl Core {
             file: found.file,
             keyless: found.keyless,
             standing,
-            failed_save: false,
+            unsaved: String::new(),
+            edits: Edits::default(),
+            reading: false,
+            reads: 0,
             player: None,
             songs: HashMap::new(),
+            searched: (String::new(), 0),
             sounds: Vec::new(),
             covers: Covers::new(loads.0.clone()),
             marks: Marks::new(loads.0.clone()),
@@ -240,6 +253,32 @@ impl Core {
     /// Asks each server in the background; the player opens once Navidrome answers.
     /// The demo opens at once.
     pub(crate) fn connect(&mut self) {
+        self.leave();
+        if self.origin == Origin::Servers {
+            self.tell_checking();
+            self.ask_servers();
+            return;
+        }
+
+        let opened = self.open(Muse::Ask);
+        if opened.is_ok() {
+            self.run_waiting();
+            self.tune_in_again();
+        }
+        let told = self.connection(views::demo_checks(opened.as_ref().err()));
+        self.pending.push(told);
+        self.reach = match opened {
+            Ok(()) => Reach::Ready,
+            Err(_) => Reach::No,
+        };
+        self.pending.push(Update::Ready {
+            ready: opened.is_ok(),
+            muse: self.has_muse(),
+        });
+    }
+
+    /// Closes the player and what was asked with it.
+    fn leave(&mut self) {
         self.player = None;
         self.book.hope();
         // An order on its way asks the old server, and would find no player to play on.
@@ -249,24 +288,9 @@ impl Core {
         self.refreshed = None;
         self.hush_bus();
         self.checks += 1;
-        if self.origin != Origin::Servers {
-            let opened = self.open(Muse::Ask);
-            if opened.is_ok() {
-                self.run_waiting();
-                self.tune_in_again();
-            }
-            let told = self.connection(views::demo_checks(opened.as_ref().err()));
-            self.pending.push(told);
-            self.reach = match opened {
-                Ok(()) => Reach::Ready,
-                Err(_) => Reach::No,
-            };
-            self.pending.push(Update::Ready {
-                ready: opened.is_ok(),
-                muse: self.has_muse(),
-            });
-            return;
-        }
+    }
+
+    fn tell_checking(&mut self) {
         self.reach = Reach::Checking;
         let told = self.connection(views::checking());
         self.pending.push(told);
@@ -274,7 +298,9 @@ impl Core {
             ready: false,
             muse: false,
         });
+    }
 
+    fn ask_servers(&self) {
         let (settings, results) = (self.settings.get(), self.loads.0.clone());
         let check = self.checks;
         std::thread::spawn(move || {
@@ -306,7 +332,10 @@ impl Core {
         }
         if checks.navidrome != Check::Ok {
             let why = match &self.file {
-                SettingsFile::Unread(why) => settings_unread(why),
+                // Its address is not known. One known from before is: then the server says.
+                SettingsFile::Unread(why) if self.settings.get().navidrome.url.is_empty() => {
+                    settings_unread(why)
+                }
                 _ => self.navidrome_says(&checks.navidrome).to_string(),
             };
             // A first start greets: what is said of the key store stays beside it.
@@ -315,15 +344,20 @@ impl Core {
                 true => NO_KEY_STORE.to_string(),
                 false => why.clone(),
             };
-            updates.push(Update::Trouble(self.standing.clone()));
+            updates.push(Update::Trouble(self.said()));
             if self.live_again.take().is_some() {
                 log::info!("the internet radio does not come back: {why}");
             }
-            updates.extend(self.book.give_up(&why));
+            self.answer_waiting_finds(&why);
+            updates.extend(self.book.give_up(&why, Some(Kind::Find)));
             self.covers.give_up(&why);
             return updates;
         }
         self.standing.clear();
+        // The window took its trouble away as it asked.
+        if !self.unsaved.is_empty() {
+            updates.push(Update::Trouble(self.said()));
+        }
         self.run_waiting();
         self.tune_in_again();
         updates
@@ -362,7 +396,7 @@ impl Core {
                 let why = why.to_string();
                 self.standing = format!("{NO_PLAYER}: {why}");
                 self.pending.push(Update::Trouble(self.standing.clone()));
-                self.pending.extend(self.book.give_up(&self.standing));
+                self.pending.extend(self.book.give_up(&self.standing, None));
                 self.covers.give_up(&self.standing);
                 return Err(why);
             }
@@ -426,12 +460,14 @@ impl Core {
             updates.extend(wave.map(Update::Wave));
         }
         let mut titles = Vec::new();
+        let mut sounds_changed = false;
         for event in player.events().try_iter() {
             match event {
                 Event::Failed { song, why } => {
                     updates.push(Update::Trouble(format!("{}: {why}", song.title)))
                 }
                 Event::Trouble(why) => updates.push(Update::Trouble(why)),
+                Event::DeviceSound => sounds_changed = true,
                 Event::Title { radio, name, title } => {
                     let heading = Heading { radio, name, title };
                     titles.extend(self.herald.title(heading, Instant::now()));
@@ -439,6 +475,12 @@ impl Core {
                 _ => {}
             }
         }
+        if sounds_changed {
+            updates.extend(self.keep_sound());
+        }
+        let Some(player) = &self.player else {
+            return updates;
+        };
         for heading in &titles {
             self.show_title(heading);
         }
@@ -549,6 +591,11 @@ impl Core {
     /// What is no load of a page: checks, covers, marks.
     fn take_other(&mut self, arrived: Arrived) -> Vec<Update> {
         match arrived {
+            Arrived::Read(found) => {
+                self.read_anew(*found);
+                // Now, not at the next poll: the answer may be here already.
+                std::mem::take(&mut self.pending)
+            }
             // An earlier start asked; its answer may be about another address.
             Arrived::Checked(check, _) if check != self.checks => Vec::new(),
             Arrived::Checked(_, checks) => self.checked(checks),
@@ -563,6 +610,7 @@ impl Core {
                 }
                 Vec::new()
             }
+            Arrived::Own(ticket, why, hits) => self.own_found(ticket, why, *hits),
             Arrived::Load(..) => Vec::new(),
         }
     }

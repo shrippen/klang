@@ -20,6 +20,7 @@ mod demo;
 mod diary;
 mod favourites;
 mod fetches;
+mod find;
 mod grid;
 pub mod history;
 mod keep;
@@ -29,9 +30,11 @@ mod library;
 pub mod logging;
 mod lookback;
 mod mixer;
+mod namelist;
 mod names;
 pub mod offline;
 mod on_air;
+mod path;
 mod picks;
 mod pool;
 mod presets;
@@ -42,6 +45,7 @@ mod serverqueue;
 mod settings;
 mod source;
 mod station;
+mod tape;
 #[cfg(test)]
 mod testlog;
 mod verdict;
@@ -57,17 +61,20 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
-pub use core::{AirState, OnAir, RadioOrigin};
+pub use core::{AirState, OnAir, RadioOrigin, Taped, TitleMark};
 pub use core::{
-    Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Tempo, Undo, What,
+    Begun, Edit, Entry, Guest, Guests, Handover, Meeting, Pause, Queue, Repeat, Rest, Sleep, Spot,
+    Tempo, Undo, What,
 };
 pub use date::{days_from_civil, today};
-pub use diary::{Diary, DiaryDay, DiarySong, OnlyKlang, Run, RunKind};
+pub use diary::{Diary, DiaryDay, DiarySong, NoHistory, Run, RunKind};
 pub use favourites::KeptStation;
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;
 pub use klang_dsp::{Place, Position, Strip};
-pub use klang_engine::{Denied, Ending, Format, Held, Opened, OutputDevice, Sharing, devices};
+pub use klang_engine::{
+    Denied, Ending, FileFormat, Format, Held, Opened, OutputDevice, Samples, Sharing, devices,
+};
 pub use klang_haptik::{Device, Status as HaptikStatus};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits,
@@ -83,6 +90,7 @@ pub use later::Noted;
 pub use library::{Error as LibraryError, Library, RadioAge, RulesPage};
 pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
+pub use path::{Change, Origin, SoundPath};
 pub use picks::Reason;
 pub use presets::{
     PRESET_BYTES, PRESET_NAME, Pack, PresetFailure, PresetFetch, PresetState, PresetsCame,
@@ -90,11 +98,12 @@ pub use presets::{
 };
 pub use secrets::KeyStore;
 pub use settings::{
-    AccentFrom, AskServer, Brightness, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
+    AccentFrom, AskServer, Brightness, DeviceEq, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
     OutputSharing, Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir,
     path as settings_path, write_private,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
+pub use waveform::FineWave;
 
 use crate::core::Input;
 
@@ -119,6 +128,8 @@ pub enum Event {
     Idle,
     /// Something that is not about one song went wrong (a server, the device).
     Trouble(String),
+    /// The settings' equalizer or preamp of an output device changed: to be saved.
+    DeviceSound,
     /// The internet radio `radio` (its id), called `name`, names a new title.
     Title {
         radio: String,
@@ -131,6 +142,10 @@ pub enum Event {
 pub struct Status {
     pub song: Option<Song>,
     pub next: Option<(Song, Made)>,
+    /// Where the song playing and `next` meet, once `next` waits to begin.
+    pub coming: Option<Handover>,
+    /// How the song playing came in, if by a transition.
+    pub mixed: Option<Handover>,
     /// A mode's own scene is on: what is heard is its voices, or soon will be.
     pub scene: bool,
     /// The mode whose ambience is the scene.
@@ -168,12 +183,26 @@ pub struct Status {
     pub binaural: bool,
     /// The output played into; `held` says whether it is the chosen one.
     pub output: Option<Opened>,
+    /// The way of what is heard, while something is.
+    pub path: Option<SoundPath>,
     /// Why the chosen device is not open alone though the settings ask for it.
     pub not_alone: Option<NotAlone>,
+    /// The output device the equalizer belongs to; none while there is one for all, or
+    /// it is not known.
+    pub eq_device: Option<EqDevice>,
     pub haptik: Option<HaptikStatus>,
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
     pub voices: Vec<(String, f32, f32)>,
+}
+
+/// An output device as far as its sound goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EqDevice {
+    /// Its id, or `sink:…` behind the default device.
+    pub id: String,
+    /// As a person reads it, where the list of outputs does not have it.
+    pub name: Option<String>,
 }
 
 /// Why a card asked for alone did not open.
@@ -388,6 +417,7 @@ impl Player {
             cache,
         };
         let worker = runner::spawn(parts, wires);
+        library.keep_names();
 
         Ok(Player {
             commands,
@@ -603,6 +633,8 @@ impl Player {
         self.send(Command::Step(Input::Tempo(tempo)));
     }
 
+    /// To this second of the song. On an internet radio held on tape: this long after the oldest
+    /// held, the end of which is live.
     pub fn seek(&self, seconds: f64) {
         self.send(Command::Transport(Transport::Seek(seconds)));
     }
@@ -622,6 +654,11 @@ impl Player {
     pub fn set(&self, settings: Settings) {
         self.settings.set(settings.clone());
         self.send(Command::Settings(Box::new(settings)));
+    }
+
+    /// Applies what the shared cell holds, after [`SettingsCell::change`].
+    pub fn take_settings(&self) {
+        self.send(Command::Settings(Box::new(self.settings.get())));
     }
 
     pub fn events(&self) -> &Receiver<Event> {
@@ -734,38 +771,4 @@ fn demo_device(named: Option<String>, env: Option<String>) -> Option<String> {
 }
 
 #[cfg(all(test, feature = "demo"))]
-mod demo_device_tests {
-    /// The demo's lists and log live in the folder it is opened in, not beside the real cache.
-    #[test]
-    fn the_demo_keeps_its_files_in_the_folder_given() {
-        let dir = tempfile::tempdir().unwrap();
-        // Silent whatever the environment says: the named device wins.
-        let mut silent = super::Settings::default();
-        silent.output.device = Some("alsa:null".to_string());
-        let settings = super::SettingsCell::new(silent);
-        let player = super::Player::demo_in(&settings, dir.path()).unwrap();
-        player.library().note_later("a", 1).unwrap();
-        let kept = dir.path().join("later.yaml").exists();
-        assert!(kept);
-    }
-
-    /// A real card chosen in the settings of a headless run is not opened.
-    #[test]
-    fn a_headless_run_stays_silent_whatever_is_chosen() {
-        let silent = Some("alsa:null".to_string());
-        let chosen = super::demo_device(Some("alsa:hw:0".to_string()), silent.clone());
-        assert_eq!(chosen, silent);
-    }
-
-    /// A test build's silent device stays, whatever the environment says.
-    #[test]
-    fn the_silent_device_wins_over_the_environment() {
-        let named = Some("alsa:null".to_string());
-        let chosen = super::demo_device(named, Some("alsa:hw:0".to_string()));
-        assert_eq!(chosen.as_deref(), Some("alsa:null"));
-        assert_eq!(
-            super::demo_device(None, Some("x".into())).as_deref(),
-            Some("x")
-        );
-    }
-}
+mod demo_device_tests;

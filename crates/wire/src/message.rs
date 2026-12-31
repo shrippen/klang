@@ -81,6 +81,13 @@ pub enum Command {
         /// JSON text, as QML gave it; may be a password: never logged.
         value: String,
     },
+    /// Changes to what each output device has its own, meant for `device` (`eq-device` as
+    /// the window saw it, none for none): all of them, or none where another is there.
+    SetSound {
+        device: Option<String>,
+        /// (key, JSON text).
+        changes: Vec<(String, String)>,
+    },
     SetWindow(Window),
     /// A display wants `Update::Wave`, or none does any more.
     Wave(Feed),
@@ -371,6 +378,7 @@ impl Lists {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WorkedOut {
     Wave { id: String },
+    WaveFine { id: String },
     Grid { id: String },
 }
 
@@ -378,6 +386,7 @@ impl WorkedOut {
     fn kind(&self) -> Kind {
         match self {
             WorkedOut::Wave { .. } => Kind::Wave,
+            WorkedOut::WaveFine { .. } => Kind::WaveFine,
             WorkedOut::Grid { .. } => Kind::Grid,
         }
     }
@@ -619,6 +628,7 @@ pub enum Page {
     Diary,
     Lyrics,
     Wave,
+    WaveFine,
     Grid,
     AlbumNotes,
     Stations,

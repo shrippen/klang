@@ -15,11 +15,13 @@ const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
 const NO_HEARD: &str =
     r#"{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}"#;
 /// No day of the history loaded yet.
-const NO_DIARY: &str = r#"{"days":[],"onlyKlang":null}"#;
+const NO_DIARY: &str = r#"{"days":[],"missing":null}"#;
 /// No notes on an album loaded yet.
 const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 /// No waveform loaded yet.
 const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
+/// No waveform in bands loaded yet.
+const NO_FINE: &str = r#"{"id":"","rate":0,"low":"","mid":"","high":""}"#;
 /// No bar grid loaded yet.
 const NO_GRID: &str = r#"{"id":"","bpm":0,"bars":[],"loudness":[]}"#;
 /// No stations of a place loaded yet.
@@ -65,6 +67,7 @@ pub struct KlangAppRust {
     pub(super) diary: QString,
     pub(super) lyrics: QString,
     pub(super) wave: QString,
+    pub(super) wave_fine: QString,
     pub(super) grid: QString,
     pub(super) album_notes: QString,
     pub(super) stations: QString,
@@ -125,6 +128,7 @@ impl Default for KlangAppRust {
             diary: QString::from(NO_DIARY),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
+            wave_fine: QString::from(NO_FINE),
             grid: QString::from(NO_GRID),
             album_notes: QString::from(NO_NOTES),
             stations: QString::from("[]"),

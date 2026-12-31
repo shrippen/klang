@@ -8,6 +8,7 @@
 mod convert;
 mod exclusive;
 mod linger;
+mod sinks;
 
 use std::str::FromStr;
 use std::sync::Arc;
@@ -22,6 +23,10 @@ use crate::rates::Offered;
 use crate::reserve::Reserved;
 use crate::{Error, Event, Loss, Rates, Sharing};
 pub(crate) use linger::Lingering;
+pub use sinks::{Sink, SinkNews, SinkWatch};
+
+/// The id of the system's default device: the sound server decides where it plays.
+pub const DEFAULT_OUTPUT: &str = "alsa:default";
 
 /// Seconds of rendered audio the ring can hold; the render thread keeps it fuller than
 /// [`crate::render`]'s target only briefly.

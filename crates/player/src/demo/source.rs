@@ -13,7 +13,7 @@ use crate::core::Ask;
 use crate::history::{Listen, YearShare};
 use crate::library::Error;
 use crate::source::Search;
-use crate::source::Source;
+use crate::source::{NoNames, Source};
 
 impl Source for Demo {
     fn has_audiomuse(&self) -> bool {
@@ -26,6 +26,14 @@ impl Source for Demo {
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         Ok(Demo::search(self, query, limit))
+    }
+
+    fn owner(&self) -> Option<String> {
+        Some("demo".into())
+    }
+
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, NoNames> {
+        Ok(Demo::listing(self, size, from))
     }
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
@@ -196,9 +204,17 @@ impl Source for Demo {
         Some(Demo::listens(self, crate::date::clock_today()))
     }
 
-    /// Only `made_diary`: the demo counts no plays.
-    fn scrobbled(&self, _from: i64, _to: i64) -> Result<Vec<Scrobbled>, Error> {
-        Ok(Vec::new())
+    /// The made-up diary as a server would count it: each play as it ended.
+    fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
+        let log = Demo::diary(self, crate::date::clock_now());
+        let counted = log.into_iter().filter_map(|listen| {
+            let at = listen.at? + listen.seconds.round() as i64;
+            let song_id = listen.song_id?;
+            (from..to)
+                .contains(&at)
+                .then_some(Scrobbled { song_id, at })
+        });
+        Ok(counted.collect())
     }
 
     fn made_diary(&self) -> Option<Vec<Listen>> {

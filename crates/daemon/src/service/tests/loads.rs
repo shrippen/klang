@@ -193,6 +193,14 @@ fn song_rows(world: &World) -> Vec<Row> {
                 }
             }),
         ),
+    ]
+}
+
+/// What is shown of the song itself: its words and its drawings.
+fn drawn_rows(world: &World) -> Vec<Row> {
+    let song = world.songs[0].clone();
+
+    vec![
         (
             json!({"Lyrics": {"id": song}}),
             "lyrics",
@@ -202,6 +210,11 @@ fn song_rows(world: &World) -> Vec<Row> {
             json!({"Wave": {"id": song}}),
             "wave",
             sets(page(Page::Wave), of(&song)),
+        ),
+        (
+            json!({"WaveFine": {"id": song}}),
+            "waveFine",
+            sets(page(Page::WaveFine), of(&song)),
         ),
         (
             json!({"Grid": {"id": song}}),
@@ -279,7 +292,7 @@ fn list_rows(world: &World) -> Vec<Row> {
             json!({"Diary": {"spans": [[0, 4_000_000_000_i64]]}}),
             "diary",
             sets(page(Page::Diary), |value| {
-                value["days"][0]["runs"].is_array() && value["onlyKlang"].is_null()
+                value["days"][0]["runs"].is_array() && value["missing"].is_null()
             }),
         ),
         (
@@ -427,6 +440,7 @@ fn every_load_brings_what_its_line_asks_for() {
     };
     send(&mut window.stream, &ToService::Do(note)).unwrap();
     check_rows(&mut window, song_rows(&world));
+    check_rows(&mut window, drawn_rows(&world));
     check_rows(&mut window, album_rows(&world));
     check_rows(&mut window, list_rows(&world));
     check_writes(&mut window, &world.songs);

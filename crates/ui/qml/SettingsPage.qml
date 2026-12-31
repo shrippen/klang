@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "eq.js" as Eq
 import "theme.js" as Theme
 import "connection.js" as Connection
 import "volume.js" as Volume
@@ -17,6 +18,30 @@ Kirigami.ScrollablePage {
 
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
     function t(de, en) { return Lang.t(de, en) }
+    // The device the equalizer and preamp belong to now, or the last one known while it is
+    // not; "" while to none.
+    readonly property string soundDevice: get("eq-device", "") || get("eq-left", "")
+    readonly property bool soundUnsure: get("eq-left", "") !== ""
+    // A key still repeating from before another device moves the preamp no further.
+    property bool slipping: false
+
+    function slipped(event) {
+        if (slipping && event.isAutoRepeat) {
+            return true
+        }
+        slipping = false
+        return false
+    }
+
+    // Lets go of what the pointer holds: it is not for the new device.
+    onSoundDeviceChanged: {
+        slipping = true
+        for (var control of [preamp, eqOn]) {
+            control.enabled = false
+            control.enabled = true
+        }
+    }
+    function setSound(device, changes) { app.setSound(device, JSON.stringify(changes)) }
     function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
     function get(path, fallback) {
         var node = settings
@@ -195,6 +220,7 @@ Kirigami.ScrollablePage {
                     name: "AudioMuse-AI"
                     check: page.connection.audiomuse
                     value: page.get("audiomuse.url", "")
+                    read: page.settings.read || 0
                     onEdited: function (text) { page.set("audiomuse.url", text) }
                 }
             }
@@ -203,12 +229,13 @@ Kirigami.ScrollablePage {
                 title: page.t("AudioMuse-Token", "AudioMuse token")
                 hint: page.t("Das API-Token aus AudioMuse-AI; leer, wenn es keins verlangt. ", "The API token from AudioMuse-AI; empty if it asks for none. ")
                     + (page.connection.keyless === true
-                        ? page.t("Kein Schlüsselspeicher antwortete beim Start. Das Token gilt vielleicht nur, bis klang beendet wird.", "No key store answered at the start. The token may hold only until klang ends.")
+                        ? page.t("Kein Schlüsselspeicher antwortet. Das Token gilt vielleicht nur, bis klang beendet wird.", "No key store answers. The token may hold only until klang ends.")
                         : page.t("Liegt im Schlüsselspeicher des Systems.", "Kept in the system's key store."))
                 SecretField {
                     objectName: "token"
                     Accessible.name: page.t("AudioMuse-Token", "AudioMuse token")
                     value: page.get("audiomuse.token", "")
+                    read: page.settings.read || 0
                     onEdited: function (text) { page.set("audiomuse.token", text) }
                 }
             }
@@ -338,11 +365,26 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Vorverstärkung", "Preamp")
-                hint: page.t("−12 bis +6 dB", "−12 to +6 dB")
-                PageSlider {
-                    from: -12; to: 6; stepSize: 0.5
-                    value: page.get("dsp.preamp-db", 0)
-                    onMoved: page.set("dsp.preamp-db", value)
+                hint: page.t("−%1 bis +%2 dB", "−%1 to +%2 dB").arg(-Eq.MIN_PREAMP).arg(Eq.MAX_PREAMP)
+                Row {
+                    spacing: KanteStyle.unit(8)
+                    QQC2.Label {
+                        objectName: "preampValue"
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Eq.written(Eq.round(page.get("dsp.preamp-db", 0), 1), Lang.de) + " dB"
+                        color: KanteStyle.mutedTextColor
+                        font: KanteStyle.smallFont
+                    }
+                    PageSlider {
+                        id: preamp
+                        objectName: "preamp"
+                        Accessible.name: page.t("Vorverstärkung", "Preamp")
+                        from: Eq.MIN_PREAMP; to: Eq.MAX_PREAMP; stepSize: 0.5
+                        value: page.get("dsp.preamp-db", 0)
+                        onMoved: page.setSound(page.soundDevice, { "dsp.preamp-db": value })
+                        Keys.onPressed: function (event) { event.accepted = page.slipped(event) }
+                    }
                 }
             }
             KanteSettingRow {
@@ -448,10 +490,19 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: page.t("Eingeschaltet", "Enabled")
                 KanteSwitch {
+                    id: eqOn
                     objectName: "eqOn"
                     checked: page.get("dsp.eq.enabled", false)
-                    onToggled: page.set("dsp.eq.enabled", checked)
+                    onToggled: page.setSound(page.soundDevice, { "dsp.eq.enabled": checked })
                 }
+            }
+            EqDeviceRow {
+                Layout.fillWidth: true
+                app: page.app
+                on: page.get("eq-per-device", true)
+                unsure: page.soundUnsure
+                never: page.soundDevice === ""
+                onToggled: function (on) { page.set("eq-per-device", on) }
             }
             EqEditor {
                 objectName: "eqEditor"
@@ -461,8 +512,8 @@ Kirigami.ScrollablePage {
                 eq: page.get("dsp.eq", ({}))
                 preampDb: page.get("dsp.preamp-db", 0)
                 limited: page.get("dsp.limiter.enabled", true)
-                onEnabledSet: function (on) { page.set("dsp.eq.enabled", on) }
-                onBandsSet: function (bands) { page.set("dsp.eq.bands", bands) }
+                device: page.soundDevice
+                onSoundSet: function (device, changes) { page.setSound(device, changes) }
             }
         }
 

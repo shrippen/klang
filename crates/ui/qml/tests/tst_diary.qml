@@ -4,7 +4,7 @@ import "../lang.js" as Lang
 import "../diary.js" as Days
 
 // "Listening history": the days asked for, the rows of the answer, opening a run, playing from a
-// song, why only klang's log shows, and the ways there.
+// song, each state in which the server cannot tell, and the ways there.
 Item {
     id: root
     width: 1100
@@ -25,9 +25,9 @@ Item {
                      duration: 100, at: today[0] + at }
         }
         // Newest first: a song, a radio of two, an album of three.
-        function answer(onlyKlang) {
+        function answer() {
             return JSON.stringify({
-                onlyKlang: onlyKlang || null,
+                missing: null,
                 days: [{ from: today[0], runs: [
                     { kind: "song", songs: [song("f", 6000)] },
                     { kind: "radio", songs: [song("d", 4000), song("e", 4100)] },
@@ -136,26 +136,46 @@ Item {
             compare(part(t, "diaryList").count, 5)
         }
 
-        function test_the_line_says_why_only_the_own_log() {
-            var t = opened(answer({ why: "tooOld", detail: "" }))
-            verify(part(t, "onlyKlang").visible)
-            verify(part(t, "onlyKlangText").text.indexOf("0.64") > 0)
+        function without(why, detail) {
+            return opened(JSON.stringify({ days: [], missing: { why: why, detail: detail } }), "empty")
+        }
+
+        function test_an_old_server_is_named() {
+            var t = without("tooOld", "")
+            verify(part(t, "missing").visible)
+            verify(part(t, "missing").text.indexOf("0.64") > 0)
             verify(!part(t, "signInAnyway").visible)
-            verify(!part(opened(), "onlyKlang").visible)
+            verify(!part(t, "load").visible)
+            verify(!part(t, "diaryList").visible)
+            verify(!part(opened(), "missing").visible)
         }
 
         function test_http_asks_as_the_rules_do() {
-            var t = opened(answer({ why: "plain", detail: "http://navi.lan" }))
-            verify(part(t, "onlyKlangText").text.indexOf("http://navi.lan") > 0)
+            var t = without("plain", "http://navi.lan")
+            verify(part(t, "missing").text.indexOf("http://navi.lan") > 0)
             mouseClick(part(t, "signInAnyway"))
             var set = t.app.calls.filter(function (c) { return c.kind === "setSetting" })
             compare(set[0].args, ["navidrome.plain-login", JSON.stringify("http://navi.lan")])
             compare(t.app.count("diary"), 2)
+            verify(!part(t, "missing").visible, "while it loads anew")
         }
 
-        function test_empty_says_so() {
-            var t = opened('{"days":[],"onlyKlang":null}', "empty")
+        function test_a_server_not_reached_says_why_and_asks_again() {
+            var t = opened(answer(), "failed")
+            compare(part(t, "load").shown, "failed")
+            verify(part(t, "load").visible)
+            verify(!part(t, "diaryList").visible)
+            mouseClick(part(t, "retry"))
+            compare(t.app.count("diary"), 2)
+        }
+
+        function test_empty_says_that_it_may_be_switched_off() {
+            var t = opened('{"days":[],"missing":null}', "empty")
             compare(part(t, "load").shown, "empty")
+            verify(part(t, "load").visible)
+            verify(part(t, "load").emptyText !== "")
+            verify(!part(t, "retry").visible)
+            verify(!part(t, "missing").visible)
             verify(!part(t, "diaryList").visible)
         }
 

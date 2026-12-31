@@ -34,6 +34,9 @@ Item {
     property var milk: null
     /** The square is on the screen; scrolled away the picture rests. */
     property bool inSight: true
+    /** The list it stands in and that list's `Wheel` (see DisplayView). */
+    property Flickable within: null
+    property var pager: null
 
     /** The person chose another one. */
     signal picked(string name)
@@ -88,6 +91,8 @@ Item {
                 : [Lang.t("Keine Wellenform", "No waveform"), by.reason].filter(Boolean).join(": ")
         }
         DisplayView {
+            within: square.within
+            pager: square.pager
             id: view
             visible: square.inSight
             width: parent.width

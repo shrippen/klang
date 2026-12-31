@@ -251,6 +251,8 @@ fn show(event: &Event) -> Flow {
         Event::Failed { song, why } => println!("  skipped {}: {why}", song.title),
         Event::Trouble(why) => println!("  ! {why}"),
         Event::Title { name, title, .. } => println!("▶ {name}: {title}"),
+        // Nothing is saved here.
+        Event::DeviceSound => {}
         Event::Idle => {
             println!("■ nothing more");
             return Flow::Quit;

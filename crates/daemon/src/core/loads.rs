@@ -51,7 +51,8 @@ fn last_counts(kind: Kind) -> bool {
         | Kind::Album
         | Kind::History
         | Kind::Describe
-        | Kind::ToPlaylist => false,
+        | Kind::ToPlaylist
+        | Kind::WaveFine => false,
     }
 }
 
@@ -76,6 +77,16 @@ impl Core {
         self.spawn(Kind::Grid, move |library| {
             let grid = library.song(&id).and_then(|song| library.grid(&song));
             grid.map(|beats| Brought::grid((id, beats)))
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    /// Several may be on their way: of the song playing and the one that follows.
+    pub(crate) fn load_fine_wave(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::WaveFine, move |library| {
+            let wave = library.song(&id).and_then(|song| library.fine_wave(&song));
+            wave.map(|fine| Brought::fine_wave((id, fine)))
                 .map_err(|e| e.to_string())
         })
     }
@@ -271,6 +282,20 @@ impl Book {
         same.into_iter().map(|(old, _)| old).collect()
     }
 
+    pub(super) fn waiting_of(&self, kind: Kind) -> Vec<Ticket> {
+        let tickets = self.waiting.iter().map(|(ticket, _)| *ticket);
+        tickets.filter(|ticket| ticket.kind == kind).collect()
+    }
+
+    pub(super) fn waits(&self, ticket: Ticket) -> bool {
+        self.waiting.iter().any(|(waiting, _)| *waiting == ticket)
+    }
+
+    /// The load of `ticket` was answered otherwise: it waits no longer.
+    pub(super) fn answered(&mut self, ticket: Ticket) {
+        self.waiting.retain(|(waiting, _)| *waiting != ticket);
+    }
+
     pub(super) fn take_waiting(&mut self) -> Vec<(Ticket, Waiting)> {
         std::mem::take(&mut self.waiting)
     }
@@ -285,11 +310,13 @@ impl Book {
     }
 
     /// No player opens, for `why`: every waiting load fails with it, and keeps waiting.
-    pub(super) fn give_up(&mut self, why: &str) -> Vec<Update> {
+    /// Those of the kind `spared` are answered otherwise and not told here.
+    pub(super) fn give_up(&mut self, why: &str, spared: Option<Kind>) -> Vec<Update> {
         self.no_player = Some(why.to_string());
         let failed = self
             .waiting
             .iter()
+            .filter(|(ticket, _)| Some(ticket.kind) != spared)
             .map(|(ticket, _)| tell::loaded(*ticket, Outcome::Failed(why.to_string())))
             .collect();
         self.drop_wish();
@@ -297,11 +324,10 @@ impl Book {
     }
 }
 
-/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
-/// `NAMES` in the wire.
+/// `kind` as it is: its match has to name every kind.
 #[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 36] {
-    let listed = |kind: Kind| match kind {
+fn listed(kind: Kind) -> Kind {
+    match kind {
         Kind::Catalog
         | Kind::Shelf
         | Kind::Album
@@ -325,6 +351,7 @@ pub(super) fn every_kind() -> [Kind; 36] {
         | Kind::Lyrics
         | Kind::AlbumNotes
         | Kind::Wave
+        | Kind::WaveFine
         | Kind::Grid
         | Kind::Radio
         | Kind::Stations
@@ -338,7 +365,13 @@ pub(super) fn every_kind() -> [Kind; 36] {
         | Kind::Smooth
         | Kind::Suggestions
         | Kind::Way => kind,
-    };
+    }
+}
+
+/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
+/// `NAMES` in the wire.
+#[cfg(test)]
+pub(super) fn every_kind() -> [Kind; 37] {
     [
         Kind::Catalog,
         Kind::Shelf,
@@ -363,6 +396,7 @@ pub(super) fn every_kind() -> [Kind; 36] {
         Kind::Lyrics,
         Kind::AlbumNotes,
         Kind::Wave,
+        Kind::WaveFine,
         Kind::Grid,
         Kind::Radio,
         Kind::Stations,

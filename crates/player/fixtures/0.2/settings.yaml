@@ -2,8 +2,10 @@ navidrome:
   url: http://music.example:4533
   user: mira
   plain-login: http://music.example:4533
+  password-of: mira@http://old.example:4533
 audiomuse:
   url: http://muse.example:8000
+  token-of: '@http://old.example:8000'
 output:
   device: alsa:hw:CARD=Studio
   layout: surround51
@@ -86,3 +88,16 @@ tempo-button: true
 time-left: true
 tap-plays-one: true
 radio-browser: true
+eq-per-device: false
+device-eqs:
+  sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output:
+    preamp-db: -6.0
+    eq:
+      enabled: true
+      bands:
+      - kind: low-shelf
+        hz: 120.0
+        gain-db: 3.5
+        q: 0.7
+eq-device: sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output
+eq-left: sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output

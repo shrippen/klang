@@ -162,6 +162,23 @@ impl Demo {
         self.track(id).map(|track| self.song_now(&track.song))
     }
 
+    /// Everything, up to `size` of each kind from the places `from` on.
+    pub(crate) fn listing(&self, size: usize, from: [usize; 3]) -> Hits {
+        let [songs, albums, artists] = from;
+        let tracks = self.tracks.iter().skip(songs).take(size);
+        Hits {
+            songs: tracks.map(|track| self.song_now(&track.song)).collect(),
+            albums: self
+                .albums
+                .iter()
+                .skip(albums)
+                .take(size)
+                .map(|album| self.album_now(album))
+                .collect(),
+            artists: self.artists().skip(artists).take(size).collect(),
+        }
+    }
+
     /// Songs by title, artist or album, albums by name or artist, artists by name.
     pub(crate) fn search(&self, query: &str, limit: usize) -> Hits {
         let query = query.to_lowercase();

@@ -46,13 +46,16 @@ use std::thread::JoinHandle;
 use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{DspSettings, Layout, Levels};
 
-pub use envelope::envelope;
+pub use decode::{FileFormat, Samples};
+pub use envelope::{Bands, Waveforms, waveforms};
 pub use excerpt::{Excerpt, excerpt, whole_mono};
 pub use fdk::take_missed_sbr;
 pub use growing::{Growing, State as GrowingState};
-pub use output::{Format, Held, Opened, OutputDevice, devices};
+pub use output::{
+    DEFAULT_OUTPUT, Format, Held, Opened, OutputDevice, Sink, SinkNews, SinkWatch, devices,
+};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
-pub use stream::{STREAM_LOST, Stream};
+pub use stream::{FILL_AHEAD, STREAM_LOST, Stream};
 pub use tempo::{FASTEST, NORMAL, SLOWEST};
 
 /// One file to play.
@@ -79,8 +82,13 @@ pub struct Track {
 pub enum Event {
     /// A track became the playing one.
     Started { id: String },
-    /// A mix from one track into the next began.
-    Mixing { from: String, to: String },
+    /// A mix from one track into the next began, `from_s` seconds into the one going
+    /// out: later than its plan says where that moment was past already.
+    Mixing {
+        from: String,
+        to: String,
+        from_s: f64,
+    },
     /// A track played to its end (or was mixed out).
     Ended { id: String },
     /// A track could not be played. A voice drops out; a single track stops what was
@@ -144,9 +152,31 @@ pub struct Status {
     pub binaural: bool,
     /// The device played into; none without one (offline, or none would open).
     pub output: Option<Opened>,
+    /// What becomes of the playing file on the way into the mix.
+    pub signal: Option<Signal>,
     /// How many outputs have opened: tells a new one from the one before, also where both
     /// read the same; the card taking another song's rate is none. 0 offline.
     pub openings: u64,
+}
+
+/// What the engine does to the file of the source heard, before the sound chain.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Signal {
+    pub file: FileFormat,
+    /// Hz it is decoded to; another rate than the file's: resampled.
+    pub rate: u32,
+    /// Read between two decoded frames: interpolated.
+    pub between: bool,
+    /// Linear, curves included; 1 as the file is.
+    pub level: f32,
+    /// The loudness correction (ReplayGain) applied, linear.
+    pub correction: f32,
+    /// Something is mixed into it, or over it: another source, a curve, a strip, a place.
+    pub joined: bool,
+    /// Stretched to another tempo.
+    pub stretched: bool,
+    /// The limiter altered what came out, since this song or the last jump.
+    pub limited: bool,
 }
 
 /// Who else plays through the output.

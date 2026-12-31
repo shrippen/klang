@@ -1833,6 +1833,7 @@ dependencies = [
  "log",
  "rtrb",
  "rubato",
+ "serde_json",
  "signalsmith-stretch",
  "symphonia",
  "symphonia-adapter-libopus",

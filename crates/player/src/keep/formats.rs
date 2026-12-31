@@ -24,7 +24,9 @@ use klang_dsp::settings::{
     UpmixSettings,
 };
 use klang_dsp::{DspSettings, Hearing, Layout};
-use klang_navidrome::{Contributor, Movement, Person, ReplayGain, Song};
+use klang_navidrome::{
+    Album, Artist, Contributor, DiscTitle, Movement, Person, Release, ReplayGain, Song,
+};
 use klang_radiobrowser::{Directory, Kind, Place, Station, Wire};
 use serde_json::json;
 use serde_norway::Value;
@@ -37,8 +39,8 @@ use crate::radio_order::{RadioOrder, Shelf};
 use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
 use crate::settings::{
-    AccentFrom, AskServer, AudioMuse, Brightness, Cache, Dj, DjMode, Haptik, Loudness, Mix,
-    MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme, Transcode,
+    AccentFrom, AskServer, AudioMuse, Brightness, Cache, DeviceEq, Dj, DjMode, Haptik, Loudness,
+    Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme, Transcode,
     TransferFormat,
 };
 
@@ -130,10 +132,12 @@ fn settings() -> Settings {
         url: "http://music.example:4533".into(),
         user: "mira".into(),
         plain_login: "http://music.example:4533".into(),
+        password_of: "mira@http://old.example:4533".into(),
         password: String::new(),
     };
     settings.audiomuse = AudioMuse {
         url: "http://muse.example:8000".into(),
+        token_of: "@http://old.example:8000".into(),
         token: String::new(),
     };
     settings.output = Output {
@@ -185,7 +189,20 @@ fn settings() -> Settings {
     settings.time_left = true;
     settings.tap_plays_one = true;
     settings.radio_browser = true;
+    settings.eq_per_device = false;
+    settings.device_eqs = [(HEADSET.to_string(), headset())].into();
+    settings.eq_device = Some(HEADSET.into());
+    settings.eq_left = Some(HEADSET.into());
     settings
+}
+
+const HEADSET: &str = "sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output";
+
+fn headset() -> DeviceEq {
+    DeviceEq {
+        preamp_db: -6.0,
+        eq: dsp().eq,
+    }
 }
 
 /// What 0.1 did not say reads as the default.
@@ -195,6 +212,12 @@ fn settings_file_of_0_1() {
     expected.time_left = false;
     expected.tap_plays_one = false;
     expected.theme.scheme.clear();
+    expected.navidrome.password_of.clear();
+    expected.audiomuse.token_of.clear();
+    expected.eq_per_device = true;
+    expected.device_eqs.clear();
+    expected.eq_device = None;
+    expected.eq_left = None;
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
 }
@@ -250,6 +273,10 @@ fn plain_settings() -> Settings {
         q: 0.0,
     }];
     settings.haptik.prefs = serde_json::from_value(json!({"devices": {"Demo Toy": {}}})).unwrap();
+    let band = settings.dsp.eq.bands.clone();
+    let mut plain = DeviceEq::default();
+    plain.eq.bands = band;
+    settings.device_eqs.insert(HEADSET.into(), plain);
     settings
 }
 
@@ -414,7 +441,6 @@ fn history_file() {
         artist: Some("Die Laternen".into()),
         at: Some(1_793_650_000),
         radio: true,
-        resumed: true,
     };
     let plain = Listen {
         year: 0,
@@ -424,7 +450,6 @@ fn history_file() {
         artist: Some(String::new()),
         at: Some(0),
         radio: false,
-        resumed: false,
     };
     holds(
         SETTINGS_WRITTEN,
@@ -458,7 +483,6 @@ fn history_file_of_0_1() {
         artist: Some("Die Laternen".into()),
         at: Some(1_793_650_000),
         radio: false,
-        resumed: false,
     };
     let name = name_of(&crate::history::path());
     reads(
@@ -673,4 +697,99 @@ fn lost<T: Serialize + DeserializeOwned>(choices: &Choices) -> Vec<String> {
 fn every_word_of_a_choice_stays() {
     assert_eq!(lost::<Settings>(SETTINGS_WORDS), Vec::<String>::new());
     assert_eq!(lost::<Kept>(QUEUE_WORDS), Vec::<String>::new());
+}
+
+/// The names klang searches in, new in 0.2 (`namelist.rs`).
+const NAMES_WRITTEN: &str = "0.2";
+
+fn album() -> Album {
+    Album {
+        id: "al-1".into(),
+        name: "Gleis Sieben".into(),
+        artist: "Die Laternen".into(),
+        artist_id: "ar-1".into(),
+        year: Some(1987),
+        genre: Some("Dream Pop".into()),
+        song_count: 9,
+        duration_s: 2210,
+        play_count: 12,
+        played: Some("2026-11-02T21:14:00Z".into()),
+        starred: true,
+        rating: 5,
+        cover: Some("al-1_cover".into()),
+        release: Release {
+            version: "Deluxe".into(),
+            types: vec!["Album".into()],
+            labels: vec!["Hafenton".into()],
+            original_year: Some(1986),
+            year: Some(1987),
+            disc_titles: vec![DiscTitle {
+                disc: 2,
+                title: "Demos".into(),
+            }],
+            genres: vec!["Dream Pop".into()],
+            moods: vec!["Still".into()],
+            compilation: true,
+        },
+    }
+}
+
+fn artist() -> Artist {
+    Artist {
+        id: "ar-1".into(),
+        name: "Die Laternen".into(),
+        album_count: 4,
+        cover: Some("ar-1_cover".into()),
+        starred: true,
+        rating: 3,
+    }
+}
+
+#[test]
+fn the_names_file() {
+    use crate::namelist::{Kept as NamesKept, Names};
+
+    let kept = NamesKept {
+        fetched_s: 1_793_650_000,
+        song_count: Some(9),
+        songs: vec![song()],
+        albums: vec![album()],
+        artists: vec![artist()],
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let names = || {
+        Names::new(
+            dir.path(),
+            Some("http://music.example:4533\nmira".to_string()),
+        )
+    };
+    let written = dir.path().join("names-1.yaml");
+
+    // The file of 0.2 reads as this, record for record.
+    let fixed = text(&fixture(NAMES_WRITTEN, "names-1.yaml"));
+    std::fs::write(&written, &fixed).unwrap();
+    assert_eq!(names().read_back().as_ref(), Some(&kept));
+
+    // And klang writes the same, whatever the order within a record.
+    names().write(&kept);
+    let now = text(&written);
+    let value = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+    assert_eq!(value(&now), value(&fixed), "klang writes {now}");
+
+    let album = Album {
+        release: Release {
+            disc_titles: vec![DiscTitle::default()],
+            ..Release::default()
+        },
+        ..Album::default()
+    };
+    let default = json!({
+        "owner": 0, "fetched-s": 0, "song-count": 0,
+        "songs": [plain_song()], "albums": [album], "artists": [Artist::default()],
+    });
+    let mut found = Vec::new();
+    let default = serde_norway::to_value(default).unwrap();
+    let file = serde_norway::from_str(&fixed).unwrap();
+    unsaid(&file, &default, "", &mut found);
+    assert!(found.is_empty(), "the example holds too little: {found:?}");
 }

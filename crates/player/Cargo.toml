@@ -24,7 +24,7 @@ klang-haptik.workspace = true
 klang-live.workspace = true
 klang-presets.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 serde_norway.workspace = true
 crossbeam-channel.workspace = true
 log.workspace = true

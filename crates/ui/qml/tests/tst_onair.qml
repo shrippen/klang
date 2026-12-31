@@ -174,7 +174,11 @@ Item {
         }
         function test_the_way_out_and_the_transport_are_in_sight(row) {
             var why = row.state === "failed" ? "the station answers HTTP 404" : ""
-            var fake = createTemporaryObject(fakeMaker, root, { status: status({ state: row.state, why: why }),
+            // With the sound path's badge, which must take no height.
+            var told = JSON.parse(status({ state: row.state, why: why }))
+            told.path = { origin: "radio", changes: ["limiter"], transfer: { format: "original", kbps: 0 },
+                          file: { codec: "MP3", samples: "lossy", bits: null, channels: 2, rate: 44100 } }
+            var fake = createTemporaryObject(fakeMaker, root, { status: JSON.stringify(told),
                                                                 queue: waiting() })
             var page = createTemporaryObject(pageMaker, root, { app: fake, window: shell, width: row.width, height: row.height })
             verify(page, pageMaker.errorString())

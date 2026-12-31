@@ -7,7 +7,7 @@ var SET_UP = "Navidrome is not set up; see the settings"
 var AWAY = "Navidrome does not answer; see the settings"
 var REFUSED = "Navidrome refuses the user or password; see the settings"
 var STORE = "The password needs a key store, such as KWallet or GNOME Keyring; none answers. "
-    + "Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must then be entered again."
+    + "Unlock it, then press Connect in the settings."
 var UNREAD = "Settings file not read: /x/settings.yaml: not valid settings at line 3, column 9"
 
 var HELD = { kind: "held", path: "/x/settings.yaml" }
