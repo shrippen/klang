@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use klang_player::connect::{Check, Problem, check};
 use klang_player::{
-    AlbumOrder, Library, LibraryError, Mark, Markable, Seeded, Song, Station, today,
+    AlbumOrder, Library, LibraryError, Mark, Markable, Seeded, SettingsCell, Song, Station, today,
 };
 
 mod server;
@@ -23,8 +23,9 @@ const SONGS_2020S: usize = 400;
 fn library(url: &str) -> (Library, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let history = dir.path().join("history.yaml");
-    let library = Library::open(&settings(url), dir.path(), history).unwrap();
-    library.allow_plain_login(url);
+    let settings = settings(url);
+    let library = Library::open(&settings, dir.path(), history).unwrap();
+    library.follow_consent(&SettingsCell::new(settings));
 
     (library, dir)
 }

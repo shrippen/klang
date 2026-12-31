@@ -8,6 +8,7 @@ use klang_wire::{Found, Property};
 
 #[cfg(feature = "demo")]
 mod ambience;
+mod consent;
 mod device_sound;
 #[cfg(feature = "demo")]
 mod dj;

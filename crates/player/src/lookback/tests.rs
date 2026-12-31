@@ -56,7 +56,7 @@ fn albums(id: &str) -> Result<(Album, Vec<Song>), Error> {
 }
 
 fn looked(log: &[Listen], from: i64, to: i64) -> LookBack {
-    resolve(tally(log, from, to), MOST_NAMED, albums).unwrap()
+    resolve(tally(log, from, to, None), MOST_NAMED, albums).unwrap()
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn each_album_is_asked_once_and_a_failure_is_told() {
         .chain([listen("al01", "al0", "Ada", NOW, 5.0)])
         .collect();
     let asked = RefCell::new(Vec::new());
-    let back = resolve(tally(&log, NOW, NOW + HOUR_S), MOST_NAMED, |id| {
+    let back = resolve(tally(&log, NOW, NOW + HOUR_S, None), MOST_NAMED, |id| {
         asked.borrow_mut().push(id.to_string());
         albums(id)
     })
@@ -131,7 +131,7 @@ fn each_album_is_asked_once_and_a_failure_is_told() {
     assert_eq!(asked.borrow().len(), 100);
 
     let down = |_: &str| Err(Error::Navidrome("timed out".into()));
-    assert!(resolve(tally(&log, NOW, NOW + HOUR_S), MOST_NAMED, down).is_err());
+    assert!(resolve(tally(&log, NOW, NOW + HOUR_S, None), MOST_NAMED, down).is_err());
 }
 
 /// One sentence on the start page must not cost a request per album.
@@ -139,7 +139,7 @@ fn each_album_is_asked_once_and_a_failure_is_told() {
 fn without_names_no_album_is_asked() {
     let log = [listen("a1", "a", "Xa", NOW, 100.0)];
     let down = |id: &str| panic!("asked for {id}");
-    let back = resolve(tally(&log, NOW, NOW + HOUR_S), 0, down).unwrap();
+    let back = resolve(tally(&log, NOW, NOW + HOUR_S, None), 0, down).unwrap();
 
     assert_eq!((back.songs.len(), back.song_count), (0, 1));
     assert_eq!(
@@ -177,7 +177,7 @@ fn a_hundred_thousand_entries_are_quick() {
         })
         .collect();
     let started = Instant::now();
-    let tally = tally(&log, 0, i64::MAX / 4);
+    let tally = tally(&log, 0, i64::MAX / 4, None);
     assert_eq!(tally.songs.len(), 5000);
     // Generous: the goal is 200 ms, this is a loaded machine and a debug build.
     assert!(
@@ -205,7 +205,7 @@ fn the_longest_album_is_first_though_its_songs_are_not() {
     log.push(listen("long1", "long", "Bo", NOW, 3600.0));
     log.push(listen("long2", "long", "Bo", NOW, 3600.0));
 
-    let back = resolve(tally(&log, NOW, NOW + HOUR_S), 5, albums).unwrap();
+    let back = resolve(tally(&log, NOW, NOW + HOUR_S, None), 5, albums).unwrap();
     let first = &back.albums[0];
     assert_eq!(
         (first.album.id.as_str(), first.plays, first.seconds),
@@ -232,7 +232,7 @@ fn many_gone_albums_are_not_all_asked() {
         .map(|i| listen(&format!("s{i}"), &format!("g{i}"), "Ada", NOW, 100.0))
         .collect();
     let asked = RefCell::new(0);
-    let back = resolve(tally(&log, NOW, NOW + HOUR_S), 10, |_| {
+    let back = resolve(tally(&log, NOW, NOW + HOUR_S, None), 10, |_| {
         *asked.borrow_mut() += 1;
         Err(Error::NotFound)
     })
@@ -250,7 +250,7 @@ fn days_name_their_albums_past_a_failing_one() {
         listen("a1", "a", "Xa", NOW + HOUR_S, 50.0),
     ];
     let spans = [(NOW, NOW + HOUR_S), (NOW + HOUR_S, NOW + 2 * HOUR_S)];
-    let tallies = || spans.map(|(from, to)| tally(&log, from, to)).into();
+    let tallies = || spans.map(|(from, to)| tally(&log, from, to, None)).into();
     let asked = RefCell::new(Vec::new());
     let fetch = |id: &str| {
         asked.borrow_mut().push(id.to_string());
@@ -292,7 +292,7 @@ fn days_stop_asking_a_server_that_fails() {
             asked.borrow_mut().push(id.to_string());
             answer(id)
         };
-        let days = resolve_albums(vec![tally(&log, NOW, NOW + HOUR_S)], 6, fetch);
+        let days = resolve_albums(vec![tally(&log, NOW, NOW + HOUR_S, None)], 6, fetch);
         (asked.take(), days.is_ok())
     };
     // One came before the server went.
@@ -308,4 +308,44 @@ fn days_stop_asking_a_server_that_fails() {
         _ => Err(Error::Navidrome("down".into())),
     });
     assert_eq!((tried.len(), ok), (6, true), "{tried:?}");
+}
+
+/// The server's plays klang lacks, as long as their songs; a gone song is left out.
+#[test]
+fn merged_adds_the_servers_plays() {
+    let song = Song {
+        id: "a1".into(),
+        album_id: "a".into(),
+        artist: "Xa".into(),
+        duration_s: 200,
+        ..Song::default()
+    };
+    let songs = HashMap::from([("a1".to_string(), song)]);
+    let plays = [("a1", NOW), ("gone", NOW)].map(|(id, at)| Scrobbled {
+        song_id: id.into(),
+        at,
+    });
+    let own = listen("b1", "b", "Xb", NOW + 5, 30.0);
+
+    let all = merged(vec![own.clone()], &[&plays[0], &plays[1]], &songs);
+
+    let server = Listen {
+        year: 0,
+        ..listen("a1", "a", "Xa", NOW, 200.0)
+    };
+    assert_eq!(all, [own, server]);
+}
+
+/// The server's oldest play covers the span before, though the log given does not.
+#[test]
+fn an_older_play_elsewhere_lets_the_span_before_count() {
+    let log = [listen("a1", "a", "Xa", NOW, 40.0)];
+    let back = |older| tally(&log, NOW, NOW + HOUR_S, older);
+
+    assert_eq!(back(None).before, None);
+    let older = back(Some(NOW - 5 * HOUR_S));
+    assert_eq!(
+        (older.before, older.first),
+        (Some(0.0), Some(NOW - 5 * HOUR_S))
+    );
 }

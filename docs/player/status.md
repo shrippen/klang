@@ -23,7 +23,7 @@ A try that surely did nothing (it failed before a connection stood: name, TCP re
 unreachable or too late, proxy, TLS; or HTTP 404; `klang_http::Arrival`) is simply sent
 again. One that may have arrived
 (`sent: maybe`) is first looked up in Navidrome's list (`/api/scrobble`, from 0.64; over http
-only with the yes of `navidrome.plain-login`):
+only with the yes of `navidrome.plain-login-plays`):
 
 - A missing entry proves something only if the list holds any play of this account (history
   may be switched off, which Navidrome does not tell); else it is dropped, never sent twice.
