@@ -10,6 +10,9 @@ var MAX_DB = 12
 var MIN_Q = 0.1
 var MAX_Q = 12
 var MAX_BANDS = 10
+// The preamp a profile file may set: far down, but no louder than the slider goes.
+var MIN_PREAMP = -30
+var MAX_PREAMP = 6
 // Frequencies the curve is asked at, besides the bands' own.
 var CURVE_POINTS = 120
 // What the keyboard moves: a semitone, an octave's third with Shift, half a dB, a fifth of q.
@@ -125,4 +128,35 @@ function said(b, de) {
     }
     parts.push("Q " + written(b.q, de))
     return parts.join(", ")
+}
+
+/** A file URL as its path. */
+function path(url) {
+    return decodeURIComponent(String(url).replace(/^file:\/\//, ""))
+}
+
+/** What a profile read by `eqFile` holds within the limits: {bands, preamp, limited}. */
+function fitted(profile) {
+    var bands = copy(profile.bands)
+    var preamp = round(clamp(profile.preamp, MIN_PREAMP, MAX_PREAMP), 1)
+    var moved = profile.bands.some(function (b, i) {
+        return Math.abs(b.hz - bands[i].hz) > 0.1 || Math.abs(b["gain-db"] - bands[i]["gain-db"]) > 0.1
+            || Math.abs(b.q - bands[i].q) > 0.01
+    })
+    return { bands: bands, preamp: preamp, limited: moved || Math.abs(profile.preamp - preamp) > 0.1 }
+}
+
+/** Why `eqFile` took nothing, {error, detail}, as a sentence. */
+function fault(said, de) {
+    var what = {
+        "read": de ? "Die Datei lässt sich nicht lesen." : "The file cannot be read.",
+        "size": de ? "Die Datei ist zu groß für ein Profil." : "The file is too large for a profile.",
+        "no-filters": de ? "Keine Filter darin. Erwartet wird eine ParametricEQ.txt."
+                         : "No filters in it. A ParametricEQ.txt is expected.",
+        "too-many": de ? said.detail + " Filter, klang hat " + MAX_BANDS + " Bänder."
+                       : said.detail + " filters; klang has " + MAX_BANDS + " bands.",
+        "kind": de ? "Unbekannte Filterart: " + said.detail : "Unknown kind of filter: " + said.detail,
+        "line": de ? "Zeile " + said.detail + " ist nicht lesbar." : "Line " + said.detail + " cannot be read."
+    }
+    return what[said.error] || what.read
 }

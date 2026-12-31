@@ -472,6 +472,7 @@ Kirigami.ScrollablePage {
                 device: page.app ? (JSON.parse(page.app.status).eqFor || {}).id || "" : ""
                 onEnabledSet: function (on) { page.set("dsp.eq.enabled", on) }
                 onBandsSet: function (bands) { page.set("dsp.eq.bands", bands) }
+                onPreampSet: function (db) { page.set("dsp.preamp-db", db) }
             }
         }
 

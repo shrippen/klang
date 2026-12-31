@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import Kante
 import "eq.js" as Eq
 import "lang.js" as Lang
@@ -22,6 +23,7 @@ ColumnLayout {
 
     signal enabledSet(bool on)
     signal bandsSet(var bands)
+    signal preampSet(real db)
 
     // How long between two writes of the setting while bands move.
     readonly property int saveEveryMs: 100
@@ -29,9 +31,11 @@ ColumnLayout {
     readonly property bool on: eq.enabled === true
     property var bands: []
     property int selected: 0
-    /** What the last preset replaced, {bands, on}; null after any other change. */
+    /** What presets or a profile replaced, {bands, on, preamp?}; null after any other change. */
     property var replaced: null
     property bool unsaved: false
+    // What there is to say of the last profile file; "" for nothing.
+    property string said: ""
 
     readonly property var chosen: bands[selected] || null
     readonly property var frequencies: Eq.frequencies(bands)
@@ -72,6 +76,7 @@ ColumnLayout {
 
     function change(next) {
         replaced = null
+        said = ""
         show(next)
     }
 
@@ -108,10 +113,31 @@ ColumnLayout {
     }
 
     function preset(chosenPreset) {
+        said = ""
+        replace(Eq.copy(chosenPreset.bands))
+    }
+
+    /** Takes the headphone profile in the file at `url`, or says why not. */
+    function read(url) {
+        var got = JSON.parse(app.eqFile(Eq.path(url)))
+        if (got.error) {
+            said = Eq.fault(got, Lang.de)
+            return
+        }
+        var profile = Eq.fitted(got)
+        replaced = Object.assign({ bands: bands, on: on, preamp: preampDb }, replaced)
+        replace(profile.bands)
+        preampSet(profile.preamp)
+        said = profile.limited ? t("Werte außerhalb der Grenzen wurden begrenzt.",
+                                   "Values beyond the limits were limited.") : ""
+    }
+
+    // Bands from elsewhere, heard at once and undone by "Undo".
+    function replace(next) {
         // Over two presets the person's own bands stay the ones to go back to.
         replaced = replaced || { bands: bands, on: on }
         selected = 0
-        show(Eq.copy(chosenPreset.bands))
+        show(next)
         if (!on) {
             enabledSet(true)
         }
@@ -120,8 +146,12 @@ ColumnLayout {
     function undo() {
         var back = replaced
         replaced = null
+        said = ""
         selected = 0
         show(back.bands)
+        if (back.preamp !== undefined) {
+            preampSet(back.preamp)
+        }
         if (back.on !== on) {
             enabledSet(back.on)
         }
@@ -141,7 +171,10 @@ ColumnLayout {
     spacing: KanteStyle.unit(12)
     onEqChanged: follow()
     // What a preset replaced is not for another device.
-    onDeviceChanged: replaced = null
+    onDeviceChanged: {
+        replaced = null
+        said = ""
+    }
     Component.onCompleted: follow()
 
     Timer {
@@ -169,6 +202,12 @@ ColumnLayout {
             }
         }
         KanteButton {
+            objectName: "eqFromFile"
+            size: KanteButton.Size.Small
+            text: editor.t("Profil aus Datei …", "Profile from file …")
+            onClicked: chooser.open()
+        }
+        KanteButton {
             objectName: "eqUndo"
             size: KanteButton.Size.Small
             emphasis: KanteButton.Emphasis.Primary
@@ -176,6 +215,14 @@ ColumnLayout {
             text: editor.t("Rückgängig", "Undo")
             onClicked: editor.undo()
         }
+    }
+
+    KanteCallout {
+        objectName: "eqFileSaid"
+        Layout.fillWidth: true
+        visible: editor.said !== ""
+        kind: KanteCallout.Kind.Warn
+        text: editor.said
     }
 
     EqGraph {
@@ -255,6 +302,14 @@ ColumnLayout {
             enabled: editor.bands.length > 0
             onClicked: editor.remove(editor.selected)
         }
+    }
+
+    FileDialog {
+        id: chooser
+        title: editor.t("Profil wählen (ParametricEQ.txt)", "Choose a profile (ParametricEQ.txt)")
+        nameFilters: [editor.t("Textdateien", "Text files") + " (*.txt)",
+                      editor.t("Alle Dateien", "All files") + " (*)"]
+        onAccepted: editor.read(selectedFile)
     }
 
     // A value with its name above.

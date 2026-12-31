@@ -733,6 +733,12 @@ pub mod qobject {
         #[cxx_name = "eqCurve"]
         fn eq_curve(self: Pin<&mut KlangApp>, eq: &QString, hz: &QString) -> QString;
 
+        /// The headphone profile (`ParametricEQ.txt`) in the file at `path`, at once:
+        /// {preamp, bands}, or {error, detail}.
+        #[qinvokable]
+        #[cxx_name = "eqFile"]
+        fn eq_file(self: Pin<&mut KlangApp>, path: &QString) -> QString;
+
         /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
         #[qinvokable]
         #[cxx_name = "setSetting"]
