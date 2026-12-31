@@ -189,6 +189,11 @@ impl Tempo {
         normal && self.unread() == 0 && self.joined() == 0
     }
 
+    /// Song seconds per second heard.
+    pub(crate) fn ratio(&self) -> f64 {
+        self.ratio
+    }
+
     /// Song frames that went in and are not heard yet.
     pub(crate) fn held(&self) -> usize {
         let joined = (self.joined() as f64 * self.ratio).round() as usize;

@@ -404,7 +404,7 @@ fn a_seek_in_a_transition_leaves_the_stretcher() {
     let out = render(&engine, 1.0);
     let status = engine.status();
     let rendered = (out.len() / 2) as f64 / f64::from(RATE);
-    let off = status.position_s - (5.0 + rendered);
+    let off = status.rendered_s - (5.0 + rendered);
     assert!(off.abs() < 0.001, "off by {off}");
     assert!(!status.signal.expect("a signal").stretched);
     assert!(off_cents(&out, A_HZ, 0.2, 0.8).abs() < CENTS);

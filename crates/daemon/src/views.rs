@@ -378,6 +378,7 @@ pub(crate) fn status(status: &Status) -> Value {
         }),
         "mixed": status.mixed.as_ref().map(mix),
         "position": status.position_s,
+        "ahead": status.ahead_s,
         "length": status.length_s,
         "paused": status.paused,
         "scene": status.scene,

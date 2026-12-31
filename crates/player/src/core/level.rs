@@ -34,7 +34,8 @@ impl Core {
     /// `lead` is about to take over. Is it the song playing, going on where that one is (an
     /// undo, a queue taken up again), its value stays.
     pub(super) fn keep_level(&self, lead: &mut Source) {
-        let goes_on = |old: &&Lead| old.song.id == lead.track.id && old.position_s == lead.start_s;
+        let goes_on =
+            |old: &&Lead| old.song.id == lead.track.id && self.rendered_s() == lead.start_s;
         let Some(old) = self.lead.as_ref().filter(goes_on) else {
             return;
         };
