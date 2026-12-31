@@ -217,6 +217,9 @@ Item {
             compare(writes(t).length, 0, JSON.stringify(t.app.calls))
             compare(editor.bands, mine)
             verify(!findChild(t.page, "eqUndo").visible)
+            var said = findChild(t.page, "eqFileSaid")
+            verify(said.visible, "the file was dropped without a word")
+            verify(/anderes Gerät|another device/.test(said.text), said.text)
         }
 
         function test_every_control_names_the_device() {
@@ -282,6 +285,15 @@ Item {
             t.app.settings = JSON.stringify({ "eq-left": "a" })
             var unknown = hint(t.app, {})
             verify(unknown !== usual, unknown)
+        }
+
+        function test_a_device_never_known_is_said() {
+            var t = make({}, {})
+            var said = /noch nicht bekannt|not known yet/
+            verify(said.test(t.toggle.Accessible.description), t.toggle.Accessible.description)
+            // One the settings name is known, also before the player says so.
+            t.app.settings = JSON.stringify({ "eq-device": "a" })
+            verify(!said.test(t.toggle.Accessible.description), t.toggle.Accessible.description)
         }
 
         // What a preset replaced belongs to the device it was chosen on.

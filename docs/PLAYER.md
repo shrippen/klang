@@ -544,13 +544,14 @@ does not start. Without `pactl`, or with none of the first three answered, the d
 its own id (asking goes on if `pactl` is there). A card chosen by itself and the same card
 behind the server are two entries. The window has `status.eqFor` (`{id, name}` or null) for the
 line under the switch (`EqDeviceRow.qml`, `tst_eq_device.qml`), which also says when the device
-is not known. Where `eq-device` changes, the player tells `Event::DeviceSound` and the service
-saves. In the window another device (not an unknown one) ends a drag, a held key, an open list
-and "Undo". Every change the window makes to the equalizer or preamp goes as `Command::SetSound
-{device, changes}` (`setSound`): the device the action began on (press, click, chosen file) and
-what belongs together in one piece. The service takes all or nothing, and nothing where
-`eq-device` (else `eq-left`) is another; its answer shows what holds. `SetSetting` (command
-line) is for the device there now.
+is not known, or was never. A profile chosen for a device no longer there is said to be dropped.
+Where `eq-device` changes, the player tells `Event::DeviceSound` and the service saves. In the
+window another device (not an unknown one) ends a drag, a held key, an open list and "Undo".
+Every change the window makes to the equalizer or preamp goes as `Command::SetSound {device,
+changes}` (`setSound`): the device the action began on (press, click, chosen file) and what
+belongs together in one piece. The service takes all or nothing, and nothing where `eq-device`
+(else `eq-left`) is another; its answer shows what holds. `SetSetting` (command line) is for the
+device there now.
 
 **Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), "Profile from file …" takes a headphone profile (`ParametricEQ.txt`, `dsp/src/eq/file.rs`: `Preamp:` and `Filter n: ON PK|LSC|LS|HSC|HS Fc … Hz Gain … dB Q …`, a shelf also without Q, `OFF` passed over): it replaces bands and preamp, switches the EQ on, and "Undo" brings all three back. Refused with a reason: unreadable, over 64 KiB, no filter on, more than 10, another kind, a broken line. Values beyond the editor's limits (and a preamp outside −30 to +6 dB, the range of the preamp slider, which shows the value beside it) are limited and said. The window reads the file itself (`eqFile(path)`); nothing is fetched. A hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 

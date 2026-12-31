@@ -14,6 +14,8 @@ KanteSettingRow {
 
     /** Which device is open is not known right now. */
     property bool unsure: false
+    /** No device was ever known, so there is none to keep a change for. */
+    property bool never: false
 
     signal toggled(bool on)
 
@@ -37,6 +39,8 @@ KanteSettingRow {
     hint: on && device ? Lang.t("Gilt jetzt für: ", "Now for: ") + named()
         : on && unsure ? Lang.t("Gerät gerade nicht bekannt. Änderungen gelten, bis es feststeht, und bleiben nur, wenn es dasselbe ist.",
                                 "Device not known right now. Changes apply until it is, and stay only if it is the same one.")
+        : on && never ? Lang.t("Gerät noch nicht bekannt. Änderungen bleiben bis dahin nicht sicher.",
+                               "Device not known yet. Changes made until then may not stay.")
         : on ? Lang.t("Jedes Gerät behält seinen Equalizer und seine Vorverstärkung.",
                       "Each device keeps its own equalizer and preamp.")
         : Lang.t("Ein Klang für alle Geräte.", "One sound for all devices.")

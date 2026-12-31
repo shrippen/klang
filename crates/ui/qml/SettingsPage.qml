@@ -501,6 +501,7 @@ Kirigami.ScrollablePage {
                 app: page.app
                 on: page.get("eq-per-device", true)
                 unsure: page.soundUnsure
+                never: page.soundDevice === ""
                 onToggled: function (on) { page.set("eq-per-device", on) }
             }
             EqEditor {

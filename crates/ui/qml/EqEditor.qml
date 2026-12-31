@@ -144,6 +144,9 @@ ColumnLayout {
         since = picked
         picked = null
         if (!meant()) {
+            // The dialog was open while the device changed: the choice would go unheard of.
+            said = t("Das Profil wurde nicht übernommen, weil jetzt ein anderes Gerät gilt.",
+                     "The profile was not applied, because another device is in use now.")
             return
         }
         var got = JSON.parse(app.eqFile(Eq.path(url)))
