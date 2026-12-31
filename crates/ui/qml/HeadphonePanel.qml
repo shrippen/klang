@@ -72,6 +72,12 @@ ColumnLayout {
         text: panel.t("Vorn ist hier", "Front is here")
         onClicked: panel.app.headWish("front")
     }
+    // "Front is here" found no head.
+    Note {
+        objectName: "panelMiddle"
+        visible: !!panel.head.calibration && panel.head.calibration.step === "unseen"
+        text: visible ? Tracking.calibration(panel.head) : ""
+    }
     Line {
         title: "Crossfeed"
         KanteSwitch {

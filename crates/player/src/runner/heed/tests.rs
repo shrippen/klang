@@ -306,3 +306,148 @@ fn reset_forgets_the_middle() {
     assert!(rig.settings.head.middles.is_empty());
     assert_eq!(rig.room.lock().unwrap().fronts.last(), Some(&None));
 }
+
+fn face(yaw: f32) -> Glance {
+    Glance {
+        taken: 0.0,
+        done: 0.0,
+        camera: Some(Head {
+            yaw,
+            ..Head::default()
+        }),
+        measured: None,
+        sure: 1.0,
+        toward: [0.0, 1.0, 0.0],
+        heard: Head::default(),
+        format: Default::default(),
+    }
+}
+
+/// Followed with music, then paused with the head out of sight, and "Front is here".
+fn lost_and_paused() -> Rig {
+    let mut rig = rig();
+    rig.settings.head.follow = true;
+    rig.play();
+    rig.tick(0);
+    rig.heeding.centre();
+    rig.engine.playing = None;
+    rig
+}
+
+#[test]
+fn front_is_here_without_a_head_is_given_up() {
+    let mut rig = lost_and_paused();
+    for ms in (100..=6000).step_by(100) {
+        rig.tick(ms);
+    }
+    assert_eq!(
+        rig.heeding.status().calibration,
+        Some(Calibrating::Unseen),
+        "not said"
+    );
+
+    // A face that comes later, looking anywhere, is no middle.
+    rig.room.lock().unwrap().looks = vec![face(0.5)];
+    rig.tick(6100);
+    assert!(rig.settings.head.middles.is_empty());
+}
+
+#[test]
+fn front_is_here_holds_no_camera() {
+    let mut rig = lost_and_paused();
+    // The music's ten seconds, and not one more.
+    rig.tick(10_000);
+    assert_eq!(rig.on(), 0);
+}
+
+/// Every way the camera comes on: without music it is off after two minutes at the latest.
+#[test]
+fn in_silence_every_reason_ends_within_two_minutes() {
+    let follow: fn(&mut Rig) = |rig| {
+        rig.settings.head.follow = true;
+        rig.play();
+        rig.tick(0);
+        rig.engine.playing = None;
+    };
+    let test: fn(&mut Rig) = |rig| rig.wish(HeadWish::Test);
+    let calibrate: fn(&mut Rig) = |rig| rig.wish(HeadWish::Calibrate);
+    let front: fn(&mut Rig) = |rig| {
+        rig.settings.head.follow = true;
+        rig.play();
+        rig.tick(0);
+        rig.heeding.centre();
+        rig.engine.playing = None;
+    };
+    let all: fn(&mut Rig) = |rig| {
+        rig.wish(HeadWish::Test);
+        rig.tick(0);
+        rig.wish(HeadWish::Calibrate);
+        rig.heeding.centre();
+    };
+
+    for (name, reason) in [
+        ("following", follow),
+        ("test", test),
+        ("calibrating", calibrate),
+        ("front is here", front),
+        ("all at once", all),
+    ] {
+        let mut rig = rig();
+        reason(&mut rig);
+        for ms in (100..=121_000).step_by(1000) {
+            rig.tick(ms);
+        }
+        assert_eq!(rig.on(), 0, "{name}: still on after two silent minutes");
+    }
+}
+
+/// Music does not hold a test for ever where the head turns nothing one hears.
+#[test]
+fn music_holds_an_unheard_test_ten_minutes() {
+    let off: fn(&mut Rig) = |_| {};
+    let speakers: fn(&mut Rig) = |rig| {
+        rig.settings.head.follow = true;
+        rig.settings.dsp.hearing = Hearing::Speakers;
+    };
+    let heard: fn(&mut Rig) = |rig| rig.settings.head.follow = true;
+
+    for (name, set, left_on) in [
+        ("head tracking off", off, 0),
+        ("speakers", speakers, 0),
+        ("followed on headphones", heard, 1),
+    ] {
+        let mut rig = rig();
+        set(&mut rig);
+        rig.play();
+        rig.wish(HeadWish::Test);
+        rig.tick(0);
+        rig.tick(599_000);
+        assert_eq!(rig.on(), 1, "{name}");
+        rig.tick(600_000);
+        assert_eq!(rig.on(), left_on, "{name} after ten minutes");
+    }
+}
+
+/// With no camera chosen the tracker takes the next one that works: its own middle.
+#[test]
+fn another_first_camera_gets_its_middle() {
+    for (kept_for_b, handed) in [
+        (Some(kept(0.0)), Some(kept(0.0).front)),
+        // None kept: the first calm look.
+        (None, None),
+    ] {
+        let mut rig = rig();
+        rig.settings.head.middles.insert("A".into(), kept(40.0));
+        if let Some(middle) = kept_for_b {
+            rig.settings.head.middles.insert("B".into(), middle);
+        }
+        rig.wish(HeadWish::Test);
+        rig.tick(0);
+        rig.room.lock().unwrap().camera = "B";
+        rig.tick(100);
+
+        let fronts = rig.room.lock().unwrap().fronts.clone();
+        let last = fronts.last().copied().flatten().map(Turn::parts);
+        assert_eq!((fronts.len(), last), (2, handed));
+    }
+}

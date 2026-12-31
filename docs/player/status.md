@@ -101,17 +101,21 @@ miniplayer (`HeadphoneButton.qml`, its panel `HeadphonePanel.qml`), and the pale
 headphones the music follows meanwhile); `calibrate` finds the middle: 3 s countdown from the
 camera's first look, then the mean of 1 s of looks, taken only if a face was in most of them
 and held still (within 5°); `reset` forgets the camera's middle; `done` ends test and
-calibrating. A test also ends after 2 minutes without music, and with its window. The window
-ends both when the section leaves the screen.
+calibrating. A test also ends after 2 minutes without music, after 10 minutes where the head
+turns nothing one hears (`follow` false, or not on headphones), and with its window. The window
+ends both when the section leaves the screen or nobody sees the window (`WindowSeen.qml`:
+under Wayland a minimized window is only unexposed).
 
 The middle is kept per camera name in `head.middles`: `{<name>: {front: [w, x, y, z], yaw,
 pitch}}`, `front` the head looking there in the camera's frame, `yaw` and `pitch` where the
 camera stands from it (degrees to the right, up). A camera without one takes the first calm
-look. However a camera stands, turning the head about the upright it had then reads as pure yaw.
+look. It belongs to the camera at work: with none chosen, another one that the tracker takes
+by itself gets its own. Two cameras of the same name share one middle. However a camera stands, turning the head about the upright it had then reads as pure yaw.
 
 Without a kept middle the front is the first way the head looks calmly for 0.7 s.
 `headWish("front")` ("Front is here") makes the next look with a face the camera's middle and keeps
-it as calibrating does. A head out of sight is held for 0.5 s, then the music
+it as calibrating does; without a face for 5 s it is given up (`calibration.step` `unseen`),
+and it keeps no camera on. A head out of sight is held for 0.5 s, then the music
 goes to the front over 1.5 s. A head lost more than 30° aside of the camera is held for 5 s:
 there the camera loses a face that is still there.
 The music never jumps (but to "Front is here"): it turns 400° a second at most, and 60° to a

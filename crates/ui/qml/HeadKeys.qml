@@ -7,8 +7,8 @@ import "tempo.js" as Tempo
 
 // The buttons beside the song's name in "Jetzt", what is used most first. More than three
 // stand in rows of three at most, so the name keeps the room: two rows for a song, a third
-// only for a station with more than six. The camera's button (`HeadKey.qml`) stands
-// beside them, so the camera changes no row.
+// only for a station with more than six. The headphones' button
+// (`HeadphoneButton.qml`) stands beside them, so the camera changes no row.
 //
 //   three (a station)     more (✦ Klangzauber)
 //   [▤][✦][⏱]            [♥][▤][ⓘ]

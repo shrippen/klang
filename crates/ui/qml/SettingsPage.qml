@@ -51,9 +51,10 @@ Kirigami.ScrollablePage {
         }
     }
     property ScrollLater toCard: ScrollLater { view: page.flickable }
+    property WindowSeen windowSeen: WindowSeen { objectName: "windowSeen"; parent: page }
     // The page is on the screen: the camera of a test is on only then.
-    readonly property bool inSight: visible && isCurrentPage && Window.visibility !== Window.Minimized
-        && Window.visibility !== Window.Hidden
+    readonly property bool inSight: visible && isCurrentPage && windowSeen.exposed
+        && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
     function get(path, fallback) {
         var node = settings

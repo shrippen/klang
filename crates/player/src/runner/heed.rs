@@ -29,6 +29,8 @@ use middle::{Calibration, Step, Way};
 const LINGER: Duration = Duration::from_secs(10);
 /// A test without music switches the camera off after this.
 const TRIAL: Duration = Duration::from_secs(120);
+/// The longest music holds a test where the head turns nothing one hears.
+const UNHEARD: Duration = Duration::from_secs(600);
 
 /// What the person asks of the head tracking beside switching it on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,8 +111,8 @@ pub(super) struct Heeding {
     cameras_of: Cameras,
     /// The source at work, and what it was started for.
     tracker: Option<Running>,
-    /// Where the front was as the last tracker ended, and what that was started for.
-    front: Option<(HeadTracking, Turn)>,
+    /// Where the front was as the last tracker ended.
+    front: Option<Front>,
     /// When music was last heard.
     heard: Option<Instant>,
     /// Without a tracker.
@@ -120,8 +122,8 @@ pub(super) struct Heeding {
     used: Option<String>,
     /// The setting as of the last tick.
     asked: HeadTracking,
-    /// When music last played during a test, or it began; none: no test.
-    trial: Option<Instant>,
+    /// The test under way.
+    trial: Option<Trial>,
     calibration: Option<Calibration>,
     /// Where calibrating is, or how the last one ended.
     calibrating: Option<Calibrating>,
@@ -130,8 +132,22 @@ pub(super) struct Heeding {
 struct Running {
     of: HeadTracking,
     eyes: Box<dyn Watching>,
-    /// The kept middle is still to be handed over: the camera's name is not known yet.
-    front_due: bool,
+    /// The camera whose front the tracker was handed; none until it has a name.
+    camera: Option<String>,
+}
+
+/// A front, what its tracker was started for, and the camera that saw it.
+struct Front {
+    of: HeadTracking,
+    camera: Option<String>,
+    turn: Turn,
+}
+
+#[derive(Clone, Copy)]
+struct Trial {
+    began: Instant,
+    /// When music last played during it, or it began.
+    music: Instant,
 }
 
 /// The same camera, so the same tracker.
@@ -191,10 +207,8 @@ impl Heeding {
         now: Instant,
     ) -> Option<Change> {
         self.asked.clone_from(&settings.head);
-        let music = plays(engine);
-        self.end_trial(music, now);
+        let tried = self.expire(settings, plays(engine), now);
         // A test or calibrating follows the head as if it were asked for.
-        let tried = self.trial.is_some() || self.calibration.is_some();
         let wanted = match tried {
             true => {
                 let mut settings = settings.clone();
@@ -218,6 +232,8 @@ impl Heeding {
                 Wanted::Unheard => Heed::Unheard,
                 Wanted::Room { .. } => Heed::Rests,
             };
+            // "Front is here" holds no camera and waits for none.
+            self.calibration = None;
             self.end();
             if wanted == Wanted::Off {
                 self.front = None;
@@ -233,7 +249,12 @@ impl Heeding {
     /// A wish of the person; what it changes in the settings at once.
     pub(super) fn wish(&mut self, wish: HeadWish, now: Instant) -> Option<Change> {
         match wish {
-            HeadWish::Test => self.trial = Some(now),
+            HeadWish::Test => {
+                self.trial = Some(Trial {
+                    began: now,
+                    music: now,
+                })
+            }
             HeadWish::Done => {
                 self.trial = None;
                 (self.calibration, self.calibrating) = (None, None);
@@ -301,16 +322,30 @@ impl Heeding {
             .or_else(only)
     }
 
-    fn end_trial(&mut self, music: bool, now: Instant) {
-        let Some(since) = self.trial else {
-            return;
-        };
-        if music {
-            self.trial = Some(now);
-        } else if now - since >= TRIAL {
-            self.trial = None;
-            (self.calibration, self.calibrating) = (None, None);
+    /// Everything but following that keeps the camera on, each with its end; whether any
+    /// still does. This is the one place for it.
+    ///
+    /// ```text
+    ///  following        10 s after the music (`LINGER`, in `tick`)
+    ///  test             2 min without music; 10 min with it, unless followed on headphones
+    ///  calibrating      15 s for a first look, then 4 s (`middle.rs`)
+    ///  "Front is here"  never holds it; given up after 5 s (`middle.rs`)
+    /// ```
+    fn expire(&mut self, settings: &Settings, music: bool, now: Instant) -> bool {
+        let heard = settings.head.follow && settings.dsp.hearing == Hearing::Headphones;
+        if let Some(trial) = &mut self.trial {
+            if music {
+                trial.music = now;
+            }
+            let silent = now.saturating_duration_since(trial.music) >= TRIAL;
+            let unheard = !heard && now.saturating_duration_since(trial.began) >= UNHEARD;
+            if silent || unheard {
+                self.trial = None;
+                (self.calibration, self.calibrating) = (None, None);
+            }
         }
+        let guided = self.calibration.as_ref();
+        self.trial.is_some() || guided.is_some_and(|how| how.way == Way::Guided)
     }
 
     fn start(&mut self, asked: &HeadTracking) {
@@ -325,29 +360,34 @@ impl Heeding {
         self.tracker = Some(Running {
             of: asked.clone(),
             eyes,
-            front_due: true,
+            camera: None,
         });
     }
 
-    /// The middle kept for the camera, else where the last tracker had the front.
+    /// Hands the camera at work the middle kept for it, else where it last had the front.
+    /// The tracker may take another camera by itself: that one is handed its own.
     fn hand_front(&mut self, asked: &HeadTracking) {
-        let remembered = self.front_for(asked);
-        let Some(running) = self.tracker.as_mut().filter(|running| running.front_due) else {
+        let Some(running) = &self.tracker else {
             return;
         };
-        let camera = asked.camera.clone().or_else(|| running.eyes.camera());
-        if camera.is_none() && !asked.middles.is_empty() {
+        let name = running.eyes.camera().or_else(|| asked.camera.clone());
+        if name.is_none() || name == running.camera {
             return;
         }
-        let kept = camera.and_then(|camera| asked.middles.get(&camera));
+        let changed = running.camera.is_some();
+        let kept = name.as_ref().and_then(|name| asked.middles.get(name));
         let kept = kept.map(|middle| {
             let [w, x, y, z] = middle.front;
             Turn::of(w, x, y, z)
         });
-        if let Some(front) = kept.or(remembered) {
-            running.eyes.set_front(Some(front));
+        let front = kept.or_else(|| self.front_for(asked, &name));
+        if let Some(running) = &mut self.tracker {
+            // After a change, also none: the old camera's front is nothing to this one.
+            if front.is_some() || changed {
+                running.eyes.set_front(front);
+            }
+            running.camera = name;
         }
-        running.front_due = false;
     }
 
     /// Takes the looks of the source and carries calibrating on.
@@ -372,7 +412,7 @@ impl Heeding {
                     .camera()
                     .or_else(|| running.of.camera.clone())?;
                 running.eyes.set_front(Some(front));
-                running.front_due = false;
+                running.camera = Some(camera.clone());
                 self.calibrating = guided.then_some(Calibrating::Done);
                 self.calibration = None;
                 return Some(Change::Set(camera, middle));
@@ -387,15 +427,14 @@ impl Heeding {
         self.front = None;
         if let Some(running) = &mut self.tracker {
             running.eyes.set_front(None);
-            running.front_due = false;
         }
         Some(Change::Forget(camera))
     }
 
     /// Where the front was the last time, seen by the same camera: another one stands elsewhere.
-    fn front_for(&self, asked: &HeadTracking) -> Option<Turn> {
-        let (of, front) = self.front.as_ref()?;
-        same_camera(of, asked).then_some(*front)
+    fn front_for(&self, asked: &HeadTracking, camera: &Option<String>) -> Option<Turn> {
+        let front = self.front.as_ref()?;
+        (same_camera(&front.of, asked) && front.camera == *camera).then_some(front.turn)
     }
 
     /// Ends the tracker, if there is one.
@@ -403,7 +442,11 @@ impl Heeding {
         let Some(running) = self.tracker.take() else {
             return;
         };
-        self.front = running.eyes.front().map(|front| (running.of, front));
+        self.front = running.eyes.front().map(|turn| Front {
+            of: running.of,
+            camera: running.camera,
+            turn,
+        });
         drop(running.eyes);
         self.turned.unwatched(&self.listener);
     }
@@ -549,7 +592,11 @@ mod tests {
     fn once_followed(asked: &HeadTracking) -> Heeding {
         let engine = klang_engine::Engine::offline(Default::default(), 48_000);
         let mut heeding = Heeding::new(engine.listener(), Taps::new(made_up()));
-        heeding.front = Some((asked.clone(), Turn::NONE));
+        heeding.front = Some(Front {
+            of: asked.clone(),
+            camera: None,
+            turn: Turn::NONE,
+        });
         heeding
     }
 
@@ -562,10 +609,10 @@ mod tests {
             ..playing()
         };
         heeding.tick(&settings, &high_rate, Instant::now());
-        assert_eq!(heeding.front_for(&settings.head), Some(Turn::NONE));
+        assert_eq!(heeding.front_for(&settings.head, &None), Some(Turn::NONE));
         // Switched off, it is forgotten.
         heeding.tick(&Settings::default(), &playing(), Instant::now());
-        assert_eq!(heeding.front_for(&settings.head), None);
+        assert_eq!(heeding.front_for(&settings.head, &None), None);
     }
 
     #[test]
@@ -576,8 +623,8 @@ mod tests {
             camera: Some("B".into()),
             ..first.clone()
         };
-        assert_eq!(heeding.front_for(&first), Some(Turn::NONE));
-        assert_eq!(heeding.front_for(&other), None);
+        assert_eq!(heeding.front_for(&first, &None), Some(Turn::NONE));
+        assert_eq!(heeding.front_for(&other, &None), None);
     }
 
     /// No camera is asked for in silence, so this test opens none.

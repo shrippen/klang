@@ -204,12 +204,17 @@ ColumnLayout {
     }
     Words {
         objectName: "headCalibration"
+        /** What was last said to a screen reader. */
+        property string announced: ""
+        property bool going: false
         visible: text !== ""
         text: Tracking.calibration(section.head)
         // The focus stays on the button: a screen reader is told how it goes.
         onTextChanged: {
-            if (text !== "" && Accessible.announce) {
-                Accessible.announce(text)
+            announced = Tracking.spoken(section.head, going)
+            going = Tracking.calibrating(section.head)
+            if (announced !== "" && Accessible.announce) {
+                Accessible.announce(announced)
             }
         }
     }

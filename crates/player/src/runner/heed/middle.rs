@@ -18,6 +18,8 @@ const COUNTDOWN: Duration = Duration::from_secs(3);
 const HOLD: Duration = Duration::from_secs(1);
 /// A camera that gives no look for so long after it was asked is given up.
 const SILENT: Duration = Duration::from_secs(15);
+/// "Front is here" waits this long for a face.
+const AT_ONCE: Duration = Duration::from_secs(5);
 /// Looks a mean needs, and the share of looks that must show a face.
 const LOOKS: usize = 5;
 const SEEN: (usize, usize) = (3, 4);
@@ -76,7 +78,10 @@ impl Calibration {
         if self.way == Way::AtOnce {
             return match looks.iter().find(|look| look.camera.is_some()) {
                 Some(look) => found(&[*look]),
-                None => Step::Going(Calibrating::Hold),
+                None if now.saturating_duration_since(self.asked) < AT_ONCE => {
+                    Step::Going(Calibrating::Hold)
+                }
+                None => Step::Ended(Calibrating::Unseen),
             };
         }
 

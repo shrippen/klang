@@ -149,6 +149,45 @@ Item {
             compare(wishes(t), ["calibrate", "done"])
         }
 
+        // Under Wayland a minimized window only says that it is not exposed.
+        function test_a_window_not_exposed_ends_the_test() {
+            var t = make("headphones", { follow: false }, { state: "off", cameras: [] })
+            click(t, "headTest")
+            var seen = part(t, "windowSeen")
+            verify(seen, "who asks the window")
+            seen.probe = createTemporaryQmlObject("import QtQml; QtObject { property bool exposed: true }", root)
+            seen.probe.exposed = false
+            compare(wishes(t), ["test", "done"])
+        }
+
+        function test_a_camera_above_or_below_is_told_data() {
+            return [
+                { tag: "above", middle: { yaw: 0, pitch: 20 }, says: Lang.t("vor deiner Mitte und 20° darüber", "in front of your middle and 20° above it") },
+                { tag: "below", middle: { yaw: -12, pitch: -8 }, says: Lang.t("12° links von deiner Mitte und 8° darunter", "12° left of your middle and 8° below it") },
+                { tag: "nearly level", middle: { yaw: 0, pitch: 5 }, says: Lang.t("vor deiner Mitte.", "in front of your middle.") }
+            ]
+        }
+        function test_a_camera_above_or_below_is_told(data) {
+            var t = make("headphones", { follow: true }, { state: "seen", yaw: 0, middle: data.middle })
+            var said = part(t, "headPlace").text
+            verify(said.indexOf(data.says) >= 0, said)
+        }
+
+        // The sentence once, then only what changed: it is longer than a second.
+        function test_the_countdown_is_read_out_briefly() {
+            var t = make("headphones", { follow: true }, { state: "seen", yaw: 0 })
+            var line = part(t, "headCalibration")
+            function now(how) {
+                t.app.status = JSON.stringify({ head: { state: "seen", yaw: 0, calibration: how } })
+                return line.announced
+            }
+            verify(now({ step: "countdown", left: 3 }).indexOf(Lang.t("Schau geradeaus", "Look straight")) >= 0)
+            compare(now({ step: "countdown", left: 2 }), "2")
+            compare(now({ step: "countdown", left: 1 }), "1")
+            compare(now({ step: "hold", left: 0 }), Lang.t("Still halten …", "Hold still …"))
+            compare(now({ step: "done" }), Lang.t("Mitte eingestellt.", "The middle is set."))
+        }
+
         function test_a_page_left_untried_sends_nothing() {
             var t = make("headphones", { follow: true }, { state: "seen", yaw: 0 })
             t.page.visible = false

@@ -76,6 +76,14 @@ Item {
             compare(sent(t, "setSetting").pop(), ["dsp.hearing", "\"speakers\""])
         }
 
+        function test_front_is_here_given_up_is_told() {
+            var t = on({ state: "lost", calibration: { step: "unseen" } })
+            opened(t)
+            var said = part(t, "panelMiddle")
+            verify(said && said.visible, "not told")
+            verify(said.text.indexOf(Lang.t("keinen Kopf", "no head")) >= 0, said.text)
+        }
+
         // The level chosen in the settings comes back.
         function test_crossfeed_comes_back_as_it_was() {
             var t = on({ state: "off" })

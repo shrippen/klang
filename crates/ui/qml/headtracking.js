@@ -3,6 +3,9 @@
 
 // The listener's head, followed so the music stays in the room (`status.head`), in words.
 
+/** Degrees above or below the middle up to which a camera counts as level. */
+var LEVEL = 5
+
 /** How it goes in a parsed status: {state, trouble, detail, yaw, cameras}. */
 function of(status) {
     return (status && status.head) || { state: "off", trouble: null, detail: null, yaw: null, cameras: [] }
@@ -73,6 +76,18 @@ function calibration(head) {
     return Lang.t("Ohne Kamera keine Mitte: nichts geändert.", "No middle without a camera: nothing changed.")
 }
 
+/** What a screen reader is told of calibrating; `going`: it was told the sentence before. */
+function spoken(head, going) {
+    var how = head.calibration
+    if (going && how && how.step === "countdown") {
+        return String(how.left)
+    }
+    if (going && how && how.step === "hold") {
+        return Lang.t("Still halten …", "Hold still …")
+    }
+    return calibration(head)
+}
+
 /** Where the camera stands from the middle set for it. */
 function place(head) {
     var at = head.middle
@@ -83,7 +98,11 @@ function place(head) {
     var aside = at.yaw === 0 ? Lang.t("vor deiner Mitte", "in front of your middle")
         : Math.abs(at.yaw) + (at.yaw < 0 ? Lang.t("° links von deiner Mitte", "° left of your middle")
                                          : Lang.t("° rechts von deiner Mitte", "° right of your middle"))
-    return Lang.t("Die Kamera steht ", "The camera stands ") + aside + "."
+    // A camera a little above or below is no news.
+    var height = Math.abs(at.pitch) <= LEVEL ? ""
+        : Lang.t(" und ", " and ") + Math.abs(at.pitch) + (at.pitch > 0 ? Lang.t("° darüber", "° above it")
+                                                                      : Lang.t("° darunter", "° below it"))
+    return Lang.t("Die Kamera steht ", "The camera stands ") + aside + height + "."
 }
 
 /** Whether following is on, where it can be switched; undefined where it cannot. */

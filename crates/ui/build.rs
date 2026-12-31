@@ -202,6 +202,8 @@ const SHELL: &[&str] = &[
     "qml/HeadphoneCard.qml",
     "qml/HeadSection.qml",
     "qml/HeadView.qml",
+    "qml/ExposureStage.qml",
+    "qml/WindowSeen.qml",
     "qml/headtracking.js",
     "qml/PathBadge.qml",
     "qml/signalpath.js",
@@ -395,6 +397,8 @@ fn main() {
     .cpp_file("src/offline.cpp")
     // The items whose pictures Rust draws (`src/stage.rs`).
     .qt_module("Quick")
+    .cpp_file("src/exposure.h")
+    .cpp_file("src/exposure.cpp")
     .cpp_file("src/vulkan_item.h")
     .cpp_file("src/vulkan_item.cpp")
     .cpp_file("src/train_ride.h")
