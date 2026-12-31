@@ -14,6 +14,11 @@ const AS_SCREEN: f32 = 0.97;
 /// The grid then runs this much faster than the screen: no refresh is left out, and a
 /// window that waits for none still does not run freely.
 const AHEAD: f32 = 1.005;
+/// Of the time from one picture to the next the card may take this share.
+const BUDGET: f32 = 0.6;
+/// Of a screen's refresh it may take this share at most: the window's picture waits behind
+/// the scene's in the same queue, and the rest is its own.
+const MOST: f32 = 0.8;
 /// Where the screen does not tell its rate.
 const REFRESH: f32 = 60.0;
 /// What a timer of whole milliseconds may be early.
@@ -45,6 +50,21 @@ pub(crate) struct Pacer {
 impl Pacer {
     pub(crate) fn limit(&mut self, limit: u32) {
         self.limit = limit;
+    }
+
+    /// Milliseconds the card may take for a picture of a scene.
+    ///
+    /// ```text
+    ///  144 Hz, 60 a second:  60 % of 16.7 ms = 10, but 80 % of 6.9 ms = 5.6
+    ///  144 Hz, as screen:    60 % of  6.9 ms = 4.2
+    /// ```
+    pub(crate) fn budget(&self, refresh: f32) -> f32 {
+        let refresh = if refresh > 0.0 { refresh } else { REFRESH };
+        let rate = match self.limit {
+            0 => refresh,
+            limit => refresh.min(limit as f32),
+        };
+        (BUDGET / rate).min(MOST / refresh) * 1000.0
     }
 
     /// How long until the next picture is due on a screen of `refresh` a second; None: now.

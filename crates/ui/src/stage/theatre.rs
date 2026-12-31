@@ -23,8 +23,6 @@ use super::pace::Pacer;
 use super::target::Target;
 use crate::pictures::Pictures;
 
-/// Of a screen's frame the card may take this share.
-const BUDGET: f32 = 0.6;
 /// Drawn by the processor, a frame waits this many times its own length for the next.
 const REST: f32 = 3.0;
 /// Seconds until the next look for a picture still being prepared.
@@ -91,11 +89,6 @@ pub(super) struct Theatre<S> {
     things: u64,
 }
 
-/// Milliseconds the card may take for a frame of a screen with `refresh` a second.
-fn budget(refresh: f32) -> f32 {
-    BUDGET * 1000.0 / refresh.max(1.0)
-}
-
 impl<S> Drop for Theatre<S> {
     /// The card must be done with our frames and Qt's before the textures go.
     fn drop(&mut self) {
@@ -118,7 +111,7 @@ impl<S: Show> Engine for Theatre<S> {
     fn prepare(gpu: Gpu, refresh: f32) -> Result<Self, String> {
         let scene = S::scene();
         scene.props();
-        let governor = Governor::new(gpu.software, budget(refresh));
+        let governor = Governor::new(gpu.software, Pacer::default().budget(refresh));
         let quality = if gpu.software {
             Quality::PLAIN
         } else {
@@ -151,7 +144,7 @@ impl<S: Show> Engine for Theatre<S> {
 
 impl<S: Show> Theatre<S> {
     pub(super) fn draw(&mut self, show: &mut S, size: [u32; 2], refresh: f32) -> Drawn {
-        self.governor.aim(budget(refresh));
+        self.governor.aim(show.pacer().budget(refresh));
         if show.generation() != self.things {
             self.things = show.generation();
             self.stage.renew(&self.gpu, show.props());

@@ -175,3 +175,27 @@ fn without_a_vsync_the_rate_holds_too() {
         );
     }
 }
+
+/// The card has as long as the rate drawn leaves it, but never so long that the window's
+/// own picture, behind it in the card's queue, misses its refresh.
+#[test]
+fn the_card_has_the_time_of_the_rate_drawn_within_a_refresh() {
+    for (limit, refresh, want) in [
+        // as the screen, or above it: 60 % of a refresh
+        (0, 144.0, 4.17),
+        (120, 60.0, 10.0),
+        (60, 60.0, 10.0),
+        (60, 0.0, 10.0),
+        // 60 % of a picture's time
+        (120, 144.0, 5.0),
+        // never more than 80 % of a refresh
+        (60, 144.0, 5.56),
+        (30, 144.0, 5.56),
+        (30, 60.0, 13.33),
+    ] {
+        let mut pacer = Pacer::default();
+        pacer.limit(limit);
+        let got = pacer.budget(refresh);
+        assert!((got - want).abs() < 0.01, "{limit} on {refresh}: {got}");
+    }
+}
