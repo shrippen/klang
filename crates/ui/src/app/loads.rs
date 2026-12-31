@@ -253,6 +253,10 @@ impl qobject::KlangApp {
         self.id_of(Load::WorkedOut(WorkedOut::Wave { id: s(id) }))
     }
 
+    pub(super) fn load_wave_fine(self: Pin<&mut Self>, id: &QString) -> i32 {
+        self.id_of(Load::WorkedOut(WorkedOut::WaveFine { id: s(id) }))
+    }
+
     pub(super) fn load_grid(self: Pin<&mut Self>, id: &QString) -> i32 {
         self.id_of(Load::WorkedOut(WorkedOut::Grid { id: s(id) }))
     }

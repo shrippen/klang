@@ -302,6 +302,7 @@ impl Stage {
         // Every ramp that runs on this source's clock starts now.
         let mut from = None;
         for other in &mut self.lives {
+            let at_s = other.position();
             for (ramp, run) in other.source.ramps.iter().zip(&mut other.runs) {
                 if ramp.clock != id {
                     continue;
@@ -309,14 +310,15 @@ impl Stage {
                 run.start = Some(clock);
                 run.filter = Some(DeckFilter::new(rate, ramp.plan.bands));
                 if ramp.side == Side::Outgoing {
-                    from = Some(other.source.id.clone());
+                    from = Some((other.source.id.clone(), at_s));
                 }
             }
         }
 
-        if let Some(from) = from {
+        if let Some((from, from_s)) = from {
             self.outbox.push(Event::Mixing {
                 from,
+                from_s,
                 to: id.clone(),
             });
         }

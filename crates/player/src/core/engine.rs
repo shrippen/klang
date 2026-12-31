@@ -56,7 +56,8 @@ impl Core {
     pub(super) fn engine(&mut self, event: EngineEvent, now: Instant) {
         match event {
             EngineEvent::Started { id } => self.started(&id),
-            EngineEvent::Mixing { from, to } => {
+            EngineEvent::Mixing { from, to, from_s } => {
+                self.mix_began = Some((to.clone(), from_s));
                 if let (Some(from), Some(to)) = (self.song(&from), self.song(&to)) {
                     self.emit(Event::Mixing { from, to });
                 }
@@ -127,6 +128,7 @@ impl Core {
 
     /// What follows is the lead from now on, not begun yet.
     fn take_over(&mut self) {
+        self.note_mixed();
         let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
             return;
         };
@@ -140,6 +142,7 @@ impl Core {
             song: next.song,
             key: self.queue.playing(),
             position_s: 0.0,
+            length_s: None,
             onset: Onset::Follows,
         });
     }
@@ -187,7 +190,13 @@ impl Core {
         let queued = matches!(&self.pick, Pick::Ready(next)
             if self.scene.iter().any(|source| source.id == next.id));
         match (queued, self.ends_here()) {
-            (true, _) => self.take_over(),
+            (true, _) => {
+                // It ran out with no mix begun: what follows meets it at its end.
+                if let Pick::Ready(next) = &self.pick {
+                    self.mix_began = Some((next.id.clone(), self.lead_length()));
+                }
+                self.take_over();
+            }
             (false, true) => self.rest_here(),
             (false, false) => self.move_on(),
         }

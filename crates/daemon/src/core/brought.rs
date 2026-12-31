@@ -3,7 +3,7 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist,
+    Album, FineWave, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist,
     RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason, RulesPage, Song, SongBeats,
     Sound, Station,
 };
@@ -301,6 +301,21 @@ impl Brought {
         Brought {
             told: told(Property::Page(Page::Wave), views::wave(&id, &points)),
             outcome: filled(points.len()),
+            songs: Vec::new(),
+            said: Vec::new(),
+            then: Then::Nothing,
+        }
+    }
+
+    /// Of which song, and its waveform in bands; `empty` for a file too long for one.
+    pub(super) fn fine_wave((id, fine): (String, Option<FineWave>)) -> Brought {
+        let values = fine.as_ref().map_or(0, |fine| fine.low.len());
+        Brought {
+            told: told(
+                Property::Page(Page::WaveFine),
+                views::fine_wave(&id, fine.as_ref()),
+            ),
+            outcome: filled(values),
             songs: Vec::new(),
             said: Vec::new(),
             then: Then::Nothing,

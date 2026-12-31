@@ -47,7 +47,7 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{DspSettings, Layout, Levels};
 
 pub use decode::{FileFormat, Samples};
-pub use envelope::envelope;
+pub use envelope::{Bands, Waveforms, waveforms};
 pub use excerpt::{Excerpt, excerpt, whole_mono};
 pub use fdk::take_missed_sbr;
 pub use growing::{Growing, State as GrowingState};
@@ -82,8 +82,13 @@ pub struct Track {
 pub enum Event {
     /// A track became the playing one.
     Started { id: String },
-    /// A mix from one track into the next began.
-    Mixing { from: String, to: String },
+    /// A mix from one track into the next began, `from_s` seconds into the one going
+    /// out: later than its plan says where that moment was past already.
+    Mixing {
+        from: String,
+        to: String,
+        from_s: f64,
+    },
     /// A track played to its end (or was mixed out).
     Ended { id: String },
     /// A track could not be played. A voice drops out; a single track stops what was

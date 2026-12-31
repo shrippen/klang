@@ -18,6 +18,8 @@ const NO_HEARD: &str =
 const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 /// No waveform loaded yet.
 const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
+/// No waveform in bands loaded yet.
+const NO_FINE: &str = r#"{"id":"","rate":0,"low":"","mid":"","high":""}"#;
 /// No bar grid loaded yet.
 const NO_GRID: &str = r#"{"id":"","bpm":0,"bars":[],"loudness":[]}"#;
 /// No stations of a place loaded yet.
@@ -62,6 +64,7 @@ pub struct KlangAppRust {
     pub(super) on_day: QString,
     pub(super) lyrics: QString,
     pub(super) wave: QString,
+    pub(super) wave_fine: QString,
     pub(super) grid: QString,
     pub(super) album_notes: QString,
     pub(super) stations: QString,
@@ -121,6 +124,7 @@ impl Default for KlangAppRust {
             on_day: QString::from("[]"),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
+            wave_fine: QString::from(NO_FINE),
             grid: QString::from(NO_GRID),
             album_notes: QString::from(NO_NOTES),
             stations: QString::from("[]"),

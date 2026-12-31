@@ -129,6 +129,38 @@ fn a_song_carries_work_and_movement_only_if_it_has_them() {
 }
 
 #[test]
+fn the_status_says_where_two_songs_meet() {
+    let song = |id: &str| Song {
+        id: id.into(),
+        title: id.to_uppercase(),
+        ..Song::default()
+    };
+    let mix = klang_player::Handover {
+        from: song("a"),
+        to: song("b"),
+        path: vec![klang_player::Meeting {
+            t: 0.0,
+            from_s: 190.0,
+            to_s: 4.0,
+        }],
+    };
+    let status = Status {
+        next: Some((song("b"), Made::Here)),
+        coming: Some(mix.clone()),
+        mixed: Some(mix),
+        ..Status::default()
+    };
+
+    let told = super::status(&status);
+
+    let met = json!({"from": {"id": "a", "title": "A"}, "to": {"id": "b", "title": "B"},
+        "path": [[0.0, 190.0, 4.0]]});
+    assert_eq!(told["next"]["mix"], met);
+    assert_eq!(told["mixed"], met);
+    assert_eq!(super::status(&Status::default())["mixed"], Value::Null);
+}
+
+#[test]
 fn the_status_says_whether_points_can_be_heard_binaurally() {
     let status = Status {
         binaural: true,

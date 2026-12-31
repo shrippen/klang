@@ -27,6 +27,9 @@ ColumnLayout {
     property bool asks: true
     /** False where it is scrolled out of its list. */
     property bool inSight: true
+    /** The list it stands in and that list's `Wheel` (see DisplayView). */
+    property Flickable within: null
+    property var pager: null
 
     /** The person chose another one. */
     signal picked(string name)
@@ -40,6 +43,8 @@ ColumnLayout {
     DisplayNames { id: names }
 
     DisplayView {
+        within: displays.within
+        pager: displays.pager
         id: view
         Layout.fillWidth: true
         app: displays.app
