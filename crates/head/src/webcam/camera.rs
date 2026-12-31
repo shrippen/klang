@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use v4l::buffer::Type;
 use v4l::capability::Flags;
+use v4l::context::Node;
 use v4l::framesize::FrameSizeEnum;
 use v4l::io::mmap::Stream;
 use v4l::io::traits::CaptureStream;
@@ -112,7 +113,12 @@ fn nodes() -> Vec<(PathBuf, String)> {
 /// The video devices the system lists, in their order.
 #[cfg(not(test))]
 fn listed() -> Vec<(PathBuf, String)> {
-    let mut nodes = v4l::context::enum_devices();
+    named(v4l::context::enum_devices())
+}
+
+/// The entries in the order of their numbers, with their names.
+fn named(mut nodes: Vec<Node>) -> Vec<(PathBuf, String)> {
+    nodes.retain(|node| numbered(node.path()));
     nodes.sort_by_key(|node| node.index());
     nodes
         .into_iter()
@@ -121,6 +127,13 @@ fn listed() -> Vec<(PathBuf, String)> {
             (node.path().to_path_buf(), name.unwrap_or_default())
         })
         .collect()
+}
+
+/// Whether v4l can read a number from the entry's name; it panics where it cannot.
+fn numbered(path: &Path) -> bool {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let digits: String = name.chars().filter(char::is_ascii_digit).collect();
+    digits.parse::<usize>().is_ok()
 }
 
 /// No test opens a camera of this computer, not even to ask what it can: a made-up one.
@@ -204,6 +217,24 @@ mod tests {
     fn no_test_reaches_the_systems_cameras() {
         assert_eq!(names(), ["Test camera"]);
         assert!(nodes().iter().all(|(path, _)| !path.starts_with("/dev")));
+    }
+
+    /// udev may link a camera as `video-cam`: v4l panics over a name without a number.
+    #[test]
+    fn an_entry_without_a_number_hides_no_camera() {
+        // Only made of names: nothing under /dev is looked at.
+        let nodes = [
+            "video-cam",
+            "video999",
+            "video",
+            "video99999999999999999999",
+        ];
+        let nodes = nodes.map(|name| Node::new(Path::new("/nonexistent").join(name)));
+        let found: Vec<_> = named(nodes.into())
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect();
+        assert_eq!(found, [Path::new("/nonexistent/video999")]);
     }
 
     #[test]

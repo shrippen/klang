@@ -134,6 +134,16 @@ impl Tracker {
         front: Option<Turn>,
         turned: impl Fn(Head) + Send + 'static,
     ) -> Tracker {
+        Tracker::listing(webcam::names, open, front, turned)
+    }
+
+    /// [`Tracker::with`], and where the cameras' names come from.
+    fn listing(
+        list: impl Fn() -> Vec<String> + Send + 'static,
+        open: impl Fn() -> Result<Box<dyn Sensor>, Trouble> + Send + 'static,
+        front: Option<Turn>,
+        turned: impl Fn(Head) + Send + 'static,
+    ) -> Tracker {
         let shared = Arc::new(Shared::default());
         // Held from the start: one that ends before its first look hands it on.
         keep(&shared.front, front);
@@ -145,7 +155,7 @@ impl Tracker {
         };
         let begun = std::thread::Builder::new()
             .name("klang-head".into())
-            .spawn(move || run.run(open));
+            .spawn(move || run.run(list, open));
         if let Err(why) = begun {
             log::warn!("head: {why}");
         }
@@ -198,13 +208,19 @@ struct Run<T: Fn(Head)> {
 }
 
 impl<T: Fn(Head)> Run<T> {
-    fn run(mut self, open: impl Fn() -> Result<Box<dyn Sensor>, Trouble>) {
+    fn run(
+        mut self,
+        list: impl Fn() -> Vec<String>,
+        open: impl Fn() -> Result<Box<dyn Sensor>, Trouble>,
+    ) {
         let mut before = None;
         while !self.ended() {
-            keep(&self.shared.cameras, webcam::names());
-            // A source that panics (a driver may) has failed like any other: its camera
-            // goes off as it unwinds, and it is tried again.
-            let tried = panic::catch_unwind(AssertUnwindSafe(|| self.attempt(&open)));
+            // A source that panics (a driver may, or the listing) has failed like any other:
+            // its camera goes off as it unwinds, and it is tried again.
+            let tried = panic::catch_unwind(AssertUnwindSafe(|| {
+                keep(&self.shared.cameras, list());
+                self.attempt(&open)
+            }));
             let trouble = tried.unwrap_or_else(|_| Some(Trouble::Failed(CRASHED.into())));
             if let Some(trouble) = trouble {
                 // Once, not at every try.
@@ -437,6 +453,16 @@ mod tests {
             matches!(tracker.state(), State::Failed(Trouble::Failed(_)))
         });
         wait("a second try", || opened.load(Ordering::Relaxed) > 1);
+    }
+
+    #[test]
+    fn a_listing_that_panics_is_said_to_have_failed_too() {
+        let list = || -> Vec<String> { panic!("as v4l may") };
+        let open = || -> Result<Box<dyn Sensor>, Trouble> { Err(Trouble::NoCamera) };
+        let tracker = Tracker::listing(list, open, None, |_| {});
+        wait("the failure", || {
+            tracker.state() == State::Failed(Trouble::Failed(CRASHED.into()))
+        });
     }
 
     #[test]
