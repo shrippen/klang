@@ -53,3 +53,11 @@ tempfile = "3"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Only for tools/modes-check.sh, which needs to know whether a mode loads: rebuilt in less time
+# than `release`. No package comes from it, and nothing is measured with it.
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 256
+incremental = true

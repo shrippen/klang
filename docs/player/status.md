@@ -1,0 +1,97 @@
+# What plays, and who hears of it
+
+**What plays, told to the server.** Where Navidrome lists the OpenSubsonic extension
+`playbackReport` (asked once, `getOpenSubsonicExtensions`), klang reports the queue's song
+with `reportPlayback` as "klang (<machine>)": another song, pause, resume, stop (also for a
+mode, a station, the queue's end after 5 s and on closing), another tempo, and a place more
+than 3 s from what the server works out (a seek, a stall). No heartbeat. A thread of its own
+sends; only the latest goes. A failure (also of the question for the extension) is one line
+in the log; the report goes again every 30 s, the place worked out anew, 5 times at most. Always `ignoreScrobble`: plays
+are counted by klang's scrobble alone. The "now playing" scrobble is then left out. Other
+servers get that scrobble as before. Code: `player/src/runner/report.rs`.
+
+**Plays told later.** A play is written to `unsent.yaml` beside `history.yaml` (server, user,
+song id, when it was heard; 500 at most, the oldest drop out) until Navidrome took it, and is
+sent with that time (`scrobble` with `time`). One at a time, oldest first, also after a
+restart. No answer or an error: again after 30 s, doubling to 30 min, at once when the server
+answers something else or another song counts. A refused sign-in keeps the list and waits for
+such a sign; a song the server does not know leaves it.
+
+A try that surely never reached the server (name not resolved, connection refused or not made
+in time; `klang_http::Arrival`) is simply sent again. One that may have arrived is first looked
+up in Navidrome's list (`/api/scrobble`, from 0.64; over http only with the yes of
+`navidrome.plain-login`). A missing entry proves something only if the list holds any play of
+this account (history may be switched off, which Navidrome does not tell); else, or where the
+list cannot be read, the play is dropped, never sent twice. History switched off after it had
+been on can still count such a play twice. Another account or address leaves the plays of the
+first one waiting. Code: `player/src/core/outbox.rs`, `runner/outbox.rs`,
+`library/unsent.rs`.
+
+## Know what plays
+
+| Property | Content |
+|---|---|
+| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made, mix}, mixed, position, length, paused, sleep, tempo, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why, station, placeId, held, behind, marks}` (`docs/player/radio.md`, "Internet radio"; `station` and `placeId` only for a station of the list, else null). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `next.mix` (null until it waits in the engine) and `mixed` (how the song playing came in, if by a transition and not sought since; else null) are `{from: {id, title}, to: {id, title}, path: [[t, a, b]]}`: `t` seconds after the mix begins, `a` is the second of `from` and `b` of `to` that is heard; between points both run evenly, before the first and after the last at their own speed (1). `from` ends at the last `a`; `to` begins at the first `b`. In `mixed` they are where the mix really began: sought past its planned start, or with the next song chosen only after it, it begins where the song then is, and the path says so (cut where `from` runs out); `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
+| `queue` (JSON) | `{playing: key or null, waits: seconds or null, entries: [{key, broken, next, guest, song}]}` in playing order; `next` is the mark of `docs/player/queue.md`, `guest` see `docs/player/queue.md`, "The DJ"; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
+| `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
+| `beats` | +1 on every beat heard. |
+| `spectrum` (JSON) | 32 values 0..1, 30 Hz–16 kHz, log-spaced; 0 is -70 dB or less, 1 full scale. |
+| `samples` (JSON) | `{rate, samples: [l, r, …]}`: the last 2048 stereo frames of the mix, as measured for `level`: before EQ, width, limiter and volume, ±32767 full scale; empty unless a display called `watchSamples()` (each call needs its `unwatchSamples()`; the last one ends the sending). |
+| `begun` (JSON) | Up to five queues put on with `playFrom` (or taken up) and left before their end for another queue, or whose rest a mode replaced (`queueList`), newest first: `[{id, kind, count, named, song, position}]`. `kind`: `album` (`named`: a song of it), `radio` (`named`: the song it began after), `songs` (`count`). `song` is the one it waits at, `position` its second. One more entry may be the queue another device saved on the server (see `docs/player/queue.md`, "The queue on the server"), with `from` (the device, or the program's name) and `changed` (Unix seconds it was saved). Not there: what the person left within 30 s of its first song, what was played to its end here, and an older place of the same songs. |
+| `trouble` | Last problem in words for the person, also a Navidrome that does not answer or is not set up (every mode shows it). Cleared by `start()`, `reconnect()`, by a `setSetting` that worked and when the person closes the message, not when music plays again. |
+| `ready`, `muse`, `connection` | Player open and Navidrome answered; AudioMuse there (only when `ready`); per-server state. |
+| `presets` | Fetching the Milkdrop presets: `{state: loading\|done\|stopped\|failed, got, of, folder, why, run}`, `{}` before the first; `why`: unreachable, refused, full, archive, write, and with `done` "there" where nothing had to be loaded; `run` counts the fetches. |
+
+## Hearts and stars
+
+The server keeps them, for songs, albums and artists: `what` is `"song"`, `"album"` or `"artist"`.
+
+| Call on `app` | Result |
+|---|---|
+| `star(what, id)`, `unstar(what, id)` | The heart (favourite), given or taken back. |
+| `rate(what, id, stars)` | 1 to 5 stars; 0 takes them back. |
+
+Songs, albums and artists carry `starred` and `rating` from when they were loaded. What changed since
+lies over them in the property `marks` (JSON): `{id: {starred, rating}}`, where a missing
+entry or field means "as the song says". A mark shows there at once and goes to the server in
+the background, one after the other; if the server refuses, `trouble` says why and the last
+word of the server comes back. The song the queue is at is asked anew once when it begins, so
+marks made in another program show too. In QML `HeartButton` and `StarPicker` (`app`, `what`,
+`item`) do all this; `marks.js` reads it.
+
+## On the session bus
+
+klang is an MPRIS player (`org.mpris.MediaPlayer2.klang`; a second one
+`….instance<pid>`): media keys, Plasma's media controls and `playerctl` play, pause, skip, go
+back, stop, seek and set the volume. `Rate` is the tempo (0.5 to 2, writable, 0 pauses)
+where it can be changed, else 1 with the same ends. It tells title, artist, album, length and cover of the
+song heard, or of the one the silent queue waits at (then `Stopped`, and nothing to seek in). While a mode's scene
+sings, its loudest voice is named and only play, pause, stop and volume work. An internet
+radio is named by its title (without one by its name), the artist is its name, with its
+cover; no next or previous. Held on tape, its position is the second of the tape, with no
+length, and it can be sought (a step past the end is live); else no seek. Runs of
+`tools/headless.sh` stay off the owner's bus; `KLANG_BUS=<address>` puts them on another.
+
+### Notification
+
+When a new song of the queue begins while the window is not the active one
+(`setWindowActive`), klang calls `org.freedesktop.Notifications.Notify` (app name `klang`,
+5 s, the hint `transient`, so songs do not fill the history; the previous song's notice is
+closed first and the new one replaces none, since Plasma updates an expired notice silently): title, then "artist · album", the cover as icon if its
+file is on disk (never downloaded for this). Not on a seek, pause, resume or a repeat-one
+replay, nor when the same song follows itself; yes on another song and on a song after a stop
+(it is the song that sounds that counts, not the queue entry, which moves earlier). Not for a mode's voices. Setting `notify` (default `true`, "Meldung bei neuem Song"
+on the settings page). Each new title of an internet radio is told under the same rules (not one of its last 10
+titles again, and at most one in 20 s: of those that came meanwhile the last, if the
+station still sounds with it):
+title, then the station's name; a `Trouble` is not. No bus or no notification server:
+nothing, quietly. The `desktop-entry` hint names the package's `org.shrippen.klang.desktop`.
+
+Once per run of `klangd`, 2 s after the window was closed, if a song is heard then (a mode's
+scene has blended back to the queue by then): "klang plays on" / "klang spielt weiter" and that
+the symbol in the panel opens the miniplayer and quits klang; German or English by the locale, no
+picture, no song's notice closes it. Not while paused or silent, not if a window came back
+within the 2 s, not on "Quit"; `notify` switches it off too.
+
+While the miniplayer alone is open neither notice comes, and closing it is not klang's parting,
+also after the big window was closed beside it. With both open the big window counts.
