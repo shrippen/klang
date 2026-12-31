@@ -531,7 +531,9 @@ impl Stage {
     pub(crate) fn signal(&self) -> Option<Signal> {
         let signal = self.lead_live()?.signal(self.clock, self.opener.rate)?;
         // Any song of the mix through its stretcher counts, not only the one followed.
-        let stretched = self.lives.iter().any(|live| live.slot().is_some());
+        let (clock, rate) = (self.clock, self.opener.rate);
+        let stretched = self.lives.iter().any(|live| live.retimed(clock, rate));
+        let pitched = self.lives.iter().any(|live| live.pitched(clock, rate));
         let sounding = self
             .lives
             .iter()
@@ -539,6 +541,7 @@ impl Stage {
         Some(Signal {
             joined: signal.joined || sounding.count() > 1,
             stretched,
+            pitched,
             ..signal
         })
     }

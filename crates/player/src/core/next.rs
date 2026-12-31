@@ -5,7 +5,6 @@ use std::time::Instant;
 use klang_dsp::Plan;
 use klang_engine::{Begin, Ramp, Side, Source};
 
-use super::beat::back_fits;
 use super::{
     Core, Edit, Effect, Entry, GAPLESS_FADE_S, Input, Lead, Next, Onset, Owed, PICK_TRIES,
     PLAN_MARGIN_S, Pick, Piece, Repeat, Want,
@@ -283,15 +282,9 @@ impl Core {
 /// `crossfade_s`; so does one starting before `back_s`, where the lead's tempo is its own
 /// again: planned for that tempo, it would lie off the beat.
 fn settle(next: &mut Next, lead: Option<&Lead>, back_s: Option<f64>, crossfade_s: f64) {
-    let Transition::Plan(plan) = &mut next.transition else {
+    let Transition::Plan(plan) = &next.transition else {
         return;
     };
-    let duration = next.song.duration_s;
-    let unfit = |way| !back_fits(&way, None, plan.entry, duration);
-    if plan.pitch.is_some_and(unfit) {
-        plan.pitch = None;
-        next.made = Made::Here;
-    }
     let position = lead.map_or(0.0, |lead| lead.position_s);
     let why = if plan.start < position + PLAN_MARGIN_S {
         "the mix point had passed"

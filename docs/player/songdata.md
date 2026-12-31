@@ -37,7 +37,8 @@ the output. Names: `transcoded` (asked converted, or another codec, rate, depth 
 than listed), `unknown`, `mode`, `channels` (mono, or folded to stereo), `precision` (above 24
 bit integer or 32 bit float), `resampled`, `interpolated` (after a change of output rate, or a
 mix that found no free stretcher), `tempo` (the tempo control, or a transition that changes a
-song's tempo), `mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
+song's tempo), `pitch` (the song moved a semitone for a mix, or on its way back; both
+where its tempo changes too), `mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
 bands), `width`, `crossfeed`, `compressor`, `magic` (Klangzauber), `upmix`, `limiter` (it turned peaks of this song
 down, also while still recovering from the song before; held until another song or a jump, or
 until it is switched off; a peak in the few milliseconds of a change of song is not counted), `volume`, `sleep`, `shared` (a sound server: what it

@@ -211,7 +211,8 @@ impl Mixer {
 
         let tail = || self.beats(a, End::Tail);
         let head = || self.beats(b, End::Head);
-        smart((&a.0.title, tail), (&b.0.title, head), mix)
+        let next_s = Some(f64::from(b.0.duration_s));
+        smart((&a.0.title, tail), (&b.0.title, head), mix, next_s)
     }
 
     /// The beats of the start of `song`, for a skip on the beat; `None` without any.
@@ -258,7 +259,7 @@ pub(crate) fn plan_files(a: &Path, b: &Path, mix: &Mix) -> (Transition, Made) {
     let beats = |path: &Path, end| analyse(&song(path), path, end)?.result();
     let tail = || beats(a, End::Tail);
     let head = || beats(b, End::Head);
-    smart(("A", tail), ("B", head), mix)
+    smart(("A", tail), ("B", head), mix, None)
 }
 
 /// The planning step both ways share: a plan from A's tail and B's head, each named for
@@ -268,6 +269,7 @@ fn smart(
     (a, tail): (&str, impl FnOnce() -> Result<EndBeats, String>),
     (b, head): (&str, impl FnOnce() -> Result<EndBeats, String>),
     mix: &Mix,
+    next_s: Option<f64>,
 ) -> (Transition, Made) {
     let fade = |why: String| {
         (
@@ -283,7 +285,7 @@ fn smart(
         Ok(beats) => beats,
         Err(why) => return fade(format!("start of {b}: {why}")),
     };
-    match klang_smartmix::plan(&tail, &head, &mix.style) {
+    match klang_smartmix::plan(&tail, &head, &mix.style, next_s) {
         Ok(plan) => {
             let made = Made::here(&plan);
             (Transition::Plan(plan), made)
@@ -495,6 +497,59 @@ mod tests {
         }
     }
 
+    /// Grids that line up, C major into B major: they mix only moved.
+    fn clashing(mixer: &Mixer) {
+        for (id, end, tonic, first, bpm) in [
+            ("a", End::Tail, 0, 200.0, 128.0),
+            ("b", End::Head, 11, 0.5, 125.0),
+        ] {
+            let bar = 240.0 / f64::from(bpm);
+            let beats = EndBeats {
+                bpm,
+                confidence: 1.0,
+                residual_ms: 5.0,
+                downbeat_confidence: 1.0,
+                key: Some(klang_smartmix::Key {
+                    tonic,
+                    mode: klang_smartmix::Mode::Major,
+                }),
+                downbeats: (0..15).map(|k| first + f64::from(k) * bar).collect(),
+                loudness_db: vec![-10.0; 14],
+            };
+            Slot::part(&mixer.beats_dir, id, end_name(end)).write(&Verdict::Beats(beats));
+        }
+    }
+
+    /// With `key-rule: match` a song too short to be moved is not mixed: its key would
+    /// clash as before.
+    #[test]
+    fn a_short_song_that_would_clash_is_crossfaded() {
+        let (dir, mixer) = mixer();
+        clashing(&mixer);
+        let mix = Mix {
+            style: serde_norway::from_str("key-rule: match").unwrap(),
+            ..Mix::default()
+        };
+        let song = |id: &str, duration_s| Song {
+            id: id.into(),
+            duration_s,
+            ..Song::default()
+        };
+        let none = dir.path().join("no-such.wav");
+        let made = |seconds| {
+            let (a, b) = (song("a", 230), song("b", seconds));
+            mixer.transition((&a, &none), (&b, &none), &mix).1
+        };
+
+        assert_eq!(
+            made(40),
+            Made::Crossfade {
+                why: "the keys clash".into()
+            }
+        );
+        assert_eq!(made(200), Made::HereShifted { semitones: 1 });
+    }
+
     #[test]
     fn the_servers_style_and_tempos_reach_the_report() {
         let planned = ServerPlan {
@@ -572,7 +627,7 @@ mod tests {
     fn without_the_tail_the_head_is_not_analysed() {
         let tail = || Err("no beat".to_string());
         let head = || -> Result<EndBeats, String> { panic!("the head was analysed") };
-        let (transition, made) = smart(("A", tail), ("B", head), &Mix::default());
+        let (transition, made) = smart(("A", tail), ("B", head), &Mix::default(), None);
         assert!(matches!(transition, Transition::Crossfade(_)));
         assert_eq!(
             made,

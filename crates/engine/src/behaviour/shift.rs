@@ -73,7 +73,14 @@ fn a_moved_song_is_heard_moved_then_at_its_own_pitch() {
     ] {
         let engine = shifted(dir.path(), by, tempo, all);
 
-        let out = render(&engine, heard_at(10.0, all));
+        let mut out = render(&engine, heard_at(1.0, all));
+        let signal = engine.status().signal.expect("a signal");
+        // Its tempo is another only where the plan bends it or the control does.
+        let retimed = tempo != 1.0 || all != 1.0;
+        let told = (signal.pitched, signal.stretched);
+        assert_eq!(told, (true, retimed), "{by}, {tempo}, {all}, in the mix");
+        out.extend(render(&engine, heard_at(10.0, all) - heard_at(1.0, all)));
+        assert!(!engine.status().signal.expect("a signal").pitched);
 
         let back = moved(by);
         for (b, what) in [

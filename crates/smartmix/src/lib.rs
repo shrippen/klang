@@ -63,6 +63,10 @@ fn keys_clash(tail: &EndBeats, head: &EndBeats) -> bool {
     !a.mixes_with(b)
 }
 
+/// Seconds of the next song left at least once its tempo or pitch is its own again: its own
+/// mix at the end is planned for its own.
+pub const END_ROOM_S: f64 = 30.0;
+
 /// The pitch of the next song where it is moved: by a semitone, if both keys are known and
 /// it mixes only so.
 fn pitch(playing: Option<Key>, next: Option<Key>, mix_s: f64) -> Option<WayBack> {
@@ -71,8 +75,13 @@ fn pitch(playing: Option<Key>, next: Option<Key>, mix_s: f64) -> Option<WayBack>
 }
 
 /// The plan for mixing out of `tail_a` into `head_b`. `plan.start` is
-/// seconds into A, `plan.entry` seconds into B.
-pub fn plan(tail_a: &EndBeats, head_b: &EndBeats, style: &Style) -> Result<Plan, Refusal> {
+/// seconds into A, `plan.entry` seconds into B. `next_s` is how long B is, where known.
+pub fn plan(
+    tail_a: &EndBeats,
+    head_b: &EndBeats,
+    style: &Style,
+    next_s: Option<f64>,
+) -> Result<Plan, Refusal> {
     let Some(Planned {
         mut plan,
         bars,
@@ -86,7 +95,10 @@ pub fn plan(tail_a: &EndBeats, head_b: &EndBeats, style: &Style) -> Result<Plan,
         return Err(Refusal::NoFit);
     };
 
-    plan.pitch = pitch(tail_a.key, head_b.key, plan.length);
+    // Too short to find its pitch again: not moved, so the key rule counts it as it is.
+    let entry = plan.entry;
+    let back = |way: &WayBack| next_s.is_none_or(|s| entry + way.end_s() <= s - END_ROOM_S);
+    plan.pitch = pitch(tail_a.key, head_b.key, plan.length).filter(back);
     if style.key_rule == KeyRule::Match && plan.pitch.is_none() && keys_clash(tail_a, head_b) {
         info!(
             "smartmix: the keys ({:?} and {:?}) clash",
@@ -145,7 +157,7 @@ mod tests {
         let tail = analyse(&tail_clip(124.), End::Tail, None).expect("tail grid");
         let head = analyse(&head_clip(126.), End::Head, None).expect("head grid");
 
-        let plan = plan(&tail, &head, &Style::default()).expect("a plan");
+        let plan = plan(&tail, &head, &Style::default(), None).expect("a plan");
         // Whole: every curve covers the length at the step, and is finite.
         let samples = (plan.length / plan.step).ceil() as usize + 1;
         for deck in [&plan.outgoing, &plan.incoming] {
@@ -185,7 +197,10 @@ mod tests {
             loudness_db: vec![-14.; 19],
             ..EndBeats::fixture()
         };
-        assert_eq!(plan(&slow, &fast, &Style::default()), Err(Refusal::NoFit));
+        assert_eq!(
+            plan(&slow, &fast, &Style::default(), None),
+            Err(Refusal::NoFit)
+        );
     }
 
     #[test]
@@ -221,7 +236,7 @@ mod tests {
         // B major into C major: up one.
         let (tail, head) = keyed_pair(Some(0), Some(11));
 
-        let plan = plan(&tail, &head, &strict).expect("no clash left");
+        let plan = plan(&tail, &head, &strict, None).expect("no clash left");
 
         let way = plan.pitch.expect("moved");
         assert!((f64::from(way.from) - 2f64.powf(1. / 12.)).abs() < 1e-6);
@@ -240,10 +255,28 @@ mod tests {
         ] {
             let (tail, head) = keyed_pair(playing, next);
 
-            let plan = plan(&tail, &head, &Style::default()).expect("a plan");
+            let plan = plan(&tail, &head, &Style::default(), None).expect("a plan");
 
             assert_eq!(plan.pitch, None, "{playing:?} {next:?}");
         }
+    }
+
+    /// Too short to be back at its own pitch before its end: not moved, and then the key
+    /// rule counts as for any clash.
+    #[test]
+    fn a_next_song_too_short_to_find_its_pitch_is_not_moved() {
+        let strict = Style {
+            key_rule: KeyRule::Match,
+            ..Style::default()
+        };
+        let (tail, head) = keyed_pair(Some(0), Some(11));
+        let planned = |style, seconds| plan(&tail, &head, style, Some(seconds));
+
+        let any = Style::default();
+        let loose = planned(&any, 40.).expect("a plan");
+        assert_eq!(loose.pitch, None);
+        assert_eq!(planned(&strict, 40.), Err(Refusal::KeysClash));
+        assert!(planned(&strict, 200.).expect("a plan").pitch.is_some());
     }
 
     #[test]

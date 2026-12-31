@@ -10,7 +10,7 @@ use klang_dsp::{Plan, WayBack};
 use klang_engine::{Event as EngineEvent, Source};
 use klang_smartmix::{EndBeats, Key, Mode, SongBeats};
 
-use super::super::{Effect, Input, Run, emitted};
+use super::super::{Input, Run, emitted};
 use super::{AT_S, BAR_S, analysed, grid, head, known, listed, on_bar, seen, source};
 use crate::Event;
 use crate::mixer::{Made, Transition};
@@ -151,34 +151,6 @@ fn a_mix_planned_into_the_way_back_of_the_pitch_is_a_crossfade() {
         panic!("no next: {effects:?}");
     };
     assert!(matches!(made, Made::Crossfade { .. }), "{made:?}");
-}
-
-/// Too short to be back at its own pitch well before its end: it comes as it is.
-#[test]
-fn a_short_song_is_not_moved() {
-    let mut run = Run::new();
-    run.playing("a");
-    let ask = *run.asks.last().expect("the chooser was asked");
-    let short = crate::Song {
-        duration_s: 40,
-        ..super::super::song("b")
-    };
-
-    let effects: Vec<Effect> = run.step(Input::Picked {
-        ask,
-        song: short,
-        path: "b.flac".into(),
-        transition: planned(1.0),
-        made: Made::HereShifted { semitones: 1 },
-    });
-
-    assert!(
-        emitted(&effects)
-            .iter()
-            .any(|event| matches!(event, Event::Next(_, Made::Here))),
-        "{effects:?}"
-    );
-    assert_eq!(moved(&source(&run, "b")), None);
 }
 
 /// Without a key known, or one that mixes, nothing moves.

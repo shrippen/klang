@@ -15,7 +15,7 @@ use std::path::PathBuf;
 
 use klang_dsp::{Plan, WayBack};
 use klang_navidrome::Song;
-use klang_smartmix::{EndBeats, SongBeats};
+use klang_smartmix::{END_ROOM_S, EndBeats, SongBeats};
 
 use super::next::waiting;
 use super::{Core, Effect, Lead, Next, Onset, Pick, Tempo, Want};
@@ -24,9 +24,6 @@ use crate::mixer::{Made, Transition, semitones};
 /// Seconds of listening a bar line must lie ahead: the position known here is a tick old, and
 /// the engine renders ahead and has to open the next song's deck at its new start.
 const MARGIN_S: f64 = 0.5;
-/// Seconds of the next song left after its tempo and pitch are back: its own mix at the end
-/// is planned for its own.
-const END_ROOM_S: f64 = 30.0;
 
 /// What a job analyses for a skip to come.
 #[derive(Debug)]
@@ -95,12 +92,7 @@ impl Beats {
 
 /// Whether a song of `duration_s` that comes in at `entry` is back from `way` in time.
 /// `tempo` is its way back to its own tempo, which `way` is heard at.
-pub(super) fn back_fits(
-    way: &WayBack,
-    tempo: Option<&WayBack>,
-    entry: f64,
-    duration_s: u32,
-) -> bool {
+fn back_fits(way: &WayBack, tempo: Option<&WayBack>, entry: f64, duration_s: u32) -> bool {
     let end = way.end_s();
     let played = tempo.map_or(end, |tempo| tempo.played(end));
     entry + played <= f64::from(duration_s) - END_ROOM_S

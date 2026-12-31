@@ -177,6 +177,8 @@ pub struct Signal {
     pub joined: bool,
     /// Stretched to another tempo.
     pub stretched: bool,
+    /// Its pitch moved, apart from its tempo.
+    pub pitched: bool,
     /// The limiter altered what came out, since this song or the last jump.
     pub limited: bool,
 }
