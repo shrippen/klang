@@ -194,7 +194,8 @@ fn a_repeated_song_counts_once_a_round() {
     assert_eq!(desk.in_history(&song).len(), 2);
 }
 
-/// klang does not send a play again: what ends while the server is away is lost to it.
+/// klang does not send a play again: what ends while the server is away is lost to it
+/// (#365). Whoever changes that changes this test.
 #[test]
 #[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
 fn a_play_that_ends_while_the_server_is_away_is_not_sent_later() {
