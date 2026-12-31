@@ -10,3 +10,6 @@ Asked only with a yes in the settings: Radio Browser, https://www.radio-browser.
 Asked only with a yes in the settings: headphone profiles of OPRA,
 https://github.com/opra-project/OPRA, licensed CC BY-SA 4.0,
 https://creativecommons.org/licenses/by-sa/4.0/. Limited to what klang's equalizer takes.
+
+Face models of the head tracking: MediaPipe, by Google, https://github.com/google-ai-edge/mediapipe,
+Apache License 2.0; converted from TFLite to ONNX, otherwise unchanged.

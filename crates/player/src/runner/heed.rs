@@ -83,8 +83,12 @@ fn wanted(settings: &Settings, engine: &EngineStatus) -> Wanted {
     match (settings.head.follow, heard) {
         (false, _) => Wanted::Off,
         (true, false) => Wanted::Unheard,
+        // Without an output, or while a stream has nothing, nothing is to be heard.
         (true, true) => Wanted::Room {
-            plays: engine.playing.is_some() && !engine.paused,
+            plays: engine.playing.is_some()
+                && !engine.paused
+                && !engine.waiting
+                && engine.output.is_some(),
         },
     }
 }
@@ -197,6 +201,8 @@ impl Heeding {
 
 #[cfg(test)]
 mod tests {
+    use klang_engine::{Format, Held, Opened, Sharing};
+
     use super::*;
 
     fn asked() -> Settings {
@@ -206,10 +212,21 @@ mod tests {
         settings
     }
 
+    fn speaker() -> Opened {
+        Opened {
+            id: "alsa:null".into(),
+            held: Held::Asked,
+            sharing: Sharing::Shared,
+            rate: 48_000,
+            format: Format::F32,
+        }
+    }
+
     fn playing() -> EngineStatus {
         EngineStatus {
             playing: Some("a".into()),
             binaural: true,
+            output: Some(speaker()),
             ..EngineStatus::default()
         }
     }
@@ -238,6 +255,21 @@ mod tests {
         };
         assert_eq!(wanted(&asked(), &high_rate), Wanted::Unheard);
         assert_eq!(wanted(&asked(), &surround), Wanted::Unheard);
+    }
+
+    #[test]
+    fn the_camera_rests_where_nothing_is_to_be_heard() {
+        let no_output = EngineStatus {
+            output: None,
+            ..playing()
+        };
+        let starved = EngineStatus {
+            waiting: true,
+            ..playing()
+        };
+        for status in [no_output, starved] {
+            assert_eq!(wanted(&asked(), &status), Wanted::Room { plays: false });
+        }
     }
 
     /// Ends as a tracker for `asked` does, with the front there.

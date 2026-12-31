@@ -93,6 +93,27 @@ fn drain(ring: &mut Consumer<f32>) {
     while ring.pop().is_ok() {}
 }
 
+/// The new card's ring is empty because klang changed it, not because it ran dry.
+#[test]
+fn a_change_of_rate_leaves_the_lead_as_short() {
+    const PERIOD_US: u64 = 10_000;
+    let (mut render, mut ring, _told, _files) = wishing();
+    let mut open = |_: &Wanted, _: Option<Reserved>, _: &mut Lingering| Ok(card(HIRES));
+    drain(&mut ring);
+    render.render_block();
+    let short = render.lead.seconds(true, PERIOD_US);
+
+    let start = Instant::now();
+    render.tune(start, &mut open);
+    drain(&mut ring);
+    let empty = start + Duration::from_millis(10);
+    render.tune(empty, &mut open);
+    assert_eq!(render.tune(empty + LATENCY, &mut open), Card::Takes);
+    render.render_block();
+
+    assert_eq!(render.lead.seconds(true, PERIOD_US), short);
+}
+
 #[test]
 fn the_card_plays_out_before_it_changes() {
     let (mut render, mut ring, _told, _files) = wishing();

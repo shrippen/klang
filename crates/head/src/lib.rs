@@ -15,6 +15,7 @@ mod follow;
 mod turn;
 mod webcam;
 
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -30,6 +31,8 @@ use webcam::Webcam;
 const RETRY: Duration = Duration::from_secs(3);
 /// How often the head moves on meanwhile, back to the front.
 const STEP: Duration = Duration::from_millis(33);
+/// What is told of a source that panicked.
+const CRASHED: &str = "it crashed";
 
 /// What tells how the head is turned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -132,6 +135,8 @@ impl Tracker {
         turned: impl Fn(Head) + Send + 'static,
     ) -> Tracker {
         let shared = Arc::new(Shared::default());
+        // Held from the start: one that ends before its first look hands it on.
+        keep(&shared.front, front);
         let run = Run {
             shared: shared.clone(),
             follow: Follow::from(front),
@@ -197,14 +202,10 @@ impl<T: Fn(Head)> Run<T> {
         let mut before = None;
         while !self.ended() {
             keep(&self.shared.cameras, webcam::names());
-            let trouble = match open() {
-                Ok(sensor) => {
-                    // From here on a camera is on.
-                    keep(&self.shared.state, State::Opening);
-                    self.watch(sensor)
-                }
-                Err(trouble) => Some(trouble),
-            };
+            // A source that panics (a driver may) has failed like any other: its camera
+            // goes off as it unwinds, and it is tried again.
+            let tried = panic::catch_unwind(AssertUnwindSafe(|| self.attempt(&open)));
+            let trouble = tried.unwrap_or_else(|_| Some(Trouble::Failed(CRASHED.into())));
             if let Some(trouble) = trouble {
                 // Once, not at every try.
                 if before.as_ref() != Some(&trouble) {
@@ -215,6 +216,18 @@ impl<T: Fn(Head)> Run<T> {
                 self.rest();
             }
         }
+    }
+
+    /// Opens the source and watches it; why that ended, none as it was told to.
+    fn attempt(&mut self, open: &impl Fn() -> Result<Box<dyn Sensor>, Trouble>) -> Option<Trouble> {
+        let sensor = match open() {
+            Ok(sensor) => sensor,
+            Err(trouble) => return Some(trouble),
+        };
+
+        // From here on a camera is on.
+        keep(&self.shared.state, State::Opening);
+        self.watch(sensor)
     }
 
     /// Looks until it is told to end (none) or the source fails.
@@ -252,15 +265,18 @@ impl<T: Fn(Head)> Run<T> {
         }
         let head = self.follow.step(self.began.elapsed().as_secs_f64(), turn);
         let ended = self.shared.ended.lock();
-        if ended.is_ok_and(|ended| !*ended) {
+        let ended = ended.unwrap_or_else(PoisonError::into_inner);
+        if !*ended {
             (self.turned)(head);
         }
+        drop(ended);
         keep(&self.shared.front, self.follow.front());
         head
     }
 
     fn ended(&self) -> bool {
-        self.shared.ended.lock().is_ok_and(|ended| *ended)
+        let ended = self.shared.ended.lock();
+        *ended.unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -390,6 +406,37 @@ mod tests {
         let _tracker = Tracker::with(open, None, |_| {});
         wait("a second try", || tries.load(Ordering::Relaxed) > 1);
         assert_eq!(WARNINGS.0.load(Ordering::Relaxed), 1, "a line at every try");
+    }
+
+    #[test]
+    fn the_front_handed_on_is_kept_before_the_first_look() {
+        let open = || -> Result<Box<dyn Sensor>, Trouble> {
+            std::thread::sleep(Duration::from_millis(500));
+            Err(Trouble::Busy)
+        };
+        let tracker = Tracker::with(open, Some(Turn::NONE), |_| {});
+        assert_eq!(tracker.front(), Some(Turn::NONE));
+    }
+
+    #[test]
+    fn a_source_that_panics_is_said_to_have_failed_and_tried_again() {
+        struct Crashes;
+        impl Sensor for Crashes {
+            fn look(&mut self) -> Result<Look, Trouble> {
+                panic!("as a driver may");
+            }
+        }
+        let opened = Arc::new(AtomicUsize::new(0));
+        let count = opened.clone();
+        let open = move || -> Result<Box<dyn Sensor>, Trouble> {
+            count.fetch_add(1, Ordering::Relaxed);
+            Ok(Box::new(Crashes))
+        };
+        let tracker = Tracker::with(open, None, |_| {});
+        wait("the failure", || {
+            matches!(tracker.state(), State::Failed(Trouble::Failed(_)))
+        });
+        wait("a second try", || opened.load(Ordering::Relaxed) > 1);
     }
 
     #[test]
