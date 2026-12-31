@@ -14,15 +14,26 @@ klang is a set of experiments. Its GUI orients itself on Kante but may stand on 
 
 ## Player (owner, 30.11.2026)
 
-Before work on a mode or on playback, read `docs/PLAYER.md` (what the player offers, how
-to test it). A PR that changes what the player offers updates that file.
+Before work on a mode or on playback, read `docs/PLAYER.md` (the ground rules, how to test)
+and from its table only the files of your topic under `docs/player/`. A PR that changes what
+the player offers updates the file of that topic.
 
 ## Repository
 
-- CI (owner, 30.12.2026): GitHub Actions on the mirror test every push and report to Gitea as
-  `github / test`; a PR merges when that is green. What needs a graphics card or a sound
-  device they cannot run: run it locally before asking for review.
-- Before every review (owner, 22.12.2026) also build the app without the tests' features,
-  `cargo build -p klang-ui -p klang-daemon`, then the release demo of both, and open every
-  mode once with `tools/modes-check.sh`. The tests switch features on and load QML from its
-  folder: a break of the app alone they do not see (#119). One such run at a time.
+- CI (owner, 30.12.2026): GitHub Actions on the mirror test every push (clippy, all Rust and
+  QML tests, structure limits) and report to Gitea as `github / test`; a PR merges when that
+  is green. What needs a graphics card or a sound device they cannot run.
+- Before a review (owner, 31.12.2026): clippy and the tests of the crates and QML files you
+  changed, `tools/structure-check.py`, and the modes you touched:
+  `cargo build --profile quick -p klang-ui -p klang-daemon --features demo`, then
+  `tools/modes-check.sh --changed`.
+- The full check, once, right before the merge, for several finished PRs together (skill
+  `pr-review`, "Wann was läuft"). It holds what CI cannot see:
+  - `cargo build -p klang-ui -p klang-daemon`, the app without the tests' features: the tests
+    switch features on and load QML from its folder, a break of the app alone they do not
+    see (#119);
+  - the quick build above, then every mode with `tools/modes-check.sh`;
+  - where the PRs touch `crates/buehne`, `crates/milkdrop` or `crates/ui/src/stage*`: the tests
+    of `klang-buehne`, `klang-milkdrop` and `klang-ui`, on a graphics card.
+
+  One such run at a time.
