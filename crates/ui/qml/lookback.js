@@ -67,7 +67,9 @@ function counter(by, connection, german) {
 
 /** `reckoned` where something is missing, else "": for a page that shows no numbers to label. */
 function missing(answer, connection, german) {
+    // A server that counted nothing, and klang neither: one only starts.
     var whole = answer.by === undefined || (answer.by === "navidrome" && !answer.unread)
+        || (answer.by === "empty" && answer.rows.length === 0)
     return whole ? "" : reckoned(answer, connection, german)
 }
 

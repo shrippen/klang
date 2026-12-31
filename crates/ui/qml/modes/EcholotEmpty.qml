@@ -47,6 +47,7 @@ ColumnLayout {
         app: host.app
         told: host.told
         worded: false
+        stage: host
         onAgreed: host.begin()
     }
 }

@@ -106,6 +106,8 @@ ModePage {
     property var notes: []
     /** The last `history`, for what it lacks ({by, unread}). */
     property var told: ({})
+    /** `notes` say what the history lacks: no song came from it. */
+    property bool saidInNotes: false
     property bool built: false
 
     // Loading, one after the other: phase history, sounds or catalog.
@@ -182,6 +184,7 @@ ModePage {
         phase = "history"
         notes = []
         told = {}
+        saidInNotes = false
         load.request = app.loadHistory(JSON.stringify(Back.years(new Date())))
     }
 
@@ -217,6 +220,7 @@ ModePage {
     function onHistory(failed) {
         told = failed || !app.history ? {} : JSON.parse(app.history)
         var queue = topAlbums(told.rows || [])
+        // With songs from the log, the line under the notes says it.
         var missing = Back.missing(told, app.connection, Lang.de)
         historyFailed = failed
         var failedAlbums = queue.filter(function (a) { return a.state === "failed" }).length
@@ -226,11 +230,9 @@ ModePage {
             a.songs.slice(0, perAlbum).forEach(function (s) { pool.push({ song: s, year: a.year, dated: true }) })
         })
         if (queue.length === 0 && missing !== "") {
+            saidInNotes = true
             viaCatalog(missing + " " + t("Das Jahr ist das des Liedes.", "A song's year is its own."))
             return
-        }
-        if (missing !== "") {
-            notes = notes.concat([missing])
         }
         if (queue.length === 0) {
             viaCatalog(failed
@@ -470,6 +472,7 @@ ModePage {
 
     Item {
         id: sonar
+        objectName: "stage"
         anchors { fill: parent; bottomMargin: bar.height + page.margin + KanteStyle.unit(8) }
         visible: page.songs.length > 0
         clip: true
@@ -727,7 +730,9 @@ ModePage {
             Layout.fillWidth: true
             app: page.app
             told: page.told
-            worded: false
+            worded: !page.saidInNotes
+            visible: worded ? words !== "" : told.by === "plain"
+            stage: sonar
             onAgreed: page.begin()
         }
         EarsHint {

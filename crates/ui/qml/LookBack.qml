@@ -182,6 +182,8 @@ ColumnLayout {
         }
         KanteButton {
             objectName: "signInAnyway"
+            // Hidden, it must not keep the keys.
+            enabled: visible
             text: Lang.t("Trotzdem anmelden", "Sign in anyway")
             Accessible.description: Lang.t("klang merkt sich das für diesen Server.", "klang remembers this for this server.")
             onClicked: view.signInAnyway()

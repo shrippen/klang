@@ -206,18 +206,9 @@ ModePage {
             app: page.app
             told: page.told
             worded: false
+            stage: page
             onAgreed: page.loadHistory()
         }
-    }
-
-    HistoryNote {
-        anchors { left: parent.left; top: parent.top; margins: page.margin; topMargin: page.headRoom }
-        width: Math.min(KanteStyle.unit(320), parent.width / 3)
-        z: 1
-        visible: historyLoad.shown === "ok" && words !== ""
-        app: page.app
-        told: page.told
-        onAgreed: page.loadHistory()
     }
 
     Timer {
@@ -289,6 +280,7 @@ ModePage {
         visible: page.rooms.length > 0
         activeFocusOnTab: true
         focus: true
+        objectName: "stage"
         Accessible.role: Accessible.Pane
         Accessible.name: page.t("Flur von oben: heute unten, frühere Jahre darüber. Pfeil hoch und runter geht durch die Jahre.",
                                 "Hall from above: today at the bottom, earlier years above. Arrow up and down walk through the years.")
@@ -433,6 +425,15 @@ ModePage {
         visible: page.rooms.length > 0
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: page.margin }
         spacing: KanteStyle.unit(4)
+
+        HistoryNote {
+            Layout.fillWidth: true
+            visible: historyLoad.shown === "ok" && words !== ""
+            app: page.app
+            told: page.told
+            stage: hall
+            onAgreed: page.loadHistory()
+        }
 
         QQC2.Label {
             textFormat: Text.PlainText

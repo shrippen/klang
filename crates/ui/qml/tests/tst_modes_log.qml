@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import "../lang.js" as Lang
 
@@ -7,7 +8,7 @@ import "../lang.js" as Lang
 // its load failed, also when no player ever opened, and reads only what its own load brought.
 Item {
     id: root
-    width: 900
+    width: 1100
     height: 700
 
     readonly property string why: "server away"
@@ -82,6 +83,100 @@ Item {
         }
     }
 
+    component Asking: ModeCase {
+        host: root
+
+        function set(app) { return app.calls.filter(function (c) { return c.kind === "setSetting" }) }
+
+        // A filled history whose only lack is the yes; `size` of the page.
+        function lacking(width, height) {
+            var server = JSON.stringify({ navidrome: { url: "http://navi.lan" } })
+            var m = open(name, { settings: server }, width ? { width: width, height: height } : {})
+            m.app.history = root.told([root.row(2025, "a1", 5), root.row(2024, "a2", 4)], "plain", 0)
+            m.app.end("history", "ok", "")
+            if (name === "Echolot") {
+                m.app.catalog = JSON.stringify([{ id: "a1s1", title: "u", artist: "X", year: 1999 }])
+                m.app.end("catalog", "ok", "")
+            }
+            tryVerify(function () { return shown(m.page, "askPlain") !== null && shown(m.page, "askPlain").width > 0 })
+            waitForRendering(m.page)
+            return m
+        }
+
+        // The question of the button on screen: a mode has a note for each of its states.
+        function asked(m) {
+            var button = shown(m.page, "askPlain")
+            mouseClick(button)
+            var dialog = findChild(button.parent, "plainDialog")
+            verify(dialog, "no dialog")
+            tryCompare(dialog, "opened", true)
+            return dialog
+        }
+
+        function yes(dialog) { return dialog.standardButton(QQC2.Dialog.Ok) }
+        function no(dialog) { return dialog.standardButton(QQC2.Dialog.Cancel) }
+
+        function stage(m) { return findChild(m.page, "stage") }
+
+        function test_the_question_is_a_dialog_with_the_focus_on_cancel() {
+            var m = lacking()
+            var dialog = asked(m)
+            var says = findChild(dialog.contentItem, "plainAsk").text
+            verify(says.indexOf("http://navi.lan") >= 0, says)
+            tryCompare(no(dialog), "activeFocus", true)
+            compare(set(m.app).length, 0)
+        }
+
+        // The key that is under the finger takes nothing back and gives no yes.
+        function test_cancel_sets_nothing_and_gives_the_stage_back() {
+            var m = lacking()
+            var dialog = asked(m)
+            tryCompare(no(dialog), "activeFocus", true)
+            keyClick(Qt.Key_Space)
+            tryCompare(dialog, "visible", false)
+            compare(set(m.app).length, 0)
+            compare(m.app.count("history"), 1)
+            tryCompare(stage(m), "activeFocus", true)
+        }
+
+        function test_the_yes_counts_once() {
+            var m = lacking()
+            var dialog = asked(m)
+            mouseClick(yes(dialog))
+            tryCompare(dialog, "visible", false)
+            compare(set(m.app)[0].args, ["navidrome.plain-login-plays", JSON.stringify("http://navi.lan")])
+            compare(m.app.count("history"), 2)
+            tryCompare(stage(m), "activeFocus", true)
+            m.app.history = root.told([root.row(2025, "a1", 5)])
+            m.app.end("history", "ok", "")
+            keyClick(Qt.Key_Space)
+            keyClick(Qt.Key_Return)
+            compare(set(m.app).length, 1)
+            compare(m.app.count("history"), 2)
+        }
+
+        // The line and the button have their own place, also in the smallest window.
+        function test_the_line_covers_nothing_data() {
+            return [ { tag: "wide", w: 1100, h: 700 }, { tag: "tall", w: 360, h: 640 }, { tag: "smallest", w: 432, h: 396 } ]
+        }
+
+        function test_the_line_covers_nothing(data) {
+            var m = lacking(data.w, data.h)
+            var under = stage(m)
+            var taken = under.mapToItem(m.page, 0, 0, under.width, under.height)
+            var parts = ["askPlain", "historyNote"].map(function (n) { return shown(m.page, n) }).filter(function (i) { return i !== null })
+            parts.forEach(function (item) {
+                var at = item.mapToItem(m.page, 0, 0, item.width, item.height)
+                verify(at.x >= 0 && at.y >= 0 && at.x + at.width <= data.w && at.y + at.height <= data.h, item.objectName + " outside " + at)
+                verify(at.y + at.height <= taken.y || at.y >= taken.y + taken.height, item.objectName + " " + at + " over the stage " + taken)
+            })
+        }
+    }
+
+    Asking { name: "Bohrkern" }
+    Asking { name: "Flur" }
+    Asking { name: "Echolot" }
+
     component Telling: ModeCase {
         host: root
 
@@ -121,6 +216,13 @@ Item {
             verify(!says(m.page, claim))
         }
 
+        // Navidrome counted nothing yet, klang neither: nothing is missing, one only starts.
+        function test_a_new_start_is_told_as_before() {
+            var m = ended([], "empty", 0)
+            verify(says(m.page, claim))
+            verify(!labelSays(m.page, root.alone))
+        }
+
         function test_an_empty_log_with_nothing_missing_stays_as_it_was() {
             var m = ended([], "navidrome", 0)
             verify(says(m.page, claim))
@@ -133,25 +235,6 @@ Item {
             verify(labelSays(m.page, root.alone))
             verify(!labelSays(ended(rows, "navidrome", 0).page, root.alone))
             verify(labelSays(ended(rows, "navidrome", 2).page, root.twoMissing))
-        }
-
-        // As "Looking back" asks: the yes for the server set, then the history anew.
-        function test_the_way_to_the_yes_data() {
-            return [ { tag: "empty", rows: [] }, { tag: "filled", rows: [root.row(2025, "a1", 5)] } ]
-        }
-
-        function test_the_way_to_the_yes(data) {
-            var set = JSON.stringify({ navidrome: { url: "http://navi.lan" } })
-            var m = ended(data.rows, "plain", 0, set)
-            tryVerify(function () { return shown(m.page, "askPlain") !== null })
-            verify(shown(m.page, "signInAnyway") === null)
-            shown(m.page, "askPlain").clicked()
-            verify(shown(m.page, "plainAsk").text.indexOf("http://navi.lan") >= 0)
-            shown(m.page, "signInAnyway").clicked()
-            var said = m.app.calls.filter(function (c) { return c.kind === "setSetting" })[0]
-            compare(said.args, ["navidrome.plain-login-plays", JSON.stringify("http://navi.lan")])
-            compare(m.app.count("history"), 2)
-            verify(shown(m.page, "askPlain") === null)
         }
 
         function test_no_way_to_a_yes_where_it_is_not_missing() {
@@ -188,20 +271,39 @@ Item {
             var m = open("Echolot")
             m.app.history = root.told([root.row(2025, "a1", 5)], "navidrome", 2)
             m.app.end("history", "ok", "")
-            var said = m.page.notes.join(" ")
-            verify(said.indexOf(root.twoMissing) >= 0, said)
+            m.app.catalog = JSON.stringify([{ id: "a1s1", title: "u", artist: "X", year: 1999 }])
+            m.app.end("catalog", "ok", "")
+            tryVerify(function () { return labelSays(m.page, root.twoMissing) })
         }
 
-        function test_the_way_to_the_yes() {
+        function test_a_new_start_is_told_as_before() {
+            var m = open("Echolot")
+            m.app.history = root.told([], "empty", 0)
+            m.app.end("history", "empty", "")
+            var said = m.page.notes.join(" ")
+            verify(said.indexOf(Lang.t("Noch kein Hörverlauf", "No listening history yet")) >= 0, said)
+        }
+
+        // After the yes the keys play the sonar again.
+        function test_space_pings_after_the_yes() {
             var m = open("Echolot", { settings: JSON.stringify({ navidrome: { url: "http://navi.lan" } }) })
             m.app.history = root.told([root.row(2025, "a1", 5)], "plain", 0)
             m.app.end("history", "ok", "")
             m.app.catalog = JSON.stringify([{ id: "a1s1", title: "u", artist: "X", year: 1999 }])
             m.app.end("catalog", "ok", "")
             tryVerify(function () { return shown(m.page, "askPlain") !== null })
-            shown(m.page, "askPlain").clicked()
-            shown(m.page, "signInAnyway").clicked()
-            compare(m.app.count("history"), 2)
+            waitForRendering(m.page)
+            var button = shown(m.page, "askPlain")
+            mouseClick(button)
+            var dialog = findChild(button.parent, "plainDialog")
+            verify(dialog, "no dialog")
+            tryCompare(dialog, "opened", true)
+            mouseClick(dialog.standardButton(QQC2.Dialog.Ok))
+            tryCompare(dialog, "visible", false)
+            tryCompare(findChild(m.page, "stage"), "activeFocus", true)
+            var pings = m.page.pings.length
+            keyClick(Qt.Key_Space)
+            compare(m.page.pings.length, pings + 1)
             compare(m.page.notes.length, 0)
         }
 
@@ -270,6 +372,51 @@ Item {
             compare(bands[0].albumId, "a0")
             compare(bands[5].albumId, "a5")
             compare(bands[6].rest, true)
+        }
+
+        function broad(width, height) {
+            var rows = []
+            for (var i = 0; i < 25; i++) {
+                rows.push(root.row(2025, "a" + i, 5 - i / 100))
+            }
+            rows.push(root.missing(2025, "", 1000, "others", ""))
+            var m = open("Bohrkern", {}, { width: width, height: height })
+            m.app.history = root.told(rows)
+            m.app.end("history", "ok", "")
+            waitForRendering(m.page)
+            return m
+        }
+
+        function test_thin_bands_can_be_hit_data() {
+            return [ { tag: "wide", w: 1100, h: 700, least: 23 }, { tag: "tall", w: 360, h: 640, least: 12 } ]
+        }
+
+        function test_thin_bands_can_be_hit(data) {
+            var m = broad(data.w, data.h)
+            var sixth = findChild(m.page, "band a5")
+            verify(sixth, "no band")
+            var rest = findChild(m.page, "band ")
+            verify(sixth.width >= data.least, "width " + sixth.width)
+            verify(rest.width > 0)
+            verify(rest.x + rest.width <= sixth.parent.width + 6 * data.least, "row overflows")
+            verify(rest.x + rest.width <= data.w)
+            mouseClick(sixth)
+            compare(m.app.count("playList"), 1)
+            verify(labelSays(m.page, Lang.t("aufgeweitet", "widened")))
+        }
+
+        function test_loading_anew_leaves_the_drill_alone() {
+            var m = open("Bohrkern")
+            m.app.history = root.told([root.row(2025, "a1", 5), root.row(2024, "a2", 3)], "plain", 0)
+            m.app.end("history", "ok", "")
+            m.page.dig(m.page.layers[0], m.page.layers[0].bands[0])
+            m.page.loadHistory()
+            verify(!labelSays(m.page, Lang.t("Lädt", "Loading")), "loading lies over the core")
+            m.app.history = root.told([root.row(2025, "a1", 6), root.row(2024, "a2", 3)])
+            m.app.end("history", "ok", "")
+            compare(m.page.current.band.albumId, "a1")
+            compare(m.page.pick.band.albumId, "a1")
+            compare(m.page.coming.band.albumId, "a2")
         }
 
         // The tracks came with the history: a tap plays them in album order, no album load.

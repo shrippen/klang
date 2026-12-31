@@ -154,6 +154,10 @@ Item {
             var set = plain.app.calls.filter(function (c) { return c.kind === "setSetting" })
             compare(set[0].args, ["navidrome.plain-login-plays", JSON.stringify("http://navi.lan")])
             compare(plain.app.count("heard"), before + 1)
+            // Hidden, the button keeps no keys: no second yes.
+            keyClick(Qt.Key_Space)
+            compare(plain.app.calls.filter(function (c) { return c.kind === "setSetting" }).length, 1)
+            compare(plain.app.count("heard"), before + 1)
             // Said: not asked again while it loads.
             verify(!part(plain, "signInAnyway").visible)
             verify(!part(plain, "plainAsk").visible)

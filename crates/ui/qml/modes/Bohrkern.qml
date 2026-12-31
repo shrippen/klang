@@ -31,6 +31,9 @@ ModePage {
     /** So many of a year's most heard albums are bands of their own, however small: heard
      *  broadly, no album may reach `minShare`. */
     readonly property int ownBands: 6
+    /** An album's band is at least this wide to be hit, in a narrow core a twelfth of it. */
+    readonly property int hitWidth: KanteStyle.unit(24)
+    readonly property int leastParts: 12
     /** The last `history`, for what it lacks ({by, unread}). */
     property var told: ({})
     readonly property int minLayer: KanteStyle.unit(30)
@@ -112,6 +115,29 @@ ModePage {
         return { year: year.year, total: year.total, bands: bands }
     }
 
+    // The bands' widths by share, but each album's wide enough to hit; what that takes comes
+    // from the grey, without enough of it from the widest.
+    function bandWidths(layer, room) {
+        var least = Math.min(hitWidth, Math.floor(room / leastParts))
+        var bands = layer.bands
+        var widths = bands.map(function (b) { return Math.floor(room * b.hours / layer.total) })
+        var lacking = 0
+        widths.forEach(function (width, i) {
+            if (!bands[i].rest && width < least) {
+                lacking += least - width
+                widths[i] = least
+            }
+        })
+        var donors = widths.map(function (width, i) { return i })
+        donors.sort(function (a, b) { return bands[b].rest - bands[a].rest || widths[b] - widths[a] })
+        donors.forEach(function (i) {
+            var given = Math.max(0, Math.min(lacking, widths[i] - least))
+            widths[i] -= given
+            lacking -= given
+        })
+        return widths
+    }
+
     // Plays the album of the band: its tracks came with the history. A tap on the rest, an
     // album the server no longer has (found false) or one that failed to load (found null)
     // plays nothing.
@@ -162,6 +188,8 @@ ModePage {
         id: historyLoad
         app: page.app
         history: true
+        // Loading anew leaves the core in sight.
+        display: page.layers.length === 0 || shown !== "loading"
         emptyTitle: page.t("Noch kein Kern", "No core yet")
         emptyText: emptyNote.words || page.t(
             "Noch ist kein Hören gezählt. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
@@ -175,6 +203,7 @@ ModePage {
             app: page.app
             told: page.told
             worded: false
+            stage: page
             onAgreed: page.loadHistory()
         }
     }
@@ -186,6 +215,7 @@ ModePage {
         visible: historyLoad.shown === "ok" && words !== ""
         app: page.app
         told: page.told
+        stage: coreScroll
         onAgreed: page.loadHistory()
     }
 
@@ -194,9 +224,6 @@ ModePage {
             return
         }
         told = app.history ? JSON.parse(app.history) : {}
-        pick = null
-        current = null
-        coming = null
         layers = build(told.rows || [])
         maxTotal = Math.max.apply(null, [1].concat(layers.map(function (l) { return l.total })))
         if (layers.length > 0 && window.arg("--act", "") === "dig") {
@@ -294,6 +321,7 @@ ModePage {
         required property var host
         required property var stratum
         readonly property int bandsWidth: width - host.yearColumn
+        readonly property var widths: host.bandWidths(stratum, bandsWidth)
 
         implicitHeight: host.minLayer + stratum.total / host.maxTotal * host.extraLayer
 
@@ -319,11 +347,13 @@ ModePage {
                 model: row.stratum.bands
                 delegate: Band {
                     required property var modelData
+                    required property int index
+                    objectName: "band " + modelData.albumId
                     host: row.host
                     layerY: row.y + KanteStyle.lineWidth
                     stratum: row.stratum
                     band: modelData
-                    width: Math.floor(row.bandsWidth * band.hours / row.stratum.total)
+                    width: row.widths[index]
                     height: parent.height
                 }
             }
@@ -599,12 +629,18 @@ ModePage {
 
             RowLayout {
                 Layout.fillWidth: true
-                KanteSectionLabel { text: page.t("↑ heute", "↑ today"); Layout.fillWidth: true }
-                KanteSectionLabel { text: page.t("Breite = Anteil am Jahr", "Width = share of the year"); horizontalAlignment: Text.AlignRight }
+                KanteSectionLabel { text: page.t("↑ heute", "↑ today") }
+                KanteSectionLabel {
+                    Layout.fillWidth: true
+                    text: page.t("Breite = Anteil am Jahr, Schmales aufgeweitet", "Width = share of the year, thin ones widened")
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.WordWrap
+                }
             }
 
             KanteScrollArea {
                 id: coreScroll
+                objectName: "stage"
                 wheelLines: Qt.styleHints.wheelScrollLines
                 lineHeight: Scroll.LINE
                 Layout.fillWidth: true
