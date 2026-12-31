@@ -23,6 +23,19 @@ bytes are there, waits (silent) when decoding catches up with the download, and 
 once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
 it.
 
+**A plan's tempo keeps the pitch.** While a curve of a mix plan plays a song faster or
+slower, the song goes through the tempo's stretcher (`engine/src/stage/bend.rs`): the deck is
+read as it is, ahead by what the stretcher holds, and the curve is given to it that much
+early, so beats, `position`, events and `AfterEnd`/`BeforeEnd` count what is heard. A song
+that goes into it or out of it while heard fades over 20 ms, at most 5 ms times the tempo off
+its beat; the incoming song starts on its entry. A plan at normal tempo leaves the music bit
+for bit. Four stretchers are made with the stage (an outgoing and an incoming song, and a mix
+still fading); with none free, or a deck too empty to fill one, the song is read faster or
+slower, pitch and all, until there is one. A seek leaves the stretcher; at a change of output
+rate a new one goes on with what was not heard yet, converted: no gap, the pitch stays. The
+up to 5 ms the joins leave between `position` and the deck are given up at 1 ms a second, so
+the position never jumps.
+
 AAC-LC is decoded by symphonia. HE-AAC (v1, v2) and more than two channels need the
 system's `libfdk-aac.so.2` (`engine/src/fdk.rs`, loaded if there); AAC at a core rate of
 24 kHz or less goes to it too, as HE-AAC in ADTS or in an M4A whose header begins with
