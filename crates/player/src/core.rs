@@ -594,6 +594,7 @@ impl Core {
         self.want = Want::Nothing;
         self.lead = None;
         self.pick = Pick::None;
+        self.beats.settle();
         self.skip = false;
         self.wake = false;
         self.parts.clear();

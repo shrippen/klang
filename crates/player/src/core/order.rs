@@ -421,11 +421,18 @@ impl Core {
     }
 
     fn edit(&mut self, edit: Edit) {
+        self.keeping_skip(|core| {
+            core.before_edit(&edit);
+            core.queue_mut().edit(edit);
+            core.recheck();
+        });
+    }
+
+    /// Makes a `change`; a skip that waited for its bar and lost it by that (another song
+    /// comes next, the bar will not come) goes on at once.
+    pub(super) fn keeping_skip(&mut self, change: impl FnOnce(&mut Self)) {
         let waited = self.beats.waits();
-        self.before_edit(&edit);
-        self.queue_mut().edit(edit);
-        self.recheck();
-        // Another song comes next now: the skip that waited goes to it at once.
+        change(self);
         if waited && !self.beats.waits() {
             self.skip();
         }

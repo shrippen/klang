@@ -8,21 +8,26 @@
 //!  skip ──── margin ────│ bar            a short plan from that bar on; called off (pause,
 //!  lead  ───────────────┊▆▆▅▃▁           seek) the next song comes as it would have
 //!  next                 ┊▁▃▅▆▇██
+//!  tempo of next           lead's ‾‾‾╲___ its own: it glides back after the mix
 //! ```
 
 use std::path::PathBuf;
 
 use klang_dsp::Plan;
+use klang_engine::Side;
 use klang_navidrome::Song;
 use klang_smartmix::{EndBeats, SongBeats};
 
 use super::next::waiting;
-use super::{Core, Effect, Onset, Pick, Tempo, Want};
+use super::{Core, Effect, Lead, Next, Onset, Pick, Tempo, Want};
 use crate::mixer::{Made, Transition};
 
 /// Seconds of listening a bar line must lie ahead: the position known here is a tick old, and
 /// the engine renders ahead and has to open the next song's deck at its new start.
 const MARGIN_S: f64 = 0.5;
+/// Seconds of the next song left after its tempo is back: its own mix at the end is planned
+/// for its own tempo.
+const END_ROOM_S: f64 = 30.0;
 
 /// What a job analyses for a skip to come.
 #[derive(Debug)]
@@ -148,28 +153,60 @@ impl Core {
         true
     }
 
-    /// The mix from the next bar on. Only out of a queue's song heard alone and running, into
-    /// another one that is picked: not over a pause, a mode, a mix, the timer's last song.
-    fn beat_plan(&self) -> Option<Plan> {
-        let style = self.tuning.skip?;
+    /// The song heard and the one picked, where a skip may wait for a bar: out of a queue's
+    /// song heard alone and running, into another one. Not over a pause, without an output, a
+    /// mode, a mix, the timer's last song.
+    fn skippable(&self) -> Option<(&Lead, &Next)> {
         let lead = self.own_lead().filter(|lead| lead.onset == Onset::Begun)?;
         let wanted = matches!(&self.want, Want::Single(song) if song.id == lead.song.id);
         let mut others = self.scene.iter().filter(|source| source.id != lead.id);
-        if !wanted || self.paused || self.ends_here() || !others.all(waiting) {
+        let stands = self.paused || self.losses.deaf();
+        if !wanted || stands || self.ends_here() || !others.all(waiting) {
             return None;
         }
-        let Pick::Ready(next) = &self.pick else {
-            return None;
-        };
         // The song lined up behind itself (repeat) is not what a skip goes to.
         if self.follows.is_some() && self.follows == self.queue.playing() {
             return None;
         }
+        match &self.pick {
+            Pick::Ready(next) => Some((lead, next)),
+            _ => None,
+        }
+    }
+
+    /// The mix from the next bar on.
+    fn beat_plan(&self) -> Option<Plan> {
+        let style = self.tuning.skip?;
+        let (lead, next) = self.skippable()?;
         let grid = answered(&self.beats.grid, &lead.song.id)?;
         let head = answered(&self.beats.head, &next.song.id)?;
         let tempo = self.tempo().unwrap_or(Tempo::NORMAL);
         let from_s = lead.position_s + MARGIN_S * tempo.ratio();
-        klang_smartmix::plan_from(grid, from_s, head, &style).ok()
+        // Its bars as heard: itself still gliding back, it is not at its own tempo.
+        let glide = self.glide(&lead.id);
+        let heard_at = |second| glide.map_or(second, |glide| glide.incoming_time(second));
+        let plan = klang_smartmix::plan_from(grid, from_s, head, &style, heard_at).ok()?;
+        let back_s = plan.incoming_second(plan.incoming_end());
+        let room = back_s <= f64::from(next.song.duration_s) - END_ROOM_S;
+        (!plan.glides() || room).then_some(plan)
+    }
+
+    /// The plan by whose tempo the source `id` glides back to its own.
+    pub(super) fn glide(&self, id: &str) -> Option<&Plan> {
+        let source = self.scene.iter().find(|source| source.id == id)?;
+        let mut ramps = source.ramps.iter();
+        let ramp = ramps.find(|ramp| ramp.side == Side::Incoming && ramp.plan.glides())?;
+        Some(&ramp.plan)
+    }
+
+    /// The music jumps: the engine drops the glide, and so does the scene.
+    pub(super) fn end_glide(&mut self) {
+        let Some(id) = self.lead.as_ref().map(|lead| &lead.id) else {
+            return;
+        };
+        for source in self.scene.iter_mut().filter(|source| source.id == *id) {
+            source.ramps.retain(|ramp| !ramp.plan.glides());
+        }
     }
 
     /// The wait ends without a mix (a pause, a seek): the next song comes as it would have.

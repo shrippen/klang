@@ -38,6 +38,10 @@ impl Core {
         let was = self.tuning.dj_mode;
         let booked = tuning.dj != self.tuning.dj || tuning.dj_mode != was;
         self.tuning = tuning;
+        // Smart mix off: no skip waits for a bar any more.
+        if tuning.skip.is_none() {
+            self.call_off();
+        }
         if booked {
             self.booth_changed(was);
         }

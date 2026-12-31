@@ -119,12 +119,12 @@ struct Entry {
     bar: usize,
 }
 
-fn entry(b: &[f64], ramp_bars: usize) -> Option<Entry> {
+fn entry(b: &[f64]) -> Option<Entry> {
     let bar_b = median(b.windows(2).map(|pair| pair[1] - pair[0]).collect())?;
     if bar_b <= 0. {
         return None;
     }
-    let ramp = ramp_bars as f64 * bar_b;
+    let ramp = RAMP_BARS as f64 * bar_b;
     let bar = b.iter().position(|&time| time >= ramp)?;
     Some(Entry { ramp, bar })
 }
@@ -184,11 +184,10 @@ pub struct Planned {
     pub cut_bars: usize,
 }
 
-/// The plan for mixing out of A's tail into B's head, or `None`. `ramp_bars` ease A's speed
-/// before the mix, B silent; with none B's first bar falls on A's.
-pub fn plan(a: &EndBeats, b: &EndBeats, style: &Style, ramp_bars: usize) -> Option<Planned> {
+/// The plan for mixing out of A's tail into B's head, or `None`.
+pub fn plan(a: &EndBeats, b: &EndBeats, style: &Style) -> Option<Planned> {
     let (a_bars, b_bars) = (grid::steady(a), grid::steady(b));
-    let entry = entry(&b_bars, ramp_bars)?;
+    let entry = entry(&b_bars)?;
     for bars in phrase::lengths(a, b, entry.bar, style) {
         for m in phrase::starts(a, bars, style.phrases) {
             let Some(mix) = align(&a_bars, &b_bars, m, bars, &entry) else {
@@ -293,6 +292,51 @@ fn curves(mix: &Mix, style: &Style) -> Plan {
     }
 }
 
+/// A mix out of A at its own tempo: B comes in at it, its bars on A's. `a` are the seconds
+/// A's bar lines are heard, `b` B's downbeats, as many; `start` is A's second of the first.
+pub fn onto(a: &[f64], b: &[f64], start: f64, style: &Style) -> Option<Plan> {
+    let mut speeds: Vec<f64> = Vec::with_capacity(a.len());
+    for (a_bar, b_bar) in a.windows(2).zip(b.windows(2)) {
+        // B's speed: its bar played in the time of A's.
+        let speed = (b_bar[1] - b_bar[0]) / (a_bar[1] - a_bar[0]);
+        let jumps = |last: &f64| (speed - last).abs() > MAX_BAR_STEP;
+        if (speed - 1.).abs() > MAX_TEMPO_SHIFT || speeds.last().is_some_and(jumps) {
+            return None;
+        }
+        speeds.push(speed);
+    }
+
+    let mix = Mix {
+        start,
+        entry: b[0],
+        ramp: 0.,
+        speeds,
+        edges: a.iter().map(|at| at - a[0]).collect(),
+    };
+    let mut plan = curves(&mix, style);
+    plan.outgoing.speed.fill(1.);
+    plan.incoming.speed = (0..plan.outgoing.speed.len())
+        .map(|i| even_speed(&mix, i as f64 * STEP) as f32)
+        .collect();
+    Some(plan)
+}
+
+/// B's speed at output time `t` without a step on a bar line: each bar's own at its middle,
+/// straight from one middle to the next. A bar stays where it was to a few milliseconds.
+fn even_speed(mix: &Mix, t: f64) -> f64 {
+    let middle = |k: usize| (mix.edges[k] + mix.edges[k + 1]) / 2.;
+    let after = (0..mix.bars()).find(|&k| middle(k) > t);
+    let Some(after) = after else {
+        return mix.speeds[mix.bars() - 1];
+    };
+    if after == 0 {
+        return mix.speeds[0];
+    }
+
+    let share = (t - middle(after - 1)) / (middle(after) - middle(after - 1));
+    mix.speeds[after - 1] + (mix.speeds[after] - mix.speeds[after - 1]) * share
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -341,7 +385,7 @@ mod tests {
     }
 
     fn plan_of(a: &EndBeats, b: &EndBeats) -> Option<Plan> {
-        plan(a, b, &fixed(), RAMP_BARS).map(|planned| planned.plan)
+        plan(a, b, &fixed()).map(|planned| planned.plan)
     }
 
     /// Seconds of A the engine plays by output time `t`: linear
@@ -368,7 +412,7 @@ mod tests {
     /// planner steadies them.
     fn assert_lands(a: &EndBeats, b: &EndBeats, plan: &Plan, m: usize, bars: usize) {
         let (a, b) = (grid::steady(a), grid::steady(b));
-        let entry = entry(&b, RAMP_BARS).expect("an entry");
+        let entry = entry(&b).expect("an entry");
         let j0 = entry.bar;
         assert!(plan.start >= 0.);
         assert!((plan.entry - (b[j0] - entry.ramp)).abs() < 1e-9);
@@ -449,9 +493,7 @@ mod tests {
             mid_dip: MidDip::Outgoing,
             ..fixed()
         };
-        let plan = plan(&a_tail(), &b_head(), &style, RAMP_BARS)
-            .expect("a plan")
-            .plan;
+        let plan = plan(&a_tail(), &b_head(), &style).expect("a plan").plan;
         let last = plan.outgoing.mid_db.len() - 1;
         let swap = plan
             .incoming
@@ -488,9 +530,7 @@ mod tests {
             high_swap: HighSwap::Off,
             ..fixed()
         };
-        let plan = plan(&a_tail(), &b_head(), &style, RAMP_BARS)
-            .expect("a plan")
-            .plan;
+        let plan = plan(&a_tail(), &b_head(), &style).expect("a plan").plan;
         assert!(plan.outgoing.highpass_hz.is_none());
         assert!(plan.incoming.mid_db.iter().all(|&db| db == 0.));
         assert!(plan.outgoing.high_db.iter().all(|&db| db == 0.));
@@ -510,7 +550,7 @@ mod tests {
             ..fixed()
         };
 
-        let planned = plan(&a, &b, &style, RAMP_BARS).expect("a plan");
+        let planned = plan(&a, &b, &style).expect("a plan");
         assert_eq!((planned.bars, planned.cut_bars), (BARS, 4));
         assert_lands(&a, &b, &planned.plan, 12, BARS);
     }
@@ -527,10 +567,10 @@ mod tests {
             phrases: Phrases::Ignore,
             ..Style::default()
         };
-        let entry = entry(&b.downbeats, RAMP_BARS).expect("an entry");
+        let entry = entry(&b.downbeats).expect("an entry");
         assert_eq!(phrase::lengths(&a, &b, entry.bar, &style)[0], 16);
 
-        let planned = plan(&a, &b, &style, RAMP_BARS).expect("a plan");
+        let planned = plan(&a, &b, &style).expect("a plan");
         assert_eq!(planned.bars, 4);
         assert!((planned.speed - 1.).abs() < 1e-9);
     }

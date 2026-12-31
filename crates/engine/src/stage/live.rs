@@ -321,7 +321,9 @@ impl Live {
     /// virtual or its format is unknown.
     pub(super) fn signal(&self, clock: u64, rate: u32) -> Option<Signal> {
         let deck = self.deck.as_ref().filter(|_| !self.catching_up)?;
-        let ramped = self.running(clock, rate).next().is_some();
+        let mut running = self.running(clock, rate);
+        // Gliding back after a mix is none any more.
+        let ramped = running.any(|(_, ramp, t)| t < ramp.plan.length);
         Some(Signal {
             file: deck.format()?,
             rate: deck.rate(),

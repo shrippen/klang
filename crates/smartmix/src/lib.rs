@@ -11,6 +11,7 @@
 
 mod analysis;
 mod beat;
+mod glide;
 mod grid;
 mod key;
 mod onbeat;
@@ -74,7 +75,7 @@ pub fn plan(tail_a: &EndBeats, head_b: &EndBeats, style: &Style) -> Result<Plan,
         bars,
         speed,
         cut_bars,
-    }) = plan::plan(tail_a, head_b, style, plan::RAMP_BARS)
+    }) = plan::plan(tail_a, head_b, style)
     else {
         info!(
             "smartmix: {:.1} BPM and {:.1} BPM do not line up within the tempo limits",

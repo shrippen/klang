@@ -7,12 +7,14 @@
 
 use std::time::Duration;
 
-use klang_engine::{Begin, Event as EngineEvent, Side, Source};
+use klang_engine::{Begin, Event as EngineEvent, Loss, Side, Source};
 use klang_smartmix::{EndBeats, SongBeats, Style};
 
+use super::dj::{Set, fresh, own};
 use super::{CROSSFADE_S, Effect, Input, Loudness, Run, song, tuned, voice};
-use crate::core::{Edit, Found, Repeat, Sleep, Spot, Tempo, Tuning, Wanted};
+use crate::core::{Edit, Found, Guests, Repeat, Sleep, Spot, Tempo, Tuning, Wanted};
 use crate::mixer::{Made, Transition};
+use crate::settings::Dj;
 
 #[cfg(feature = "demo")]
 mod heard;
@@ -424,4 +426,190 @@ fn an_untrusted_grid_changes_nothing() {
 
     assert_eq!(told(&mut plain), told(&mut unsure));
     assert!(!matches!(plain.core.next(), Some((_, Made::Here))));
+}
+
+/// "b" came in from a faster "a" by the skip mix and leads; "a" is gone.
+fn gliding() -> (Run, String) {
+    let mut run = listed();
+    analysed(&mut run, grid(BAR_S, 100), head(1.9));
+    run.step(Input::Skip);
+    let (a, b) = (run.id_of("a"), source(&run, "b").id);
+    run.engine(EngineEvent::Started { id: b.clone() });
+    run.engine(EngineEvent::Ended { id: a });
+    (run, b)
+}
+
+fn glides(source: &Source) -> bool {
+    source.ramps.iter().any(|ramp| ramp.plan.glides())
+}
+
+#[test]
+fn the_glide_outlives_the_mix_and_a_seek_ends_it() {
+    let (mut run, b) = gliding();
+    assert!(glides(&run.core.scene[0]), "{:?}", run.core.scene);
+    let mixed = run.core.mixed().expect("how b came in");
+    let (first, last) = (mixed.path[0], mixed.path[mixed.path.len() - 1]);
+    // The path goes on with b's glide; "a" stays where the mix left it.
+    assert!(last.t > 3.0 * BAR_S, "{}", last.t);
+    assert!((last.from_s - first.from_s - 2.0 * BAR_S).abs() < 0.01);
+
+    run.step(Input::Sought(30.0));
+
+    assert!(!run.core.scene.iter().any(|s| s.id == b && glides(s)));
+}
+
+/// The next one comes in at what is heard, not at the own tempo of the song gliding.
+#[test]
+fn a_skip_during_the_glide_starts_at_the_tempo_heard() {
+    let (mut run, b) = gliding();
+    let heard = f64::from(run.core.scene[0].ramps[0].plan.incoming_at(6.0).speed);
+    run.picked("c", Transition::Gapless);
+    run.step(Input::Beats(Found::Grid("b".into(), Some(grid(1.9, 100)))));
+    run.step(Input::Beats(Found::Head("c".into(), Some(head(1.9)))));
+    // 6 s heard since b began: at about 1.9 s a bar of 2 s.
+    let at = run.core.scene[0].ramps[0].plan.incoming_second(5.0);
+    run.step(Input::Position { id: b, seconds: at });
+
+    run.step(Input::Skip);
+
+    assert!(run.core.skip_waits(), "{:?}", run.scene);
+    let c = source(&run, "c");
+    let speed = f64::from(c.ramps[0].plan.incoming.speed[0]);
+    assert!((speed - heard).abs() < 0.005, "{speed} and {heard}");
+    assert!(speed < 0.97, "{speed}");
+    assert!(glides(&source(&run, "b")));
+}
+
+/// Stop, the DJ, smart mix off: none leaves a skip waiting, or loses it.
+#[test]
+fn a_stop_ends_the_wait() {
+    let mut run = known();
+    run.step(Input::Skip);
+
+    run.step(Input::Stop);
+
+    assert!(!run.core.skip_waits());
+}
+
+#[test]
+fn smart_mix_off_ends_the_wait_and_the_planned_transition_is_back() {
+    let mut run = known();
+    run.step(Input::Skip);
+
+    run.step(Input::Settings(tuned(Loudness::Off, CROSSFADE_S)));
+
+    assert!(!run.core.skip_waits());
+    let (a, b) = (source(&run, "a"), source(&run, "b"));
+    let crossfade = Begin::BeforeEnd {
+        source: a.id,
+        seconds: CROSSFADE_S,
+    };
+    assert_eq!(b.begin, crossfade);
+}
+
+/// The later wish counts: the song runs out.
+#[test]
+fn the_sleep_timer_at_the_songs_end_ends_the_wait() {
+    let mut run = known();
+    run.step(Input::Skip);
+
+    run.step(Input::Sleep(Sleep::SongEnd));
+
+    let scene = run.scene.as_ref().unwrap();
+    assert!(!run.core.skip_waits());
+    assert_eq!(scene.sources.len(), 1, "{scene:?}");
+    assert_eq!(scene.sources[0].track.id, "a");
+    assert!(scene.sources[0].ramps.is_empty());
+}
+
+#[test]
+fn without_an_output_nothing_waits() {
+    let lost = || {
+        Input::Engine(EngineEvent::DeviceLost {
+            why: "gone".into(),
+            cause: Loss::Gone,
+        })
+    };
+
+    let mut run = known();
+    run.step(lost());
+    run.step(Input::Skip);
+    assert!(cut_to_b(&run), "{:?}", run.scene);
+
+    // Lost while it waits: the bar will not come.
+    let mut run = known();
+    run.step(Input::Skip);
+    run.step(lost());
+    assert!(cut_to_b(&run), "{:?}", run.scene);
+
+    // Open again: the beat counts again.
+    let mut run = known();
+    run.step(lost());
+    run.step(Input::OutputOpened);
+    run.step(Input::Skip);
+    assert!(on_bar(&run, BAR_AHEAD_S), "{:?}", run.scene);
+}
+
+/// Over every ramp, as heard: nothing jumps from one step of a curve to the next.
+fn assert_even(source: &Source) {
+    for ramp in &source.ramps {
+        let speeds = match ramp.side {
+            Side::Outgoing => &ramp.plan.outgoing.speed,
+            Side::Incoming => &ramp.plan.incoming.speed,
+        };
+        // The song going out keeps what it has.
+        if ramp.side == Side::Outgoing {
+            assert!(speeds.iter().all(|&s| s == 1.0), "{speeds:?}");
+        }
+        let even = speeds.windows(2).all(|w| (w[1] - w[0]).abs() < 0.001);
+        assert!(even, "{speeds:?}");
+    }
+}
+
+#[test]
+fn no_tempo_jumps_over_two_skips() {
+    let (mut run, b) = gliding();
+    run.picked("c", Transition::Gapless);
+    run.step(Input::Beats(Found::Grid("b".into(), Some(grid(1.9, 100)))));
+    run.step(Input::Beats(Found::Head("c".into(), Some(head(1.9)))));
+    let at = run.core.scene[0].ramps[0].plan.incoming_second(5.0);
+    run.step(Input::Position { id: b, seconds: at });
+
+    run.step(Input::Skip);
+
+    for track in ["b", "c"] {
+        assert_even(&source(&run, track));
+    }
+}
+
+/// The guest that waited leaves with the DJ: the skip goes to what comes instead.
+#[test]
+fn the_dj_off_passes_the_skip_on() {
+    let mut set = Set::new(Dj::Often);
+    set.run.core.tuning.skip = Some(Style::default());
+    set.put_on(own(&["a", "b", "c"]), Guests::Welcome);
+    set.give(vec![fresh("x")]);
+    set.play("b");
+    set.run.picked("x", Transition::Gapless);
+    let id = set.run.id_of("b");
+    set.step(Input::Position { id, seconds: AT_S });
+    set.step(Input::Beats(Found::Grid(
+        "b".into(),
+        Some(grid(BAR_S, 100)),
+    )));
+    set.step(Input::Beats(Found::Head("x".into(), Some(head(BAR_S)))));
+    set.step(Input::Skip);
+    assert!(set.run.core.skip_waits(), "the guest waits for the bar");
+
+    let mut tuning = set.run.core.tuning;
+    tuning.dj = Dj::Off;
+    set.step(Input::Settings(tuning));
+
+    let queue = set.run.core.queue();
+    let playing = queue
+        .entries()
+        .iter()
+        .find(|e| Some(e.key) == queue.playing());
+    assert_eq!(playing.expect("playing").song.id, "c");
+    assert!(!set.run.core.skip_waits());
 }

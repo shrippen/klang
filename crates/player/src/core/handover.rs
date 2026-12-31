@@ -4,7 +4,8 @@
 //! ```text
 //!  seconds into the mix   t <  0       0 ──────────── length        > length
 //!  seconds of `from`      from_s + t   from_s … (its plan's speeds)  it is gone
-//!  seconds of `to`        not begun    to_s … (its plan's speeds)    goes on by 1
+//!  seconds of `to`        not begun    to_s … (its plan's speeds)    goes on by 1, or by
+//!                                                                    its glide back to 1
 //! ```
 //!
 //! The points of `path` lie where the speeds bend: between two of them both songs move
@@ -39,8 +40,8 @@ pub struct Meeting {
 }
 
 /// The path of `transition` out of a song `length_s` long; `None` without that length
-/// where the mix is counted from its end.
-fn path(transition: &Transition, length_s: f64) -> Option<Vec<Meeting>> {
+/// where the mix is counted from its end. `under` is the glide the song going out is still in.
+fn path(transition: &Transition, length_s: f64, under: Option<&Plan>) -> Option<Vec<Meeting>> {
     let meeting = |t, from_s, to_s| Meeting { t, from_s, to_s };
     let ends = |seconds: f64| {
         let length = seconds.min(length_s).max(0.0);
@@ -51,7 +52,7 @@ fn path(transition: &Transition, length_s: f64) -> Option<Vec<Meeting>> {
         Transition::Crossfade(seconds) => ends(*seconds).map(|(length, start)| {
             vec![meeting(0.0, start, 0.0), meeting(length, length_s, length)]
         }),
-        Transition::Plan(plan) => Some(planned(plan)),
+        Transition::Plan(plan) => Some(planned(plan, under)),
     }
 }
 
@@ -83,13 +84,16 @@ fn begun_at(mut path: Vec<Meeting>, from_s: f64, length_s: f64) -> Vec<Meeting> 
     path
 }
 
-/// Each deck moves by its speed, which the plan gives over the mix's seconds.
-fn planned(plan: &Plan) -> Vec<Meeting> {
+/// Each deck moves by its speed, which the plan gives over the mix's seconds; the incoming
+/// one as long as its tempo glides back. After the mix the outgoing one stays where it left.
+fn planned(plan: &Plan, under: Option<&Plan>) -> Vec<Meeting> {
     let speeds = |t: f64| {
         let (from, to) = (plan.outgoing_at(t).speed, plan.incoming_at(t).speed);
         (f64::from(from), f64::from(to))
     };
-    let steps = (plan.length / INTEGRATE_S).ceil().max(0.0) as usize;
+    // The outgoing song's second under its own glide, from when the mix begins.
+    let gliding = under.map(|glide| (glide, glide.incoming_time(plan.start)));
+    let end = plan.incoming_end();
     let each = (POINT_S / INTEGRATE_S).round() as usize;
 
     let mut at = Meeting {
@@ -98,14 +102,25 @@ fn planned(plan: &Plan) -> Vec<Meeting> {
         to_s: plan.entry,
     };
     let mut points = vec![at];
-    for step in 1..=steps {
-        let t = (step as f64 * INTEGRATE_S).min(plan.length);
+    let mut step = 0;
+    while at.t < end {
+        step += 1;
+        let mut t = (step as f64 * INTEGRATE_S).min(end);
+        // A point on the mix's end, where the outgoing song stops.
+        if at.t < plan.length {
+            t = t.min(plan.length);
+        }
         let dt = t - at.t;
         let (before, after) = (speeds(at.t), speeds(t));
         at.t = t;
-        at.from_s += dt * (before.0 + after.0) / 2.0;
         at.to_s += dt * (before.1 + after.1) / 2.0;
-        if step % each == 0 || step == steps {
+        if t <= plan.length {
+            at.from_s = match gliding {
+                Some((glide, begun)) => glide.incoming_second(begun + t),
+                None => at.from_s + dt * (before.0 + after.0) / 2.0,
+            };
+        }
+        if step % each == 0 || t == plan.length || t == end {
             points.push(at);
         }
     }
@@ -151,10 +166,11 @@ impl Core {
             return None;
         };
         self.scene.iter().find(|source| source.id == next.id)?;
+        let under = self.glide(&lead.id);
         Some(Handover {
             from: lead.song.clone(),
             to: next.song.clone(),
-            path: path(&next.transition, self.lead_length())?,
+            path: path(&next.transition, self.lead_length(), under)?,
         })
     }
 

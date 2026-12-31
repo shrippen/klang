@@ -29,6 +29,11 @@ impl Losses {
         self.back = Some(now);
     }
 
+    /// Whether the output is gone and none has opened since: nothing is rendered.
+    pub(super) fn deaf(&self) -> bool {
+        self.lost && self.back.is_none()
+    }
+
     /// Opened anew: the chosen device, then the default one (a card just pulled out may still
     /// be listed), then no more. In a row are losses with no output open in between, or one
     /// that held less than [`LOST_AGAIN`]. A card given up is not asked for.
@@ -86,6 +91,10 @@ impl Core {
         if let Some(outlet) = self.losses.next(cause, now) {
             self.effects.push(Effect::Output(outlet));
         }
+        // No bar comes without an output.
+        self.keeping_skip(|core| {
+            core.beats.settle();
+        });
     }
 
     /// Whether an output opened since the last loss.
@@ -164,7 +173,10 @@ impl Core {
         for source in &mut self.scene {
             source
                 .ramps
-                .retain(|ramp| ramp.side != Side::Incoming || ramp.clock != clock);
+                // A tempo gliding back goes on after its mix.
+                .retain(|ramp| {
+                    ramp.side != Side::Incoming || ramp.clock != clock || ramp.plan.glides()
+                });
         }
     }
 
