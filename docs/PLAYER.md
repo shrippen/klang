@@ -844,7 +844,7 @@ one (60 on 59.94 Hz). Between two pictures the scene is neither stepped nor draw
 goes by the time that passed, so it is as fast at 30 as at 120; Milkdrop presets that move a
 step each picture (`zoom`, `decay`, …) without reading `fps` move with the rate, as in
 MilkDrop. Presets read the rate as `fps`; a change of the setting begins Milkdrop's picture
-anew. A 3D scene's quality is chosen by what a picture may take: 60 % of the time to the next
+anew, as does a screen with another rate; in a pause only once it plays again. A 3D scene's quality is chosen by what a picture may take: 60 % of the time to the next
 one, at most 80 % of a refresh, so the window keeps its rate. Rule: `stage/pace.rs`.
 
 ## Test it

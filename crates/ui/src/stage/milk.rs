@@ -36,6 +36,8 @@ const LEADS: Duration = Duration::from_millis(500);
 const LOOK_MS: u32 = 30;
 /// While the picture moves it is looked at this often, to tell a black preset.
 const LOOK_EVERY: Duration = Duration::from_millis(250);
+/// Rates this near are the same to a preset: a screen's rate as told wobbles (59.4, 59.6).
+const SAME_RATE: u32 = 1;
 
 /// What one item knows.
 #[derive(Default)]
@@ -105,8 +107,8 @@ struct Painter {
     folder: String,
     size: [u32; 2],
     damped: bool,
-    /// The rate set when the show was made: its `fps` holds for good.
-    limit: u32,
+    /// What its presets are told as `fps`: it holds for good.
+    fps: u32,
     /// The preset of the last load.
     asked: PathBuf,
 }
@@ -449,8 +451,12 @@ impl Milk {
         let Some(path) = self.dance.path().map(PathBuf::from) else {
             return;
         };
-        // presets are told `fps` once: another rate set needs another show
-        self.painter.take_if(|p| p.limit != screen.limit);
+        // presets are told `fps` once: another needs another show. At rest the old one
+        // stays, and its preset with it
+        let rate = fps(screen.limit, screen.refresh);
+        if self.playing() {
+            self.painter.take_if(|p| p.fps.abs_diff(rate) > SAME_RATE);
+        }
         // another collection has other textures; a new `Show` would have to wait for the
         // old one's thread
         if let Some(painter) = self.painter.as_mut().filter(|p| p.folder != folder) {
@@ -467,7 +473,7 @@ impl Milk {
             height: size[1],
             textures: textures(&folder),
             seed: 0,
-            fps: fps(screen.limit, screen.refresh),
+            fps: rate,
         };
         match Show::new(&self.gpu.device, &self.gpu.queue, setup) {
             Ok(mut show) => {
@@ -478,7 +484,7 @@ impl Milk {
                     folder,
                     size,
                     damped,
-                    limit: screen.limit,
+                    fps: rate,
                     asked: path,
                 });
             }

@@ -4,6 +4,8 @@ use std::fs;
 use std::path::Path;
 use std::thread::sleep;
 
+use klang_milkdrop::Light;
+
 use super::*;
 
 const ITEM: u64 = 1;
@@ -523,20 +525,116 @@ fn the_picture_moves_no_more_often_than_asked_for() {
     });
 }
 
+/// One preset, black unless it is told more than `above` as `fps`.
+fn rated(folder: &Path, above: u32) -> String {
+    let border = format!("per_frame_1=ob_size=if(above(fps,{above}),0.5,0);\nob_r=1\nob_a=1\n");
+    fs::write(folder.join("rated.milk"), format!("{BLACK}{border}")).unwrap();
+    folder.to_string_lossy().into()
+}
+
+/// What the picture of `ITEM` shows.
+fn light(milk: &mut Milk) -> Light {
+    let target = milk.pictures[&ITEM].target.current();
+    let view = target.expect("a target").view.clone();
+    let show = &mut milk.painter.as_mut().expect("a show").show;
+    while show.looking() {
+        show.light();
+        sleep(Duration::from_millis(1));
+    }
+
+    show.look(&view);
+    loop {
+        if let Some(light) = show.light() {
+            return light;
+        }
+        sleep(Duration::from_millis(1));
+    }
+}
+
+/// Draws a few pictures at any rate, a new show's included.
+fn draw_on(milk: &mut Milk, dancer: &mut Dancer) {
+    for _ in 0..5 {
+        sleep(Duration::from_millis(40));
+        draw(milk, dancer);
+    }
+    play_until_shown(milk, dancer);
+    sleep(Duration::from_millis(40));
+    draw(milk, dancer);
+}
+
 #[test]
 #[ignore = "needs a card"]
 fn a_preset_is_told_the_rate_set() {
     on_a_big_stack(|mut milk| {
         let folder = tempfile::tempdir().unwrap();
-        let mut dancer = dancer(&presets(folder.path(), 3), true);
-        for limit in [30, 0] {
+        let mut dancer = dancer(&rated(folder.path(), 45), true);
+        for (limit, want) in [(30, Light::Dark), (60, Light::Lit), (30, Light::Dark)] {
             dancer.screen = Screen {
                 refresh: 144.0,
                 limit,
             };
-            play_until_shown(&mut milk, &mut dancer);
-            draw(&mut milk, &mut dancer);
-            assert_eq!(milk.painter.as_ref().map(|p| p.limit), Some(limit));
+            draw_on(&mut milk, &mut dancer);
+            assert_eq!(light(&mut milk), want, "{limit} a second");
         }
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn a_preset_is_told_of_a_faster_screen() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        let mut dancer = dancer(&rated(folder.path(), 100), true);
+        for (refresh, want) in [(60.0, Light::Dark), (144.0, Light::Lit)] {
+            dancer.screen = Screen { refresh, limit: 0 };
+            draw_on(&mut milk, &mut dancer);
+            assert_eq!(light(&mut milk), want, "on {refresh}");
+        }
+    });
+}
+
+/// A screen's rate as told wobbles; that must not begin the picture anew.
+#[test]
+#[ignore = "needs a card"]
+fn a_wobble_of_the_screen_keeps_the_show() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        let mut dancer = dancer(&presets(folder.path(), 3), true);
+        for refresh in [59.4, 59.6, 59.4] {
+            dancer.screen = Screen { refresh, limit: 0 };
+            draw_on(&mut milk, &mut dancer);
+            assert_eq!(milk.painter.as_ref().map(|p| p.fps), Some(59), "{refresh}");
+        }
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn another_rate_in_a_pause_keeps_the_preset() {
+    on_a_big_stack(|mut milk| {
+        let kept = tempfile::tempdir().unwrap();
+        let folder = rated(kept.path(), 45);
+        let screen = |limit| Screen {
+            refresh: 144.0,
+            limit,
+        };
+        let mut first = dancer(&folder, true);
+        first.screen = screen(60);
+        draw_on(&mut milk, &mut first);
+        first.told.live = false;
+        run_to_rest(&mut milk, &mut first);
+        // all of them leave, as with the cover's square
+        milk.release();
+
+        let mut back = dancer(&folder, false);
+        back.screen = screen(30);
+        run_to_rest(&mut milk, &mut back);
+        assert_eq!(back.report.status, Status::Shown);
+        assert_eq!(light(&mut milk), Light::Lit, "the paused picture");
+
+        // the new rate counts once it plays
+        back.told.live = true;
+        draw_on(&mut milk, &mut back);
+        assert_eq!(light(&mut milk), Light::Dark);
     });
 }
