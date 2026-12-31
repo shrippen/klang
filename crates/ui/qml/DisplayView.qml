@@ -32,6 +32,7 @@ Loader {
 
     sourceComponent: ({
         wave: wave,
+        running: running,
         spectrum: spectrum,
         spectrogram: spectrogram,
         loudness: loudness,
@@ -55,6 +56,16 @@ Loader {
             length: view.length
             playable: view.playable
             asks: view.asks
+        }
+    }
+    Component {
+        id: running
+        RunningDisplay {
+            posed: view.preview
+            inSight: view.inSight
+            objectName: "runningDisplay"
+            app: view.app
+            live: view.live
         }
     }
     Component {

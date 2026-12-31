@@ -43,7 +43,7 @@ use crate::radio_order::{self, RadioOrder, Shelf};
 use crate::settings::Settings;
 use crate::source::Search;
 use crate::source::{Servers, Source, own_history};
-use crate::waveform;
+use crate::waveform::{self, FineWave};
 
 use crate::SettingsCell;
 pub use radios::RadioAge;
@@ -103,6 +103,9 @@ pub struct Library {
     audio: AudioCache,
     covers: AudioCache,
     waves: Arc<PathBuf>,
+    /// The fine waveforms, and the turn of who decodes for one.
+    bands: Arc<PathBuf>,
+    analysing: Arc<Mutex<()>>,
     grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
     later: Arc<Later>,
@@ -164,6 +167,7 @@ impl Library {
         let cover_dir = cache.join("covers");
         std::fs::create_dir_all(&cover_dir).map_err(|e| Error::Cache(e.to_string()))?;
         let wave_dir = kept::folder(cache, "waves", waveform::VERSION);
+        let band_dir = kept::folder(cache, "bands", waveform::FINE_VERSION);
         let grid_dir = kept::folder(cache, "grids", grid::VERSION);
         let owner = source.as_ref().ok().and_then(|source| source.owner());
         Ok(Library {
@@ -172,6 +176,8 @@ impl Library {
             audio: AudioCache::new(audio_dir, cache_bytes),
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
             waves: Arc::new(wave_dir),
+            bands: Arc::new(band_dir),
+            analysing: Arc::default(),
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             favourites: Arc::new(Favourites::open(history.with_file_name(favourites::FILE))),
@@ -619,10 +625,43 @@ impl Library {
             return Ok(points);
         }
 
+        let (points, _) = self.analyse_waves(song)?;
+        Ok(points)
+    }
+
+    /// The waveform of `song` in three bands, kept and made as [`Library::waveform`]; `None`
+    /// for a file too long to show so finely (as for the bar grid).
+    pub fn fine_wave(&self, song: &Song) -> Result<Option<FineWave>, Error> {
+        if grid::too_long(song) {
+            return Ok(None);
+        }
+        if let Some(fine) = waveform::read_fine(&self.bands, &song.id) {
+            return Ok(Some(fine));
+        }
+
+        let (_, fine) = self.analyse_waves(song)?;
+        Ok(fine)
+    }
+
+    /// Both waveforms from one decoding, both kept: whoever asks for the one is likely to
+    /// ask for the other. One at a time, so that two asks at once decode once.
+    fn analyse_waves(&self, song: &Song) -> Result<(Vec<f32>, Option<FineWave>), Error> {
         let path = self.fetch(song)?;
-        let points = klang_engine::envelope(&path, waveform::POINTS)
+        let _turn = self.analysing.lock().unwrap_or_else(|e| e.into_inner());
+        let long = grid::too_long(song);
+        let kept = waveform::read(&self.waves, &song.id);
+        let fine = waveform::read_fine(&self.bands, &song.id);
+        if let Some(points) = kept
+            && (long || fine.is_some())
+        {
+            return Ok((points, fine));
+        }
+
+        let wave = klang_engine::waveforms(&path, waveform::POINTS)
             .map_err(|why| Error::Cache(why.to_string()))?;
-        Ok(waveform::write(&self.waves, &song.id, &points))
+        let points = waveform::write(&self.waves, &song.id, &wave.points);
+        let fine = (!long).then(|| waveform::write_fine(&self.bands, &song.id, &wave.bands));
+        Ok((points, fine))
     }
 
     /// The bar grid of `song`, `None` when there is none worth trusting. That verdict and a

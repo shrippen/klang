@@ -127,6 +127,7 @@ impl Core {
 
     /// What follows is the lead from now on, not begun yet.
     fn take_over(&mut self) {
+        self.note_mixed();
         let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
             return;
         };
@@ -140,6 +141,7 @@ impl Core {
             song: next.song,
             key: self.queue.playing(),
             position_s: 0.0,
+            length_s: None,
             onset: Onset::Follows,
         });
     }

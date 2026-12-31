@@ -47,7 +47,7 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_dsp::{DspSettings, Layout, Levels};
 
 pub use decode::{FileFormat, Samples};
-pub use envelope::envelope;
+pub use envelope::{Waveforms, waveforms};
 pub use excerpt::{Excerpt, excerpt, whole_mono};
 pub use fdk::take_missed_sbr;
 pub use growing::{Growing, State as GrowingState};

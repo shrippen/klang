@@ -7,9 +7,9 @@ use klang_player::{
     Tempo,
 };
 use klang_player::{
-    Album, Artist, ArtistInfo, Begun, Genre, Guest, Hits, InternetRadio, Listed, Made, OnAir,
-    Person, Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status, Undo,
-    What, days_from_civil, today,
+    Album, Artist, ArtistInfo, Begun, Genre, Guest, Handover, Hits, InternetRadio, Listed, Made,
+    OnAir, Person, Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status,
+    Undo, What, days_from_civil, today,
 };
 use klang_player::{
     KeptStation, RadioDirectory, RadioFound, RadioKind, RadioOrigin, RadioPlace, RadioStation,
@@ -24,7 +24,7 @@ mod path;
 mod song_pages;
 
 pub(crate) use lookback::look_back;
-pub(crate) use song_pages::{grid, lyrics, wave};
+pub(crate) use song_pages::{fine_wave, grid, lyrics, wave};
 
 fn people(people: &[Person]) -> Vec<Value> {
     let named = |p: &Person| json!({"id": p.id, "name": p.name});
@@ -350,6 +350,14 @@ fn made(made: &Made) -> Value {
     }
 }
 
+/// {from: {id, title}, to: {id, title}, path: [[t, from, to]]}: the second of each song
+/// heard `t` seconds into the mix; see `klang_player::Handover`.
+fn mix(mix: &Handover) -> Value {
+    let named = |song: &Song| json!({"id": song.id, "title": song.title});
+    let path: Vec<[f64; 3]> = mix.path.iter().map(|p| [p.t, p.from_s, p.to_s]).collect();
+    json!({"from": named(&mix.from), "to": named(&mix.to), "path": path})
+}
+
 /// {kind: "off" | "after" | "song", left: seconds until the fade or null}.
 fn sleep(rest: Rest) -> Value {
     match rest {
@@ -362,7 +370,10 @@ fn sleep(rest: Rest) -> Value {
 pub(crate) fn status(status: &Status) -> Value {
     json!({
         "song": status.song.as_ref().map(song),
-        "next": status.next.as_ref().map(|(next, how)| json!({"song": song(next), "made": made(how)})),
+        "next": status.next.as_ref().map(|(next, how)| {
+            json!({"song": song(next), "made": made(how), "mix": status.coming.as_ref().map(mix)})
+        }),
+        "mixed": status.mixed.as_ref().map(mix),
         "position": status.position_s,
         "length": status.length_s,
         "paused": status.paused,

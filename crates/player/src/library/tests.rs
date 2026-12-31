@@ -193,6 +193,30 @@ fn a_waveform_is_kept_after_the_first_ask() {
     assert_eq!(files, 1);
 }
 
+/// One decoding keeps both waveforms: the fine one is there without the audio.
+#[cfg(feature = "demo")]
+#[test]
+fn a_waveform_keeps_the_fine_one_too() {
+    let world = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo/world.json"
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
+    let song = library.search("", 1).unwrap().songs.remove(0);
+
+    library.waveform(&song).unwrap();
+    library.forget(&song.id);
+    let fine = library.fine_wave(&song).unwrap().expect("a fine waveform");
+    let files = std::fs::read_dir(dir.path().join("bands-1"))
+        .unwrap()
+        .count();
+
+    let seconds = fine.low.len() as u32 / fine.rate;
+    assert!(seconds.abs_diff(song.duration_s) <= 1, "{seconds}");
+    assert_eq!(files, 1);
+}
+
 /// The demo's made music has bars; the second ask is answered from disk alone.
 #[cfg(feature = "demo")]
 #[test]

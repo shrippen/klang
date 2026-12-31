@@ -31,6 +31,7 @@ mod begun;
 mod device;
 mod dj;
 mod engine;
+mod handover;
 mod lead;
 mod level;
 mod live;
@@ -55,6 +56,7 @@ use dj::Booth;
 pub(crate) use dj::Taste;
 pub(crate) use dj::{Ask, Take, Wish};
 use engine::Losses;
+pub use handover::{Handover, Meeting};
 use lead::{Lead, Onset};
 use live::Air;
 pub use live::{AirState, OnAir, RadioOrigin, Taped, TitleMark};
@@ -222,6 +224,11 @@ pub(crate) enum Input {
         id: String,
         seconds: f64,
     },
+    /// How long the engine found a source's song to be.
+    Measured {
+        id: String,
+        length_s: f64,
+    },
 }
 
 #[derive(Debug)]
@@ -338,6 +345,8 @@ pub(crate) struct Core {
     how: Start,
     lead: Option<Lead>,
     pick: Pick,
+    /// How the lead came in by a transition, under its source id.
+    mixed: Option<(String, Handover)>,
     /// The lead the pick was asked for: its entry and song.
     asked_for: Option<(Option<u32>, String)>,
     queue: Arc<Queue>,
@@ -408,6 +417,7 @@ impl Core {
             how: Start::Cut,
             lead: None,
             pick: Pick::None,
+            mixed: None,
             asked_for: None,
             queue: Arc::default(),
             booth: Booth::default(),
@@ -522,6 +532,7 @@ impl Core {
                 self.air_fact(station)
             }
             Input::Sought(seconds) => self.sought(seconds),
+            Input::Measured { id, length_s } => self.measured(&id, length_s),
             // The person's wishes went to `person`.
             other => self.booth_fact(other),
         }
@@ -712,6 +723,7 @@ impl Core {
             song,
             key: self.queue.playing(),
             position_s,
+            length_s: None,
             onset,
         });
         self.resume = std::mem::take(&mut self.wake);

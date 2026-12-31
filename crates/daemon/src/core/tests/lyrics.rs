@@ -32,6 +32,24 @@ fn a_demo_song_has_a_wave_named_for_it() {
 }
 
 #[test]
+fn a_demo_song_has_a_waveform_in_bands() {
+    let (_dir, mut core) = demo_core();
+    let id = core.load_fine_wave("elbnebel-01");
+    let updates = poll_reports(&mut core, 1);
+
+    assert_eq!(reports(&updates), [report(id, Kind::WaveFine, Outcome::Ok)]);
+    let json = updates
+        .iter()
+        .find_map(|u| value_of(u, page(Page::WaveFine)));
+    let wave: serde_json::Value = serde_json::from_str(json.expect("no wave")).unwrap();
+    assert_eq!(wave["id"], "elbnebel-01");
+    assert_eq!(wave["rate"], 50);
+    let low = wave["low"].as_str().unwrap();
+    assert!(low.len() > 500);
+    assert_eq!(wave["high"].as_str().unwrap().len(), low.len());
+}
+
+#[test]
 fn a_demo_song_has_a_grid_named_for_it() {
     let (_dir, mut core) = demo_core();
     let id = core.load_grid("deep-water-01");

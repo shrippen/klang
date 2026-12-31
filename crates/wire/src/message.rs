@@ -373,6 +373,7 @@ impl Lists {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WorkedOut {
     Wave { id: String },
+    WaveFine { id: String },
     Grid { id: String },
 }
 
@@ -380,6 +381,7 @@ impl WorkedOut {
     fn kind(&self) -> Kind {
         match self {
             WorkedOut::Wave { .. } => Kind::Wave,
+            WorkedOut::WaveFine { .. } => Kind::WaveFine,
             WorkedOut::Grid { .. } => Kind::Grid,
         }
     }
@@ -620,6 +622,7 @@ pub enum Page {
     OnDay,
     Lyrics,
     Wave,
+    WaveFine,
     Grid,
     AlbumNotes,
     Stations,

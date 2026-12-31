@@ -13,6 +13,8 @@ pub(super) struct Lead {
     pub(super) key: Option<u32>,
     /// Where it is now (not the furthest second heard).
     pub(super) position_s: f64,
+    /// How long the engine found it to be.
+    pub(super) length_s: Option<f64>,
     pub(super) onset: Onset,
 }
 
@@ -82,6 +84,7 @@ impl Core {
         if matches!(self.want, Want::Live) {
             return self.air_sought(seconds);
         }
+        self.mixed = None;
         let Some(lead) = self.lead.as_mut().filter(|lead| lead.onset != Onset::Begun) else {
             return;
         };

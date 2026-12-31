@@ -1,100 +1,293 @@
 import QtQuick
 import QtTest
-import Kante
-import ".."
+import "../running.js" as Running
 
-// `NowLine` with names too long for their place. The running line itself is Kante's
-// (`KanteRunningText`), tested there.
+// The running waveform against the fake app: where the song stands under the head, the second
+// lane of the next song, dragging, keys, wheel, and the change of songs.
 Item {
     id: root
-    width: 460
-    height: 300
-
-    readonly property string long_: "A name far too long for two hundred pixels, and longer still"
-    Component {
-        id: lineMaker
-        NowLine { width: 200 }
-    }
+    width: 600
+    height: 400
 
     TestCase {
         name: "Running"
         when: windowShown
 
-        function cleanup() {
-            KanteStyle.motion = true
-            // Off every item of the next test.
-            mouseMove(root, root.width - 1, root.height - 1)
-        }
-        function twoLines(title) {
-            var line = createTemporaryObject(lineMaker, root, { titleLines: 2, holdTitleLines: true,
-                status: { song: { title: title, artist: "Ada", album: "" } } })
-            verify(line, lineMaker.errorString())
-            waitForRendering(line)
-            return line
-        }
-        // Two lines, as the miniplayer has them: the title runs only where those cut it.
-        function test_a_title_of_two_lines_runs_only_where_they_cut_it() {
-            var fits = twoLines("Short")
-            verify(!findChild(fits, "nowTitle").visible)
-            var cut = twoLines(root.long_ + " " + root.long_)
-            var title = findChild(cut, "nowTitle")
-            tryCompare(title, "visible", true)
-            verify(title.running)
-            // The room of two lines stays; the running one sits by the artist.
-            compare(cut.height, fits.height)
-            compare(title.y + title.height, title.parent.height)
-        }
-        function test_with_reduced_motion_two_lines_stay_and_tell_the_name_on_hover() {
-            KanteStyle.motion = false
-            var line = twoLines(root.long_ + " " + root.long_)
-            var area = findChild(line, "nowHeading")
-            verify(!findChild(line, "nowTitle").visible)
-            verify(!area.hint)
-            mouseMove(area, area.width / 2, area.height / 2)
-            tryCompare(area, "hint", true)
+        property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
+        property Component maker: Qt.createComponent(Qt.resolvedUrl("../RunningDisplay.qml"))
+
+        // Twelve seconds across the 600 pixels: 50 pixels a second, the head at 200.
+        readonly property real pixels: 50
+        readonly property real head: 200
+
+        function song(id) {
+            return { id: id, title: "Title " + id, artist: "Artist", duration: 200 }
         }
 
-        // Title and artist both too long: one of them runs at a time.
-        function test_title_and_artist_take_turns() {
-            var line = createTemporaryObject(lineMaker, root, {
-                status: { song: { title: root.long_, artist: root.long_, album: "Album" } } })
-            verify(line, lineMaker.errorString())
-            var title = findChild(line, "nowTitle")
-            var about = findChild(line, "nowAbout")
-            verify(title && about)
-            title.pauseMs = about.pauseMs = 100
-            title.pace = about.pace = 1
-            // Several rounds: who has had its turn must stay put at the next.
-            var turns = []
-            for (var i = 0; i < 400 && turns.length < 6; i++) {
-                wait(20)
-                verify(title.offset === 0 || about.offset === 0, "both at once after " + turns)
-                var now = title.offset > 0 ? "title" : about.offset > 0 ? "about" : ""
-                if (now && now !== turns[turns.length - 1]) {
-                    turns.push(now)
-                }
-            }
-            compare(turns.slice(0, 4), ["title", "about", "title", "about"])
+        // The mix of a into b: from second 190 of a, b enters at 4 and both run at speed 1.
+        function mix(from, to) {
+            return { from: { id: from, title: "Title " + from }, to: { id: to, title: "Title " + to },
+                     path: [[0, 190, 4], [8, 198, 12]] }
         }
 
-        // While the artist has the turn, the next song's title does not wait for it.
-        function test_another_song_gives_the_title_the_first_turn() {
-            function playing(title, at) {
-                return { position: at, song: { title: title, artist: root.long_, album: "Album" } }
+        function status(id, position, extra) {
+            var all = Object.assign({ song: song(id), position: position, length: 200, paused: true }, extra || {})
+            return JSON.stringify(all)
+        }
+
+        // A wave of `seconds`, loud on every half second.
+        function fine(id, seconds) {
+            var low = ""
+            for (var i = 0; i < seconds * 50; i++) {
+                low += i % 25 < 4 ? "9" : "Q"
             }
-            var line = createTemporaryObject(lineMaker, root, { status: playing(root.long_, 1) })
-            verify(line, lineMaker.errorString())
-            var title = findChild(line, "nowTitle")
-            var about = findChild(line, "nowAbout")
-            title.pauseMs = about.pauseMs = 100
-            title.pace = about.pace = 1
-            tryVerify(function () { return !title.allowed }, 8000, "the artist never had a turn")
-            // A new status of the same song changes nothing.
-            line.status = playing(root.long_, 2)
-            verify(!title.allowed)
-            line.status = playing(root.long_ + " again", 0)
-            verify(title.allowed)
-            verify(!about.allowed)
+            return JSON.stringify({ id: id, rate: 50, low: low, mid: low, high: low })
+        }
+
+        function grid(id, bars) {
+            return JSON.stringify({ id: id, bpm: 120, bars: bars, loudness: bars.map(function () { return 1 }) })
+        }
+
+        function every2s(until) {
+            var out = []
+            for (var s = 0; s < until; s += 2) {
+                out.push(s)
+            }
+            return out
+        }
+
+        function open(app, width) {
+            var shown = createTemporaryObject(maker, root, { app: app, width: width || 600, live: false })
+            verify(shown, maker.errorString())
+            return shown
+        }
+
+        function fake(statusText) {
+            var app = createTemporaryObject(fakeMaker, root, { status: statusText })
+            verify(app, fakeMaker.errorString())
+            return app
+        }
+
+        function calls(app, kind) {
+            return app.calls.filter(function (c) { return c.kind === kind })
+        }
+
+        // What the service answers the waveform and the bars asked for last.
+        function answer(app, id, seconds, bars) {
+            app.waveFine = fine(id, seconds)
+            app.end("waveFine", "ok")
+            app.grid = grid(id, bars)
+            app.end("grid", "ok")
+        }
+
+        function lane(shown, name) {
+            var found = findChild(shown, name)
+            verify(found, name)
+            return found
+        }
+
+        // Where the second `s` of a lane's song is drawn, in the lane.
+        function xOf(shown, laneItem, s) {
+            var axis = Running.axisOf(laneItem.shape, s)
+            return findChild(laneItem, "strip").x + axis * shown.pixels
+        }
+
+        function test_it_asks_for_the_song_and_shows_it_under_the_head() {
+            var app = fake(status("a", 50))
+            var shown = open(app)
+            compare(calls(app, "waveFine").length, 1)
+            compare(calls(app, "grid").length, 1)
+            verify(findChild(shown, "flat").visible, "a flat line while it loads")
+
+            answer(app, "a", 200, every2s(200))
+
+            var upper = lane(shown, "upperLane")
+            tryCompare(findChild(upper, "strip"), "x", head - 50 * pixels)
+            compare(xOf(shown, upper, 50), head)
+            verify(!findChild(shown, "flat").visible)
+            compare(findChild(shown, "lowerLane"), null)
+            verify(findChild(upper, "barLine"), "bar lines")
+        }
+
+        function test_without_bars_there_is_no_grid_and_an_arrow_jumps_five_seconds() {
+            var app = fake(status("a", 50))
+            var shown = open(app)
+            answer(app, "a", 200, [])
+            var upper = lane(shown, "upperLane")
+
+            compare(findChild(upper, "barLine"), null)
+            shown.forceActiveFocus()
+            keyClick(Qt.Key_Right)
+
+            compare(calls(app, "seek")[0].args[0], 55)
+        }
+
+        function test_the_arrows_jump_a_bar() {
+            var app = fake(status("a", 51))
+            var shown = open(app)
+            answer(app, "a", 200, every2s(200))
+            shown.forceActiveFocus()
+
+            keyClick(Qt.Key_Right)
+            compare(calls(app, "seek")[0].args[0], 52)
+            app.status = status("a", 52)
+            keyClick(Qt.Key_Left)
+            compare(calls(app, "seek")[1].args[0], 50)
+        }
+
+        // The song moves with the hand and only jumps on release; a tap jumps nowhere.
+        function test_dragging_moves_the_song_and_jumps_on_release() {
+            var app = fake(status("a", 50))
+            var shown = open(app)
+            answer(app, "a", 200, every2s(200))
+            var scrub = lane(shown, "scrub")
+            var upper = lane(shown, "upperLane")
+
+            mouseClick(scrub, 300, 20)
+            compare(calls(app, "seek").length, 0)
+
+            mousePress(scrub, 300, 20)
+            mouseMove(scrub, 200, 20)
+            compare(calls(app, "seek").length, 0)
+            fuzzyCompare(xOf(shown, upper, 50), head - 100, 1)
+            mouseRelease(scrub, 200, 20)
+
+            fuzzyCompare(calls(app, "seek")[0].args[0], 52, 0.05)
+            fuzzyCompare(xOf(shown, upper, 52), head, 3)
+        }
+
+        function test_the_wheel_and_keys_change_the_span_within_its_bounds() {
+            var app = fake(status("a", 50))
+            var shown = open(app)
+            answer(app, "a", 200, [])
+            var scrub = lane(shown, "scrub")
+
+            mouseWheel(scrub, 300, 20, 0, 120)
+            fuzzyCompare(shown.span, Running.SPAN_S / 1.25, 0.01)
+            for (var i = 0; i < 20; i++) {
+                mouseWheel(scrub, 300, 20, 0, 120)
+            }
+            compare(shown.span, Running.LEAST_S)
+            shown.forceActiveFocus()
+            for (var k = 0; k < 20; k++) {
+                keyClick(Qt.Key_Minus)
+            }
+            compare(shown.span, Running.MOST_S)
+        }
+
+        function test_narrow_it_still_has_its_head_at_a_third() {
+            var app = fake(status("a", 50))
+            var shown = open(app, 360)
+            answer(app, "a", 200, every2s(200))
+
+            var upper = lane(shown, "upperLane")
+
+            compare(xOf(shown, upper, 50), 120)
+            compare(shown.width, 360)
+        }
+
+        function test_the_next_song_lies_below_once_the_mix_is_in_sight() {
+            var app = fake(status("a", 100, { next: { song: song("b"), mix: mix("a", "b") } }))
+            var shown = open(app)
+            answer(app, "a", 200, every2s(200))
+            compare(findChild(shown, "lowerLane"), null, "the mix is far off")
+
+            app.status = status("a", 185, { next: { song: song("b"), mix: mix("a", "b") } })
+            var lower = lane(shown, "lowerLane")
+            compare(calls(app, "waveFine").length, 2)
+            answer(app, "b", 200, every2s(200))
+
+            var upper = lane(shown, "upperLane")
+            // b's second 4 is heard with a's 190: one under the other.
+            compare(xOf(shown, lower, 4), xOf(shown, upper, 190))
+            compare(xOf(shown, lower, 8), xOf(shown, upper, 194))
+            var named = findChild(lower, "laneName")
+            verify(named.visible && named.text.indexOf("Title b") >= 0, named.text)
+        }
+
+        // As the next song starts, it is the player's song, but nothing moves; it takes the
+        // upper lane once the one before has left.
+        function test_the_change_of_songs_does_not_jump() {
+            var app = fake(status("a", 190, { next: { song: song("b"), mix: mix("a", "b") } }))
+            var shown = open(app)
+            answer(app, "a", 200, every2s(200))
+            answer(app, "b", 200, every2s(200))
+            var lower = lane(shown, "lowerLane")
+            var at = xOf(shown, lower, 4)
+
+            app.status = status("b", 4, { mixed: mix("a", "b") })
+
+            compare(xOf(shown, lower, 4), at)
+            compare(lane(shown, "lowerLane"), lower)
+            compare(calls(app, "waveFine").length, 2, "nothing asked anew")
+
+            // 30 seconds into b the mix has long left the display.
+            app.status = status("b", 30, { mixed: mix("a", "b") })
+            tryCompare(lower, "objectName", "upperLane")
+            tryCompare(lower, "y", 0)
+            compare(findChild(shown, "lowerLane"), null)
+        }
+
+        // Before the engine has said where the new song is, the player's 0 is not followed.
+        function test_the_first_report_of_the_new_song_holds_the_mix() {
+            var app = fake(status("a", 190, { next: { song: song("b"), mix: mix("a", "b") } }))
+            var shown = open(app)
+            answer(app, "a", 200, [])
+            answer(app, "b", 200, [])
+
+            app.status = status("b", 0, { mixed: mix("a", "b") })
+
+            compare(xOf(shown, lane(shown, "lowerLane"), 4), head)
+        }
+
+        function test_it_glides_while_playing_and_stands_paused() {
+            var app = fake(status("a", 50, { paused: false }))
+            var shown = open(app)
+            shown.live = true
+            answer(app, "a", 200, [])
+            var strip = findChild(lane(shown, "upperLane"), "strip")
+            var at = strip.x
+
+            tryVerify(function () { return strip.x < at - 5 }, 2000, "it runs")
+
+            shown.live = false
+            var stood = strip.x
+            wait(150)
+            compare(strip.x, stood)
+        }
+
+        function test_a_replaced_grid_is_asked_again() {
+            var app = fake(status("a", 50))
+            var shown = open(app)
+            app.waveFine = fine("a", 200)
+            app.end("waveFine", "ok")
+
+            app.end("grid", "replaced")
+
+            tryVerify(function () { return calls(app, "grid").length === 2 }, 2000)
+            app.grid = grid("a", [0, 2])
+            app.end("grid", "ok")
+            tryVerify(function () { return shown.leadBars.length === 2 })
+        }
+
+        function test_a_still_picture_asks_for_nothing() {
+            var app = fake(status("a", 50))
+            var shown = createTemporaryObject(maker, root,
+                { app: app, width: 160, posed: true })
+            verify(shown, maker.errorString())
+
+            compare(app.calls.length, 0)
+            verify(findChild(shown, "upperLane"))
+        }
+
+        function test_it_tells_a_screen_reader_where_it_is() {
+            var app = fake(status("a", 65))
+            var shown = open(app)
+            answer(app, "a", 200, [])
+
+            verify(shown.Accessible.description.indexOf("1:05") >= 0, shown.Accessible.description)
+            verify(shown.Accessible.name.length > 0)
+            verify(shown.activeFocusOnTab)
         }
     }
 }
