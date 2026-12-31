@@ -26,6 +26,8 @@ const REFINE_STEP: f32 = 0.001;
 const HARMONICS: usize = 3;
 const FAMILY_TOLERANCE: f32 = 0.08;
 const WIDEN_PASSES: usize = 2;
+/// Frames a true peak lies beside its highest sample at most.
+const PEAK_SHIFT: f32 = 0.5;
 
 /// Highest lag `refine` reads for a period up to `max_lag` + 1 (parabolic
 /// may move it): `HARMONICS` multiples, `REFINE_SPAN` wider, plus the
@@ -152,12 +154,13 @@ fn refine(acf: &[f32], period: f32) -> f32 {
         .unwrap_or(period)
 }
 
-/// Sub-frame peak position from the neighbours of `lag`.
+/// Sub-frame peak position from the neighbours of `lag`. At the edge of the search `lag` may
+/// lie on a slope: the parabola's top is then far away, and no peak of this lag.
 fn parabolic(acf: &[f32], lag: usize) -> f32 {
     let (a, b, c) = (acf[lag - 1], acf[lag], acf[lag + 1]);
     let denom = a - 2.0 * b + c;
     if denom >= 0.0 {
         return lag as f32;
     }
-    lag as f32 + 0.5 * (a - c) / denom
+    lag as f32 + (0.5 * (a - c) / denom).clamp(-PEAK_SHIFT, PEAK_SHIFT)
 }
