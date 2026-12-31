@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use klang_dsp::Plan;
 use klang_engine::{Begin, Ramp, Side, Source};
 
 use super::{
@@ -203,10 +204,14 @@ impl Core {
             _ => None,
         };
         let (song, path) = (next.song.clone(), next.path.clone());
-        let mut source = self.source(&next_id, &Piece::Song(song), &path);
+        let mut source = self.source(&next_id, &Piece::Song(song.clone()), &path);
         source.begin = begin;
         source.start_s = start_s;
         source.way_back = back;
+        if self.comes_otherwise(&source, plan.as_ref()) {
+            source.id = self.renew_next(&song);
+        }
+        let next_id = source.id.clone();
 
         self.scene.retain(|source| source.id != next_id);
         let mut lead = self.scene.iter_mut().find(|source| source.id == lead_id);
@@ -227,6 +232,34 @@ impl Core {
         }
         self.scene.push(source);
         self.dirty = true;
+    }
+
+    /// Whether the scene has `source` coming in another way: its begin, its start, its
+    /// way back or the plan along which it comes in.
+    fn comes_otherwise(&self, source: &Source, plan: Option<&Plan>) -> bool {
+        let queued = self.scene.iter().find(|queued| queued.id == source.id);
+        queued.is_some_and(|queued| {
+            let mut ramps = queued.ramps.iter();
+            let had = ramps.find(|ramp| ramp.side == Side::Incoming);
+            queued.begin != source.begin
+                || queued.start_s != source.start_s
+                || queued.way_back != source.way_back
+                || had.map(|ramp| &ramp.plan) != plan
+        })
+    }
+
+    /// One id stands for one way in: what follows gets a new one, under its `song`. The
+    /// engine may have begun the old source without the core knowing yet, and curves
+    /// changed under a sounding source never run: both songs at full level. A source with
+    /// another id is another one; the engine drops the old.
+    fn renew_next(&mut self, song: &Song) -> String {
+        let id = self.name(song);
+        if let Pick::Ready(next) = &mut self.pick {
+            let old = std::mem::replace(&mut next.id, id.clone());
+            self.scene.retain(|source| source.id != old);
+            self.beats.renamed(&old, &id);
+        }
+        id
     }
 
     /// Takes what follows out of the scene; the pick itself is dropped too.

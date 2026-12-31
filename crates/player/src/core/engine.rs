@@ -206,6 +206,12 @@ impl Core {
         if self.air_over(id) {
             return;
         }
+        // Mixed out, or cut from a mix by a seek. A scene sent before that was heard here may
+        // have started it again: told anew.
+        self.dirty |= self.scene.iter().any(|source| {
+            let out = source.ramps.iter().any(|ramp| ramp.side == Side::Outgoing);
+            source.id == id && out
+        });
         self.leave(id);
         self.part_ended(id);
         match self.song(id) {

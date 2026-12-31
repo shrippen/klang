@@ -75,6 +75,13 @@ impl Beats {
         self.waiting.take().is_some()
     }
 
+    /// The source `old` that waits is `id` from now on.
+    pub(super) fn renamed(&mut self, old: &str, id: &str) {
+        if let Some(waited) = self.waiting.as_mut().filter(|waited| waited.id == old) {
+            waited.id = id.to_string();
+        }
+    }
+
     /// A transition planned for the source that waits: kept for when the wait is called off.
     pub(super) fn set_aside(&mut self, id: &str, transition: &Transition, made: &Made) -> bool {
         let Some(waited) = self.waiting.as_mut().filter(|waited| waited.id == id) else {
