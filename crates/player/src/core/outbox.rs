@@ -4,7 +4,9 @@
 //! ```text
 //!  a song counts ─▶ add ─▶ next(now) ─▶ told: gone from the list, the next one
 //!                               ▲  ├──▶ away: waits 30 s, doubling to 30 min
-//!                               │  └──▶ refused: waits for a sign
+//!                               │  ├──▶ refused: waits for a sign
+//!                               │  └──▶ unlisted: may have arrived and the server cannot be
+//!                               │       asked; steps aside, the never sent go on
 //!                               └── heard: the server answered something
 //! ```
 
@@ -16,12 +18,27 @@ use serde::{Deserialize, Serialize};
 pub(crate) const MOST: usize = 500;
 const FIRST_WAIT: Duration = Duration::from_secs(30);
 const MOST_WAIT: Duration = Duration::from_secs(30 * 60);
+/// The server's list failing while the server answers is asked again this much later at most.
+const MOST_LOOKUP_WAIT: Duration = Duration::from_secs(6 * 60 * 60);
+/// Look ups failed so often give a play up, after a day and a half at least: one too few is
+/// better than one twice.
+const MOST_LOOKUPS: u32 = 16;
 
 /// Whose plays: server address (without a sign-in in it) and user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Account {
     pub(crate) server: String,
     pub(crate) user: String,
+}
+
+/// Whether a play left for the server before.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+pub(crate) enum Sent {
+    #[default]
+    Never,
+    /// Without a clear answer: it may have arrived. `failed` look ups could not say.
+    Maybe { failed: u32 },
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -32,9 +49,8 @@ pub(crate) struct Unsent {
     pub(crate) song_id: String,
     /// Unix seconds when it was heard.
     pub(crate) at: i64,
-    /// Sent once without a clear answer: it may have arrived.
     #[serde(default)]
-    pub(crate) tried: bool,
+    pub(crate) sent: Sent,
 }
 
 impl Unsent {
@@ -59,6 +75,8 @@ pub(crate) enum Outcome {
     Unsent,
     /// The sign-in was not accepted: it did not arrive.
     Refused,
+    /// The server answers, but cannot be asked whether the play arrived.
+    Unlisted,
 }
 
 #[derive(Default)]
@@ -76,6 +94,10 @@ pub(crate) struct Outbox {
     plays: Vec<Unsent>,
     state: State,
     wait: Duration,
+    /// Before this no play that may have arrived is looked up; no answer ends this wait, so a
+    /// refused sign-in of the list is not tried again at each.
+    lookup_due: Option<Instant>,
+    lookup_wait: Duration,
 }
 
 impl Outbox {
@@ -86,6 +108,8 @@ impl Outbox {
             plays,
             state: State::Ready,
             wait: FIRST_WAIT,
+            lookup_due: None,
+            lookup_wait: FIRST_WAIT,
         }
     }
 
@@ -100,11 +124,16 @@ impl Outbox {
             user: self.account.user.clone(),
             song_id,
             at,
-            tried: false,
+            sent: Sent::Never,
         });
         let over = self.plays.len().saturating_sub(MOST);
         self.plays.drain(..over);
         self.heard();
+    }
+
+    /// Takes the play added last back out of the list.
+    pub(crate) fn take_newest(&mut self) -> Option<Unsent> {
+        self.plays.pop()
     }
 
     fn put_off(&mut self, now: Instant) {
@@ -119,7 +148,7 @@ impl Outbox {
         }
     }
 
-    /// The play to tell now, as it was before this try; from here on it counts as tried.
+    /// The play to tell now, as it was before this try; from here on it may have arrived.
     pub(crate) fn next(&mut self, now: Instant) -> Option<Unsent> {
         match self.state {
             State::Ready => {}
@@ -127,38 +156,75 @@ impl Outbox {
             _ => return None,
         }
         let account = &self.account;
-        let play = self.plays.iter_mut().find(|play| play.of(account))?;
+        let may_look = self.lookup_due.is_none_or(|due| now >= due);
+        let due = |play: &&mut Unsent| play.of(account) && (may_look || play.sent == Sent::Never);
+        let play = self.plays.iter_mut().find(due)?;
         let before = play.clone();
-        play.tried = true;
+        if play.sent == Sent::Never {
+            play.sent = Sent::Maybe { failed: 0 };
+        }
         self.state = State::Sending(before.clone());
 
         Some(before)
     }
 
-    pub(crate) fn done(&mut self, outcome: Outcome, now: Instant) {
+    /// Takes in what became of the try; how many plays are given up over it.
+    pub(crate) fn done(&mut self, outcome: Outcome, now: Instant) -> usize {
         let State::Sending(sent) = std::mem::take(&mut self.state) else {
-            return;
+            return 0;
         };
-        let kept = self.plays.iter().position(|play| play.same(&sent));
         match outcome {
             Outcome::Done => {
-                if let Some(at) = kept {
-                    self.plays.remove(at);
-                }
+                self.plays.retain(|play| !play.same(&sent));
                 self.wait = FIRST_WAIT;
+                if sent.sent != Sent::Never {
+                    self.lookup_due = None;
+                    self.lookup_wait = FIRST_WAIT;
+                }
             }
             Outcome::Away => self.put_off(now),
-            // This try says nothing of the play: it is as before.
-            Outcome::Unsent | Outcome::Refused => {
-                if let Some(at) = kept {
-                    self.plays[at].tried = sent.tried;
-                }
-                match outcome {
-                    Outcome::Refused => self.state = State::Halted,
-                    _ => self.put_off(now),
-                }
+            // These tries say nothing of the play: it is as before.
+            Outcome::Unsent => {
+                self.restore(&sent);
+                self.put_off(now);
+            }
+            Outcome::Refused => {
+                self.restore(&sent);
+                self.state = State::Halted;
+            }
+            Outcome::Unlisted => {
+                self.restore(&sent);
+                return self.unlisted(now);
             }
         }
+
+        0
+    }
+
+    fn restore(&mut self, sent: &Unsent) {
+        if let Some(play) = self.plays.iter_mut().find(|play| play.same(sent)) {
+            play.sent = sent.sent;
+        }
+    }
+
+    /// The list failed, for every play that would be looked up in it alike.
+    fn unlisted(&mut self, now: Instant) -> usize {
+        self.lookup_due = Some(now + self.lookup_wait);
+        self.lookup_wait = (self.lookup_wait * 2).min(MOST_LOOKUP_WAIT);
+
+        let account = &self.account;
+        for play in self.plays.iter_mut().filter(|play| play.of(account)) {
+            if let Sent::Maybe { failed } = &mut play.sent {
+                *failed += 1;
+            }
+        }
+        let held = self.plays.len();
+        let given_up =
+            |play: &Unsent| matches!(play.sent, Sent::Maybe { failed } if failed >= MOST_LOOKUPS);
+        self.plays
+            .retain(|play| !play.of(account) || !given_up(play));
+
+        held - self.plays.len()
     }
 }
 
@@ -185,8 +251,11 @@ mod tests {
         outbox.plays().iter().map(|p| p.song_id.as_str()).collect()
     }
 
+    /// The song, and whether it may have arrived before.
     fn sends(outbox: &mut Outbox, now: Instant) -> Option<(String, bool)> {
-        outbox.next(now).map(|play| (play.song_id, play.tried))
+        outbox
+            .next(now)
+            .map(|play| (play.song_id, play.sent != Sent::Never))
     }
 
     #[test]
@@ -222,7 +291,7 @@ mod tests {
         }
 
         assert_eq!(waits, [30, 60, 120, 240, 480, 960, 1800, 1800, 1800]);
-        assert!(outbox.plays()[0].tried, "it may have arrived");
+        assert_ne!(outbox.plays()[0].sent, Sent::Never, "it may have arrived");
     }
 
     /// A try before may have arrived: one that never did changes nothing about that.
@@ -232,7 +301,7 @@ mod tests {
         let now = Instant::now();
         outbox.next(now);
         outbox.done(Outcome::Unsent, now);
-        assert!(!outbox.plays()[0].tried);
+        assert_eq!(outbox.plays()[0].sent, Sent::Never);
         assert_eq!(sends(&mut outbox, now), None, "waits");
 
         assert_eq!(
@@ -243,7 +312,7 @@ mod tests {
         outbox.heard();
         outbox.next(now);
         outbox.done(Outcome::Unsent, now);
-        assert!(outbox.plays()[0].tried);
+        assert_ne!(outbox.plays()[0].sent, Sent::Never);
     }
 
     #[test]
@@ -270,9 +339,37 @@ mod tests {
 
         assert_eq!(sends(&mut outbox, now + MOST_WAIT * 10), None);
         assert_eq!(ids(&outbox), ["a"]);
-        assert!(!outbox.plays()[0].tried, "it did not arrive");
+        assert_eq!(outbox.plays()[0].sent, Sent::Never, "it did not arrive");
         outbox.heard();
         assert_eq!(sends(&mut outbox, now), Some(("a".into(), false)));
+    }
+
+    /// Each look up after a longer wait of its own, whatever else the server answers.
+    #[test]
+    fn a_play_that_cannot_be_looked_up_steps_aside_and_is_given_up_in_the_end() {
+        let mut outbox = outbox(&["a"]);
+        let mut now = Instant::now();
+        outbox.next(now);
+        outbox.done(Outcome::Away, now);
+        outbox.heard();
+
+        let mut waits = Vec::new();
+        for n in 1..=MOST_LOOKUPS {
+            assert_eq!(sends(&mut outbox, now), Some(("a".into(), true)));
+            let given_up = outbox.done(Outcome::Unlisted, now);
+            assert_eq!(given_up, usize::from(n == MOST_LOOKUPS));
+            outbox.add(format!("s{n}"), i64::from(n));
+            assert_eq!(sends(&mut outbox, now), Some((format!("s{n}"), false)));
+            outbox.done(Outcome::Done, now);
+            assert_eq!(sends(&mut outbox, now), None, "not yet again");
+            let wait = outbox.lookup_wait.min(MOST_LOOKUP_WAIT);
+            waits.push(wait);
+            now += wait;
+        }
+
+        assert!(outbox.plays().is_empty());
+        let all: Duration = waits.iter().sum();
+        assert!(all > Duration::from_secs(36 * 60 * 60), "{all:?}");
     }
 
     #[test]

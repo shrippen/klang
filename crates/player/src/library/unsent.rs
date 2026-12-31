@@ -1,8 +1,8 @@
 //! Telling the server of one play, also one it may have heard of already.
 
 use super::Library;
-use crate::core::{Account, Outcome, Unsent};
-use crate::source::{Miss, Source};
+use crate::core::{Account, Outcome, Sent, Unsent};
+use crate::source::{Listed, Miss, Source};
 
 impl Library {
     /// Whose plays this library counts; none: there is no server to tell later (the demo).
@@ -28,11 +28,15 @@ impl Library {
 fn tell(source: &dyn Source, play: &Unsent) -> Outcome {
     // It may have arrived with only the answer lost: the server's list says. Where it cannot,
     // one play too few is better than one twice.
-    if play.tried {
+    if play.sent != Sent::Never {
         match source.counted(&play.song_id, play.at) {
-            Ok(Some(false)) => {}
-            Ok(Some(true)) => return Outcome::Done,
-            Ok(None) => {
+            Ok(Listed::No) => {}
+            Ok(Listed::Yes) => return Outcome::Done,
+            Ok(Listed::Broken(why)) => {
+                log::warn!("scrobble: cannot look up what arrived: {why}");
+                return Outcome::Unlisted;
+            }
+            Ok(Listed::Untold) => {
                 log::warn!("scrobble: not sent again, the server does not tell what it has");
                 return Outcome::Done;
             }
@@ -49,15 +53,15 @@ fn tell(source: &dyn Source, play: &Unsent) -> Outcome {
 fn after(miss: Miss) -> Outcome {
     match miss {
         Miss::Away(why) => {
-            log::warn!("scrobble, kept for later: {why}");
+            log::warn!("scrobble: {why}");
             Outcome::Away
         }
         Miss::Unsent(why) => {
-            log::warn!("scrobble, kept for later: {why}");
+            log::warn!("scrobble: {why}");
             Outcome::Unsent
         }
         Miss::Refused(why) => {
-            log::warn!("scrobble, kept for later: {why}");
+            log::warn!("scrobble: {why}");
             Outcome::Refused
         }
         Miss::Lost(why) => {

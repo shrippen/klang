@@ -20,6 +20,7 @@ use crate::wire::{
     self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawInternetRadio, RawInternetRadios,
     RawLibraryGenre, RawLyrics, RawPlayQueue, RawPlaylist, RawSong, SonicMatch,
 };
+use klang_http::Arrival;
 
 mod native;
 mod report;
@@ -574,7 +575,14 @@ impl Client {
 
         match reply.status {
             HTTP_UNAUTHORIZED | HTTP_FORBIDDEN => return Err(Error::Auth.into()),
-            HTTP_NOT_FOUND => return Err(Error::NotFound.into()),
+            // No handler ran, or a proxy whose server is down: nothing was done. An item
+            // the server does not have is code 70 in a good answer.
+            HTTP_NOT_FOUND => {
+                return Err(Undelivered {
+                    error: Error::NotFound,
+                    arrival: Arrival::Never,
+                });
+            }
             HTTP_OK_FIRST..=HTTP_OK_LAST => {}
             status => return Err(Error::Status(status).into()),
         }

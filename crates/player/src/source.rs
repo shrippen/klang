@@ -39,7 +39,7 @@ fn am(error: klang_audiomuse::Error) -> Error {
 pub(crate) enum Miss {
     /// No usable answer: not reachable, too late, the server failed.
     Away(String),
-    /// Surely never reached the server.
+    /// Surely did nothing: never reached the server, or it is not there to answer.
     Unsent(String),
     /// The sign-in was not accepted.
     Refused(String),
@@ -67,6 +67,17 @@ impl From<klang_navidrome::Undelivered> for Miss {
             klang_navidrome::Arrival::Maybe => failed.error.into(),
         }
     }
+}
+
+/// What the server's list says of a play that may have arrived.
+#[derive(Debug)]
+pub(crate) enum Listed {
+    Yes,
+    No,
+    /// This server cannot ever say.
+    Untold,
+    /// The list fails while the server answers; the text says why.
+    Broken(String),
 }
 
 /// Why the calls for the names brought nothing.
@@ -217,8 +228,9 @@ pub(crate) trait Source: Send + Sync {
     /// Counts a play heard at `at` (Unix seconds).
     fn scrobble_at(&self, id: &str, at: i64) -> Result<(), Miss>;
 
-    /// Whether the server has the play of `id` at `at`; none: it cannot tell.
-    fn counted(&self, id: &str, at: i64) -> Result<Option<bool>, Miss>;
+    /// Whether the server has the play of `id` at `at`. Fails only where the server as a
+    /// whole does not answer.
+    fn counted(&self, id: &str, at: i64) -> Result<Listed, Miss>;
 
     /// Whether the server takes [`Source::report_playback`].
     fn reports_playback(&self) -> Result<bool, Error> {
@@ -311,6 +323,21 @@ impl Servers {
             audiomuse,
             owner: format!("{url}\n{}", settings.navidrome.user),
             reports: OnceLock::new(),
+        })
+    }
+
+    fn looked_up(&self, id: &str, at: i64) -> Result<Listed, klang_navidrome::Error> {
+        if self.navidrome.login_needs_yes()?.is_some() {
+            return Err(klang_navidrome::Error::PlainLogin);
+        }
+        let plays = self.navidrome.scrobbled(at, at)?;
+        if plays.iter().any(|play| play.song_id == id && play.at == at) {
+            return Ok(Listed::Yes);
+        }
+        // An empty list may be a history switched off: it proves nothing.
+        Ok(match self.navidrome.has_scrobbles()? {
+            true => Listed::No,
+            false => Listed::Untold,
         })
     }
 
@@ -482,24 +509,25 @@ impl Source for Servers {
         Ok(self.navidrome.scrobble_at(id, at)?)
     }
 
-    fn counted(&self, id: &str, at: i64) -> Result<Option<bool>, Miss> {
+    fn counted(&self, id: &str, at: i64) -> Result<Listed, Miss> {
         use klang_navidrome::Error as Nd;
-        if self.navidrome.login_needs_yes()?.is_some() {
-            return Ok(None);
+        let why = match self.looked_up(id, at) {
+            Ok(listed) => return Ok(listed),
+            Err(why) => why,
+        };
+
+        // Whether only the list fails, or the server as a whole: then nothing is learnt, and
+        // a proxy's 404 is not taken for an old server.
+        match self.navidrome.ping() {
+            Ok(()) => {}
+            Err(Nd::Auth) => return Err(Miss::Refused(Nd::Auth.to_string())),
+            Err(down) => return Err(Miss::Unsent(down.to_string())),
         }
-        let listed = self.navidrome.scrobbled(at, at).and_then(|plays| {
-            if plays.iter().any(|p| p.song_id == id && p.at == at) {
-                return Ok(Some(true));
-            }
-            // An empty list may be a history switched off: it proves nothing.
-            Ok(self.navidrome.has_scrobbles()?.then_some(false))
-        });
-        match listed {
-            Ok(listed) => Ok(listed),
+        Ok(match why {
             // Navidrome before 0.64, or its way /api closed.
-            Err(Nd::NotFound | Nd::NoLogin | Nd::PlainLogin | Nd::LedAway) => Ok(None),
-            Err(why) => Err(why.into()),
-        }
+            Nd::NotFound | Nd::NoLogin | Nd::PlainLogin | Nd::LedAway => Listed::Untold,
+            _ => Listed::Broken(why.to_string()),
+        })
     }
 
     fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {

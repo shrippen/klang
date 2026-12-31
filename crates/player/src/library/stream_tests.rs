@@ -26,7 +26,7 @@ use crate::demo::Demo;
 use crate::history::YearShare;
 use crate::library::Error;
 use crate::source::Search;
-use crate::source::{Miss, Source};
+use crate::source::{Listed, Miss, Source};
 use crate::{Dj, Event, Guests, Player, Settings, SettingsCell, Silence, Start};
 
 /// What the history day by day makes of a held source.
@@ -263,7 +263,7 @@ impl Source for Held {
         self.demo.scrobble_at(id, at)
     }
 
-    fn counted(&self, id: &str, at: i64) -> Result<Option<bool>, Miss> {
+    fn counted(&self, id: &str, at: i64) -> Result<Listed, Miss> {
         self.demo.counted(id, at)
     }
 

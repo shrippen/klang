@@ -63,7 +63,7 @@ use live::Air;
 pub use live::{AirState, OnAir, RadioOrigin, Taped, TitleMark};
 pub(crate) use live::{Heard, News, find_song};
 use next::waiting;
-pub(crate) use outbox::{Account, Outbox, Outcome, Unsent};
+pub(crate) use outbox::{Account, Outbox, Outcome, Sent, Unsent};
 pub(crate) use outlet::{Outlet, heard_on};
 use parts::{Home, Owed};
 pub(crate) use piece::Piece;

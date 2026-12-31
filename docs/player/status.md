@@ -11,21 +11,30 @@ are counted by klang's scrobble alone. The "now playing" scrobble is then left o
 servers get that scrobble as before. Code: `player/src/runner/report.rs`.
 
 **Plays told later.** A play is written to `unsent.yaml` beside `history.yaml` (server, user,
-song id, when it was heard; 500 at most, the oldest drop out) until Navidrome took it, and is
-sent with that time (`scrobble` with `time`). One at a time, oldest first, also after a
-restart. No answer or an error: again after 30 s, doubling to 30 min, at once when the server
-answers something else or another song counts. A refused sign-in keeps the list and waits for
-such a sign; a song the server does not know leaves it.
+song id, when it was heard, `sent`; 500 at most, the oldest drop out) until Navidrome took it,
+and is sent with that time (`scrobble` with `time`). One at a time, oldest first, also after a
+restart and across players opened anew (a closed player's waiting job sends nothing). No
+answer or an error: again after 30 s, doubling to 30 min, at once when the server answers
+something else or another song counts. A refused sign-in keeps the list and waits for such a
+sign. Only code 70 ("no such song") drops a play. A list that cannot be written is not sent
+from; the song just heard is then told once and not kept.
 
-A try that surely never reached the server (name not resolved, connection refused or not made
-in time; `klang_http::Arrival`) is simply sent again. One that may have arrived is first looked
-up in Navidrome's list (`/api/scrobble`, from 0.64; over http only with the yes of
-`navidrome.plain-login`). A missing entry proves something only if the list holds any play of
-this account (history may be switched off, which Navidrome does not tell); else, or where the
-list cannot be read, the play is dropped, never sent twice. History switched off after it had
-been on can still count such a play twice. Another account or address leaves the plays of the
-first one waiting. Code: `player/src/core/outbox.rs`, `runner/outbox.rs`,
-`library/unsent.rs`.
+A try that surely did nothing (name not resolved, connection refused or not made in time,
+HTTP 404; `klang_http::Arrival`) is simply sent again. One that may have arrived
+(`sent: maybe`) is first looked up in Navidrome's list (`/api/scrobble`, from 0.64; over http
+only with the yes of `navidrome.plain-login`):
+
+- A missing entry proves something only if the list holds any play of this account (history
+  may be switched off, which Navidrome does not tell); else it is dropped, never sent twice.
+- Where there is no list but `ping` answers (before 0.64, `/api` answering 404, no yes): dropped.
+- Where the list fails otherwise but `ping` answers (401, 403, 405, a page, a 5xx): the play
+  steps aside, those never sent go on. It is looked up again after 30 s, doubling to 6 h,
+  whatever else the server answers, and dropped after 16 failures (over a day and a half).
+- Where `ping` fails too: the server is away, nothing is learnt.
+
+History switched off after it had been on can still count such a play twice. Another account or
+address leaves the plays of the first one waiting. Code: `player/src/core/outbox.rs`,
+`runner/outbox.rs`, `library/unsent.rs`.
 
 ## Know what plays
 

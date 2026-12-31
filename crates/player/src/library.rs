@@ -797,4 +797,4 @@ mod no_server_tests;
 mod find_tests;
 
 #[cfg(test)]
-mod report_tests;
+pub(crate) mod report_tests;
