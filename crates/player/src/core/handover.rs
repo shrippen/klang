@@ -87,12 +87,16 @@ fn begun_at(mut path: Vec<Meeting>, from_s: f64, length_s: f64) -> Vec<Meeting> 
 /// Each deck moves by its speed, which the plan gives over the mix's seconds; the incoming
 /// one as long as its tempo glides back. After the mix the outgoing one stays where it left.
 fn planned(plan: &Plan, under: Option<&Plan>) -> Vec<Meeting> {
-    let speeds = |t: f64| {
-        let (from, to) = (plan.outgoing_at(t).speed, plan.incoming_at(t).speed);
-        (f64::from(from), f64::from(to))
-    };
-    // The outgoing song's second under its own glide, from when the mix begins.
+    // The outgoing song's own glide goes on under the plan, from when the mix begins: the
+    // engine multiplies the two.
     let gliding = under.map(|glide| (glide, glide.incoming_time(plan.start)));
+    let speeds = |t: f64| {
+        let glide = gliding.map_or(1.0, |(glide, begun)| {
+            f64::from(glide.incoming_at(begun + t).speed)
+        });
+        let (from, to) = (plan.outgoing_at(t).speed, plan.incoming_at(t).speed);
+        (f64::from(from) * glide, f64::from(to))
+    };
     let end = plan.incoming_end();
     let each = (POINT_S / INTEGRATE_S).round() as usize;
 
@@ -115,10 +119,7 @@ fn planned(plan: &Plan, under: Option<&Plan>) -> Vec<Meeting> {
         at.t = t;
         at.to_s += dt * (before.1 + after.1) / 2.0;
         if t <= plan.length {
-            at.from_s = match gliding {
-                Some((glide, begun)) => glide.incoming_second(begun + t),
-                None => at.from_s + dt * (before.0 + after.0) / 2.0,
-            };
+            at.from_s += dt * (before.0 + after.0) / 2.0;
         }
         if step % each == 0 || t == plan.length || t == end {
             points.push(at);

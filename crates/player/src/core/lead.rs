@@ -85,7 +85,9 @@ impl Core {
             return self.air_sought(seconds);
         }
         self.call_off();
-        self.end_glide();
+        if let Some(id) = self.lead.as_ref().map(|lead| lead.id.clone()) {
+            self.end_glide(&id);
+        }
         self.mixed = None;
         let Some(lead) = self.lead.as_mut().filter(|lead| lead.onset != Onset::Begun) else {
             return;

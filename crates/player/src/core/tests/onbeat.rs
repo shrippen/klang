@@ -613,3 +613,111 @@ fn the_dj_off_passes_the_skip_on() {
     assert_eq!(playing.expect("playing").song.id, "c");
     assert!(!set.run.core.skip_waits());
 }
+
+/// The second of "b" at which its glide from `gliding` is over.
+fn back_s(run: &Run, b: &str) -> f64 {
+    let scene = run.core.scene.iter().find(|source| source.id == b);
+    let plan = &scene.expect("b").ramps[0].plan;
+    plan.incoming_second(plan.incoming_end())
+}
+
+/// A plan of `length` out of "b" from its second `start`, its speed `speed`.
+fn end_mix(start: f64, length: f64, speed: f32) -> Transition {
+    let mut plan = klang_dsp::Plan::crossfade(length, length);
+    plan.start = start;
+    plan.outgoing.speed.fill(speed);
+    Transition::Plan(plan)
+}
+
+#[test]
+fn the_glide_is_forgotten_once_the_song_is_past_it() {
+    let (mut run, b) = gliding();
+    let back = back_s(&run, &b);
+
+    run.step(Input::Position {
+        id: b.clone(),
+        seconds: back - 1.0,
+    });
+    assert!(glides(&run.core.scene[0]), "still on its way");
+    run.step(Input::Position {
+        id: b,
+        seconds: back + 0.1,
+    });
+
+    assert!(!glides(&run.core.scene[0]), "{:?}", run.core.scene);
+}
+
+/// An end mix never overlaps the way back: it would lie off the beat.
+#[test]
+fn an_end_mix_starting_in_the_glide_is_a_crossfade() {
+    let (mut run, b) = gliding();
+    let back = back_s(&run, &b);
+
+    run.picked("c", end_mix(back - 5.0, 20.0, 1.0));
+
+    let c = source(&run, "c");
+    let crossfade = Begin::BeforeEnd {
+        source: b.clone(),
+        seconds: CROSSFADE_S,
+    };
+    assert_eq!(c.begin, crossfade);
+    // The way out of "b" is the crossfade, not the planned mix.
+    let b = source(&run, "b");
+    let mut out = b.ramps.iter().filter(|r| r.side == Side::Outgoing);
+    assert!(out.all(|r| r.plan.length == CROSSFADE_S), "{:?}", b.ramps);
+}
+
+#[test]
+fn an_end_mix_starting_after_the_glide_stands() {
+    let (mut run, b) = gliding();
+    let back = back_s(&run, &b);
+
+    run.picked("c", end_mix(back + 5.0, 20.0, 1.0));
+
+    let at = Begin::At {
+        source: b,
+        at_s: back + 5.0,
+    };
+    assert_eq!(source(&run, "c").begin, at);
+}
+
+/// Skip with an end mix already set: the skip's plan takes its place.
+#[test]
+fn a_skip_replaces_an_end_mix_already_set() {
+    let mut run = known();
+    run.picked("b", end_mix(150.0, 20.0, 0.97));
+
+    run.step(Input::Skip);
+
+    assert!(on_bar(&run, BAR_AHEAD_S), "{:?}", run.scene);
+    let a = source(&run, "a");
+    assert_eq!(a.ramps.len(), 1, "{:?}", a.ramps);
+    assert!(a.ramps[0].plan.outgoing.speed.iter().all(|&s| s == 1.0));
+}
+
+/// The display counts the end mix's own tempo, also while "b" glides.
+#[test]
+fn the_path_of_an_end_mix_over_a_glide_counts_its_tempo() {
+    let (mut run, _) = gliding();
+    run.picked("c", end_mix(100.0, 40.0, 0.95));
+
+    let path = run.core.upcoming().expect("a path").path;
+
+    let last = path[path.len() - 1];
+    assert!((last.from_s - 138.0).abs() < 0.05, "{last:?}");
+}
+
+/// A mode that takes the song playing over lets its tempo glide on.
+#[test]
+fn a_mode_taking_the_song_over_keeps_the_glide() {
+    let (mut run, b) = gliding();
+
+    run.step(Input::Scene {
+        parts: vec![voice("b", 1.0)],
+        fade_s: 1.0,
+    });
+
+    let part = source(&run, "b");
+    assert_eq!(part.id, b);
+    assert!(glides(&part), "{:?}", part.ramps);
+}

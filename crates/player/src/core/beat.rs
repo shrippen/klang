@@ -14,7 +14,7 @@
 use std::path::PathBuf;
 
 use klang_dsp::Plan;
-use klang_engine::Side;
+use klang_engine::{Ramp, Side};
 use klang_navidrome::Song;
 use klang_smartmix::{EndBeats, SongBeats};
 
@@ -191,6 +191,13 @@ impl Core {
         (!plan.glides() || room).then_some(plan)
     }
 
+    /// What of the source `id`'s ramps still moves its tempo.
+    pub(super) fn glide_ramps(&self, id: &str) -> Vec<Ramp> {
+        let sounding = self.scene.iter().filter(|source| source.id == id);
+        let ramps = sounding.flat_map(|source| &source.ramps);
+        ramps.filter(|ramp| ramp.plan.glides()).cloned().collect()
+    }
+
     /// The plan by whose tempo the source `id` glides back to its own.
     pub(super) fn glide(&self, id: &str) -> Option<&Plan> {
         let source = self.scene.iter().find(|source| source.id == id)?;
@@ -199,12 +206,16 @@ impl Core {
         Some(&ramp.plan)
     }
 
-    /// The music jumps: the engine drops the glide, and so does the scene.
-    pub(super) fn end_glide(&mut self) {
-        let Some(id) = self.lead.as_ref().map(|lead| &lead.id) else {
-            return;
-        };
-        for source in self.scene.iter_mut().filter(|source| source.id == *id) {
+    /// The second of the source `id` at which its tempo is its own again.
+    pub(super) fn back_at(&self, id: &str) -> Option<f64> {
+        let glide = self.glide(id)?;
+        Some(glide.incoming_second(glide.incoming_end()))
+    }
+
+    /// The glide of the source `id` is over, or the music jumps and the engine drops it:
+    /// so does the scene.
+    pub(super) fn end_glide(&mut self, id: &str) {
+        for source in self.scene.iter_mut().filter(|source| source.id == id) {
             source.ramps.retain(|ramp| !ramp.plan.glides());
         }
     }

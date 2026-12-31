@@ -98,6 +98,8 @@ impl Core {
             source.ending = part.ending;
             source.place = part.place;
             source.strip = part.strip;
+            // Taken over while its tempo glides back: it glides on.
+            source.ramps = self.glide_ramps(&id);
             sources.push(source);
         }
         if sources.is_empty() {

@@ -33,9 +33,6 @@ pub(crate) const DEFAULT_BANDS: Bands = Bands {
     bass_hz: 150.0,
 };
 
-/// Halvings that find a time to well under a frame.
-const HALVINGS: usize = 40;
-
 /// Slack when checking that curves reach `length`.
 const COVER_EPS: f64 = 1e-9;
 
@@ -248,27 +245,23 @@ impl Plan {
     /// When the second `second` of the incoming track is heard: the reverse of
     /// [`Plan::incoming_second`].
     pub fn incoming_time(&self, second: f64) -> f64 {
-        let end = self.incoming_end();
-        let last = self.incoming_second(end);
-        let beyond = |from: f64, at: f64, t: f64| {
-            let speed = f64::from(self.incoming_at(t).speed);
-            t + (at - from) / speed
-        };
-        if second >= last {
-            return beyond(last, second, end);
-        }
+        let speed = |t: f64| f64::from(self.incoming_at(t).speed);
         if second <= self.entry {
-            return beyond(self.entry, second, 0.0);
+            return (second - self.entry) / speed(0.0);
         }
-        let (mut low, mut high) = (0.0, end);
-        for _ in 0..HALVINGS {
-            let mid = (low + high) / 2.0;
-            match self.incoming_second(mid) < second {
-                true => low = mid,
-                false => high = mid,
+
+        // One walk over the curve, straight within a step.
+        let end = self.incoming_end();
+        let (mut from, mut played) = (0.0, self.entry);
+        while from < end {
+            let to = (from + self.step).min(end);
+            let next = played + (speed(from) + speed(to)) / 2.0 * (to - from);
+            if next >= second {
+                return from + (to - from) * (second - played) / (next - played);
             }
+            (from, played) = (to, next);
         }
-        low
+        end + (second - played) / speed(end)
     }
 
     /// Whether every curve has the same length and covers `length` at `step`, and

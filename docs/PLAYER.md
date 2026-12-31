@@ -235,6 +235,8 @@ brings the song after in at the tempo heard; a seek ends the glide. It cuts at o
 the next song is too short (30 s must be left after the glide) and without an open output.
 Smart mix off, stop and the sleep timer's "end of song" end the wait (the song then runs out);
 the DJ off or of another mode takes a waiting guest out and skips to what comes instead.
+A mix planned for the song's end (by klang or the server) that would begin before the glide is
+over gives way to the plain crossfade. A mode that takes the song over lets it glide on.
 
 ## Know what plays
 

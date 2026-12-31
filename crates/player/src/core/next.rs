@@ -112,8 +112,9 @@ impl Core {
         if waiting {
             return;
         }
+        let back_s = self.lead.as_ref().and_then(|lead| self.back_at(&lead.id));
         let lead = self.lead.as_ref();
-        settle(&mut next, lead, self.tuning.crossfade_s);
+        settle(&mut next, lead, back_s, self.tuning.crossfade_s);
         self.failed_picks = 0;
         next.id = match &self.pick {
             Pick::Ready(ready) => ready.id.clone(),
@@ -180,12 +181,13 @@ impl Core {
         if self.ends_here() || self.making_way() {
             return;
         }
+        let back_s = self.lead.as_ref().and_then(|lead| self.back_at(&lead.id));
         let (Some(lead), Pick::Ready(next)) = (self.lead.as_ref(), &mut self.pick) else {
             return;
         };
         // A mix onto the next bar starts sooner than a planned one may.
         if !self.beats.holds(&next.id) {
-            settle(next, Some(lead), self.tuning.crossfade_s);
+            settle(next, Some(lead), back_s, self.tuning.crossfade_s);
         }
         let (lead_id, next_id) = (lead.id.clone(), next.id.clone());
         let (begin, plan, start_s) = next.transition.follow(&lead_id);
@@ -231,19 +233,22 @@ impl Core {
 }
 
 /// A plan starting before the lead's position plus a margin becomes a crossfade of
-/// `crossfade_s`.
-fn settle(next: &mut Next, lead: Option<&Lead>, crossfade_s: f64) {
+/// `crossfade_s`; so does one starting before `back_s`, where the lead's tempo is its own
+/// again: planned for that tempo, it would lie off the beat.
+fn settle(next: &mut Next, lead: Option<&Lead>, back_s: Option<f64>, crossfade_s: f64) {
     let Transition::Plan(plan) = &next.transition else {
         return;
     };
     let position = lead.map_or(0.0, |lead| lead.position_s);
-    if plan.start >= position + PLAN_MARGIN_S {
+    let why = if plan.start < position + PLAN_MARGIN_S {
+        "the mix point had passed"
+    } else if back_s.is_some_and(|back| plan.start < back) {
+        "the tempo was still gliding back"
+    } else {
         return;
-    }
-    next.transition = Transition::Crossfade(crossfade_s);
-    next.made = Made::Crossfade {
-        why: "the mix point had passed".into(),
     };
+    next.transition = Transition::Crossfade(crossfade_s);
+    next.made = Made::Crossfade { why: why.into() };
 }
 
 /// Whether `source` has not begun yet when placed: it waits for another.

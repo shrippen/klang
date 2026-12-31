@@ -329,6 +329,9 @@ impl Core {
         if let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) {
             lead.position_s = seconds;
         }
+        if self.back_at(&id).is_some_and(|back| seconds >= back) {
+            self.end_glide(&id);
+        }
         // Gone back before where it began: from there on it is heard.
         if let Some(begun) = self.begun.get_mut(&id) {
             *begun = begun.min(seconds);
