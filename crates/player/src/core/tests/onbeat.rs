@@ -19,6 +19,7 @@ use crate::settings::Dj;
 #[cfg(feature = "demo")]
 mod heard;
 mod random;
+mod shift;
 mod way_back;
 
 const BAR_S: f64 = 2.0;

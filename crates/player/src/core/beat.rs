@@ -19,13 +19,13 @@ use klang_smartmix::{EndBeats, SongBeats};
 
 use super::next::waiting;
 use super::{Core, Effect, Lead, Next, Onset, Pick, Tempo, Want};
-use crate::mixer::{Made, Transition};
+use crate::mixer::{Made, Transition, semitones};
 
 /// Seconds of listening a bar line must lie ahead: the position known here is a tick old, and
 /// the engine renders ahead and has to open the next song's deck at its new start.
 const MARGIN_S: f64 = 0.5;
-/// Seconds of the next song left after its tempo is back: its own mix at the end is planned
-/// for its own tempo.
+/// Seconds of the next song left after its tempo and pitch are back: its own mix at the end
+/// is planned for its own.
 const END_ROOM_S: f64 = 30.0;
 
 /// What a job analyses for a skip to come.
@@ -93,6 +93,19 @@ impl Beats {
     }
 }
 
+/// Whether a song of `duration_s` that comes in at `entry` is back from `way` in time.
+/// `tempo` is its way back to its own tempo, which `way` is heard at.
+pub(super) fn back_fits(
+    way: &WayBack,
+    tempo: Option<&WayBack>,
+    entry: f64,
+    duration_s: u32,
+) -> bool {
+    let end = way.end_s();
+    let played = tempo.map_or(end, |tempo| tempo.played(end));
+    entry + played <= f64::from(duration_s) - END_ROOM_S
+}
+
 fn answered<'a, B>(kept: &'a Option<(String, Option<B>)>, song: &str) -> Option<&'a B> {
     let (id, beats) = kept.as_ref()?;
     beats.as_ref().filter(|_| id == song)
@@ -150,10 +163,11 @@ impl Core {
         let Pick::Ready(next) = &mut self.pick else {
             return false;
         };
+        let here = Made::here(&plan);
         self.beats.waiting = Some(Waiting {
             id: next.id.clone(),
             transition: std::mem::replace(&mut next.transition, Transition::OnBeat(plan, back)),
-            made: std::mem::replace(&mut next.made, Made::Here),
+            made: std::mem::replace(&mut next.made, here),
         });
         self.queue_next();
         true
@@ -194,10 +208,30 @@ impl Core {
             Some((entry, back)) => back.time_of(second - entry),
             None => second,
         };
-        let (plan, back) = klang_smartmix::plan_from(grid, from_s, head, &style, 0, heard_at).ok()?;
-        let back_s = back.map(|back| plan.entry + back.played(back.end_s()));
-        let room = f64::from(next.song.duration_s) - END_ROOM_S;
-        back_s.is_none_or(|s| s <= room).then_some((plan, back))
+        let moved = self.moved_at(&lead.id, from_s);
+        let planned = klang_smartmix::plan_from(grid, from_s, head, &style, moved, heard_at);
+        let (mut plan, back) = planned.ok()?;
+        let (entry, duration) = (plan.entry, next.song.duration_s);
+        let fits = |way: &WayBack| back_fits(way, back.as_ref(), entry, duration);
+        if !back.iter().all(fits) {
+            return None;
+        }
+        // Too short to find its pitch again: it comes as it is.
+        plan.pitch = plan.pitch.filter(fits);
+        Some((plan, back))
+    }
+
+    /// The semitones the source `id` is heard moved by at the second `at_s` of its song.
+    fn moved_at(&self, id: &str, at_s: f64) -> i8 {
+        let Some(source) = self.scene.iter().find(|source| source.id == id) else {
+            return 0;
+        };
+        let Some(pitch) = source.pitch_back else {
+            return 0;
+        };
+        let since = at_s - source.start_s;
+        let heard = source.way_back.map_or(since, |tempo| tempo.time_of(since));
+        semitones(pitch.speed(heard))
     }
 
     /// The way back of the source `id` to its own tempo, and the second of its song it began at.
@@ -206,16 +240,21 @@ impl Core {
         Some((source.start_s, source.way_back?))
     }
 
-    /// The second of the source `id` at which its tempo is its own again.
+    /// The second of the source `id` at which its tempo and pitch are its own again.
     pub(super) fn back_at(&self, id: &str) -> Option<f64> {
-        let (entry, back) = self.way_back(id)?;
-        Some(entry + back.played(back.end_s()))
+        let source = self.scene.iter().find(|source| source.id == id)?;
+        let ways = [source.way_back, source.pitch_back];
+        let ends = ways.into_iter().flatten().map(|way| way.end_s());
+        let end = ends.reduce(f64::max)?;
+        let played = source.way_back.map_or(end, |tempo| tempo.played(end));
+        Some(source.start_s + played)
     }
 
-    /// The music jumps: from there it is at its own tempo.
+    /// The music jumps: from there it is at its own tempo and pitch.
     pub(super) fn end_way_back(&mut self, id: &str) {
         for source in self.scene.iter_mut().filter(|source| source.id == id) {
             source.way_back = None;
+            source.pitch_back = None;
         }
     }
 

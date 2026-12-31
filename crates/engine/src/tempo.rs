@@ -157,6 +157,12 @@ impl Tempo {
         };
     }
 
+    /// Its pitch from what is made next on, apart from the tempo: a factor on the
+    /// frequencies. Only what the stretcher plays has it.
+    pub(crate) fn set_pitch(&mut self, factor: f64) {
+        self.stretch.set_transpose_factor(factor as f32, None);
+    }
+
     /// Drops what it holds: something else is heard next.
     pub(crate) fn clear(&mut self) {
         self.queue.clear();

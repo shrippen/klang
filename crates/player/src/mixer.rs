@@ -130,6 +130,27 @@ pub enum Made {
         tempo_to: Option<f64>,
     },
     Here,
+    /// The same, the next song moved by this many semitones for the mix.
+    HereShifted {
+        semitones: i8,
+    },
+}
+
+/// The semitones a pitch moved by `factor` on its frequencies lies off.
+pub(crate) fn semitones(factor: f64) -> i8 {
+    (12.0 * factor.log2()).round() as i8
+}
+
+impl Made {
+    /// What to say of a plan made here.
+    pub(crate) fn here(plan: &Plan) -> Made {
+        match plan.pitch {
+            Some(way) => Made::HereShifted {
+                semitones: semitones(f64::from(way.from)),
+            },
+            None => Made::Here,
+        }
+    }
 }
 
 /// The server's plan as a transition, with what the server said about it.
@@ -263,7 +284,10 @@ fn smart(
         Err(why) => return fade(format!("start of {b}: {why}")),
     };
     match klang_smartmix::plan(&tail, &head, &mix.style) {
-        Ok(plan) => (Transition::Plan(plan), Made::Here),
+        Ok(plan) => {
+            let made = Made::here(&plan);
+            (Transition::Plan(plan), made)
+        }
         Err(why) => fade(why.to_string()),
     }
 }
