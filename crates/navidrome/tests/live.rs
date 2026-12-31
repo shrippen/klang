@@ -709,7 +709,7 @@ fn a_song_that_is_gone_or_never_was() {
         .expect(TAGGED);
 
     let never = client.songs_by_id(&["no-such-song", &kept.id]).unwrap();
-    assert_eq!(ids(&never), [kept.id.clone()]);
+    assert_eq!(ids(&never), std::slice::from_ref(&kept.id));
     assert_eq!(client.songs_by_id(&["no-such-song"]).unwrap(), []);
 
     client.scrobble(&gone.id, Scrobble::Played).unwrap();
@@ -729,10 +729,6 @@ fn a_song_that_is_gone_or_never_was() {
     let played = plays_of(&client, &[&gone.id], 0, now_s()).len();
     drop(away);
 
-    println!(
-        "gone song: getSong {one:?}, /api/song {}, plays {played}",
-        many.len()
-    );
-    // Both ways must say the same of it.
-    assert_eq!(one.is_ok(), many.len() == 1);
+    // Both ways must say the same of it; up to 0.66 both still tell the song.
+    assert_eq!(one.is_ok(), many.len() == 1, "{one:?}, {played} plays");
 }

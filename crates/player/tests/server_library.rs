@@ -67,7 +67,9 @@ fn a_playlist_keeps_its_order_through_edits() {
         .unwrap();
     let order = || ids(&library.playlist(&made.id).unwrap().1);
 
-    library.add_to_playlist(&made.id, &[c.clone()]).unwrap();
+    library
+        .add_to_playlist(&made.id, std::slice::from_ref(&c))
+        .unwrap();
     assert_eq!(order(), [&a, &b, &a, &c].map(String::clone));
     library.move_in_playlist(&made.id, 3, 1, &c).unwrap();
     assert_eq!(order(), [&a, &c, &b, &a].map(String::clone));

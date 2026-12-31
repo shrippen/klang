@@ -277,7 +277,7 @@ check() {
 
     echo "Navidrome $VERSION at $(git rev-parse --short HEAD): $( ((failed)) && echo FAILED || echo ok)"
     printf '%s' "$summary"
-    grep -E '^test result|^test .*FAILED$|^gone song' "$log" || true
+    grep -E '^test result|^test .*FAILED$' "$log" || true
     echo "log: $log"
     return "$failed"
 }
