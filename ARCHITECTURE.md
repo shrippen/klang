@@ -113,7 +113,7 @@ and one engine.
 - Only the player uses `klang-presets` (its `presets.rs`); it needs no open player.
 - Only the two server clients, radiobrowser, `klang-opra`, `klang-live` and `klang-presets` use
   `klang-http`; only it names `ureq`.
-- The player asks Radio Browser only with the yes in the settings.
+- The player asks Radio Browser and OPRA only with the yes to each in the settings.
 - Any crate may use `klang-dsp` types. That is the one allowed skip.
 - The mixer core never touches device, clock, file or lock, and does not allocate while
   rendering. Only the engine's shell knows the device; only the decode pool reads files.
