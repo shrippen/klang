@@ -41,6 +41,26 @@ Item {
             m.app.status = root.at(m.page.stars[0].id, 0.5)
             verify(m.page.heard)
         }
+
+        // The fade begins where the engine has rendered to, `ahead` seconds past what is
+        // heard: planned by the place heard, the star would end before its fade did.
+        function test_the_fade_counts_what_is_rendered_already() {
+            var m = open("Sternbild")
+            m.app.catalog = root.songs(6)
+            m.app.end("catalog", "ok", "")
+            m.page.chain = [m.page.stars[0], m.page.stars[1]]
+            m.page.play()
+            // The player tells again and again; the first word only names the song.
+            m.app.status = root.at(m.page.stars[0].id, 0.5)
+            m.app.status = root.at(m.page.stars[0].id, 0.6)
+            verify(m.page.heard)
+            var fade = m.page.fadeOf(1)
+            var due = 200 - fade - m.page.leadS
+            var status = JSON.parse(root.at(m.page.stars[0].id, due - 0.8))
+            status.ahead = 1
+            m.app.status = JSON.stringify(status)
+            compare(m.app.count("fadeTo"), 1)
+        }
     }
 
     ModeCase {

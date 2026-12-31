@@ -9,7 +9,7 @@ use klang_player::{
     RadioKind, RadioPlace, RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::super::way::Way;
 use super::super::{Arrived, Core, Kind, Outcome, Update};
@@ -184,15 +184,26 @@ fn heard_case() -> Case {
     }
 }
 
+/// The page says how many plays are missing.
+#[test]
+fn the_missing_plays_reach_the_page() {
+    let back = LookBack {
+        unread: 50,
+        ..LookBack::default()
+    };
+
+    assert_eq!(views::look_back(&back)["unread"], 50);
+}
+
 fn on_day_case() -> Case {
     let back = LookBack {
         from: 3600,
         ..LookBack::default()
     };
-    let json = Value::from(vec![views::look_back(&back)]);
-    let full = Ok(Brought::on_day(vec![back]));
-    let empty = Ok(Brought::on_day(Vec::new()));
-    let told = told("onday", json, Value::Array(Vec::new()));
+    let json = json!({"days": [views::look_back(&back)], "partial": false});
+    let full = Ok(Brought::on_day((vec![back], false)));
+    let empty = Ok(Brought::on_day((Vec::new(), false)));
+    let told = told("onday", json, json!({"days": [], "partial": false}));
     case(Kind::OnDay, full, empty, told)
 }
 

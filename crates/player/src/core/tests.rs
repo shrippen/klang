@@ -735,6 +735,7 @@ mod ambience;
 mod begun;
 mod dj;
 mod dj_modes;
+mod ends;
 mod failures;
 mod homeward;
 mod keep;

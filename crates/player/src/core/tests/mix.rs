@@ -28,3 +28,22 @@ fn a_plan_still_ahead_after_seeking_back_is_kept() {
     let made = run.core.next().map(|(_, made)| made);
     assert_eq!(made, Some(Made::Here), "the plan was dropped");
 }
+
+/// Heard still before the mix point, rendered past it.
+#[test]
+fn a_plan_the_engine_has_rendered_past_is_not_kept() {
+    let mut run = Run::new();
+    run.playing("a");
+    let id = run.id_of("a");
+    run.step(Input::Ahead(1.0));
+    run.step(Input::Position { id, seconds: 96.5 });
+    let plan = Plan {
+        start: 99.0,
+        ..Plan::crossfade(8.0, 8.0)
+    };
+
+    run.picked("b", Transition::Plan(plan));
+
+    let made = run.core.next().map(|(_, made)| made);
+    assert!(matches!(made, Some(Made::Crossfade { .. })), "{made:?}");
+}

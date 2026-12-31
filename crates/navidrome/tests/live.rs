@@ -7,12 +7,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use klang_navidrome::{
     Album, AlbumOrder, Client, Codec, Condition, Config, Delivery, Error, Field, Mark, Markable,
-    Op, PlayState, Playback, Rules, Scrobble, Scrobbled, Song, Sort, Value,
+    Op, PlayState, Playback, Rules, Scrobble, Scrobbled, SignInFor, Song, Sort, Value,
 };
 
 const URL_VAR: &str = "KLANG_TEST_NAVIDROME_URL";
@@ -56,7 +57,8 @@ fn config() -> Config {
 /// The test server speaks http only: its sign-in is said yes to.
 fn allowed(config: &Config) -> Client {
     let client = Client::new(config).unwrap();
-    client.allow_plain_login(&config.url);
+    let url = config.url.clone();
+    client.follow_consent(Arc::new(move |_| url.clone()));
 
     client
 }
@@ -400,7 +402,7 @@ fn rules_need_the_password_and_a_plain_list_has_none() {
     let client = client();
     client.check_rules_access().unwrap();
     let unasked = Client::new(&config()).unwrap();
-    assert!(unasked.login_needs_yes().unwrap().is_some());
+    assert!(unasked.login_needs_yes(SignInFor::Plays).unwrap().is_some());
     assert_eq!(unasked.check_rules_access(), Err(Error::PlainLogin));
     let wrong = Config {
         password: "wrong".to_string(),
@@ -498,6 +500,35 @@ fn plays_of(client: &Client, songs: &[&str], from: i64, to: i64) -> Vec<Scrobble
     plays.retain(|play| songs.contains(&play.song_id.as_str()));
     plays.sort_by_key(|play| play.at);
     plays
+}
+
+/// What "Looking back" keeps the list by: rows come in the order counted, so a play told
+/// late with an old time is behind all there was.
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_later_play_is_behind_the_rows_there_were() {
+    let client = client();
+    let songs = ids(&album(&client, LONG_ALBUM).1);
+    let mine = songs[COUNTED.end + 1].as_str();
+    let now = now_s();
+    client.scrobble_at(mine, now - 60).unwrap();
+    let all = || client.scrobbled_since(0, now, 0, &|| true).unwrap();
+    let before = all().len();
+
+    // Older than any other play here.
+    let old = now - 30 * 24 * 3600;
+    client.scrobble_at(mine, old).unwrap();
+
+    let new = client.scrobbled_since(0, now, before - 1, &|| true);
+    let new = new.unwrap();
+    let last = new.last().expect("the last known row and the new one");
+    assert_eq!((last.song_id.as_str(), last.at), (mine, old));
+    assert!(
+        client
+            .oldest_scrobble()
+            .unwrap()
+            .is_some_and(|at| at <= old)
+    );
 }
 
 #[test]

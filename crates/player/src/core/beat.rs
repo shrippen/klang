@@ -187,7 +187,7 @@ impl Core {
         let grid = answered(&self.beats.grid, &lead.song.id)?;
         let head = answered(&self.beats.head, &next.song.id)?;
         let tempo = self.tempo().unwrap_or(Tempo::NORMAL);
-        let from_s = lead.position_s + MARGIN_S * tempo.ratio();
+        let from_s = self.rendered_s() + MARGIN_S * tempo.ratio();
         // Its bars as heard: on its own way back, it is not at its own tempo.
         let under = self.way_back(&lead.id);
         let heard_at = |second| match under {

@@ -92,6 +92,8 @@ pub(super) struct Live {
     bent: Option<Bent>,
     /// Seconds the position told lies from the deck's after a stretcher let go.
     skew_s: f64,
+    /// Where it began, or was last sought to.
+    pub(super) from_s: f64,
 }
 
 impl Live {
@@ -104,6 +106,7 @@ impl Live {
         let runs = source.ramps.iter().map(|_| Run::default()).collect();
         Live {
             at_s: source.start_s.max(0.0),
+            from_s: source.start_s.max(0.0),
             correction: db(source.track.gain_db),
             source,
             deck: Some(deck),

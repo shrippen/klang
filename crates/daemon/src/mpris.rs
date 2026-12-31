@@ -208,7 +208,7 @@ async fn signal(face: &InterfaceRef<PlayerFace>, before: &Heard, now: &Now) -> z
         player.maximum_rate_changed(to).await?;
     }
     signal_abilities(&player, to, was, now).await?;
-    if before.jumped(now) {
+    if before.seeked(now) {
         PlayerFace::seeked(to, us(now.position_s)).await?;
     }
     Ok(())
@@ -240,6 +240,8 @@ async fn signal_abilities(
 struct Heard {
     now: Now,
     at: Instant,
+    /// Jumped, or began, and not running since.
+    stands: bool,
 }
 
 impl Default for Heard {
@@ -247,14 +249,40 @@ impl Default for Heard {
         Heard {
             now: Now::default(),
             at: Instant::now(),
+            stands: false,
         }
     }
 }
 
 impl Heard {
     fn replace(&mut self, now: Now) -> Heard {
-        let at = Instant::now();
-        std::mem::replace(self, Heard { now, at })
+        let anew = self.begins(&now);
+        let next = Heard {
+            stands: anew || (self.stands && !self.runs(&now)),
+            now,
+            at: Instant::now(),
+        };
+        std::mem::replace(self, next)
+    }
+
+    /// Whether `now` jumps, is another song or plays on again: its place may stand until
+    /// it is heard.
+    fn begins(&self, now: &Now) -> bool {
+        let path = |now: &Now| now.track.as_ref().map(|track| track.path.clone());
+        let resumed = now.playing == Playing::Yes && self.now.playing != Playing::Yes;
+        self.jumped(now) || resumed || path(&self.now) != path(now)
+    }
+
+    /// Whether a place that stood runs with `now`.
+    fn runs(&self, now: &Now) -> bool {
+        let on = now.playing == Playing::Yes && now.position_s > self.now.position_s;
+        self.stands && on && !self.begins(now)
+    }
+
+    /// Whether a client that works the place out by itself is to be told it: after a
+    /// jump, and once more when a place that stood runs again.
+    fn seeked(&self, now: &Now) -> bool {
+        self.jumped(now) || self.runs(now)
     }
 
     /// Where the song is by now.

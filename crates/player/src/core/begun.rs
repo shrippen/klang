@@ -253,8 +253,8 @@ impl Core {
     }
 
     /// `kept` as it comes back. Its song may sound still under `source`, the one to follow
-    /// it not being there yet: then it goes on from where it sounds (not back to where it
-    /// was replaced) and counts as played if it reached that meanwhile.
+    /// it not being there yet: then it goes on from where the engine has rendered it to
+    /// (what is under way is heard out, not repeated; not back to where it was replaced) and counts as played if it reached that meanwhile.
     pub(super) fn again(&self, kept: Kept, source: Option<&String>) -> Kept {
         let lead = self.lead.as_ref();
         let Some(lead) = lead.filter(|lead| source == Some(&lead.id)) else {
@@ -262,7 +262,7 @@ impl Core {
         };
         Kept {
             counted: kept.counted || self.counts(&lead.id, &lead.song),
-            position_s: lead.position_s,
+            position_s: self.rendered_s(),
             ..kept
         }
     }

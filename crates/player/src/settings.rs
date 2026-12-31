@@ -17,6 +17,7 @@
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
+use klang_navidrome::{Consent, SignInFor};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
@@ -201,9 +202,12 @@ pub struct Navidrome {
     pub url: String,
     pub user: String,
     /// The address for which the person said yes to a sign-in over http, which others in the
-    /// network can read (rules of smart playlists, the listening history); another address
-    /// asks anew.
+    /// network can read, for the rules of smart playlists only; another address asks anew.
+    /// klang 0.1 asked no more than that.
     pub plain_login: String,
+    /// The same for reading what was heard, which klang does on its own too (at its start,
+    /// for one); it covers the rules as well.
+    pub plain_login_plays: String,
     /// Whose password the key store holds, as [`Navidrome::account`] says it, from a change
     /// of `url` or `user` until one is stored for them. Else empty.
     pub password_of: String,
@@ -250,6 +254,7 @@ impl fmt::Debug for Navidrome {
             .field("url", &self.url)
             .field("user", &self.user)
             .field("plain_login", &self.plain_login)
+            .field("plain_login_plays", &self.plain_login_plays)
             .field("password_of", &self.password_of)
             .field("password", &hidden(&self.password))
             .finish()
@@ -695,6 +700,21 @@ impl SettingsCell {
         if let Ok(mut held) = self.0.try_lock() {
             change(&mut held);
         }
+    }
+
+    /// The address the person allows a sign-in over http at for `purpose`, as it is now.
+    fn allowed_at(&self, purpose: SignInFor) -> String {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match purpose {
+            SignInFor::Rules => held.navidrome.plain_login.clone(),
+            SignInFor::Plays => held.navidrome.plain_login_plays.clone(),
+        }
+    }
+
+    /// What a client asks before it signs in: always the value held, never a copy.
+    pub(crate) fn consent(&self) -> Consent {
+        let cell = self.clone();
+        Arc::new(move |purpose| cell.allowed_at(purpose))
     }
 
     /// [`Settings::save`] of the value held.

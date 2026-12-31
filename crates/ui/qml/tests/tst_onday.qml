@@ -87,6 +87,43 @@ Item {
             compare(t.app.count("onDay"), 2, "not over and over")
         }
 
+        // What may hold more is shown, and asked again when the page is seen again.
+        function test_a_partial_answer_is_not_kept_for_the_day() {
+            var t = page()
+            var day = { from: new Date(2025, 5, 1).getTime() / 1000,
+                        albums: [{ id: "al", name: "Eins", artist: "Ada", cover: null }] }
+            t.app.onDay = JSON.stringify({ days: [day], partial: true })
+            t.app.end("onDay", "ok")
+            tryVerify(function () { return findChild(t.start, "onDay0") !== null })
+            compare(t.app.count("onDay"), 1, "not over and over")
+            seeAgain(t.start)
+            compare(t.app.count("onDay"), 2)
+
+            t.app.onDay = JSON.stringify({ days: [], partial: true })
+            t.app.end("onDay", "empty")
+            compare(t.app.count("onDay"), 2)
+            seeAgain(t.start)
+            compare(t.app.count("onDay"), 3)
+
+            t.app.onDay = JSON.stringify({ days: [day], partial: false })
+            t.app.end("onDay", "ok")
+            seeAgain(t.start)
+            compare(t.app.count("onDay"), 3, "the day's last word")
+        }
+
+        // An answer that may hold more, asked before the connection changed, is asked once
+        // again at once.
+        function test_a_partial_answer_from_before_a_change() {
+            var t = page()
+            say(t.app, "ok")
+            t.app.onDay = JSON.stringify({ days: [], partial: true })
+            var before = t.app.count("onDay")
+            t.app.end("onDay", "empty")
+            compare(t.app.count("onDay"), before + 1)
+            t.app.end("onDay", "empty")
+            compare(t.app.count("onDay"), before + 1, "not over and over")
+        }
+
         function test_another_server_while_one_is_asked() {
             var t = page()
             say(t.app, "checking")
@@ -109,7 +146,7 @@ Item {
                 return { from: new Date(y, 5, 1).getTime() / 1000,
                          albums: [{ id: "al" + y, name: "Eins", artist: "Ada", cover: null }] }
             }
-            app.onDay = JSON.stringify([year(2025), year(2023)])
+            app.onDay = JSON.stringify({ days: [year(2025), year(2023)], partial: false })
             app.end("onDay", "ok")
             tryVerify(function () { return findChild(start, "onDay1") !== null })
             var first = findChild(start, "onDay0")

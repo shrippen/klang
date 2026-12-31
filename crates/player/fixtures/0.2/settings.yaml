@@ -2,6 +2,7 @@ navidrome:
   url: http://music.example:4533
   user: mira
   plain-login: http://music.example:4533
+  plain-login-plays: http://music.example:4533
   password-of: mira@http://old.example:4533
 audiomuse:
   url: http://muse.example:8000

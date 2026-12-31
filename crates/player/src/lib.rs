@@ -92,7 +92,7 @@ pub use later::Noted;
 pub use library::{
     Error as LibraryError, Headphone, HeadphoneProfile, Library, RadioAge, RulesPage,
 };
-pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
+pub use lookback::{HeardAlbum, HeardArtist, HeardBy, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use path::{Change, Origin, SoundPath};
 pub use picks::Reason;
@@ -172,7 +172,10 @@ pub struct Status {
     pub begun: Arc<Vec<Begun>>,
     /// The queue the last put on replaced, while it can still come back.
     pub undo: Option<Arc<Undo>>,
+    /// The second of the song heard now.
     pub position_s: f64,
+    /// Seconds of the song rendered past it: what is begun now is heard after them.
+    pub ahead_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,
     /// The sleep timer.
@@ -391,6 +394,7 @@ impl Player {
         library: Library,
         cache: std::path::PathBuf,
     ) -> Result<Player, Error> {
+        library.follow_consent(&settings);
         let held = settings.get();
         let engine = klang_engine::Engine::start(held.engine()).map_err(Error::Engine)?;
 

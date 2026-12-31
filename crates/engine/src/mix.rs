@@ -45,9 +45,11 @@ pub(crate) enum Flow {
     Quit,
 }
 
+mod heard;
 mod limited;
 #[cfg(test)]
 mod tests;
+use heard::{Heard, Place, Tempos};
 use limited::Limited;
 
 pub(crate) struct Mixer {
@@ -58,6 +60,10 @@ pub(crate) struct Mixer {
     dsp: DspSettings,
     chain: Chain,
     limited: Limited,
+    place: Heard,
+    tempos: Tempos,
+    /// Frames rendered since the stage stands: a pause's tail, or nothing at all.
+    stood: usize,
     analyzer: Analyzer,
     /// Volume ramp: the gain now and where it heads.
     volume: f32,
@@ -105,6 +111,9 @@ impl Mixer {
             dsp: config.dsp.clone(),
             chain: Chain::new(opener.rate, layout, &config.dsp),
             limited: Limited::default(),
+            place: Heard::default(),
+            tempos: Tempos::new(),
+            stood: 0,
             analyzer: Analyzer::new(opener.rate),
             volume: config.volume,
             volume_target: config.volume,
@@ -159,6 +168,7 @@ impl Mixer {
                 self.analyzer.reset();
                 self.drop_held();
                 self.stage.seek(seconds);
+                self.place.jumped();
                 self.limited.anew(self.chain.latency());
             }
             Command::Stop => {
@@ -250,6 +260,7 @@ impl Mixer {
             self.opener.rate = rate;
             self.stage.move_to(rate);
             self.analyzer = Analyzer::new(rate);
+            self.tempos.clear();
             // What it held is of the old rate: lost like what the old output had not played.
             self.tell_all();
             self.tempo = self.tempo.anew(rate);
@@ -315,6 +326,12 @@ impl Mixer {
         self.stage.refuse(rate);
     }
 
+    /// `frames` more went out without the stage: what it rendered before nears the ear.
+    pub(crate) fn stand(&mut self, frames: usize) {
+        self.stood = self.stood.saturating_add(frames);
+        self.tempos.rendered(frames, self.tempo.ratio());
+    }
+
     /// Renders one block of `BLOCK` frames in the output layout. `levels` gets what the
     /// analyzer measured, in order.
     pub(crate) fn render(&mut self, levels: impl FnMut(Levels)) -> &[f32] {
@@ -327,6 +344,13 @@ impl Mixer {
             }
             (false, true) => self.mix_song(0),
             (false, false) => self.mix_stretched(),
+        }
+        match held {
+            true => self.stand(BLOCK),
+            false => {
+                self.stood = 0;
+                self.tempos.rendered(BLOCK, self.tempo.ratio());
+            }
         }
         if self.rings_out {
             self.fade_in_front();
@@ -459,17 +483,32 @@ impl Mixer {
         }
     }
 
-    /// Where playback stands, into `status`. Ids are copied only when they change: no
-    /// allocation per block.
-    pub(crate) fn publish(&self, status: &mut Status) {
+    /// Where playback stands, into `status`. `unheard` frames of what was rendered are
+    /// still on their way out. Ids are copied only when they change: no allocation per
+    /// block.
+    pub(crate) fn publish(&mut self, status: &mut Status, unheard: usize) {
         let lead = self.stage.lead();
         self.voices(&mut status.voices);
+        let changed = status.playing.as_deref() != self.stage.lead_id();
         renew(&mut status.playing, self.stage.lead_id());
         renew(&mut status.queued, self.stage.waiting_id());
-        // The stage is ahead of the speaker by what the stretcher holds.
-        let held = self.tempo.held() as f64 / f64::from(self.opener.rate);
-        status.position_s = lead.map_or(0.0, |(position, _)| (position - held).max(0.0));
-        status.length_s = lead.and_then(|(_, length)| length);
+        // The stage is ahead of the speaker by what the stretcher holds, and by what
+        // chain, ring and device have not let out.
+        let rate = f64::from(self.opener.rate);
+        let held = self.tempo.held() as f64;
+        let way = unheard + self.chain.latency();
+        let ratio = self.tempo.ratio();
+        let behind_s = (held + self.tempos.song_frames(way, self.stood, ratio)) / rate;
+        let stage_s = lead.map_or(0.0, |lead| lead.position_s);
+        let from_s = lead.map_or(0.0, |lead| lead.from_s);
+        status.rendered_s = (stage_s - held / rate).max(0.0);
+        let place = Place {
+            stage_s,
+            from_s,
+            behind_s,
+        };
+        status.position_s = self.place.told(place, changed);
+        status.length_s = lead.and_then(|lead| lead.length_s);
         status.paused = self.pause_target == 0.0;
         status.mixing = self.stage.mixing();
         status.waiting = self.stage.waiting();

@@ -36,7 +36,7 @@ pub fn settings(url: &str) -> Settings {
     settings.navidrome.url = url.to_string();
     settings.navidrome.user = var(USER_VAR);
     settings.navidrome.password = var(PASSWORD_VAR);
-    settings.navidrome.plain_login = url.to_string();
+    settings.navidrome.plain_login_plays = url.to_string();
     settings.output.device = Some("alsa:null".to_string());
 
     settings
@@ -50,7 +50,7 @@ pub fn client() -> Client {
         password: var(PASSWORD_VAR),
     })
     .unwrap();
-    client.allow_plain_login(&url());
+    client.follow_consent(Arc::new(|_| url()));
 
     client
 }

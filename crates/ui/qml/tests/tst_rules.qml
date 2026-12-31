@@ -252,6 +252,8 @@ Item {
             verify(!findChild(view, "foreign").visible)
             verify(!findChild(view, "save").visible)
             verify(findChild(view, "plainText").text.indexOf("http://navi.lan") >= 0)
+            var only = Lang.t("nur für Regeln", "for rules only")
+            verify(findChild(view, "plainText").text.indexOf(only) >= 0, findChild(view, "plainText").text)
             compare(fake.count("setSetting"), 0)
 
             mouseClick(findChild(view, "signInAnyway"))
