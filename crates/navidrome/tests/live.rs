@@ -550,6 +550,37 @@ fn differences(subsonic: &Song, native: &Song) -> Vec<String> {
     )
 }
 
+/// The fields in which the two APIs differ on `wanted`, each with how often and the first
+/// song that shows it.
+fn compare(client: &Client, wanted: &[&str]) -> BTreeMap<String, (usize, String)> {
+    let mut native = HashMap::new();
+    for bundle in wanted.chunks(BUNDLE) {
+        for song in client.songs_by_id(bundle).unwrap() {
+            native.insert(song.id.clone(), song);
+        }
+    }
+    assert_eq!(native.len(), wanted.len());
+
+    // The server tells contributors in no fixed order.
+    let sorted = |mut song: Song| {
+        song.contributors
+            .sort_by(|a, b| (&a.role, &a.person.id).cmp(&(&b.role, &b.person.id)));
+        song
+    };
+    let mut differing: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    for id in wanted {
+        // Read now: marks and plays may have moved since the list.
+        let subsonic = sorted(client.song(id).unwrap());
+        for line in differences(&subsonic, &sorted(native[*id].clone())) {
+            let field = line.split(':').next().unwrap_or_default().to_string();
+            let example = format!("{}: {line}", subsonic.title);
+            differing.entry(field).or_insert((0, example)).0 += 1;
+        }
+    }
+
+    differing
+}
+
 /// Every song of the library, from both APIs: they must tell the same.
 #[test]
 #[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
@@ -582,25 +613,16 @@ fn many_songs_at_once_are_told_as_one_by_one() {
 
     let wanted = ids(&all);
     let wanted: Vec<&str> = wanted.iter().map(String::as_str).collect();
-    let mut native = HashMap::new();
-    for bundle in wanted.chunks(BUNDLE) {
-        for song in client.songs_by_id(bundle).unwrap() {
-            native.insert(song.id.clone(), song);
+    // The server hashes pictures for some seconds after a scan: until then a cover's name
+    // changes between the two reads.
+    let end = Instant::now() + SCAN_WAIT;
+    let differing = loop {
+        let differing = compare(&client, &wanted);
+        if !differing.contains_key("cover") || Instant::now() > end {
+            break differing;
         }
-    }
-    assert_eq!(native.len(), wanted.len());
-
-    // One line per differing field: the first song that shows it.
-    let mut differing: BTreeMap<String, (usize, String)> = BTreeMap::new();
-    for id in &wanted {
-        // Read now: marks and plays may have moved since the list.
-        let subsonic = client.song(id).unwrap();
-        for line in differences(&subsonic, &native[*id]) {
-            let field = line.split(':').next().unwrap_or_default().to_string();
-            let example = format!("{}: {line}", subsonic.title);
-            differing.entry(field).or_insert((0, example)).0 += 1;
-        }
-    }
+        sleep(Duration::from_secs(1));
+    };
     client
         .mark(Markable::Song, &tagged.id, Mark::Unstarred)
         .unwrap();
@@ -632,8 +654,19 @@ fn the_cover_of_a_song_from_the_native_api_is_a_picture() {
     for (name, title) in [(ODD_ALBUM, TAGGED), ("Neon Harbour", "Night Drive")] {
         let songs = album(&client, name).1;
         let song = songs.iter().find(|song| song.title == title).expect(title);
+        // The server hashes pictures for some seconds after a scan.
+        let end = Instant::now() + SCAN_WAIT;
+        let subsonic = loop {
+            let cover = client.song(&song.id).unwrap().cover.expect("a cover");
+            if cover.contains('_') {
+                break cover;
+            }
+            assert!(Instant::now() < end, "{title}: {cover} never got a hash");
+            sleep(Duration::from_secs(1));
+        };
         let native = client.songs_by_id(&[&song.id]).unwrap().remove(0);
         let cover = native.cover.expect("a cover");
+        assert_eq!(cover, subsonic, "{title}");
 
         let file = dir.path().join(title);
         client.cover(&cover, 100, &file).unwrap();

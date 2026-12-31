@@ -183,10 +183,11 @@ fn a_repeated_song_counts_once_a_round() {
 
     desk.put_on(&[&song]);
     desk.player.edit(Edit::Repeat(Repeat::One));
-    desk.hears(&song, 15.0);
+    // The next round blends in some seconds before the end.
+    desk.hears(&song, 12.0);
     desk.until("round two", |status| status.position_s < 5.0);
     desk.player.edit(Edit::Repeat(Repeat::Off));
-    desk.hears(&song, 15.0);
+    desk.hears(&song, 12.0);
     desk.ends(&song);
 
     desk.counted(&song, before, 2);
@@ -202,9 +203,10 @@ fn a_play_that_ends_while_the_server_is_away_is_not_sent_later() {
     let before = [desk.play_count(&song), desk.play_count(&next)];
 
     desk.put_on(&[&song, &next]);
-    desk.hears(&song, 16.0);
+    desk.hears(&song, 12.0);
     desk.relay.cut();
-    desk.hears(&next, 2.0);
+    // The first song fades out some seconds into the next: its report is due before this.
+    desk.hears(&next, 12.0);
     desk.relay.mend();
     // A later song is reported again, and takes nothing along.
     desk.ends(&next);
@@ -231,7 +233,8 @@ fn a_song_the_radio_chose_is_told_as_radio() {
     let kinds =
         |song: &Song| -> Vec<RunKind> { desk.in_history(song).iter().map(|one| one.1).collect() };
     assert_eq!(kinds(&chosen), [RunKind::Radio]);
-    assert_eq!(kinds(&first), [RunKind::Song]);
+    // The song a radio is put on at is the radio's too.
+    assert_eq!(kinds(&first), [RunKind::Radio]);
 }
 
 /// More songs than one bundle holds, through the library that puts the history together. It
@@ -260,6 +263,7 @@ fn the_history_of_hundreds_of_songs_is_whole() {
         .diary(&[(desk.began, now_s() + 1)], &|| true)
         .unwrap();
 
+    assert_eq!((diary.unread, diary.gone), (0, 0));
     let runs = diary.days.iter().flat_map(|day| &day.runs);
     let heard = runs.flat_map(|run| &run.songs);
     let heard: std::collections::HashSet<&str> = heard.map(|one| one.song.id.as_str()).collect();
