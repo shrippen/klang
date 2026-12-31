@@ -11,12 +11,14 @@ use klang_player::{
 use klang_wire::{Live, Property};
 use serde_json::Value;
 
-use super::super::loads::every_kind;
 use super::super::way::Way;
 use super::super::{Arrived, Core, Kind, Outcome, Update};
 use super::{Brought, Loaded};
 use crate::lang::Lang;
 use crate::views::{self, ArtistPage};
+
+mod diary;
+use diary::diary_case;
 
 const WHY: &str = "no such luck";
 const SONGS: [&str; 2] = ["s1", "s2"];
@@ -619,6 +621,7 @@ fn cases() -> Vec<Case> {
         history_case(),
         heard_case(),
         on_day_case(),
+        diary_case(),
         described_case(),
         found_case(),
         genres_case(),
@@ -751,13 +754,13 @@ fn no_kind_is_left_out() {
     let tried = cases().into_iter().map(|one| one.kind.name());
     let own = [Kind::ToPlaylist.name(), Kind::Rules.name()];
     let tried: BTreeSet<&str> = tried.chain(own).collect();
-    let all: BTreeSet<&str> = every_kind().iter().map(|kind| kind.name()).collect();
+    let all: BTreeSet<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
     assert_eq!(tried, all);
 }
 
 #[test]
 fn every_kind_that_failed_says_why() {
-    for kind in every_kind() {
+    for &kind in Kind::ALL {
         let (_dir, mut core) = core();
         let updates = arrive(&mut core, kind, Err(WHY.into()));
 

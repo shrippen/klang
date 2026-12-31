@@ -308,7 +308,7 @@ Item {
             var seek = find(t.page, "seek")
             var list = find(t.page, "coming")
             // Low enough to scroll, the slider still on the page under the waveform's room.
-            t.page.height = 620
+            t.page.height = 660
             waitForRendering(t.page)
             var before = list.contentY
             mouseWheel(seek, seek.width / 2, seek.height / 2, 0, -120)

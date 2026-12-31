@@ -6,6 +6,7 @@ import Kante
 import ".."
 import "globus.js" as Globe
 import "../kept.js" as Kept
+import "../framerate.js" as Rate
 
 // Globus: the world's internet radios as lights on the night earth. Turn it; where it comes to
 // rest under the crosshair, that place plays.
@@ -45,6 +46,8 @@ ModePage {
     readonly property alias memory: seen
     readonly property var stage: loader.item
     readonly property bool motion: KanteStyle.motion && Kirigami.Units.longDuration > 0
+    /** Pictures a second the globe draws at most, 0: as the screen. */
+    readonly property int rate: Rate.limit(app.settings)
 
     // ---- what there is -------------------------------------------------------------------
 

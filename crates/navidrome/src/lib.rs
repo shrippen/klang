@@ -20,7 +20,7 @@ mod wire;
 #[cfg(test)]
 mod tests;
 
-pub use client::{Client, Config, SmartList};
+pub use client::{Client, Config, Scrobbled, SmartList};
 pub use error::Error;
 pub use model::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Codec, Contributor, Delivery, DiscTitle, Genre,

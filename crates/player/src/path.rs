@@ -56,6 +56,8 @@ pub enum Change {
     Width,
     Crossfeed,
     Compressor,
+    /// Klangzauber's sound over it.
+    Magic,
     Upmix,
     /// It turned peaks of this song down.
     Limiter,
@@ -169,6 +171,7 @@ fn chain(dsp: &DspSettings, layout: Layout, changes: &mut Vec<Change>) {
     add(changes, dsp.width != 1.0, Change::Width);
     add(changes, dsp.crossfeed != Crossfeed::Off, Change::Crossfeed);
     add(changes, dsp.compressor.enabled, Change::Compressor);
+    add(changes, dsp.magic.on(), Change::Magic);
     add(changes, layout != Layout::Stereo, Change::Upmix);
 }
 

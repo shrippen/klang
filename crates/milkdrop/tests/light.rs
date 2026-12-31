@@ -47,6 +47,7 @@ fn seen(device: &wgpu::Device, queue: &wgpu::Queue, pixel: impl Fn(u32, u32) -> 
         height: SIDE,
         textures: Vec::new(),
         seed: 1,
+        fps: 60,
     };
     let mut show = Show::new(device, queue, setup).unwrap();
     show.look(&picture.create_view(&Default::default()));

@@ -106,6 +106,7 @@ fn the_history_needs_no_server() {
             song_id: None,
             artist: None,
             at: None,
+            radio: false,
         },
     );
     let shares = library.history().unwrap();

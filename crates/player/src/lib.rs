@@ -17,6 +17,7 @@ mod core;
 mod date;
 #[cfg(feature = "demo")]
 mod demo;
+mod diary;
 mod favourites;
 mod fetches;
 mod find;
@@ -66,6 +67,7 @@ pub use core::{
     Tempo, Undo, What,
 };
 pub use date::{days_from_civil, today};
+pub use diary::{Diary, DiaryDay, DiarySong, NoHistory, Run, RunKind};
 pub use favourites::KeptStation;
 pub use keep::path as queue_path;
 pub use klang_audiomuse::FadeStyle;

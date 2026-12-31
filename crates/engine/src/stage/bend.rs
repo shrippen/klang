@@ -70,6 +70,9 @@ pub(super) enum End {
     Released,
 }
 
+/// Seconds a file that ends while stretched fades out.
+const END_FADE_S: f64 = 0.003;
+
 pub(super) struct Bend {
     tempo: Tempo,
     /// Deck frames on their way in.
@@ -84,6 +87,8 @@ pub(super) struct Bend {
     released: bool,
     /// Silent frames pushed past the song's end.
     flushed: usize,
+    /// Frames the fade at the file's end takes.
+    end_fade: f64,
 }
 
 /// The stage's stretchers for `rate`.
@@ -104,6 +109,7 @@ impl Bend {
             joining: false,
             released: false,
             flushed: 0,
+            end_fade: END_FADE_S * f64::from(rate),
         }
     }
 
@@ -190,9 +196,12 @@ impl Bend {
 
             let mut count = (frames - done).min(self.held - self.given);
             let speed = plan(done + count / 2).0;
+            // Frames of `out` still to come, once the file is through.
+            let mut ending = None;
             if deck.finished() {
                 let left = self.left(speed) / speed;
                 count = count.min(left.ceil().max(0.0) as usize);
+                ending = (!self.released).then_some(left);
                 if count == 0 {
                     played.end = End::Over;
                     break;
@@ -200,6 +209,9 @@ impl Bend {
             }
             let from = self.given * 2;
             out[done * 2..(done + count) * 2].copy_from_slice(&self.chunk[from..from + count * 2]);
+            if let Some(left) = ending {
+                fade_out(&mut out[done * 2..(done + count) * 2], left, self.end_fade);
+            }
             self.given += count;
             played.moved += count as f64 * speed;
             played.frames += count;
@@ -259,6 +271,16 @@ impl Bend {
         self.given = 0;
         self.held = left + read;
         true
+    }
+}
+
+/// The stretcher does not end on the file's last sample: the last `over` frames of the
+/// `left` ones fade to silence. `out` begins the `left`.
+fn fade_out(out: &mut [f32], left: f64, over: f64) {
+    for (index, frame) in out.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let gain = ((left - index as f64 - 1.0) / over).clamp(0.0, 1.0) as f32;
+        frame[0] *= gain;
+        frame[1] *= gain;
     }
 }
 
@@ -352,6 +374,30 @@ mod tests {
 
         assert_eq!(made, 0, "playing allocated {made} times");
         assert!(out.iter().any(|sample| *sample != 0.0), "nothing heard");
+    }
+
+    /// A deck opened before the output's rate rose a lot holds less in frames of the new
+    /// rate than it must give, but enough of its own: it can still be stretched.
+    #[test]
+    fn a_full_deck_of_a_lower_rate_is_stocked_for_a_stretcher() {
+        const OPENED: u32 = 44_100;
+        const NOW: u32 = 192_000;
+        let dir = tempfile::tempdir().unwrap();
+        let track = crate::Track {
+            id: "a".into(),
+            path: tone_at(dir.path(), "a", 4, 440.0),
+            gain_db: 0.0,
+            length_s: None,
+            growing: None,
+            stream: None,
+        };
+        let mut deck = Deck::open(track, OPENED, 0.0);
+        deck.play_at(NOW);
+        // Time enough for the pool to fill its ring, a second of the file.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+
+        let takes = Bend::new(NOW).takes(Want { tempo: 1.05 });
+        assert!(deck.stocked(takes), "{takes} frames");
     }
 
     /// A song that ends while it is stretched is heard to its last frame: as far after a

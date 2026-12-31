@@ -144,6 +144,7 @@ function entries(context) {
     if (context && context.muse) {
         list.push(entry("mix", "Mischung", "Mix"))
     }
+    list.push(entry("magic", "Klangzauber", "Sound magic"))
     list.push(entry("settings", "Einstellungen öffnen", "Open settings"))
     ;((context && context.stations) || []).forEach(function (station) {
         list.push(entry("station:" + station.id, "Sender: " + station.de, "Station: " + station.en))
@@ -202,6 +203,7 @@ var RUNNERS = {
     tab: function (page, parts) { page.goTo(parts[1]) },
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.
     settings: function (page) { Qt.callLater(page.window.openSettings) },
+    magic: function (page) { Qt.callLater(page.window.openMagic) },
     quit: function (page) { page.window.quit() },
     mode: function (page, parts) { page.leaveFor(parts[1]) },
     lookback: function (page) { page.openLookBack() },

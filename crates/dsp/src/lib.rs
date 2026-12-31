@@ -24,6 +24,7 @@ mod known;
 pub mod layout;
 pub mod limiter;
 pub mod loudness;
+pub mod magic;
 pub mod mix;
 pub mod place;
 pub mod settings;
@@ -42,6 +43,7 @@ pub use mix::{Bands, DeckCurves, DeckFilter, DeckState, End, Plan};
 pub use place::{Panner, Place, Position};
 pub use settings::DspSettings;
 pub use settings::Hearing;
+pub use settings::MagicSettings;
 pub use strip::{Strip, StripFilter};
 
 /// Stereo, the layout of everything before the upmix.

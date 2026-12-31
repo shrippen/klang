@@ -4,7 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use lactea::Engine;
 
-use crate::show::{STACK, config};
+use crate::show::{STACK, WARM_FPS, config};
 
 /// Builds an engine on a second device of its own and drops it. Blocks until then: call it
 /// from a thread before `Show::new` is needed.
@@ -42,6 +42,7 @@ fn build(format: wgpu::TextureFormat) -> Result<(), String> {
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))
         .map_err(|e| e.to_string())?;
     // the pipelines do not depend on the size
-    Engine::new(&device, &queue, config(format, (64, 64), 0)).map_err(|e| e.to_string())?;
+    Engine::new(&device, &queue, config(format, (64, 64), 0, WARM_FPS))
+        .map_err(|e| e.to_string())?;
     Ok(())
 }

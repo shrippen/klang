@@ -313,11 +313,12 @@ impl Deck {
         self
     }
 
-    /// Whether `read` of `frames` need not wait for the decoder.
+    /// Whether `read` of `frames` need not wait for the decoder. They are of the output's
+    /// rate, the ring's of the deck's: after a change of rate the two differ.
     pub(crate) fn stocked(&self, frames: usize) -> bool {
         self.inline.is_some()
             || self.shared.done.load(Ordering::Acquire)
-            || self.ring.slots() >= frames * 2
+            || self.ring.slots() >= (frames as f64 * self.pace).ceil() as usize * 2
     }
 
     /// Every real frame left the ring; the window may still hold some.

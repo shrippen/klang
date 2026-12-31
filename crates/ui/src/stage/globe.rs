@@ -10,6 +10,7 @@ use klang_buehne::sound::Sound;
 use klang_buehne::view::View;
 
 use super::made::Slot;
+use super::pace::Pacer;
 use super::theatre::{Show, Theatre};
 use super::{Device, Drawn, Utf8};
 use crate::atlas::{Atlas, Build, Motion};
@@ -71,9 +72,13 @@ impl Show for Atlas {
         self.drawn
     }
 
-    fn drew(&mut self, took: f32) {
-        self.drawn = Some((Instant::now(), took));
+    fn drew(&mut self, begun: Instant, took: f32) {
+        self.drawn = Some((begun, took));
         self.frames += 1;
+    }
+
+    fn pacer(&mut self) -> &mut Pacer {
+        &mut self.pacer
     }
 
     fn frames(&self) -> u32 {
@@ -341,8 +346,10 @@ unsafe extern "C" fn klang_atlas_draw(
     width: u32,
     height: u32,
     refresh: f32,
+    limit: u32,
 ) -> Drawn {
     let atlas = unsafe { &mut *atlas };
+    atlas.pacer.limit(limit);
     atlas.take();
     if atlas.globe().is_none() {
         return Drawn {

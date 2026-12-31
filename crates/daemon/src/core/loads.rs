@@ -5,56 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use klang_player::Library;
+use klang_wire::Counts;
 pub(crate) use klang_wire::{Kind, Outcome};
 
 use super::{Brought, Core, Loaded, Update, tell};
 
 /// A load that waits for the player to open.
 pub(super) type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
-
-/// Only the last one asked counts: a page asks anew at every letter typed, and an older
-/// answer may come in later. Of the others a mode may have several on their way.
-fn last_counts(kind: Kind) -> bool {
-    match kind {
-        Kind::Find
-        | Kind::Albums
-        | Kind::Genres
-        | Kind::Artist
-        | Kind::Playlists
-        | Kind::Playlist
-        | Kind::Rules
-        | Kind::Picks
-        | Kind::Lately
-        | Kind::Later
-        | Kind::Unheard
-        | Kind::Heard
-        | Kind::OnDay
-        | Kind::Lyrics
-        | Kind::AlbumNotes
-        | Kind::Wave
-        | Kind::Grid
-        | Kind::Radio
-        | Kind::Stations
-        | Kind::Tune
-        | Kind::Radios
-        | Kind::Outputs
-        | Kind::Places
-        | Kind::Place
-        | Kind::FindPlaces
-        | Kind::FindHeadphones
-        | Kind::Kept
-        | Kind::Smooth
-        | Kind::Suggestions
-        | Kind::Way => true,
-        Kind::Catalog
-        | Kind::Shelf
-        | Kind::Album
-        | Kind::History
-        | Kind::Describe
-        | Kind::ToPlaylist
-        | Kind::WaveFine => false,
-    }
-}
 
 /// The id of one load and what it fetches.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -122,6 +79,8 @@ pub(super) struct Book {
     waiting: Vec<(Ticket, Waiting)>,
     /// Stays up while the order asked for last is waited for.
     smoothing: Arc<AtomicBool>,
+    /// The same for the history day by day asked for last.
+    diary: Arc<AtomicBool>,
     /// Why no player opens, once known: a load asked for now fails at once, and still waits
     /// in case one opens later (the server set up meanwhile).
     no_player: Option<String>,
@@ -138,6 +97,7 @@ impl Book {
     pub(super) fn disown(&mut self) {
         self.disowned = self.last;
         self.waiting.clear();
+        self.diary.store(false, Ordering::Relaxed);
     }
 
     pub(super) fn disowned(&self, ticket: Ticket) -> bool {
@@ -184,9 +144,16 @@ impl Book {
         self.smoothing.clone()
     }
 
+    /// The flag of a new history day by day: the one before stops asking.
+    pub(super) fn diarying(&mut self) -> Arc<AtomicBool> {
+        self.diary.store(false, Ordering::Relaxed);
+        self.diary = Arc::new(AtomicBool::new(true));
+        self.diary.clone()
+    }
+
     /// A newer load was asked for while this one ran, and only the last one counts.
     pub(super) fn overtaken(&self, ticket: Ticket) -> bool {
-        last_counts(ticket.kind) && self.newest.get(&ticket.kind) != Some(&ticket.id)
+        ticket.kind.counts() == Counts::Last && self.newest.get(&ticket.kind) != Some(&ticket.id)
     }
 
     /// The person chose other music: a radio, a station or a smoothed playlist still loading
@@ -323,103 +290,11 @@ impl Book {
     }
 }
 
-/// Each kind, as itself: the match that a new kind breaks.
-#[cfg(test)]
-fn listed(kind: Kind) -> Kind {
-    match kind {
-        Kind::Catalog
-        | Kind::Shelf
-        | Kind::Album
-        | Kind::History
-        | Kind::Heard
-        | Kind::OnDay
-        | Kind::Describe
-        | Kind::Find
-        | Kind::Albums
-        | Kind::Genres
-        | Kind::Artist
-        | Kind::Playlists
-        | Kind::Playlist
-        | Kind::Rules
-        | Kind::ToPlaylist
-        | Kind::Picks
-        | Kind::Lately
-        | Kind::Later
-        | Kind::Unheard
-        | Kind::Lyrics
-        | Kind::AlbumNotes
-        | Kind::Wave
-        | Kind::WaveFine
-        | Kind::Grid
-        | Kind::Radio
-        | Kind::Stations
-        | Kind::Radios
-        | Kind::Tune
-        | Kind::Outputs
-        | Kind::Places
-        | Kind::Place
-        | Kind::FindPlaces
-        | Kind::FindHeadphones
-        | Kind::Kept
-        | Kind::Smooth
-        | Kind::Suggestions
-        | Kind::Way => kind,
-    }
-}
-
-/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
-/// `NAMES` in the wire.
-#[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 37] {
-    [
-        Kind::Catalog,
-        Kind::Shelf,
-        Kind::Album,
-        Kind::History,
-        Kind::Heard,
-        Kind::OnDay,
-        Kind::Describe,
-        Kind::Find,
-        Kind::Albums,
-        Kind::Genres,
-        Kind::Artist,
-        Kind::Playlists,
-        Kind::Playlist,
-        Kind::Rules,
-        Kind::ToPlaylist,
-        Kind::Picks,
-        Kind::Lately,
-        Kind::Later,
-        Kind::Unheard,
-        Kind::Lyrics,
-        Kind::AlbumNotes,
-        Kind::Wave,
-        Kind::WaveFine,
-        Kind::Grid,
-        Kind::Radio,
-        Kind::Stations,
-        Kind::Radios,
-        Kind::Tune,
-        Kind::Outputs,
-        Kind::Way,
-        Kind::Places,
-        Kind::Place,
-        Kind::FindPlaces,
-        Kind::FindHeadphones,
-        Kind::Kept,
-        Kind::Smooth,
-        Kind::Suggestions,
-    ]
-    .map(listed)
-}
-
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use std::sync::atomic::Ordering;
 
-    use super::{Book, Kind, every_kind};
+    use super::{Book, Kind};
 
     /// A station without the yes to Radio Browser drops nothing: a pause holds both.
     #[test]
@@ -449,12 +324,16 @@ mod tests {
         }
     }
 
-    /// QML tells loads apart by name: every kind needs one of its own.
+    /// A history day by day asked anew, or for a window that is gone, stops asking.
     #[test]
-    fn every_kind_has_a_name_of_its_own() {
-        let kinds = every_kind();
-        let names: HashSet<&str> = kinds.iter().map(|kind| kind.name()).collect();
-        assert!(!names.contains(""), "a kind without a name");
-        assert_eq!(names.len(), kinds.len(), "two kinds share a name");
+    fn a_new_diary_or_a_gone_window_lowers_the_flag() {
+        let mut book = Book::default();
+        let first = book.diarying();
+        let second = book.diarying();
+        assert!(!first.load(Ordering::Relaxed), "asked anew");
+        assert!(second.load(Ordering::Relaxed));
+
+        book.disown();
+        assert!(!second.load(Ordering::Relaxed), "the window is gone");
     }
 }
