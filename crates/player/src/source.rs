@@ -12,8 +12,9 @@ use std::time::Duration;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
-    Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, Scrobbled, SmartList, Song,
+    Album, AlbumOrder, Artist, ArtistInfo, Consent, Delivery, Genre, Hits, InternetRadio, Lyrics,
+    Mark, Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, Scrobbled, SignInFor,
+    SmartList, Song,
 };
 
 mod company;
@@ -196,17 +197,35 @@ pub(crate) trait Source: Send + Sync {
     /// Writes a playlist's songs anew, in the order of `song_ids`.
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
 
-    /// The person said yes to a readable sign-in at the server `url`.
-    fn allow_plain_login(&self, _url: &str) {}
+    /// Where the person allows a readable sign-in; asked before each.
+    fn follow_consent(&self, _consent: Consent) {}
 
-    /// The server the rules' sign-in would send the password to readable, without a yes to that.
-    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
+    /// The server a sign-in for `purpose` would send the password to readable, without a yes to that.
+    fn login_needs_yes(&self, _purpose: SignInFor) -> Result<Option<String>, Error> {
         Ok(None)
     }
 
     /// The plays the server counted from `from` to `to` (Unix seconds). `NotFound`: it does
     /// not tell them (Navidrome before 0.64).
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error>;
+
+    /// `scrobbled` without its first `start` plays, in the order counted. Once `wanted`
+    /// says no the answer may not be whole.
+    fn scrobbled_since(
+        &self,
+        from: i64,
+        to: i64,
+        start: usize,
+        _wanted: &dyn Fn() -> bool,
+    ) -> Result<Vec<Scrobbled>, Error> {
+        Ok(self.scrobbled(from, to)?.into_iter().skip(start).collect())
+    }
+
+    /// When the oldest play the server counted was; none: it lists none.
+    fn oldest_play(&self) -> Result<Option<i64>, Error> {
+        let plays = self.scrobbled(0, i64::MAX)?;
+        Ok(plays.iter().map(|play| play.at).min())
+    }
 
     /// The version the server names; none if it names none.
     fn server_version(&self) -> Result<Option<String>, Error> {
@@ -327,7 +346,7 @@ impl Servers {
     }
 
     fn looked_up(&self, id: &str, at: i64) -> Result<Listed, klang_navidrome::Error> {
-        if self.navidrome.login_needs_yes()?.is_some() {
+        if self.navidrome.login_needs_yes(SignInFor::Plays)?.is_some() {
             return Err(klang_navidrome::Error::PlainLogin);
         }
         let plays = self.navidrome.scrobbled(at, at)?;
@@ -467,16 +486,31 @@ impl Source for Servers {
         self.navidrome.set_playlist_songs(id, song_ids).map_err(nd)
     }
 
-    fn allow_plain_login(&self, url: &str) {
-        self.navidrome.allow_plain_login(url);
+    fn follow_consent(&self, consent: Consent) {
+        self.navidrome.follow_consent(consent);
     }
 
-    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
-        self.navidrome.login_needs_yes().map_err(nd)
+    fn login_needs_yes(&self, purpose: SignInFor) -> Result<Option<String>, Error> {
+        self.navidrome.login_needs_yes(purpose).map_err(nd)
     }
 
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
         self.navidrome.scrobbled(from, to).map_err(nd)
+    }
+
+    fn scrobbled_since(
+        &self,
+        from: i64,
+        to: i64,
+        start: usize,
+        wanted: &dyn Fn() -> bool,
+    ) -> Result<Vec<Scrobbled>, Error> {
+        let plays = self.navidrome.scrobbled_since(from, to, start, wanted);
+        plays.map_err(nd)
+    }
+
+    fn oldest_play(&self) -> Result<Option<i64>, Error> {
+        self.navidrome.oldest_scrobble().map_err(nd)
     }
 
     fn server_version(&self) -> Result<Option<String>, Error> {

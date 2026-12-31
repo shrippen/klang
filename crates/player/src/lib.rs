@@ -90,7 +90,7 @@ pub use later::Noted;
 pub use library::{
     Error as LibraryError, Headphone, HeadphoneProfile, Library, RadioAge, RulesPage,
 };
-pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
+pub use lookback::{HeardAlbum, HeardArtist, HeardBy, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use path::{Change, Origin, SoundPath};
 pub use picks::Reason;
@@ -388,6 +388,7 @@ impl Player {
         library: Library,
         cache: std::path::PathBuf,
     ) -> Result<Player, Error> {
+        library.follow_consent(&settings);
         let held = settings.get();
         let engine = klang_engine::Engine::start(held.engine()).map_err(Error::Engine)?;
 

@@ -3,6 +3,7 @@
 //!
 //! An id the server does not have, or the person may not see, is left out of the answer.
 
+use super::SignInFor;
 use super::{Client, Way};
 use crate::error::Error;
 use crate::model::Song;
@@ -24,7 +25,7 @@ impl Client {
         query.push(("_start".to_string(), "0".to_string()));
         query.push(("_end".to_string(), ids.len().to_string()));
 
-        let body = self.api(PATH, Way::Find(&query))?;
+        let body = self.api(PATH, Way::Find(&query), SignInFor::Plays)?;
         let songs: Vec<RawNativeSong> =
             serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
 

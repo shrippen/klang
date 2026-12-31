@@ -16,7 +16,7 @@ use crate::history::Listen;
 
 /// How far the server's time may lie from the end klang logged for the same play. klang tells
 /// the server as a song ends or is cut, and Navidrome notes that moment.
-const SAME_PLAY_S: i64 = 120;
+pub(crate) const SAME_PLAY_S: i64 = 120;
 /// Songs of one album in a row from which on they are told as the album.
 const ALBUM_RUN: usize = 3;
 
@@ -85,7 +85,7 @@ pub(crate) fn days(
     songs: &HashMap<String, Song>,
     spans: &[(i64, i64)],
 ) -> Vec<DiaryDay> {
-    let radio = radio_ends(log);
+    let radio = ends(log.iter().filter(|listen| listen.radio));
     let mut counted: Vec<&Scrobbled> = server.iter().collect();
     counted.sort_by_key(|one| one.at);
 
@@ -109,10 +109,45 @@ pub(crate) fn days(
     spans.iter().filter_map(day).collect()
 }
 
-/// Per song: when the plays a radio chose ended, by klang's log.
-fn radio_ends(log: &[Listen]) -> HashMap<&str, Vec<i64>> {
+/// The server's plays klang's log does not have, by time: what other programs played, and
+/// what klang lost. One entry of the log stands for one play.
+///
+/// ```text
+///  log     a ──ends 10:02          a ──ends 10:30 (too short to count)
+///  server      a 10:02   a 10:20             ──▶ only a 10:20 is new
+/// ```
+pub(crate) fn unlogged<'a>(server: &'a [Scrobbled], log: &[Listen]) -> Vec<&'a Scrobbled> {
+    let mut ends = ends(log.iter());
+    ends.values_mut().for_each(|ends| ends.sort_unstable());
+    let mut plays: Vec<&Scrobbled> = server.iter().collect();
+    plays.sort_by_key(|play| play.at);
+
+    // How many of a song's ends lie behind: used, or too early for every later play.
+    let mut past: HashMap<&str, usize> = HashMap::new();
+    plays.retain(|play| {
+        let Some(ends) = ends.get(play.song_id.as_str()) else {
+            return true;
+        };
+        let next = past.entry(play.song_id.as_str()).or_default();
+        while ends
+            .get(*next)
+            .is_some_and(|end| *end < play.at - SAME_PLAY_S)
+        {
+            *next += 1;
+        }
+        let same = ends
+            .get(*next)
+            .is_some_and(|end| *end <= play.at + SAME_PLAY_S);
+        *next += usize::from(same);
+        !same
+    });
+    plays
+}
+
+/// Per song: when the plays of `log` ended.
+fn ends<'a>(log: impl Iterator<Item = &'a Listen>) -> HashMap<&'a str, Vec<i64>> {
     let mut ends: HashMap<&str, Vec<i64>> = HashMap::new();
-    for listen in log.iter().filter(|listen| listen.radio) {
+    for listen in log {
         let (Some(at), Some(id)) = (listen.at, &listen.song_id) else {
             continue;
         };

@@ -171,3 +171,26 @@ fn days_come_newest_first() {
     );
     assert_eq!(days[0].runs.len(), 1);
 }
+
+/// One entry of the log stands for one play: the song twice in a minute, logged once, is
+/// one play klang knows and one it does not.
+#[test]
+fn an_entry_of_the_log_stands_for_one_play() {
+    let server = [
+        play("a1", DAY + 1210),
+        play("a1", DAY + 300),
+        play("a1", DAY + 310),
+        play("b1", DAY + 300),
+    ];
+    let log = [
+        logged("a1", DAY + 100, false),
+        logged("a1", DAY + 1000, false),
+    ];
+
+    let new: Vec<(&str, i64)> = unlogged(&server, &log)
+        .into_iter()
+        .map(|one| (one.song_id.as_str(), one.at - DAY))
+        .collect();
+
+    assert_eq!(new, [("b1", 300), ("a1", 310)]);
+}

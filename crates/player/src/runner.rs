@@ -665,7 +665,7 @@ impl Runner {
         if let Some(keeper) = &mut self.keeper {
             keeper.write_begun(self.core.begun());
         }
-        self.mail.tick(&self.pool, &self.parts.settings);
+        self.mail.tick(&self.pool);
         self.sync_tick(match engine.paused {
             true => Sound::Off,
             false => Sound::On,

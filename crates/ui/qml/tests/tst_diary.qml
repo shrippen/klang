@@ -153,9 +153,11 @@ Item {
         function test_http_asks_as_the_rules_do() {
             var t = without("plain", "http://navi.lan")
             verify(part(t, "missing").text.indexOf("http://navi.lan") > 0)
+            var unasked = Lang.t("auch von selbst", "also on its own")
+            verify(part(t, "missing").text.indexOf(unasked) > 0, part(t, "missing").text)
             mouseClick(part(t, "signInAnyway"))
             var set = t.app.calls.filter(function (c) { return c.kind === "setSetting" })
-            compare(set[0].args, ["navidrome.plain-login", JSON.stringify("http://navi.lan")])
+            compare(set[0].args, ["navidrome.plain-login-plays", JSON.stringify("http://navi.lan")])
             compare(t.app.count("diary"), 2)
             verify(!part(t, "missing").visible, "while it loads anew")
         }

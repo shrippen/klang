@@ -86,6 +86,107 @@ Item {
             compare(part(t, "days").value, "2")
         }
 
+        // One sentence on whose numbers these are, for every answer of the service.
+        function test_the_page_says_where_the_numbers_come_from_data() {
+            var klang = function (de, en) { return Lang.t("Nur was klang gespielt hat: " + de, "Only what klang played: " + en) }
+            var cases = [
+                { tag: "navidrome", says: Lang.t("Von Navidrome gezählt, aus allen Programmen.", "Counted by Navidrome, from every app.") },
+                { tag: "tooOld", says: klang("Navidrome ist älter als 0.64.", "Navidrome is older than 0.64.") },
+                { tag: "plain", says: klang("Über http ist die Anmeldung für Navidromes Liste nicht erlaubt.", "signing in for Navidrome's list over http is not allowed.") },
+                { tag: "empty", says: klang("Navidrome listet keine Wiedergaben.", "Navidrome lists no plays.") },
+                { tag: "unread", says: klang("Navidromes Liste war nicht zu lesen.", "Navidrome's list could not be read.") },
+                { tag: "away", says: klang("Navidrome antwortet nicht; siehe Einstellungen.", "Navidrome does not answer; see the settings") },
+                { tag: "refused", says: klang("Navidrome lehnt Benutzer oder Passwort ab; siehe Einstellungen.", "Navidrome refuses the user or password; see the settings") },
+                { tag: "closed", says: klang("Der Weg /api ist gesperrt, vielleicht durch einen Proxy vor dem Server.", "The way /api is closed, perhaps by a proxy in front of the server.") }
+            ]
+            return cases.concat(cases.map(function (one) { return { tag: one.tag + " narrow", says: one.says, width: 360 } }))
+        }
+        function test_the_page_says_where_the_numbers_come_from(data) {
+            var t = opened(heard({ by: data.tag.split(" ")[0] }))
+            t.view.width = data.width || root.width
+            wait(50)
+            var line = part(t, "reckoned")
+            verify(line.visible)
+            compare(line.text, data.says)
+            tryVerify(function () { return line.width > 0 && line.width <= t.view.width })
+            verify(line.contentWidth <= line.width + 1, "wrapped, not cut")
+        }
+
+        // Also over a span without music: it may be why.
+        function test_the_sentence_stays_over_an_empty_span() {
+            var t = opened(heard({ by: "unread", hours: [], songs: [], artists: [] }), "empty")
+            verify(part(t, "reckoned").visible)
+        }
+
+        function test_missing_plays_are_told() {
+            var from = Lang.t("Von Navidrome gezählt, aus allen Programmen.", "Counted by Navidrome, from every app.")
+            var t = opened(heard({ by: "navidrome", unread: 50 }))
+            compare(part(t, "reckoned").text, from + " " + Lang.t("50 Wiedergaben fehlen: ihre Songs ließen sich nicht laden.",
+                                                                  "50 plays are missing: their songs could not be loaded."))
+            var one = opened(heard({ by: "navidrome", unread: 1 }))
+            compare(part(one, "reckoned").text, from + " " + Lang.t("1 Wiedergabe fehlt: ihr Song ließ sich nicht laden.",
+                                                                    "1 play is missing: its song could not be loaded."))
+            var none = opened(heard({ by: "navidrome", unread: 0 }))
+            compare(part(none, "reckoned").text, from)
+        }
+
+        function test_missing_plays_can_be_asked_again() {
+            var t = opened(heard({ by: "navidrome", unread: 0 }))
+            verify(!part(t, "retryUnread").visible)
+            var missing = opened(heard({ by: "navidrome", unread: 2 }))
+            var asked = missing.app.count("heard")
+            mouseClick(part(missing, "retryUnread"))
+            compare(missing.app.count("heard"), asked + 1)
+        }
+
+        // Where only the yes is missing, the page asks for it, as the history does.
+        function test_the_yes_is_asked_here_too() {
+            var t = opened(heard({ by: "navidrome" }))
+            verify(!part(t, "signInAnyway").visible)
+
+            var plain = opened(heard({ by: "plain" }))
+            plain.app.settings = JSON.stringify({ navidrome: { url: "http://navi.lan" } })
+            var asks = part(plain, "plainAsk")
+            verify(asks.text.indexOf("http://navi.lan") > 0, asks.text)
+            verify(asks.text.indexOf(Lang.t("auch von selbst", "also on its own")) > 0, asks.text)
+            var before = plain.app.count("heard")
+            mouseClick(part(plain, "signInAnyway"))
+            var set = plain.app.calls.filter(function (c) { return c.kind === "setSetting" })
+            compare(set[0].args, ["navidrome.plain-login-plays", JSON.stringify("http://navi.lan")])
+            compare(plain.app.count("heard"), before + 1)
+            // Said: not asked again while it loads.
+            verify(!part(plain, "signInAnyway").visible)
+            verify(!part(plain, "plainAsk").visible)
+        }
+
+        // What the yes covers: also the look before a play is told again. No mode reads the
+        // server's plays yet.
+        function test_the_question_names_what_the_yes_covers() {
+            var t = opened(heard({ by: "plain" }))
+            var says = part(t, "plainAsk").text
+            verify(says.indexOf(Lang.t("Nachmelden", "reported again")) > 0, says)
+            compare(says.indexOf(Lang.t("Modi", "modes")), -1, says)
+        }
+
+        // The yes given in the listening history counts when one comes back.
+        function test_coming_back_asks_again_after_a_plain_answer() {
+            var fine = opened(heard({ by: "navidrome" }))
+            fine.view.visible = false
+            fine.view.visible = true
+            compare(fine.app.count("heard"), 1)
+
+            var plain = opened(heard({ by: "plain" }))
+            plain.view.visible = false
+            plain.view.visible = true
+            compare(plain.app.count("heard"), 2)
+        }
+
+        function test_no_sentence_before_an_answer() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = createTemporaryObject(viewMaker, root, { app: app, width: root.width, height: root.height })
+            verify(!findChild(view, "reckoned").visible)
+        }
+
         function test_nothing_to_compare_with() {
             var t = opened(heard({ before: null }))
             compare(part(t, "hours").delta, "")
