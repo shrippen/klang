@@ -23,6 +23,7 @@ use crate::wire::{
 use klang_http::Arrival;
 
 mod native;
+pub use native::SignInFor;
 mod report;
 
 pub use native::{Scrobbled, SmartList};
@@ -62,8 +63,10 @@ struct Inner {
     /// For Navidrome's own API (`client/native.rs`): its sign-in, in memory only.
     agent: Agent,
     token: Mutex<Option<native::Session>>,
-    /// The person said yes to a sign-in that others in the network can read.
-    plain_login: AtomicBool,
+    /// The person said yes to a sign-in that others in the network can read, for each
+    /// thing it is used for (`SignInFor`).
+    plain_rules: AtomicBool,
+    plain_plays: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -96,7 +99,8 @@ impl Client {
                 transport,
                 agent: Agent::new(),
                 token: Mutex::new(None),
-                plain_login: AtomicBool::new(false),
+                plain_rules: AtomicBool::new(false),
+                plain_plays: AtomicBool::new(false),
             }),
             limit: None,
         })

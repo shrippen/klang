@@ -166,8 +166,10 @@ Flickable {
             var answered = outcome === "ok" || outcome === "empty"
             var said = answered ? JSON.parse(start.app.onDay) : { days: [], partial: false }
             start.onDay = said.days
-            // A failed one is asked again, at once if the connection changed meanwhile.
-            if (start.stale || (outcome === "failed" && start.app.connection !== start.askedAt)) {
+            // What failed or may hold more is asked once again at once if the connection
+            // changed meanwhile.
+            var unfinished = outcome === "failed" || said.partial
+            if (start.stale || (unfinished && start.app.connection !== start.askedAt)) {
                 start.recall()
             } else if (answered && !said.partial) {
                 Back.recalled = { app: start.app, key: start.dayAsked }

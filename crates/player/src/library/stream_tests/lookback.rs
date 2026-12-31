@@ -406,3 +406,41 @@ fn on_this_day_does_not_wait_for_a_slow_list() {
         assert!(days.is_ok(), "waited for the other load");
     });
 }
+
+/// Only what the span shown lacks is told; what the span before it lacks ends the
+/// comparison.
+#[test]
+fn only_the_spans_missing_plays_are_told() {
+    let [a, _] = two_songs();
+    let from = DAY - 30 * DAY_S;
+    let month = |lost_at: i64| {
+        let gone = Scrobbled {
+            song_id: "zz-lost".into(),
+            at: lost_at,
+        };
+        // 99 songs the server no longer has fill the bundle of 100 beside `a`: the lost
+        // one is asked for by itself and fails alone.
+        let fillers = (0..99).map(|n| Scrobbled {
+            song_id: format!("0-{n:02}"),
+            at: from - DAY_S,
+        });
+        let mut plays = vec![play(&a, DAY - 90 * DAY_S), play(&a, from - DAY_S), gone];
+        plays.extend(fillers);
+        let past = Past {
+            lost: vec!["zz-lost".into()],
+            ..counted(plays)
+        };
+        let (_dir, library) = library_of(past, &[]);
+        back(&library, from, DAY)
+    };
+
+    let after = month(DAY + 5 * DAY_S);
+    assert_eq!(after.unread, 0);
+    assert!(after.before.is_some());
+
+    let earlier = month(DAY - 45 * DAY_S);
+    assert_eq!(earlier.unread, 0);
+    assert_eq!(earlier.before, None);
+
+    assert_eq!(month(DAY - DAY_S).unread, 1);
+}

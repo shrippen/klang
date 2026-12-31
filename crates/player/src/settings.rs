@@ -198,9 +198,12 @@ pub struct Navidrome {
     pub url: String,
     pub user: String,
     /// The address for which the person said yes to a sign-in over http, which others in the
-    /// network can read (rules of smart playlists, the listening history); another address
-    /// asks anew.
+    /// network can read, for the rules of smart playlists only; another address asks anew.
+    /// klang 0.1 asked no more than that.
     pub plain_login: String,
+    /// The same for reading what was heard, which klang does on its own too (at its start,
+    /// for one); it covers the rules as well.
+    pub plain_login_plays: String,
     /// Whose password the key store holds, as [`Navidrome::account`] says it, from a change
     /// of `url` or `user` until one is stored for them. Else empty.
     pub password_of: String,
@@ -217,6 +220,31 @@ fn account(user: &str, url: &str) -> String {
 impl Navidrome {
     pub fn account(&self) -> String {
         account(&self.user, &self.url)
+    }
+
+    /// The addresses the person allowed a sign-in over http for.
+    pub fn plain_yes(&self) -> PlainYes {
+        PlainYes {
+            rules: self.plain_login.clone(),
+            plays: self.plain_login_plays.clone(),
+        }
+    }
+}
+
+/// Per purpose the address a readable sign-in is allowed at; empty: none.
+#[derive(Clone, Debug, Default)]
+pub struct PlainYes {
+    pub rules: String,
+    pub plays: String,
+}
+
+impl PlainYes {
+    /// The yes that names everything, given at `url`.
+    pub fn plays(url: &str) -> PlainYes {
+        PlainYes {
+            plays: url.to_string(),
+            ..PlainYes::default()
+        }
     }
 }
 
@@ -247,6 +275,7 @@ impl fmt::Debug for Navidrome {
             .field("url", &self.url)
             .field("user", &self.user)
             .field("plain_login", &self.plain_login)
+            .field("plain_login_plays", &self.plain_login_plays)
             .field("password_of", &self.password_of)
             .field("password", &hidden(&self.password))
             .finish()

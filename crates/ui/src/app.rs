@@ -91,7 +91,8 @@ pub mod qobject {
         /// seconds}], hours: [{at, seconds}]}; times are Unix seconds, `hours` the hours that
         /// had music.
         #[qproperty(QString, heard)]
-        /// What the last `loadOnDay` brought: one entry as `heard` per span with an album.
+        /// What the last `loadOnDay` brought: {days, partial}, `days` one entry as `heard`
+        /// per span with an album.
         #[qproperty(QString, on_day, cxx_name = "onDay")]
         /// What the last `loadDiary` brought: {days: [{from, runs: [{kind, songs}]}],
         /// missing: null or {why, detail}}; `songs` as in the catalog, each with `at`.

@@ -111,6 +111,19 @@ Item {
             compare(t.app.count("onDay"), 3, "the day's last word")
         }
 
+        // An answer that may hold more, asked before the connection changed, is asked once
+        // again at once.
+        function test_a_partial_answer_from_before_a_change() {
+            var t = page()
+            say(t.app, "ok")
+            t.app.onDay = JSON.stringify({ days: [], partial: true })
+            var before = t.app.count("onDay")
+            t.app.end("onDay", "empty")
+            compare(t.app.count("onDay"), before + 1)
+            t.app.end("onDay", "empty")
+            compare(t.app.count("onDay"), before + 1, "not over and over")
+        }
+
         function test_another_server_while_one_is_asked() {
             var t = page()
             say(t.app, "checking")

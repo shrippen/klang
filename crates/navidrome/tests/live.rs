@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use klang_navidrome::{
     Album, AlbumOrder, Client, Codec, Condition, Config, Delivery, Error, Field, Mark, Markable,
-    Op, PlayState, Playback, Rules, Scrobble, Scrobbled, Song, Sort, Value,
+    Op, PlayState, Playback, Rules, Scrobble, Scrobbled, SignInFor, Song, Sort, Value,
 };
 
 const URL_VAR: &str = "KLANG_TEST_NAVIDROME_URL";
@@ -56,7 +56,7 @@ fn config() -> Config {
 /// The test server speaks http only: its sign-in is said yes to.
 fn allowed(config: &Config) -> Client {
     let client = Client::new(config).unwrap();
-    client.allow_plain_login(&config.url);
+    client.allow_plain_login(&config.url, SignInFor::Plays);
 
     client
 }
@@ -400,7 +400,7 @@ fn rules_need_the_password_and_a_plain_list_has_none() {
     let client = client();
     client.check_rules_access().unwrap();
     let unasked = Client::new(&config()).unwrap();
-    assert!(unasked.login_needs_yes().unwrap().is_some());
+    assert!(unasked.login_needs_yes(SignInFor::Plays).unwrap().is_some());
     assert_eq!(unasked.check_rules_access(), Err(Error::PlainLogin));
     let wrong = Config {
         password: "wrong".to_string(),

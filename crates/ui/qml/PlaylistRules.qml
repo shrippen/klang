@@ -195,8 +195,8 @@ Item {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
-                    text: Lang.t("Dein Navidrome (%1) ist nur über http erreichbar. Für Regeln muss klang sich dort eigens anmelden und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen. Mit https im Server geht es verschlüsselt.",
-                                 "Your Navidrome (%1) is reached over http only. Rules need a sign-in of their own, which sends your password unencrypted. Anyone listening in your network can read it. With https on the server it goes encrypted.").arg(page.plain)
+                    text: Lang.t("Dein Navidrome (%1) ist nur über http erreichbar. Für Regeln muss klang sich dort eigens anmelden und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen. Mit https im Server geht es verschlüsselt. Das Ja gilt nur für Regeln.",
+                                 "Your Navidrome (%1) is reached over http only. Rules need a sign-in of their own, which sends your password unencrypted. Anyone listening in your network can read it. With https on the server it goes encrypted. The yes is for rules only.").arg(page.plain)
                 }
                 KanteButton {
                     objectName: "signInAnyway"

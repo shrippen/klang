@@ -1,8 +1,10 @@
 //! Smart playlists: their rules, which the server fills them by.
 
 use klang_navidrome::Rules;
+use klang_navidrome::SignInFor;
 
 use super::{Error, Library};
+use crate::PlainYes;
 
 /// Songs looked at to tell whether the library carries tempos.
 const BPM_SAMPLE: usize = 50;
@@ -22,10 +24,12 @@ pub struct RulesPage {
 }
 
 impl Library {
-    /// The server `url` the person said yes to a readable sign-in for; empty: none.
-    pub fn allow_plain_login(&self, url: &str) {
+    /// Where the person said yes to a readable sign-in, and what for.
+    pub fn allow_plain_login(&self, yes: &PlainYes) {
         if let Ok(source) = self.source() {
-            source.allow_plain_login(url);
+            // In this order: the yes for the plays covers the rules.
+            source.allow_plain_login(&yes.rules, SignInFor::Rules);
+            source.allow_plain_login(&yes.plays, SignInFor::Plays);
         }
     }
 
@@ -33,7 +37,7 @@ impl Library {
     /// needed, so the editor fails at once if it cannot save.
     pub fn rules_page(&self, id: Option<&str>) -> Result<RulesPage, Error> {
         let source = self.source()?;
-        if let Some(address) = source.login_needs_yes()? {
+        if let Some(address) = source.login_needs_yes(SignInFor::Rules)? {
             return Ok(RulesPage {
                 plain: Some(address),
                 ..RulesPage::default()

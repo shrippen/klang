@@ -13,7 +13,8 @@ use std::time::Duration;
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, Scrobbled, SmartList, Song,
+    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, Scrobbled, SignInFor, SmartList,
+    Song,
 };
 
 mod company;
@@ -197,10 +198,10 @@ pub(crate) trait Source: Send + Sync {
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error>;
 
     /// The person said yes to a readable sign-in at the server `url`.
-    fn allow_plain_login(&self, _url: &str) {}
+    fn allow_plain_login(&self, _url: &str, _purpose: SignInFor) {}
 
-    /// The server the rules' sign-in would send the password to readable, without a yes to that.
-    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
+    /// The server a sign-in for `purpose` would send the password to readable, without a yes to that.
+    fn login_needs_yes(&self, _purpose: SignInFor) -> Result<Option<String>, Error> {
         Ok(None)
     }
 
@@ -345,7 +346,7 @@ impl Servers {
     }
 
     fn looked_up(&self, id: &str, at: i64) -> Result<Listed, klang_navidrome::Error> {
-        if self.navidrome.login_needs_yes()?.is_some() {
+        if self.navidrome.login_needs_yes(SignInFor::Plays)?.is_some() {
             return Err(klang_navidrome::Error::PlainLogin);
         }
         let plays = self.navidrome.scrobbled(at, at)?;
@@ -485,12 +486,12 @@ impl Source for Servers {
         self.navidrome.set_playlist_songs(id, song_ids).map_err(nd)
     }
 
-    fn allow_plain_login(&self, url: &str) {
-        self.navidrome.allow_plain_login(url);
+    fn allow_plain_login(&self, url: &str, purpose: SignInFor) {
+        self.navidrome.allow_plain_login(url, purpose);
     }
 
-    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
-        self.navidrome.login_needs_yes().map_err(nd)
+    fn login_needs_yes(&self, purpose: SignInFor) -> Result<Option<String>, Error> {
+        self.navidrome.login_needs_yes(purpose).map_err(nd)
     }
 
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {

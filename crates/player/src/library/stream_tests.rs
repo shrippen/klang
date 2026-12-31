@@ -236,7 +236,10 @@ impl Source for Held {
         Source::set_playlist_songs(&self.demo, id, song_ids)
     }
 
-    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
+    fn login_needs_yes(
+        &self,
+        _purpose: klang_navidrome::SignInFor,
+    ) -> Result<Option<String>, Error> {
         Ok(self.past.plain.clone())
     }
 

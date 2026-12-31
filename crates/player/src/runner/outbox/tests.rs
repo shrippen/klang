@@ -44,7 +44,7 @@ fn slow() -> Replies {
 
 fn settings(url: &str) -> SettingsCell {
     let mut settings = Settings::default();
-    settings.navidrome.plain_login = url.to_string();
+    settings.navidrome.plain_login_plays = url.to_string();
 
     SettingsCell::new(settings)
 }

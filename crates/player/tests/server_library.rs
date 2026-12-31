@@ -2,6 +2,7 @@
 //! one: that of `tools/navidrome.sh`, which runs this (`tools/navidrome.sh test`). Each test
 //! undoes what it changes. No two change the same thing.
 
+use klang_player::PlainYes;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -24,7 +25,7 @@ fn library(url: &str) -> (Library, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let history = dir.path().join("history.yaml");
     let library = Library::open(&settings(url), dir.path(), history).unwrap();
-    library.allow_plain_login(url);
+    library.allow_plain_login(&PlainYes::plays(url));
 
     (library, dir)
 }

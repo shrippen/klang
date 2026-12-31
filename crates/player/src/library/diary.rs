@@ -1,6 +1,7 @@
 //! The history day by day, as the library puts it together: the plays the server counted, their
 //! songs, and from klang's log which of them a radio chose.
 
+use klang_navidrome::SignInFor;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -80,7 +81,7 @@ pub(super) fn counted<T>(
     source: &dyn Source,
     ask: impl FnOnce() -> Result<T, Error>,
 ) -> Result<Counted<T>, Error> {
-    if let Some(address) = source.login_needs_yes()? {
+    if let Some(address) = source.login_needs_yes(SignInFor::Plays)? {
         return Ok(Counted::Missing(NoHistory::Plain(address)));
     }
     match ask() {

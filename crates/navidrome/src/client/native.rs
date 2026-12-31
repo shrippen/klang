@@ -71,6 +71,21 @@ pub(super) struct Session {
     token: String,
 }
 
+/// What a sign-in of klang's own is for. Over http each needs the person's yes: a yes for
+/// the plays covers the rules too, one for the rules covers nothing else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignInFor {
+    /// Playlists by rules.
+    Rules,
+    /// Reading the list of plays and their songs.
+    Plays,
+}
+
+/// Whether others in the network can read what is sent to `base`.
+fn is_plain(base: &str) -> bool {
+    base.to_ascii_lowercase().starts_with(INSECURE)
+}
+
 enum Way<'a> {
     Get,
     Post(&'a str),
@@ -80,20 +95,35 @@ enum Way<'a> {
 }
 
 impl Client {
-    /// The person said yes to signing in to `url` over http; the yes counts for no other
-    /// server.
-    pub fn allow_plain_login(&self, url: &str) {
+    /// The person said yes to signing in to `url` over http for `purpose`; the yes counts
+    /// for no other server. An address of another server takes it back.
+    pub fn allow_plain_login(&self, url: &str, purpose: SignInFor) {
         let same = klang_http::base(url).is_ok_and(|base| base == self.inner.base);
-        self.inner.plain_login.store(same, Ordering::Relaxed);
+        let yes = match purpose {
+            SignInFor::Rules => &self.inner.plain_rules,
+            SignInFor::Plays => &self.inner.plain_plays,
+        };
+        yes.store(same, Ordering::Relaxed);
+    }
+
+    /// Whether the person allows a readable sign-in for `purpose`.
+    fn allowed(&self, purpose: SignInFor) -> bool {
+        let plays = self.inner.plain_plays.load(Ordering::Relaxed);
+        match purpose {
+            SignInFor::Rules => plays || self.inner.plain_rules.load(Ordering::Relaxed),
+            SignInFor::Plays => plays,
+        }
     }
 
     /// The address a sign-in would send the password to over http without a yes to that.
-    pub fn login_needs_yes(&self) -> Result<Option<String>, Error> {
-        if self.held().is_some() || self.inner.plain_login.load(Ordering::Relaxed) {
+    /// A token another purpose signed in for does not stand in for the yes.
+    pub fn login_needs_yes(&self, purpose: SignInFor) -> Result<Option<String>, Error> {
+        let secure = |session: &Session| !is_plain(&session.base);
+        if self.allowed(purpose) || self.held().as_ref().is_some_and(secure) {
             return Ok(None);
         }
 
-        match self.safest_base() {
+        match self.safest_base(purpose) {
             Ok(_) => Ok(None),
             Err(Error::PlainLogin) => Ok(Some(self.inner.base.clone())),
             Err(why) => Err(why),
@@ -102,11 +132,15 @@ impl Client {
 
     /// Signs in if that has not happened: the editor says at once if it cannot.
     pub fn check_rules_access(&self) -> Result<(), Error> {
-        self.session().map(|_| ())
+        self.session(SignInFor::Rules).map(|_| ())
     }
 
     pub fn smart_list(&self, id: &str) -> Result<SmartList, Error> {
-        let body = self.api(&format!("{PLAYLISTS_PATH}/{id}"), Way::Get)?;
+        let body = self.api(
+            &format!("{PLAYLISTS_PATH}/{id}"),
+            Way::Get,
+            SignInFor::Rules,
+        )?;
         let raw: RawList = serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
         let from_file = raw.sync || !raw.path.is_empty();
         let rules = Rules::from_native(&raw.rules).filter(|_| !from_file);
@@ -121,7 +155,7 @@ impl Client {
     pub fn create_smart(&self, name: &str, rules: &Rules) -> Result<String, Error> {
         let native = rules.to_native().ok_or(Error::BadRules)?;
         let list = json!({"name": name, "public": false, "rules": native}).to_string();
-        let body = self.api(PLAYLISTS_PATH, Way::Post(&list))?;
+        let body = self.api(PLAYLISTS_PATH, Way::Post(&list), SignInFor::Rules)?;
         let made: RawId = serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
         self.fill(&made.id);
 
@@ -136,7 +170,11 @@ impl Client {
             return Err(Error::ForeignRules);
         }
         let list = json!({"name": name, "rules": native}).to_string();
-        self.api(&format!("{PLAYLISTS_PATH}/{id}"), Way::Put(&list))?;
+        self.api(
+            &format!("{PLAYLISTS_PATH}/{id}"),
+            Way::Put(&list),
+            SignInFor::Rules,
+        )?;
         self.fill(id);
 
         Ok(())
@@ -151,12 +189,12 @@ impl Client {
     }
 
     /// One call with the token; signs in anew once if it no longer counts.
-    fn api(&self, path: &str, way: Way) -> Result<Vec<u8>, Error> {
-        let session = self.session()?;
+    fn api(&self, path: &str, way: Way, purpose: SignInFor) -> Result<Vec<u8>, Error> {
+        let session = self.session(purpose)?;
         match self.ask(path, &way, &session) {
             Err(Error::Auth) => {
                 self.forget(&session.token);
-                let session = self.session()?;
+                let session = self.session(purpose)?;
                 self.ask(path, &way, &session)
             }
             answer => answer,
@@ -164,15 +202,18 @@ impl Client {
     }
 
     /// The sign-in held, or a new one.
-    fn session(&self) -> Result<Session, Error> {
+    fn session(&self, purpose: SignInFor) -> Result<Session, Error> {
         // Held over the sign-in: two asks at once sign in once.
         let mut held = self.held();
         if let Some(session) = held.as_ref() {
+            if is_plain(&session.base) && !self.allowed(purpose) {
+                return Err(Error::PlainLogin);
+            }
             return Ok(session.clone());
         }
 
         let inner = &self.inner;
-        let base = self.safest_base()?;
+        let base = self.safest_base(purpose)?;
         let login = json!({"username": inner.user, "password": inner.password}).to_string();
         let (body, _) = self
             .request(&base, LOGIN_PATH, &Way::Post(&login), None)
@@ -194,9 +235,9 @@ impl Client {
 
     /// The server's address, the one over https if it leads there: the password goes out in
     /// clear, so not to the http address first, and to one that stays on http only after a yes.
-    fn safest_base(&self) -> Result<String, Error> {
+    fn safest_base(&self, purpose: SignInFor) -> Result<String, Error> {
         let inner = &self.inner;
-        if !inner.base.to_ascii_lowercase().starts_with(INSECURE) {
+        if !is_plain(&inner.base) {
             return Ok(inner.base.clone());
         }
 
@@ -205,8 +246,7 @@ impl Client {
         // Led anywhere but to a sign-in: whoever answers there gets no password.
         let end = end.ok_or(Error::LedAway)?;
         let base = end.strip_suffix(LOGIN_PATH).ok_or(Error::LedAway)?;
-        let plain = base.to_ascii_lowercase().starts_with(INSECURE);
-        if plain && !inner.plain_login.load(Ordering::Relaxed) {
+        if is_plain(base) && !self.allowed(purpose) {
             return Err(Error::PlainLogin);
         }
 

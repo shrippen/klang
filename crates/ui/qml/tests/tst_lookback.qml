@@ -139,6 +139,36 @@ Item {
             compare(missing.app.count("heard"), asked + 1)
         }
 
+        // Where only the yes is missing, the page asks for it, as the history does.
+        function test_the_yes_is_asked_here_too() {
+            var t = opened(heard({ by: "navidrome" }))
+            verify(!part(t, "signInAnyway").visible)
+
+            var plain = opened(heard({ by: "plain" }))
+            plain.app.settings = JSON.stringify({ navidrome: { url: "http://navi.lan" } })
+            var asks = part(plain, "plainAsk")
+            verify(asks.text.indexOf("http://navi.lan") > 0, asks.text)
+            verify(asks.text.indexOf(Lang.t("auch von selbst", "also on its own")) > 0, asks.text)
+            var before = plain.app.count("heard")
+            mouseClick(part(plain, "signInAnyway"))
+            var set = plain.app.calls.filter(function (c) { return c.kind === "setSetting" })
+            compare(set[0].args, ["navidrome.plain-login-plays", JSON.stringify("http://navi.lan")])
+            compare(plain.app.count("heard"), before + 1)
+        }
+
+        // The yes given in the listening history counts when one comes back.
+        function test_coming_back_asks_again_after_a_plain_answer() {
+            var fine = opened(heard({ by: "navidrome" }))
+            fine.view.visible = false
+            fine.view.visible = true
+            compare(fine.app.count("heard"), 1)
+
+            var plain = opened(heard({ by: "plain" }))
+            plain.view.visible = false
+            plain.view.visible = true
+            compare(plain.app.count("heard"), 2)
+        }
+
         function test_no_sentence_before_an_answer() {
             var app = createTemporaryObject(fakeMaker, root)
             var view = createTemporaryObject(viewMaker, root, { app: app, width: root.width, height: root.height })

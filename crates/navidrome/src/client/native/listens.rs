@@ -12,6 +12,7 @@
 
 use serde::Deserialize;
 
+use super::SignInFor;
 use super::{Client, Way};
 use crate::error::Error;
 
@@ -56,7 +57,7 @@ impl Client {
             let end = start + PAGE;
             let path =
                 format!("{PATH}?from={from}&to={to}&_start={start}&_end={end}&_sort=id&_order=ASC");
-            let body = self.api(&path, Way::Get)?;
+            let body = self.api(&path, Way::Get, SignInFor::Plays)?;
             let rows = rows(&body)?;
             let full = rows.len() >= PAGE;
             all.extend(rows);
@@ -71,7 +72,7 @@ impl Client {
     /// When the oldest play of this account was; none where the server lists none.
     pub fn oldest_scrobble(&self) -> Result<Option<i64>, Error> {
         let path = format!("{PATH}?_start=0&_end=1&_sort=submissionTime&_order=ASC");
-        let body = self.api(&path, Way::Get)?;
+        let body = self.api(&path, Way::Get, SignInFor::Plays)?;
 
         Ok(rows(&body)?.first().map(|play| play.at))
     }
@@ -80,7 +81,7 @@ impl Client {
     /// yet, or where it keeps no history.
     pub fn has_scrobbles(&self) -> Result<bool, Error> {
         let path = format!("{PATH}?_start=0&_end=1&_sort=id&_order=ASC");
-        let body = self.api(&path, Way::Get)?;
+        let body = self.api(&path, Way::Get, SignInFor::Plays)?;
 
         Ok(!rows(&body)?.is_empty())
     }

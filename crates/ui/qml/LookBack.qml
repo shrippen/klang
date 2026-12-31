@@ -120,7 +120,20 @@ ColumnLayout {
         return why === undefined ? "" : Lang.t("Nur was klang gespielt hat: ", "Only what klang played: ") + why
     }
 
+    // As in the listening history: the yes to a readable sign-in, for the server set.
+    function signInAnyway() {
+        var server = JSON.parse(app.settings).navidrome.url
+        app.setSetting("navidrome.plain-login-plays", JSON.stringify(server))
+        show(spanName)
+    }
+
     Component.onCompleted: show(spanName)
+    // The yes may have been given in the listening history meanwhile.
+    onVisibleChanged: {
+        if (visible && heard.by === "plain") {
+            show(spanName)
+        }
+    }
 
     Shortcut {
         sequence: "Escape"
@@ -179,6 +192,28 @@ ColumnLayout {
         wrapMode: Text.Wrap
         font: KanteStyle.smallFont
         text: view.reckoned(view.heard)
+    }
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: sizes.margin
+        Layout.rightMargin: sizes.margin
+        visible: view.heard.by === "plain"
+        spacing: KanteStyle.unit(6)
+
+        QQC2.Label {
+            objectName: "plainAsk"
+            Layout.fillWidth: true
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            text: parent.visible
+                ? Back.plainAsk((JSON.parse(view.app.settings).navidrome || {}).url || "", view.german) : ""
+        }
+        KanteButton {
+            objectName: "signInAnyway"
+            text: Lang.t("Trotzdem anmelden", "Sign in anyway")
+            Accessible.description: Lang.t("klang merkt sich das für diesen Server.", "klang remembers this for this server.")
+            onClicked: view.signInAnyway()
+        }
     }
     KanteButton {
         objectName: "retryUnread"

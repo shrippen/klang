@@ -54,8 +54,8 @@ struct Gathered {
     by: HeardBy,
     /// The oldest play the server has.
     oldest: Option<i64>,
-    /// Plays left out because their songs did not come.
-    unread: usize,
+    /// When the plays were that are left out because their songs did not come.
+    lacking: Vec<i64>,
 }
 
 impl Gathered {
@@ -65,7 +65,7 @@ impl Gathered {
             log,
             by,
             oldest: None,
-            unread: 0,
+            lacking: Vec::new(),
         }
     }
 }
@@ -95,13 +95,16 @@ impl Library {
         let back = lookback::resolve(tally, named, |id| self.album(id));
         let back = back.map_err(|why| why.to_string())?;
 
-        // Else every program's plays would be held against klang's alone.
+        // Else every program's plays would be held against klang's alone, or against a
+        // span some songs are missing of.
         let lately = heard.oldest.is_some_and(|oldest| oldest > before);
+        let short = heard.lacking.iter().any(|at| (before..from).contains(at));
+        let unread = heard.lacking.iter().filter(|at| (from..to).contains(*at));
 
         Ok(LookBack {
             by: heard.by,
-            unread: heard.unread,
-            before: back.before.filter(|_| !lately),
+            unread: unread.count(),
+            before: back.before.filter(|_| !lately && !short),
             ..back
         })
     }
@@ -138,7 +141,7 @@ impl Library {
             .into_iter()
             .filter(|day| !day.albums.is_empty())
             .collect();
-        let may_grow = heard.unread > 0 || may_change(heard.by);
+        let may_grow = !heard.lacking.is_empty() || may_change(heard.by);
 
         Ok((days, may_grow))
     }
@@ -174,7 +177,7 @@ impl Library {
                     log,
                     by: HeardBy::Navidrome,
                     oldest: Some(oldest),
-                    unread: 0,
+                    lacking: Vec::new(),
                 };
                 (heard, plays)
             }
@@ -228,7 +231,7 @@ impl Library {
         let missing = |play: &&&Scrobbled| {
             !songs.contains_key(&play.song_id) && !short.answered.contains(&play.song_id)
         };
-        heard.unread = new.iter().filter(missing).count();
+        heard.lacking = new.iter().filter(missing).map(|play| play.at).collect();
         heard.log = lookback::merged(heard.log, &new, &songs);
         heard
     }

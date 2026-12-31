@@ -404,6 +404,22 @@ Item {
             compare(set[0].args, ["navidrome.plain-login", JSON.stringify("")])
         }
 
+        // The yes for the plays has its own row, and is taken back by itself.
+        function test_the_yes_for_the_plays_is_taken_back() {
+            var none = make({ navidrome: { url: "http://a.lan" } })
+            verify(!find(none.page, "plainLoginPlays").visible)
+
+            var t = make({ navidrome: { url: "http://a.lan", "plain-login-plays": "http://a.lan" } })
+            verify(!find(t.page, "plainLogin").visible)
+            var row = find(t.page, "plainLoginPlays")
+            verify(row.visible)
+            verify(row.hint.indexOf("http://a.lan") >= 0, row.hint)
+            find(t.page, "plainLoginPlaysOff").clicked()
+            var set = t.app.calls.filter(function (call) { return call.kind === "setSetting" })
+            compare(set.length, 1)
+            compare(set[0].args, ["navidrome.plain-login-plays", JSON.stringify("")])
+        }
+
         // Navidrome away, the player open: the choice applies at once.
         function test_an_open_player_without_navidrome_takes_a_device_at_once() {
             var t = make({ output: { device: null } })

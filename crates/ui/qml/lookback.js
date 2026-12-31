@@ -143,3 +143,10 @@ function sentence(heard, german) {
     var artist = heard.artists[0]
     return artist ? words + (german ? ", am meisten " : ", most of all ") + artist.name : words
 }
+
+/** The question before klang signs in over http to read what was heard. */
+function plainAsk(address, german) {
+    return german
+        ? "Dein Navidrome (" + address + ") ist nur über http erreichbar. Um zu lesen, was du gehört hast, meldet klang sich dort eigens an, auch von selbst, etwa beim Start, und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen. Das Ja gilt für Hörverlauf, Rückblick, Startseite, Modi und Playlists nach Regeln."
+        : "Your Navidrome (" + address + ") is reached over http only. To read what you heard, klang signs in there separately, also on its own, at its start for one, and sends your password unencrypted. Anyone listening in your network can read it. The yes covers the listening history, looking back, the start page, modes and playlists by rules."
+}

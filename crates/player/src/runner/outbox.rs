@@ -124,7 +124,7 @@ impl Mail {
 
         let (library, news) = (self.library.clone(), self.news.0.clone());
         let (turn, open) = (self.turn.clone(), self.open.clone());
-        let yes = settings.get().navidrome.plain_login;
+        let yes = settings.get().navidrome.plain_yes();
         pool.run(move || {
             let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
             if !open.load(Ordering::Acquire) {
