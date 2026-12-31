@@ -43,7 +43,15 @@ KanteToolButton {
     onClicked: popup.openAt(button)
     onVisibleChanged: visible || popup.close()
 
+    // A ground of its own: on the marked button the sign would be lost.
+    Rectangle {
+        anchors { fill: sign; margins: -KanteStyle.unit(1) }
+        visible: sign.visible
+        radius: width / 2
+        color: KanteStyle.dialogColor
+    }
     Kirigami.Icon {
+        id: sign
         objectName: "headSign"
         visible: button.sign !== ""
         source: button.sign
