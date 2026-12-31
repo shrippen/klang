@@ -7,8 +7,10 @@ import "running.js" as Running
 // drawing is made in pieces of a few seconds and only moved from frame to frame; a piece is
 // built anew as another one's turn comes, or as the lane's shape changes.
 //
-//   ┊   ▁▃█▅▂▁   ┊ ▂▅█▇▃▁   ┊   stacked from the middle out: low, mid around it, high outside
-//   ┊▔▔▔▜▇▆▅▄▔▔▔▔┊▔▔▔▔▔▔▔▔▔▔┊
+// The bar lines run the whole height of the drawing, above and below the waves.
+//
+//   ┊    │▁▃█▅▂▁   │▂▅█▇▃▁   │    stacked from the middle out: low, mid around it,
+//   ┊    │▔▜▇▆▅▄▔▔▔│▔▔▔▔▔▔▔▔▔│    high outside
 //   bar line
 Item {
     id: lane
@@ -23,9 +25,16 @@ Item {
     property real now: 0
     property real pixels: 10
     property real head: 0
-    /** What stands under the drawing, "" for nothing; its room is always kept. */
+    /** Where the name stands: over the drawing, or under it. */
+    enum Edge { Above, Below }
+    /** Which song this is, "" for none, in `nameRoom` pixels at `nameEdge`. */
     property string name: ""
-    readonly property real nameRoom: KanteStyle.unit(14)
+    property real nameRoom: 0
+    property int nameEdge: RunningLane.Edge.Above
+
+    // Of half the height in thousandths: the loudest wave, the rest is for the bar lines.
+    readonly property real reach: 720
+    readonly property real barOpacity: 0.65
 
     readonly property bool drawable: shape !== null && wave !== null
     // The seconds of the song in view, and the pieces they lie in.
@@ -54,7 +63,7 @@ Item {
         visible: lane.name !== ""
         text: lane.name
         color: KanteStyle.textColor
-        anchors.bottom: parent.bottom
+        y: lane.nameEdge === RunningLane.Edge.Above ? 0 : lane.height - height
         width: parent.width
         // Right of the head, which stands at a third.
         horizontalAlignment: Text.AlignRight
@@ -63,6 +72,8 @@ Item {
 
     Item {
         id: drawing
+        objectName: "drawing"
+        y: lane.nameEdge === RunningLane.Edge.Above ? lane.nameRoom : 0
         width: parent.width
         height: parent.height - lane.nameRoom
         clip: true
@@ -132,7 +143,7 @@ Item {
                                 sum += values[b][i]
                             }
                             // Silence still shows as a line.
-                            var y = Math.max(10, Math.min(1, sum / lane.stack) * 960)
+                            var y = Math.max(10, Math.min(1, sum / lane.stack) * lane.reach)
                             top.push(Qt.point(x, -y))
                             bottom.push(Qt.point(x, y))
                         }
@@ -151,7 +162,7 @@ Item {
                     width: KanteStyle.borderWidth
                     height: strip.height
                     color: KanteStyle.textColor
-                    opacity: 0.45
+                    opacity: lane.barOpacity
                 }
             }
         }

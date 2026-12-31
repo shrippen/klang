@@ -1,4 +1,5 @@
 import QtQuick
+import org.kde.kirigami as Kirigami
 import Kante
 import "running.js" as Running
 import "lang.js" as Lang
@@ -9,8 +10,11 @@ import "lang.js" as Lang
 //              jetzt
 //    ▁▃█▅▂▁▃█▅▂▁│▃█▅▂▁▃█▅▂▁▃█     the song
 //    |    |    |│   |    |
-//               │      ▂▃█▅▂▁▃█    the next one, from the mix on
+//    |    |    |│▂▃█▅▂▁▃█    the next one, from the mix on
 //    −4 s      0 s     +4 s    +8 s
+//
+// Alone a song has the whole height; the next one coming into sight, it glides into the
+// upper half. Without a song, as on a station, only a flat line stands there.
 //
 // The wheel (or + and −) changes how much is seen, dragging moves the song and jumps on
 // release, the arrow keys jump a bar. The position glides between the player's reports.
@@ -37,10 +41,15 @@ LiveDisplay {
     // What there is to show: the songs on the axis and the axis at the song's second.
     readonly property var scene: posed
         ? { lanes: [{ id: "posed", title: "", points: [[0, 0]], begins: 0, ends: 24 }], lead: null, now: 8 }
-        : status.song
+        : status.song && !status.onAir
             ? Running.scene(status, back, ahead)
             : { lanes: [], lead: null, now: 0 }
     readonly property var lead: scene.lead
+    /** No song to run: no head, no axis, nothing to take hold of. */
+    readonly property bool bare: !posed && lead === null
+    /** Milliseconds a lane takes to give or take room; 0 is at once. */
+    readonly property int glide: !KanteStyle.motion ? 0
+        : KanteStyle.active ? KanteStyle.duration : Kirigami.Units.longDuration
     readonly property real tempo: (status.tempo || 100) / 100
 
     // The axis shown: it glides after `target`, which is where the player last said.
@@ -65,7 +74,7 @@ LiveDisplay {
     readonly property bool playable: lead !== null && !!app
 
     implicitHeight: KanteStyle.unit(128)
-    activeFocusOnTab: true
+    activeFocusOnTab: !bare
     Accessible.role: Accessible.Slider
     Accessible.name: names.running
     Accessible.description: description()
@@ -211,6 +220,8 @@ LiveDisplay {
         width: parent.width
         height: parent.height - legend.height - display.foot
         readonly property real row: height / 2
+        // A lane glides in from where there is none yet.
+        clip: true
 
         Repeater {
             model: rows
@@ -222,13 +233,29 @@ LiveDisplay {
                 readonly property string songOf: mine ? mine.id : ""
 
                 objectName: place === 0 ? "upperLane" : "lowerLane"
-                width: plot.width
-                height: plot.row - KanteStyle.unit(2)
-                y: place * plot.row
-                Behavior on y {
-                    enabled: KanteStyle.motion
-                    NumberAnimation { duration: KanteStyle.duration; easing.type: Easing.InOutQuad }
+                // 0 alone, 1 in its half; and 0 above, 1 below. Both glide as the other
+                // song comes and goes: the drawing is only scaled, not built anew.
+                property real split: rows.count > 1 ? 1 : 0
+                property real low: place > 0 ? 1 : 0
+                property bool placed: false
+                Component.onCompleted: placed = true
+                Behavior on split {
+                    NumberAnimation { duration: display.glide; easing.type: Easing.InOutQuad }
                 }
+                Behavior on low {
+                    NumberAnimation { duration: display.glide; easing.type: Easing.InOutQuad }
+                }
+                // The lower one comes up from nothing over the one giving way.
+                opacity: placed || place === 0 ? 1 : 0
+                Behavior on opacity {
+                    NumberAnimation { duration: display.glide }
+                }
+                width: plot.width
+                y: low * plot.row
+                height: plot.height - split * (plot.height - plot.row)
+                // The names on the outside, so the bar lines of both songs meet.
+                nameRoom: split * KanteStyle.unit(14)
+                nameEdge: place > 0 ? RunningLane.Edge.Below : RunningLane.Edge.Above
                 shape: mine
                 wave: display.posed ? display.made.wave : (songs.waves[songOf] || null)
                 bars: display.posed ? display.made.bars : (songs.bars[songOf] || [])
@@ -251,7 +278,7 @@ LiveDisplay {
         Rectangle {
             objectName: "flat"
             visible: !display.posed && (!display.lead || !songs.waves[display.leadId])
-            y: plot.row / 2
+            y: plot.height / 2
             width: parent.width
             height: KanteStyle.borderWidth
             color: KanteStyle.mutedTextColor
@@ -260,6 +287,7 @@ LiveDisplay {
 
         Rectangle {
             objectName: "head"
+            visible: !display.bare
             x: Math.round(display.head)
             width: KanteStyle.lineWidth
             height: parent.height
@@ -292,6 +320,7 @@ LiveDisplay {
             id: area
             objectName: "scrub"
             anchors.fill: parent
+            enabled: !display.bare
             preventStealing: true
             property real pressedAt: 0
             property bool moving: false
@@ -327,6 +356,9 @@ LiveDisplay {
     // The time axis: seconds from the head.
     Repeater {
         model: {
+            if (display.bare) {
+                return []
+            }
             var step = Running.markStep(display.span)
             var out = []
             for (var s = -Math.floor(display.back / step) * step; s <= display.ahead; s += step) {
@@ -345,6 +377,7 @@ LiveDisplay {
 
     Row {
         id: legend
+        visible: !display.bare
         anchors.bottom: parent.bottom
         spacing: KanteStyle.unit(10)
         Repeater {

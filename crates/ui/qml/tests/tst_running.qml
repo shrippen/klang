@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Kante
 import "../running.js" as Running
 
 // The running waveform against the fake app: where the song stands under the head, the second
@@ -268,6 +269,62 @@ Item {
             app.grid = grid("a", [0, 2])
             app.end("grid", "ok")
             tryVerify(function () { return shown.leadBars.length === 2 })
+        }
+
+        // Alone it has the whole height; with the next one each has half, and their bar lines
+        // meet in one line.
+        function test_alone_a_lane_is_full_and_shares_as_the_next_comes() {
+            var app = fake(status("a", 100, { next: { song: song("b"), mix: mix("a", "b") } }))
+            var shown = open(app)
+            answer(app, "a", 200, every2s(200))
+            var plot = lane(shown, "plot")
+            var upper = lane(shown, "upperLane")
+            compare(upper.height, plot.height)
+
+            app.status = status("a", 185, { next: { song: song("b"), mix: mix("a", "b") } })
+            answer(app, "b", 200, every2s(200))
+            var lower = lane(shown, "lowerLane")
+            tryCompare(upper, "height", plot.height / 2)
+            tryCompare(lower, "y", plot.height / 2)
+
+            var above = findChild(upper, "drawing")
+            var below = findChild(lower, "drawing")
+            compare(above.mapToItem(plot, 0, above.height).y, below.mapToItem(plot, 0, 0).y)
+            compare(findChild(upper, "barLine").height, above.height)
+
+            app.status = status("a", 100, { next: { song: song("b"), mix: mix("a", "b") } })
+            tryCompare(upper, "height", plot.height)
+        }
+
+        function test_without_motion_the_lanes_move_at_once() {
+            KanteStyle.motion = false
+            var app = fake(status("a", 100, { next: { song: song("b"), mix: mix("a", "b") } }))
+            var shown = open(app)
+            answer(app, "a", 200, [])
+            var upper = lane(shown, "upperLane")
+
+            app.status = status("a", 185, { next: { song: song("b"), mix: mix("a", "b") } })
+
+            var high = upper.height
+            KanteStyle.motion = true
+            compare(high, lane(shown, "plot").height / 2)
+        }
+
+        // A station has no song to run: as with the waveform only a flat line is left.
+        function test_on_a_station_the_display_is_not_there() {
+            var app = fake(status("a", 50))
+            var shown = open(app)
+            answer(app, "a", 200, every2s(200))
+            var asked = app.calls.length
+
+            app.status = JSON.stringify({ song: null, onAir: { id: "r", name: "Station" }, position: 0, paused: false })
+
+            compare(findChild(shown, "upperLane"), null)
+            verify(findChild(shown, "flat").visible)
+            verify(!findChild(shown, "head").visible)
+            verify(!findChild(shown, "scrub").enabled)
+            verify(!shown.activeFocusOnTab)
+            compare(app.calls.length, asked)
         }
 
         function test_a_still_picture_asks_for_nothing() {
