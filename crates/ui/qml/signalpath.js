@@ -131,6 +131,14 @@ function resampledChange(path, status) {
     return Lang.t("Abtastrate umgerechnet: ", "Sample rate converted: ") + Sound.khz(path.file.rate) + to
 }
 
+// At 100 %, or without the control, it is a transition that changes a song's tempo.
+function tempoChange(percent) {
+    if (percent && percent !== 100) {
+        return "Tempo " + percent + " %"
+    }
+    return Lang.t("Tempo angeglichen", "Tempo matched")
+}
+
 // The words of each change, from {path, dsp, status}.
 var WORDS = {
     transcoded: function () { return Lang.t("Der Server schickt eine umgewandelte Datei", "The server sends a converted file") },
@@ -141,7 +149,7 @@ var WORDS = {
     resampled: function (of) { return resampledChange(of.path, of.status) },
     interpolated: function () { return Lang.t("Zwischen den Abtastwerten gelesen (nach Übergang oder Gerätewechsel)",
                              "Read between samples (after a transition or a change of device)") },
-    tempo: function (of) { return "Tempo " + (of.status.tempo ? of.status.tempo + " %" : "") },
+    tempo: function (of) { return tempoChange(of.status.tempo) },
     mixing: function () { return Lang.t("Übergang oder weiterer Klang läuft mit", "A transition or another sound plays along") },
     replaygain: function (of) { return "ReplayGain " + Sound.db(of.path.levelDb) },
     fading: function () { return Lang.t("Pegel nicht voll: Blende", "Level not full: fading") },

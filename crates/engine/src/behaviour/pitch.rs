@@ -7,14 +7,25 @@
 
 use klang_dsp::{DeckCurves, Plan};
 
+use std::time::Duration;
+
+use klang_dsp::Layout;
+
 use super::*;
-use crate::mix::BLOCK;
+use crate::Command;
+use crate::deck::{Decoding, Opener};
+use crate::mix::{BLOCK, Mixer};
 use crate::testwav::{clicks, tone_at};
 
 /// Seconds between a plan's curve samples, as the planner's.
 const STEP_S: f64 = 0.05;
-/// How far two songs' beats may lie apart.
+/// How far two songs' beats may lie apart, both bent.
 const APART_S: f64 = 0.01;
+/// How far one song may be off its beat: the promised 5 ms times the tempo, and a
+/// millisecond of reading the click.
+const OFF_S: f64 = 0.005 * 1.06 + 0.001;
+/// Seconds the chain's lookahead delays all that is heard.
+const CHAIN_S: f64 = 0.005;
 /// Seconds between two click beats as heard.
 const BEAT_S: f64 = 0.5;
 /// How far a pitch may be off.
@@ -159,7 +170,10 @@ fn beats_meet(entry: f64, a: impl Fn(f64) -> f64, b: impl Fn(f64) -> f64) {
         let a = click_at(&out, 0, RATE, at).expect("a beat of A");
         let b = click_at(&out, 1, RATE, at).unwrap_or_else(|| panic!("no beat of B at {t}"));
         assert!((a - b).abs() < APART_S, "{t}: A at {a}, B at {b}");
-        assert!((b - at).abs() < APART_S, "{t}: B at {b}, not {at}");
+        for (song, heard) in [("A", a), ("B", b)] {
+            let off = heard - at - CHAIN_S;
+            assert!(off.abs() < OFF_S, "{t}: {song} is {off} s off");
+        }
     }
 }
 
@@ -409,6 +423,116 @@ fn a_bent_song_waits_for_its_bytes_and_plays_on() {
     assert!(off_cents(&out, A_HZ, 1.0, 1.8).abs() < CENTS);
     let moved = engine.status().position_s - stood;
     assert!((1.9..2.2).contains(&moved), "moved on by {moved}");
+}
+
+/// The same from decks the pool fills, at the speed of time: after the rate changed the
+/// song is heard at once and on its beat.
+#[test]
+fn another_rate_in_a_live_transition_keeps_the_beats_together() {
+    const FIRST: u32 = 44_100;
+    /// Blocks rendered at once after the change, as the render thread fills its ring.
+    const AT_ONCE: usize = 11;
+    let dir = tempfile::tempdir().unwrap();
+    let speed = |_| 1.05;
+    let (a, b, heard) = beats(dir.path(), 0.0, &speed, &|_| 1.0);
+    let (events, _told) = crossbeam_channel::unbounded::<Event>();
+    let opener = Opener {
+        rate: FIRST,
+        decoding: Decoding::Pool,
+    };
+    let config = Config {
+        volume: 1.0,
+        ..Config::default()
+    };
+    let mut mixer = Mixer::new(opener, Layout::Stereo, &config, events);
+    let plan = plan((START_S, 0.0, 6.0), speed, |_| 1.0);
+    let ramp = |side| Ramp {
+        plan: plan.clone(),
+        side,
+        clock: "b".into(),
+    };
+    let first = Source {
+        ramps: vec![ramp(Side::Outgoing)],
+        ..Source::new("a", track(&a, "a"))
+    };
+    let second = Source {
+        begin: Begin::At {
+            source: "a".into(),
+            at_s: START_S,
+        },
+        ramps: vec![ramp(Side::Incoming)],
+        ..Source::new("b", track(&b, "b"))
+    };
+    let _ = mixer.handle(Command::Set(Scene {
+        sources: vec![first, second],
+        glide_s: 0.0,
+    }));
+
+    let wait = |rate: u32| Duration::from_secs_f64(BLOCK as f64 / f64::from(rate));
+    // The decks have decoded ahead before the first block.
+    std::thread::sleep(Duration::from_millis(300));
+    let change = (4.0 * f64::from(FIRST)) as usize / BLOCK;
+    for _ in 0..change {
+        let _ = mixer.render(|_| ());
+        std::thread::sleep(wait(FIRST));
+    }
+    let moved = (change * BLOCK) as f64 / f64::from(FIRST);
+    mixer.move_to(RATE, Layout::Stereo);
+    let mut after = Vec::new();
+    for block in 0..(4 * RATE as usize) / BLOCK {
+        after.extend_from_slice(mixer.render(|_| ()));
+        if block >= AT_ONCE {
+            std::thread::sleep(wait(RATE));
+        }
+    }
+
+    for t in heard.into_iter().filter(|t| START_S + t > moved + 0.3) {
+        let at = START_S + t - moved;
+        let a = click_at(&after, 0, RATE, at).expect("a beat of A");
+        let b = click_at(&after, 1, RATE, at).expect("a beat of B");
+        assert!((a - b).abs() < OFF_S, "{t}: A at {a}, B at {b}");
+    }
+}
+
+/// Going back to its own tempo, the position goes on without a jump: the join's shift is
+/// not told at once.
+#[test]
+fn leaving_the_stretcher_moves_the_position_evenly() {
+    const MOST: f64 = 0.01;
+    let dir = tempfile::tempdir().unwrap();
+    let block_s = BLOCK as f64 / f64::from(RATE);
+    let mut worst: f64 = 0.0;
+    for hz in [230.0, 330.0, A_HZ, 550.0, B_HZ] {
+        let a = tone_at(dir.path(), "a", 8, hz);
+        let mut plan = plan(
+            (1.0, 0.0, 4.0),
+            |_| 1.0,
+            |t| if t < 2.0 { 1.05 } else { 1.0 },
+        );
+        plan.outgoing.volume.fill(0.0);
+        let ramp = Ramp {
+            plan,
+            side: Side::Incoming,
+            clock: "a".into(),
+        };
+        let source = Source {
+            ramps: vec![ramp],
+            ..Source::new("a", track(&a, "a"))
+        };
+        let engine = engine();
+        sing(&engine, vec![source], 0.0);
+        let (mut last, mut ran) = (0.0, None);
+        block_by_block(&engine, 3.5, |engine, t| {
+            let position = engine.status().position_s;
+            let speed = (position - last) / block_s;
+            // The plan's own step, 1.05 to 1, is one of its curve samples.
+            if let Some(before) = ran.filter(|_| !(1.9..2.1).contains(&t) && t > 0.05) {
+                worst = worst.max(f64::abs(speed - before));
+            }
+            (last, ran) = (position, Some(speed));
+        });
+        assert!(worst < MOST, "{hz} Hz: the tempo jumps by {worst}");
+    }
 }
 
 /// Numbers that look random and are the same on every run.

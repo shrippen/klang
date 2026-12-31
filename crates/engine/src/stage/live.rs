@@ -24,6 +24,9 @@ const UNHEARD: f32 = 1e-5;
 const AUDIBLE: f32 = 1e-3;
 /// A loop opens its next round this long before the end, so the seam has frames ready.
 const LOOP_AHEAD_S: f64 = 1.0;
+/// Seconds a second the position gives up of what a stretcher's joins left it off the
+/// deck's: too little to be a tempo.
+const SKEW_PER_S: f64 = 0.001;
 /// Seconds the level it sounds at takes to fall to 1/e after the signal drops.
 const RELEASE_S: f32 = 0.3;
 
@@ -87,6 +90,8 @@ pub(super) struct Live {
     spot: Spot,
     /// The stretcher it is played through while a plan bends it.
     bent: Option<Bent>,
+    /// Seconds the position told lies from the deck's after a stretcher let go.
+    skew_s: f64,
 }
 
 impl Live {
@@ -119,6 +124,7 @@ impl Live {
             strip,
             spot,
             bent: None,
+            skew_s: 0.0,
         }
     }
 
@@ -157,17 +163,13 @@ impl Live {
         self.next = None;
         self.fresh = None;
         self.bent = None;
+        self.skew_s = 0.0;
     }
 
     /// Plays on at the rate of `opener` after the rate `was`; `clock` is the frame it is
     /// now, at the new one.
     pub(super) fn move_to(&mut self, opener: Opener, was: u32, clock: u64, spot: Spot) {
         let rate = opener.rate;
-        // What the stretcher holds is of the old rate: read anew from the frame heard. A
-        // stream has one reader and loses it.
-        if self.bent.take().is_some() && self.source.track.stream.is_none() {
-            self.reopen(opener, self.at_s);
-        }
         for deck in self.deck.iter_mut().chain(&mut self.next) {
             deck.play_at(rate);
         }
@@ -251,7 +253,7 @@ impl Live {
     /// Seconds into the track of the frame heard next.
     pub(super) fn position(&self) -> f64 {
         match &self.deck {
-            Some(deck) if !self.catching_up && self.bent.is_none() => deck.position(),
+            Some(deck) if !self.catching_up && self.bent.is_none() => deck.position() + self.skew_s,
             _ => self.at_s,
         }
     }
@@ -378,6 +380,7 @@ impl Live {
             (None, true) => {
                 self.deck = Some(deck_at(&self.source, opener, self.at_s));
                 self.catching_up = true;
+                self.skew_s = 0.0;
             }
             _ => {}
         }
@@ -388,11 +391,16 @@ impl Live {
         self.bent.map(|bent| bent.slot)
     }
 
+    /// What its plans ask of a stretcher that is `ahead` frames late.
+    pub(super) fn want(&self, clock: u64, rate: u32, ahead: usize) -> Option<Want> {
+        want(&self.source.ramps, &self.runs, clock, rate, ahead)
+    }
+
     /// Takes the stretcher `slot` if a plan asks for one from `clock` on and its deck can
     /// fill it. Without one the deck alone is read at the plan's speed, pitch and all.
     pub(super) fn bend(&mut self, slot: usize, bend: &mut Bend, clock: u64, rate: u32) {
         let once = self.source.ending == Ending::Once;
-        let want = want(&self.source.ramps, &self.runs, clock, rate, bend.ahead());
+        let want = self.want(clock, rate, bend.ahead());
         let Some(want) = want.filter(|_| once && self.bent.is_none() && !self.catching_up) else {
             return;
         };
@@ -406,7 +414,8 @@ impl Live {
             true => bend.start(want),
             false => bend.join(),
         }
-        self.at_s = deck.position();
+        self.at_s = self.position();
+        self.skew_s = 0.0;
         self.bent = Some(Bent { slot, over: false });
     }
 
@@ -437,6 +446,8 @@ impl Live {
             Some(bend) => self.read_bent(bend, opener, clock, speed, scratch),
             None => self.read(opener, speed, scratch),
         };
+        let settled = SKEW_PER_S * read as f64 / f64::from(rate);
+        self.skew_s -= self.skew_s.clamp(-settled, settled);
         self.dry = read < frames;
         if let Some(stream) = self.source.track.stream.as_ref().filter(|_| read > 0) {
             stream.heard();
@@ -484,6 +495,7 @@ impl Live {
             }
             bend::End::Released => {
                 self.bent = None;
+                self.skew_s = self.at_s - deck.position();
                 let rest = &mut scratch[played.frames * 2..];
                 played.frames + self.read(opener, speed, rest)
             }

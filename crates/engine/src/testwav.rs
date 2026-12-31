@@ -95,6 +95,19 @@ pub(crate) fn clicks(dir: &Path, name: &str, seconds: u32, side: usize, at: &[f6
     path
 }
 
+/// Writes a tone at `hz` over one side of a file of [`clicks`].
+pub(crate) fn tone_into(path: &Path, side: usize, hz: f32) {
+    let mut bytes = std::fs::read(path).unwrap();
+    let frames = bytes[HEADER_BYTES..].as_chunks_mut::<4>().0;
+    for (frame, pair) in frames.iter_mut().enumerate() {
+        let t = frame as f64 / f64::from(RATE);
+        let turn = (t * f64::from(hz)).fract() as f32 * std::f32::consts::TAU;
+        let sample = ((turn.sin() * TONE_LEVEL * f32::from(i16::MAX)) as i16).to_le_bytes();
+        pair[side * 2..][..2].copy_from_slice(&sample);
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
 /// The amplitude of `hz` in the left channel of `samples` (interleaved, `channels`) from
 /// frame `from` for `frames` frames: Goertzel, about 0.25 for a full tone of this file.
 pub(crate) fn heard(samples: &[f32], channels: usize, hz: f32, from: usize, frames: usize) -> f32 {

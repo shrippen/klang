@@ -75,12 +75,17 @@ impl Stage {
     pub(crate) fn move_to(&mut self, rate: u32) {
         let was = self.opener.rate;
         self.opener.rate = rate;
-        self.bends = bend::pool(rate);
+        let old = std::mem::replace(&mut self.bends, bend::pool(rate));
         self.spatial = Spatial::new(rate, self.spatial.wanted());
         self.clock = rescaled(self.clock, was, rate);
         for live in &mut self.lives {
             let spot = self.spatial.spot(rate, live.source.place);
             live.move_to(self.opener, was, self.clock, spot);
+            let Some(slot) = live.slot() else {
+                continue;
+            };
+            let want = live.want(self.clock, rate, self.bends[slot].ahead());
+            self.bends[slot].take_over(&old[slot], was, rate, want);
         }
     }
 

@@ -504,7 +504,7 @@ impl Drop for Deck {
 }
 
 /// Catmull-Rom between the second and third tap; `t = 0` is the second tap exactly.
-fn cubic(taps: &[[f32; 2]; TAPS], t: f32) -> [f32; 2] {
+pub(crate) fn cubic(taps: &[[f32; 2]; TAPS], t: f32) -> [f32; 2] {
     let mut out = [0.0; 2];
     for (channel, value) in out.iter_mut().enumerate() {
         let [p0, p1, p2, p3] = [

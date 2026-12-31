@@ -10,7 +10,7 @@
 //! ```
 //! All stretchers are made with the stage: nothing here allocates while rendering.
 
-use crate::deck::Deck;
+use crate::deck::{Deck, cubic};
 use crate::mix::BLOCK;
 use crate::scene::{Ramp, Side};
 use crate::tempo::{NORMAL, Tempo};
@@ -82,9 +82,8 @@ pub(super) struct Bend {
     joining: bool,
     /// The stretcher is empty; the chunk is the last.
     released: bool,
-    /// Song frames taken from the deck and heard, since it began.
-    fed: u64,
-    heard: f64,
+    /// Silent frames pushed past the song's end.
+    flushed: usize,
 }
 
 /// The stage's stretchers for `rate`.
@@ -104,8 +103,7 @@ impl Bend {
             held: 0,
             joining: false,
             released: false,
-            fed: 0,
-            heard: 0.0,
+            flushed: 0,
         }
     }
 
@@ -133,13 +131,35 @@ impl Bend {
         self.joining = true;
     }
 
+    /// Goes on where `old` stands after the output's rate changed from `was` to `rate`:
+    /// what was not heard yet, converted, starts anew. The deck plays on behind it, full:
+    /// no gap, and the pitch stays.
+    pub(super) fn take_over(&mut self, old: &Bend, was: u32, rate: u32, want: Option<Want>) {
+        let waiting = &old.chunk[old.given * 2..old.held * 2];
+        // Drained, the chunk is all there is; else the queue still holds what it was
+        // made of.
+        let unheard = match old.released {
+            true => waiting,
+            false => old.tempo.unheard(waiting.len() / 2),
+        };
+        let carried = converted(unheard, was, rate);
+
+        self.reset();
+        self.flushed = (old.flushed as u64 * u64::from(rate) / u64::from(was)) as usize;
+        self.tempo
+            .set(want.map_or(NORMAL, |want| off_normal(want.tempo)));
+        self.tempo.clear();
+        for block in carried.chunks(BLOCK * 2) {
+            self.tempo.push(block);
+        }
+    }
+
     fn reset(&mut self) {
         self.given = 0;
         self.held = 0;
         self.joining = false;
         self.released = false;
-        self.fed = 0;
-        self.heard = 0.0;
+        self.flushed = 0;
     }
 
     /// Fills `out` from `deck`. `plan` says for a frame of `out` the speed heard there and
@@ -171,7 +191,7 @@ impl Bend {
             let mut count = (frames - done).min(self.held - self.given);
             let speed = plan(done + count / 2).0;
             if deck.finished() {
-                let left = (self.fed as f64 - self.heard) / speed;
+                let left = self.left(speed) / speed;
                 count = count.min(left.ceil().max(0.0) as usize);
                 if count == 0 {
                     played.end = End::Over;
@@ -181,11 +201,17 @@ impl Bend {
             let from = self.given * 2;
             out[done * 2..(done + count) * 2].copy_from_slice(&self.chunk[from..from + count * 2]);
             self.given += count;
-            self.heard += count as f64 * speed;
             played.moved += count as f64 * speed;
             played.frames += count;
         }
         played
+    }
+
+    /// Song frames still to be heard of a deck that is through: what waits in the chunk,
+    /// played at `speed`, and in the stretcher, wherever its joins put it.
+    fn left(&self, speed: f64) -> f64 {
+        let waiting = (self.held - self.given) as f64 * speed;
+        (waiting + self.tempo.held() as f64 - self.flushed as f64).max(0.0)
     }
 
     /// The next chunk; false while the deck has nothing to give: the song stands.
@@ -208,10 +234,10 @@ impl Bend {
             if read == 0 && !deck.finished() {
                 return false;
             }
-            self.fed += read as u64;
             // Past its end silence pushes the last of it out of the stretcher.
             let pushed = match read {
                 0 => {
+                    self.flushed += BLOCK;
                     self.song.fill(0.0);
                     BLOCK
                 }
@@ -229,12 +255,35 @@ impl Bend {
     fn drain(&mut self, deck: &mut Deck, left: usize, chunk: usize) -> bool {
         self.tempo.drain(&mut self.chunk);
         let read = deck.read(NORMAL, &mut self.chunk[left * 2..chunk * 2]);
-        self.fed += read as u64;
         self.released = true;
         self.given = 0;
         self.held = left + read;
         true
     }
+}
+
+/// Interleaved stereo at `was` Hz, at `rate`.
+fn converted(song: &[f32], was: u32, rate: u32) -> Vec<f32> {
+    let frames = song.as_chunks::<2>().0;
+    let Some(last) = frames.len().checked_sub(1) else {
+        return Vec::new();
+    };
+    let step = f64::from(was) / f64::from(rate);
+    let count = (frames.len() as f64 / step) as usize;
+    let tap = |at: usize| frames[at.min(last)];
+    (0..count)
+        .flat_map(|index| {
+            let at = index as f64 * step;
+            let from = at as usize;
+            let taps = [
+                tap(from.saturating_sub(1)),
+                tap(from),
+                tap(from + 1),
+                tap(from + 2),
+            ];
+            cubic(&taps, at.fract() as f32)
+        })
+        .collect()
 }
 
 fn off_normal(tempo: f64) -> f64 {
@@ -248,7 +297,25 @@ fn off_normal(tempo: f64) -> f64 {
 mod tests {
     use super::*;
     use crate::counting::allocations;
-    use crate::testwav::{RATE, tone_at};
+    use crate::deck::{Decoding, Opener};
+    use crate::testwav::{RATE, clicks, tone_at, tone_into};
+
+    /// A deck of `path` with all of it decoded or a good second ahead.
+    fn deck(path: std::path::PathBuf) -> Deck {
+        let track = crate::Track {
+            id: "a".into(),
+            path,
+            gain_db: 0.0,
+            length_s: None,
+            growing: None,
+            stream: None,
+        };
+        let opener = Opener {
+            rate: RATE,
+            decoding: Decoding::Inline,
+        };
+        opener.open(track, 0.0)
+    }
 
     /// Starting, joining, playing and leaving make no allocation: all is made with the
     /// stretcher.
@@ -285,5 +352,47 @@ mod tests {
 
         assert_eq!(made, 0, "playing allocated {made} times");
         assert!(out.iter().any(|sample| *sample != 0.0), "nothing heard");
+    }
+
+    /// A song that ends while it is stretched is heard to its last frame: as far after a
+    /// click near its end as the song says, wherever the join put it.
+    #[test]
+    fn a_stretched_song_ends_where_its_file_ends() {
+        const TEMPO: f64 = 1.05;
+        /// The click lies this many seconds before the end.
+        const BEFORE_S: f64 = 1.0;
+        const MOST_S: f64 = 0.0015;
+        let dir = tempfile::tempdir().unwrap();
+        for hz in [230.0, 330.0, 440.0, 550.0, 610.0] {
+            let path = clicks(dir.path(), "a", 3, 1, &[3.0 - BEFORE_S]);
+            tone_into(&path, 0, hz);
+            let mut deck = deck(path);
+            let mut bend = Bend::new(RATE);
+            let want = Want { tempo: TEMPO };
+            bend.join();
+
+            let (mut heard, mut out) = (Vec::new(), vec![0.0; BLOCK * 2]);
+            loop {
+                let played = bend.play(&mut deck, &mut out, |_| (TEMPO, Some(want)));
+                heard.extend_from_slice(&out[..played.frames * 2]);
+                if matches!(played.end, End::Over) {
+                    break;
+                }
+                assert!(heard.len() < 10 * RATE as usize, "no end");
+            }
+
+            let frames = heard.len() / 2;
+            let right = heard
+                .iter()
+                .skip(1)
+                .step_by(2)
+                .map(|s| f64::from(*s).powi(2));
+            let (whole, weighed) = right
+                .enumerate()
+                .fold((0.0, 0.0), |(w, m), (at, e)| (w + e, m + at as f64 * e));
+            let after = (frames as f64 - weighed / whole) / f64::from(RATE);
+            let off = after - BEFORE_S / TEMPO;
+            assert!(off.abs() < MOST_S, "{hz} Hz: ends {off} s off");
+        }
     }
 }

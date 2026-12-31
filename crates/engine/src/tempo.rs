@@ -170,6 +170,13 @@ impl Tempo {
         self.waited = 0;
     }
 
+    /// The song frames not heard yet, `outputs` frames of what it gave out still among
+    /// them: for another stretcher to go on with.
+    pub(crate) fn unheard(&self, outputs: usize) -> &[f32] {
+        let back = self.held() + (outputs as f64 * self.ratio).round() as usize;
+        &self.queue[self.queue.len().saturating_sub(back * 2)..]
+    }
+
     /// Normal and empty: the music goes past it.
     pub(crate) fn idle(&self) -> bool {
         let normal = self.ratio == NORMAL && self.wanted == NORMAL;
