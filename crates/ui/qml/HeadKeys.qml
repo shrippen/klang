@@ -102,8 +102,9 @@ GridLayout {
         display: QQC2.AbstractButton.IconOnly
         icon.name: "camera-web"
         text: Lang.t("Vorn ist hier", "Front is here")
-        QQC2.ToolTip.text: Tracking.said(keys.head) + "\n" + Lang.t("Klick: Vorn ist, wohin du gerade schaust.",
-                                                                   "Click: the front is where you look now.")
+        // The camera's trouble is the system's own words: never read as markup.
+        QQC2.ToolTip.text: KanteStyle.tipText(Tracking.said(keys.head) + "\n" + Lang.t(
+            "Klick: Vorn ist, wohin du gerade schaust.", "Click: the front is where you look now."))
         QQC2.ToolTip.visible: hovered
         onClicked: keys.app.centreHead()
     }
