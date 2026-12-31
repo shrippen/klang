@@ -47,7 +47,7 @@ fn read(tape: &Tape, spot: TapeSpot) -> (Vec<String>, Vec<u8>) {
                 bytes.extend_from_slice(&head);
             }
             Step::Bytes(count) => bytes.extend_from_slice(&buf[..count]),
-            Step::Wait => return (kinds, bytes),
+            Step::Wait | Step::Over => return (kinds, bytes),
         }
     }
 }
@@ -176,6 +176,38 @@ fn live_begins_a_stock_before_the_end() {
     let (_, bytes) = read(&tape, TapeSpot::Live);
 
     assert_eq!(bytes.len() as u64, LIVE_STOCK);
+}
+
+/// A reader knows when nothing more will ever come.
+#[test]
+fn a_closed_tape_is_over_at_its_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut tape = taped(Some(dir.path()), small(), &[(1, 100)]);
+    let mut cursor = Cursor::new(TapeSpot::At(0.0));
+    let mut buf = [0; 1024];
+    tape.play(&mut cursor, &mut buf);
+    assert_eq!(tape.play(&mut cursor, &mut buf), Step::Bytes(100));
+    assert_eq!(tape.play(&mut cursor, &mut buf), Step::Wait);
+
+    tape.close();
+
+    assert_eq!(tape.play(&mut cursor, &mut buf), Step::Over);
+}
+
+#[test]
+fn a_reader_of_what_comes_next_skips_what_is_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut tape = taped(Some(dir.path()), small(), &[(1, 100)]);
+    let mut cursor = Cursor::new(TapeSpot::Next);
+    let mut buf = [0; 1024];
+    assert_eq!(tape.play(&mut cursor, &mut buf), Step::Wait);
+
+    tape.connect(WAV, secs(60.0));
+    tape.append(&[2; 50], secs(60.0));
+
+    let step = tape.play(&mut cursor, &mut buf);
+    assert!(matches!(step, Step::Connect { content_type, .. } if content_type == WAV));
+    assert_eq!(tape.play(&mut cursor, &mut buf), Step::Bytes(50));
 }
 
 fn fixture(name: &str) -> Vec<u8> {

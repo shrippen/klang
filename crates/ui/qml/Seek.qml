@@ -112,15 +112,17 @@ ColumnLayout {
         }
         // Where a title began, on the knob's way.
         Repeater {
-            model: seek.rewinds ? seek.air.marks || [] : []
+            // Their number: the marks wander with every status once the tape is full, and are
+            // not to be made anew for it.
+            model: seek.rewinds ? (seek.air.marks || []).length : 0
             Rectangle {
-                required property var modelData
                 required property int index
-                readonly property string title: modelData.title
+                readonly property var mark: (seek.air && seek.air.marks || [])[index] || ({ at: 0, title: "" })
+                readonly property string title: mark.title
                 readonly property real knob: slider.handle ? slider.handle.width : 0
 
                 objectName: "mark" + index
-                x: slider.leftPadding + knob / 2 + (slider.availableWidth - knob) * modelData.at / slider.to - width / 2
+                x: slider.leftPadding + knob / 2 + (slider.availableWidth - knob) * mark.at / slider.to - width / 2
                 anchors.verticalCenter: parent.verticalCenter
                 width: KanteStyle.unit(2)
                 height: KanteStyle.unit(12)

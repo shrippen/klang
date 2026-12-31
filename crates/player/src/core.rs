@@ -23,7 +23,7 @@ use klang_navidrome::{InternetRadio, Scrobble, Song};
 
 use crate::fetches::Fetches;
 use crate::mixer::{Made, Transition};
-use crate::tape::TapeSpot;
+use crate::tape::{Gone, TapeSpot};
 use crate::{Event, Part, Start};
 
 mod ambience;
@@ -273,7 +273,7 @@ pub(crate) enum Effect {
         spot: TapeSpot,
     },
     /// Receive nothing; the tape stays.
-    Hangup,
+    Hangup(Gone),
     /// Receive `radio` again, onto the same tape.
     Redial {
         take: u64,

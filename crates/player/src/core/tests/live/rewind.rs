@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::super::super::Taped;
 use super::super::super::live::PAUSE_MOST;
 use super::*;
-use crate::tape::TapeSpot;
+use crate::tape::{Gone, TapeSpot};
 
 /// Seconds the tape holds as most tests begin.
 const HELD: f64 = 60.0;
@@ -20,7 +20,7 @@ fn replayed(effects: &[Effect]) -> Option<TapeSpot> {
 fn hung_up(effects: &[Effect]) -> bool {
     effects
         .iter()
-        .any(|effect| matches!(effect, Effect::Hangup))
+        .any(|effect| matches!(effect, Effect::Hangup(Gone::ForNow)))
 }
 
 fn holds(run: &mut Run, take: u64, from: f64, to: f64) -> Vec<Effect> {
@@ -213,21 +213,104 @@ fn a_mode_ends_the_tape() {
     assert!(run.core.on_air(Heard::Sound).is_none());
 }
 
+fn closed(effects: &[Effect]) -> bool {
+    let closes = |effect: &Effect| matches!(effect, Effect::Hangup(Gone::ForGood));
+    effects.iter().any(closes)
+}
+
+fn gone(run: &mut Run, take: u64) -> Vec<Effect> {
+    let refusal = klang_live::Refusal::Gone(404);
+    let state = klang_live::State::GaveUp(refusal);
+    news(run, take, News::State(state))
+}
+
+const GONE: &str = "the station is gone (HTTP 404)";
+
+/// The reader tells the engine where the tape ends; the engine says when that is played.
 #[test]
-fn a_station_gone_plays_on_until_the_tape_is_through() {
+fn a_station_gone_fails_once_its_tape_has_played() {
+    for behind in [Some(50.0), None] {
+        let (mut run, take) = taped_station();
+        if let Some(second) = behind {
+            seek(&mut run, second);
+        }
+
+        let effects = gone(&mut run, take);
+
+        assert!(closed(&effects) && !untuned(&effects));
+        assert_eq!(on_air(&run).state, AirState::Playing);
+        assert!(!untuned(&wait(&mut run, PAUSE_MOST)));
+
+        let id = station_source(&run).unwrap();
+        let effects = run.engine(EngineEvent::Ended { id });
+        assert!(untuned(&effects));
+        assert_eq!(on_air(&run).state, AirState::Failed);
+        assert_eq!(on_air(&run).why, GONE);
+    }
+}
+
+/// What is left of a gone station's tape may be nothing a decoder opens on.
+#[test]
+fn a_gone_stations_tape_that_does_not_play_fails_with_its_reason() {
     let (mut run, take) = taped_station();
-    seek(&mut run, 50.0);
-    let gone = klang_live::State::GaveUp(klang_live::Refusal::Gone(404));
+    gone(&mut run, take);
 
-    let effects = news(&mut run, take, News::State(gone));
+    lose(&mut run, STREAM_LOST);
 
-    assert!(hung_up(&effects) && !untuned(&effects));
-    assert_eq!(on_air(&run).state, AirState::Playing);
-    heard_for(&mut run, 9.0);
-    assert!(!untuned(&wait(&mut run, Duration::ZERO)));
-    heard_for(&mut run, 10.0);
-    assert!(untuned(&wait(&mut run, Duration::ZERO)));
     assert_eq!(on_air(&run).state, AirState::Failed);
+    assert_eq!(on_air(&run).why, GONE);
+}
+
+/// The live button in a pause, also after the reception has ended.
+#[test]
+fn a_place_chosen_in_a_long_pause_holds() {
+    for (chosen, spot, behind) in [
+        (7_200.0, TapeSpot::Next, 0.0),
+        (3_000.0, TapeSpot::At(3_100.0), 4_200.0),
+    ] {
+        let (mut run, take) = taped_station();
+        run.step(Input::Paused);
+        wait(&mut run, Duration::ZERO);
+        wait(&mut run, PAUSE_MOST);
+        holds(&mut run, take, 100.0, 7_300.0);
+
+        let mut effects = seek(&mut run, chosen);
+        effects.extend(run.step(Input::Resumed));
+
+        let last = effects.iter().rev().find_map(|effect| match effect {
+            Effect::Replay { spot, .. } => Some(*spot),
+            _ => None,
+        });
+        assert_eq!(last, Some(spot));
+        assert!(effects.iter().any(|e| matches!(e, Effect::Redial { .. })));
+        assert_eq!(taped(&run).behind_s, behind);
+    }
+}
+
+#[test]
+fn a_tape_lost_in_a_pause_disconnects_it() {
+    let (mut run, take) = taped_station();
+    run.step(Input::Paused);
+
+    let effects = run.step(Input::Tape { take, held: None });
+
+    assert!(untuned(&effects));
+    assert_eq!(on_air(&run).state, AirState::Paused);
+    assert!(tuned(&run.step(Input::Resumed)).is_some());
+}
+
+/// Short pauses add up.
+#[test]
+fn what_short_pauses_miss_is_counted() {
+    let (mut run, take) = taped_station();
+
+    for pause in 1..=10 {
+        run.step(Input::Paused);
+        holds(&mut run, take, 0.0, HELD + 1.9 * f64::from(pause));
+        run.step(Input::Resumed);
+    }
+
+    assert!((taped(&run).behind_s - 19.0).abs() < 0.001);
 }
 
 #[test]

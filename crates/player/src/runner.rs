@@ -386,7 +386,7 @@ impl Runner {
             station @ (Effect::Tune { .. }
             | Effect::Untune
             | Effect::Replay { .. }
-            | Effect::Hangup
+            | Effect::Hangup(_)
             | Effect::Redial { .. }
             | Effect::Search { .. }) => self.station_effect(station),
             Effect::Resume => self.awake(),

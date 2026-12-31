@@ -543,3 +543,22 @@ fn a_stream_is_joined_in_the_middle() {
         assert!(failures(&engine).is_empty(), "{name}");
     }
 }
+
+/// A filler that reads from a store may be a connection ahead before the deck opens.
+#[test]
+fn a_stream_kept_in_order_begins_with_its_first_connection() {
+    let stream = Stream::new();
+    stream.keep_order();
+    stream.connect(MP3);
+    stream.push(&fixture("a.mp3"));
+    stream.connect(AAC);
+    stream.push(&fixture("b.aac"));
+    stream.ended();
+    let engine = playing(&stream);
+
+    let out = render(&engine, 6.0);
+
+    let first = onset(&out, A_HZ, 0).expect("the first connection");
+    let second = onset(&out, B_HZ, 0).expect("the second one");
+    assert!(first < second);
+}

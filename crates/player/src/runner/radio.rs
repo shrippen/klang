@@ -29,9 +29,9 @@ impl Runner {
                     tuner.replay(stream, spot);
                 }
             }
-            Effect::Hangup => {
+            Effect::Hangup(gone) => {
                 if let Some(tuner) = &mut self.tuner {
-                    tuner.hangup();
+                    tuner.hangup(gone);
                 }
             }
             Effect::Redial {

@@ -165,6 +165,10 @@ impl Core {
     }
 
     fn ended(&mut self, id: &str) {
+        // A station gone for good has played its tape.
+        if self.air_over(id) {
+            return;
+        }
         self.leave(id);
         self.part_ended(id);
         match self.song(id) {

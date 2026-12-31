@@ -108,6 +108,18 @@ Item {
             verify(x(found[0]) < x(found[1]))
         }
 
+        // Once the tape is full, every status moves every mark.
+        function test_marks_move_without_being_made_anew() {
+            var t = open(nowMaker, 900, status(0))
+            var second = find(t, "mark1")
+            var at = second.x
+
+            t.app.status = status(0, { marks: [{ at: 0, title: "Ada - One" }, { at: 300, title: "Ada - Two" }] })
+
+            tryVerify(function () { return find(t, "mark1").x < at })
+            compare(find(t, "mark1"), second)
+        }
+
         function test_without_a_tape_the_line_is_the_plain_live_one() {
             var t = open(nowMaker, 900, status(0, { held: 0, marks: [] }))
             verify(find(t, "liveLine").visible)

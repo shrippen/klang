@@ -428,6 +428,9 @@ impl Core {
     /// The engine could not play source `id`. A stream that lost its thread is connected
     /// anew, a few times.
     pub(super) fn air_failed(&mut self, id: &str, why: &str) {
+        if self.air_over(id) {
+            return;
+        }
         let held = self.heard.get(id).is_some_and(|heard| *heard >= HELD_S);
         let Some(air) = self.air.as_mut() else {
             return;

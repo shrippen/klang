@@ -14,12 +14,10 @@ use std::time::{Duration, Instant};
 use klang_engine::{Source, Stream, Track};
 
 use super::{AirState, Core, Effect, Piece};
-use crate::tape::TapeSpot;
+use crate::tape::{Gone, TapeSpot};
 
 /// Within this of the end counts as live.
 const LIVE_SNAP_S: f64 = 2.0;
-/// A station gone has no more to play this near the end of its tape.
-const THROUGH_S: f64 = 0.5;
 /// A pause this long ends the reception.
 pub(crate) const PAUSE_MOST: Duration = Duration::from_secs(2 * 60 * 60);
 
@@ -49,6 +47,8 @@ pub(super) struct Rewind {
     paused_since: Option<Instant>,
     /// The reception was ended by a long pause.
     hung: bool,
+    /// The place the person chose during the pause.
+    chosen: Option<TapeSpot>,
     /// Why the station gave up while the tape had more to play.
     gone: Option<String>,
     titles: VecDeque<(f64, String)>,
@@ -132,11 +132,22 @@ impl Core {
 
     /// The tape's ends, as reception `take` has them.
     pub(super) fn air_tape(&mut self, take: u64, held: Option<(f64, f64)>) {
+        let paused = self.paused;
         let Some(air) = self.air.as_mut() else {
             return;
         };
-        if air.link.as_ref().is_some_and(|(linked, _)| *linked == take) {
-            air.rewind.holds(held);
+        if air.link.as_ref().is_none_or(|(linked, _)| *linked != take) {
+            return;
+        }
+        // Lost in a pause: as without a tape, nothing is received while it lasts.
+        let lost = paused && held.is_none() && air.rewind.held.is_some();
+        air.rewind.holds(held);
+        if !lost {
+            return;
+        }
+        self.unplug();
+        if let Some(air) = self.air.as_mut() {
+            air.state = AirState::Paused;
         }
     }
 
@@ -173,6 +184,7 @@ impl Core {
             (true, true) => Some(to),
             (false, _) => Some(target),
         };
+        air.rewind.chosen = paused.then_some(spot);
         self.replay(spot);
     }
 
@@ -220,10 +232,11 @@ impl Core {
         true
     }
 
-    /// Play again: on from the place held, or from the oldest where that is gone.
+    /// Play again: on from the place held or chosen. From the oldest where that is gone, or
+    /// after a long pause with none chosen.
     pub(super) fn resume_tape(&mut self) {
         let heard = self.air_heard();
-        let Some((_, from, to)) = self.air_place() else {
+        let Some((_, from, _)) = self.air_place() else {
             return;
         };
         let Some(air) = self.air.as_mut() else {
@@ -231,6 +244,7 @@ impl Core {
         };
         air.rewind.paused_since = None;
         let hung = std::mem::take(&mut air.rewind.hung);
+        let chosen = air.rewind.chosen.take();
         let dropped = air.rewind.began.is_some_and(|began| began + heard < from);
 
         if hung && air.rewind.gone.is_none() {
@@ -245,50 +259,55 @@ impl Core {
                 origin: air.origin.clone(),
             });
         }
-        if hung || dropped {
-            air.rewind.began = Some(from);
-            return self.replay(TapeSpot::At(from));
-        }
-        let position = air.rewind.position(heard);
-        if position.is_some_and(|position| to - position < LIVE_SNAP_S) {
+        // Live was chosen, and the old tape's end is not: what comes now.
+        if hung && chosen == Some(TapeSpot::Live) {
             air.rewind.began = None;
+            return self.replay(TapeSpot::Next);
+        }
+        if dropped || (hung && chosen.is_none()) {
+            air.rewind.began = Some(from);
+            self.replay(TapeSpot::At(from));
         }
     }
 
-    /// The station gave up: what the tape still has is played first.
+    /// The station gave up: the tape is played to its end first.
     pub(super) fn air_gone(&mut self, why: String) {
-        let behind = self
-            .air_place()
-            .is_some_and(|(position, _, to)| to - position >= LIVE_SNAP_S);
-        let Some(air) = self.air.as_mut().filter(|_| behind) else {
+        let taped = self.rewinds();
+        let Some(air) = self.air.as_mut().filter(|_| taped) else {
             return self.give_up(&why);
         };
         air.rewind.gone = Some(why);
-        self.effects.push(Effect::Hangup);
+        self.effects.push(Effect::Hangup(Gone::ForGood));
     }
 
-    /// Time passed: a long pause ends the reception, a tape played through a station gone.
+    /// Source `id` is through, or does not play: whether that ends a station gone, which
+    /// then fails with its own reason.
+    pub(in crate::core) fn air_over(&mut self, id: &str) -> bool {
+        if self.air_source() != Some(id) {
+            return false;
+        }
+        let Some(why) = self.air.as_mut().and_then(|air| air.rewind.gone.take()) else {
+            return false;
+        };
+        self.give_up(&why);
+        true
+    }
+
+    /// Time passed: a long pause ends the reception.
     pub(in crate::core) fn air_tick(&mut self, now: Instant) {
         let paused = self.paused;
-        let Some((position, _, to)) = self.air_place() else {
-            return;
-        };
-        let Some(air) = self.air.as_mut() else {
+        let taped = self.rewinds();
+        let Some(air) = self.air.as_mut().filter(|_| taped) else {
             return;
         };
         if !paused {
             air.rewind.paused_since = None;
-            if to - position <= THROUGH_S
-                && let Some(why) = air.rewind.gone.take()
-            {
-                self.give_up(&why);
-            }
             return;
         }
         let since = *air.rewind.paused_since.get_or_insert(now);
         if !air.rewind.hung && now.duration_since(since) >= PAUSE_MOST {
             air.rewind.hung = true;
-            self.effects.push(Effect::Hangup);
+            self.effects.push(Effect::Hangup(Gone::ForNow));
         }
     }
 
@@ -317,7 +336,8 @@ impl Core {
             return;
         }
         // Behind, the tape is heard, whatever the reception does.
-        if air.rewind.began.is_some() {
+        let behind = shown.tape.as_ref().map_or(0.0, |tape| tape.behind_s);
+        if behind >= LIVE_SNAP_S {
             shown.state = match sound {
                 super::Heard::Sound => AirState::Playing,
                 super::Heard::Nothing => AirState::Buffering,

@@ -63,6 +63,11 @@ const HOPELESS: u64 = 512 * 1024;
 /// largest Ogg pages, more than the tags or junk a station puts between two packets (32 s
 /// at 128 kbit/s).
 const LOST: u64 = HOPELESS;
+/// The unread bytes a filler from a store keeps in the stream: past [`HOPELESS`], so that a
+/// connection that is no audio is given up, and well within [`CAPACITY`], so that nothing
+/// unread is dropped.
+pub const FILL_AHEAD: u64 = HOPELESS + HOPELESS / 8;
+const _: () = assert!(FILL_AHEAD < CAPACITY as u64 / 4 * 3);
 /// How often a read waiting for bytes looks whether its deck is gone.
 const NAP: Duration = Duration::from_millis(50);
 
@@ -132,6 +137,8 @@ struct Shared {
     more: Condvar,
     /// Something of it was played: a deck opened from now on goes on, not back.
     heard: AtomicBool,
+    /// See [`Stream::keep_order`].
+    ordered: AtomicBool,
     /// The newest deck's claim: only it reads.
     claims: AtomicU64,
 }
@@ -160,6 +167,7 @@ impl Default for Stream {
             inner: Mutex::new(inner),
             more: Condvar::new(),
             heard: AtomicBool::new(false),
+            ordered: AtomicBool::new(false),
             claims: AtomicU64::new(0),
         }))
     }
@@ -358,6 +366,12 @@ impl Stream {
         Stream::default()
     }
 
+    /// For a filler that reads from a store and may be connections ahead: a deck begins
+    /// with the oldest one kept, not with the newest as for a station in real time.
+    pub fn keep_order(&self) {
+        self.0.ordered.store(true, Ordering::Release);
+    }
+
     /// A new connection: the bytes pushed from now on begin a stream of their own, of the
     /// MIME type `content_type` (empty: unknown).
     pub fn connect(&self, content_type: &str) {
@@ -439,8 +453,12 @@ impl Stream {
             return Opening::Failed(why.clone());
         }
         if from == From::Start && !self.0.heard.load(Ordering::Acquire) {
-            let newest = inner.connections.back().map_or(0, |newest| newest.start);
-            inner.cursor = newest;
+            let begin = match self.0.ordered.load(Ordering::Acquire) {
+                true => inner.connections.front(),
+                false => inner.connections.back(),
+            };
+            let begin = begin.map_or(0, |connection| connection.start);
+            inner.cursor = begin;
         }
         inner.move_on();
 

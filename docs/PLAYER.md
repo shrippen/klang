@@ -444,18 +444,23 @@ what arrives; `Event::Title` for each new title, not for the same one after a re
   ends as the station is left or changed, a mode's sound takes its place, it fails, or
   `klangd` ends. Its seconds are those of arrival: what a connection sends at once is one
   instant, and the time without a connection is not on it.
-- `status.on_air.tape` is `{held_s, behind_s, marks: [{at_s, title}]}`: seconds on tape,
+- `status.on_air.tape` is `{from_s, held_s, behind_s, marks: [{at_s, title}]}`: the tape's
+  second the oldest held is, seconds on tape,
   seconds behind live (0 while heard live), and where each title began, counted from the
-  oldest held. In QML `held` (0 without a tape), `behind`, `marks: [{at, title}]`.
+  oldest held. In QML `held` (0 without a tape), `behind`, `marks: [{at, title}]` (not
+  `from_s`).
 - `seek(s)` goes to `s` seconds after the oldest held; within 2 s of the end, or past it, is
-  live. It does not end a pause.
+  live. It does not end a pause. A place chosen in a pause holds, however long the pause;
+  what short pauses miss adds to `behind`.
 - Pause (also the sleep timer's) keeps receiving; play goes on where it was. After 2 h of
-  pause the reception ends; play then goes on from the oldest held and receives anew. A
+  pause the reception ends; play then goes on from the oldest held, or from the place
+  chosen meanwhile (live: what comes now), and receives anew. A
   pause while the station still loads brings it paused.
 - A lost connection: the tape plays on as far as it reaches. A station that says no while the
-  person is behind plays to the end of its tape, then fails.
+  person is behind, or has tape left to hear, plays to the end of its tape, then fails.
 - Without a tape (no cache folder, or the disk takes no more: then only the newest 1 MiB is
-  kept, in memory) nothing is held: `tape` is none, pause disconnects, play connects anew.
+  kept, in memory) nothing is held: `tape` is none, pause disconnects (also a pause during
+  which the disk fills), play connects anew.
 - A connection that is lost or never stands is asked again without end (`Retrying`);
   `status.on_air.why` says why (no connection, no answer in time, the HTTP status, ended),
   empty while all is well. After 3 tries in a row without 30 s of sound at a stretch,

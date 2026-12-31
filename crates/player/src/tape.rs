@@ -57,12 +57,23 @@ impl Limits {
     };
 }
 
+/// For how long a reception ends while its tape stays.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Gone {
+    /// It is asked for again.
+    ForNow,
+    /// The tape is complete: its reader ends the stream there.
+    ForGood,
+}
+
 /// Where a reader begins.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum TapeSpot {
     /// At this second of the tape.
     At(f64),
     Live,
+    /// With what arrives from now on.
+    Next,
 }
 
 /// A reader's place on the tape.
@@ -96,6 +107,8 @@ pub(crate) enum Step {
     Bytes(usize),
     /// Nothing more yet.
     Wait,
+    /// The tape is closed and played to its end.
+    Over,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -137,6 +150,8 @@ pub(crate) struct Tape {
     edge_s: f64,
     marks: VecDeque<Mark>,
     connections: VecDeque<Connection>,
+    /// Nothing more will be appended.
+    closed: bool,
 }
 
 impl Tape {
@@ -173,6 +188,7 @@ impl Tape {
             edge_s: 0.0,
             marks: VecDeque::new(),
             connections: VecDeque::new(),
+            closed: false,
         }
     }
 
@@ -195,6 +211,11 @@ impl Tape {
             second: self.edge_s,
             since: now,
         });
+    }
+
+    /// The station is gone: what is there is all.
+    pub(crate) fn close(&mut self) {
+        self.closed = true;
     }
 
     /// The next bytes of the connection, arrived at `now`.
@@ -299,15 +320,19 @@ impl Tape {
 
     /// What the reader at `cursor` does next; bytes go into `buf`.
     pub(crate) fn play(&self, cursor: &mut Cursor, buf: &mut [u8]) -> Step {
-        if self.end == self.base {
-            return Step::Wait;
-        }
         let at = *cursor.at.get_or_insert_with(|| self.offset(cursor.spot));
         // Dropped under the reader: it goes on with the oldest.
         if at < self.base {
             cursor.at = Some(self.base);
             cursor.connection = None;
             return self.play(cursor, buf);
+        }
+        // Before a connection is announced: one without a byte yet is not.
+        if at >= self.end {
+            return match self.closed {
+                true => Step::Over,
+                false => Step::Wait,
+            };
         }
         let Some(index) = self.connections.iter().rposition(|c| c.start <= at) else {
             return Step::Wait;
@@ -335,13 +360,17 @@ impl Tape {
     }
 
     fn offset(&self, spot: TapeSpot) -> u64 {
-        let TapeSpot::At(second) = spot else {
-            let newest = self.connections.back().map_or(0, |newest| newest.start);
-            return self
-                .end
-                .saturating_sub(LIVE_STOCK)
-                .max(newest)
-                .max(self.base);
+        let second = match spot {
+            TapeSpot::At(second) => second,
+            TapeSpot::Next => return self.end,
+            TapeSpot::Live => {
+                let newest = self.connections.back().map_or(0, |newest| newest.start);
+                return self
+                    .end
+                    .saturating_sub(LIVE_STOCK)
+                    .max(newest)
+                    .max(self.base);
+            }
         };
         // The first byte of that second, else the last one marked before it.
         let after = self.marks.partition_point(|mark| mark.second < second);
