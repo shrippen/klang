@@ -5,6 +5,8 @@
 //     └─ TrainRide, GlobeItem, MilkdropItem (what is told, what is drawn)
 #pragma once
 
+#include <QtCore/QDeadlineTimer>
+#include <QtCore/QTimer>
 #include <QtQuick/QQuickItem>
 
 #include <cstddef>
@@ -28,6 +30,8 @@ class VulkanItem : public QQuickItem
     Q_PROPERTY(bool exposed READ exposed NOTIFY exposedChanged)
     // Pictures drawn so far, for tests; it tells of no change.
     Q_PROPERTY(int frames READ frames)
+    // Pictures a second at most, 0: as the screen.
+    Q_PROPERTY(int rate MEMBER m_rate NOTIFY rateChanged)
 
 public:
     ~VulkanItem() override;
@@ -40,6 +44,7 @@ public:
 Q_SIGNALS:
     void stateChanged();
     void exposedChanged();
+    void rateChanged();
 
 protected:
     VulkanItem(EngineHold engine, QQuickItem *parent);
@@ -48,6 +53,9 @@ protected:
     bool seen() const;
     // From `draw` or `blank`: a property of the subclass changed. Told with `stateChanged`.
     void news() { m_news = true; }
+    // Something shows: a picture is wanted, at once or when the next one is due.
+    void wake();
+    uint32_t rate() const { return uint32_t(qMax(m_rate, 0)); }
 
     // Draws on the render thread; only asked for while the item is seen.
     virtual Drawn draw(const Device &device, const QSize &size, float refresh) = 0;
@@ -67,6 +75,9 @@ private:
     void report(bool ready, bool failed);
 
     const EngineHold m_engine;
-    int m_wait = 0, m_frames = 0;
+    // Runs out when the next picture is due.
+    QTimer m_timer;
+    QDeadlineTimer m_due;
+    int m_frames = 0, m_rate = 60;
     bool m_moving = false, m_exposed = false, m_ready = false, m_failed = false, m_news = false;
 };

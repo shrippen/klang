@@ -57,6 +57,13 @@ Item {
             made.app.end("place", "ok")
         }
 
+        function test_the_globe_is_told_the_frame_rate() {
+            var made = globe()
+            compare(made.page.rate, 60)
+            made.app.settings = JSON.stringify({ "frame-rate": "30" })
+            compare(made.page.rate, 30)
+        }
+
         function test_a_rest_plays_the_place_under_the_cross() {
             var made = globe()
             made.app.end("places", "ok")

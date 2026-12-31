@@ -150,6 +150,9 @@ fn loads() -> Vec<Load> {
         }),
         Load::BySound(BySound::Sounds { ids: ids() }),
         Load::Past(Past::History),
+        Load::Past(Past::Diary {
+            spans: vec![(1, 2)],
+        }),
         Load::Past(Past::Heard {
             from: -1,
             to: 2,
@@ -308,11 +311,12 @@ fn every_request_comes_through() {
 /// pinned: the groups of the enum do not show on the wire.
 #[test]
 fn every_load_keeps_its_line_and_kind() {
-    const TABLE: [(&str, &str); 33] = [
+    const TABLE: [(&str, &str); 34] = [
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
         (r#""History""#, "history"),
+        (r#"{"Diary":{"spans":[[1,2]]}}"#, "diary"),
         (r#"{"Heard":{"from":1,"to":2,"named":3}}"#, "heard"),
         (r#"{"Describe":{"text":"a","count":1}}"#, "describe"),
         (r#"{"Find":{"text":"a","count":1}}"#, "find"),

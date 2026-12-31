@@ -24,7 +24,7 @@ use crate::wire::{
 mod native;
 mod report;
 
-pub use native::SmartList;
+pub use native::{Scrobbled, SmartList};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 const HTTP_OK_FIRST: u16 = 200;
@@ -111,6 +111,12 @@ impl Client {
 
     pub fn ping(&self) -> Result<(), Error> {
         self.call("ping", &[]).map(|_| ())
+    }
+
+    /// The version the server names, e.g. "0.64.0 (abc)"; none if it names none.
+    pub fn server_version(&self) -> Result<Option<String>, Error> {
+        let answer = self.call("ping", &[])?;
+        Ok(answer["serverVersion"].as_str().map(str::to_string))
     }
 
     pub fn song(&self, id: &str) -> Result<Song, Error> {

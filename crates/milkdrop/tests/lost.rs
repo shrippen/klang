@@ -124,6 +124,7 @@ fn show(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Show, String> {
         height: 36,
         textures: Vec::new(),
         seed: 1,
+        fps: 60,
     };
     Show::new(device, queue, setup)
 }

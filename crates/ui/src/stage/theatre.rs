@@ -6,7 +6,7 @@
 //! ```
 
 use std::marker::PhantomData;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use klang_buehne::gpu::Gpu;
 use klang_buehne::picture::Picture;
@@ -19,11 +19,10 @@ use klang_buehne::view::View;
 
 use super::Drawn;
 use super::made::Engine;
+use super::pace::Pacer;
 use super::target::Target;
 use crate::pictures::Pictures;
 
-/// Of a screen's frame the card may take this share.
-const BUDGET: f32 = 0.6;
 /// Drawn by the processor, a frame waits this many times its own length for the next.
 const REST: f32 = 3.0;
 /// Seconds until the next look for a picture still being prepared.
@@ -66,11 +65,14 @@ pub(super) trait Show: 'static {
     /// How far to go on, `since` s after the last picture.
     fn pace(&self, since: Option<f32>) -> f32;
 
-    /// When the last picture was drawn, and how long that took.
+    /// When the last picture was begun, and how long it took.
     fn last(&self) -> Option<(Instant, f32)>;
 
-    /// A picture was drawn and `took` so long.
-    fn drew(&mut self, took: f32);
+    /// A picture begun at `begun` was drawn and `took` so long.
+    fn drew(&mut self, begun: Instant, took: f32);
+
+    /// Holds the pictures to the rate set.
+    fn pacer(&mut self) -> &mut Pacer;
 
     /// Pictures drawn so far.
     fn frames(&self) -> u32;
@@ -85,11 +87,6 @@ pub(super) struct Theatre<S> {
     show: PhantomData<fn(S)>,
     /// `Show::generation` of the things on the card.
     things: u64,
-}
-
-/// Milliseconds the card may take for a frame of a screen with `refresh` a second.
-fn budget(refresh: f32) -> f32 {
-    BUDGET * 1000.0 / refresh.max(1.0)
 }
 
 impl<S> Drop for Theatre<S> {
@@ -114,7 +111,7 @@ impl<S: Show> Engine for Theatre<S> {
     fn prepare(gpu: Gpu, refresh: f32) -> Result<Self, String> {
         let scene = S::scene();
         scene.props();
-        let governor = Governor::new(gpu.software, budget(refresh));
+        let governor = Governor::new(gpu.software, Pacer::default().budget(refresh));
         let quality = if gpu.software {
             Quality::PLAIN
         } else {
@@ -147,7 +144,7 @@ impl<S: Show> Engine for Theatre<S> {
 
 impl<S: Show> Theatre<S> {
     pub(super) fn draw(&mut self, show: &mut S, size: [u32; 2], refresh: f32) -> Drawn {
-        self.governor.aim(budget(refresh));
+        self.governor.aim(show.pacer().budget(refresh));
         if show.generation() != self.things {
             self.things = show.generation();
             self.stage.renew(&self.gpu, show.props());
@@ -162,24 +159,33 @@ impl<S: Show> Theatre<S> {
         if !show.due() {
             return self.shown(show, 0.0);
         }
+        // Not before its time: the picture there stays. A new size has none to stay.
+        let now = Instant::now();
+        if !fresh && let Some(wait) = show.pacer().wait(now, refresh) {
+            return self.shown(show, wait.as_secs_f32());
+        }
 
         // By the processor: the interface must stay usable between two pictures.
         let since = show
             .last()
             .map(|(at, took)| (at.elapsed().as_secs_f32(), took));
+        // `since` counts from the begin of the last picture: its own `took` is in it.
         if let Some((since, took)) = since
             && self.gpu.software
             && !fresh
-            && since < REST * took
+            && since < (REST + 1.0) * took
         {
-            return self.shown(show, REST * took - since);
+            return self.shown(show, (REST + 1.0) * took - since);
         }
 
         let seconds = show.pace(since.map(|(since, _)| since));
         let took = self.render(show, seconds);
-        show.drew(took);
+        show.drew(now, took);
+        show.pacer().drew(now, refresh);
         let rest = if self.gpu.software { REST * took } else { 0.0 };
-        self.shown(show, rest)
+        let paced = show.pacer().wait(Instant::now(), refresh);
+        let paced = paced.as_ref().map_or(0.0, Duration::as_secs_f32);
+        self.shown(show, rest.max(paced))
     }
 
     fn hang(&mut self, pictures: Vec<(u32, Picture)>) {
