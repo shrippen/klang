@@ -258,6 +258,8 @@ const SHELL: &[&str] = &[
     "qml/ModeBar.qml",
     "qml/LoadState.qml",
     "qml/SettingsPage.qml",
+    "qml/LookSettings.qml",
+    "qml/LastRow.qml",
     "qml/MagicPage.qml",
     "qml/MagicPicture.qml",
     "qml/MagicRow.qml",
