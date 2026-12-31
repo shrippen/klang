@@ -242,7 +242,7 @@ class Migration(unittest.TestCase):
         self.assertEqual(settings.read_text(), new)
         self.assertEqual(self.run_script().stdout, "")
 
-    def test_a_deeper_name_with_two_values_is_left(self):
+    def test_a_deeper_name_that_differs_is_left(self):
         old = "dsp:\n  preamp-db: -3.0\n  eq: {}\n  preamp_db: 0.0\n"
         settings = self.write("config/settings.yaml", old)
 
@@ -251,6 +251,27 @@ class Migration(unittest.TestCase):
         self.assertEqual(ran.returncode, 1)
         self.assertIn("preamp_db and preamp-db", ran.stderr)
         self.assertEqual(settings.read_text(), old)
+
+    def test_a_gap_does_not_end_a_section(self):
+        for gap in ("\n", "# mine\n"):
+            section = "  url: ''\n" + gap + "  prefs:\n    active: {}\n"
+            on, off = section.format("true"), section.format("false")
+            settings = self.write("config/settings.yaml", f"haptics:\n{on}notify: true\n\nhaptik:\n{on}\n# end\n")
+
+            self.assertEqual(self.run_script().returncode, 0)
+            self.assertEqual(settings.read_text(), f"haptics:\n{on}notify: true\n\n\n# end\n")
+
+            old = f"haptics:\n{on}haptik:\n{off}"
+            settings.write_text(old)
+            self.assertEqual(self.run_script().returncode, 1)
+            self.assertEqual(settings.read_text(), old)
+
+    def test_a_comment_between_two_names_hides_no_double(self):
+        settings = self.write("config/settings.yaml", "dsp:\n  preamp-db: 1.0\n# mine\n  preamp_db: 1.0\n")
+
+        self.assertEqual(self.run_script().returncode, 0)
+
+        self.assertEqual(settings.read_text(), "dsp:\n  preamp-db: 1.0\n# mine\n")
 
     def test_the_same_name_in_two_bands_is_no_double(self):
         band = "    - kind: peak\n      {}: 2.0\n"

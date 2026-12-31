@@ -121,11 +121,21 @@ def depth(line):
     return len(line) - len(line.lstrip(" "))
 
 
+def speaks(line):
+    """Whether the line says something: not empty, not only a comment."""
+    return line.strip() != "" and not line.lstrip().startswith("#")
+
+
 def block(lines, at):
-    """The lines of the key at `at`: its own and what stands deeper below it."""
+    """The lines of the key at `at`: its own and what stands deeper below it. A gap or a
+    comment at the margin does not end it; those after its last line are not its own."""
     end = at + 1
-    while end < len(lines) and lines[end].strip() and depth(lines[end]) > depth(lines[at]):
-        end += 1
+    for below in range(at + 1, len(lines)):
+        if not speaks(lines[below]):
+            continue
+        if depth(lines[below]) <= depth(lines[at]):
+            break
+        end = below + 1
     return range(at, end)
 
 
@@ -133,7 +143,7 @@ def beside(lines, at, name):
     """Where `name` stands in the same section as the key at `at`, or None."""
     for way in (range(at - 1, -1, -1), range(at + 1, len(lines))):
         for other in way:
-            if not lines[other].strip():
+            if not speaks(lines[other]):
                 continue
             if depth(lines[other]) < depth(lines[at]):
                 break
@@ -143,7 +153,7 @@ def beside(lines, at, name):
 
 
 def without_doubles(text):
-    """The settings with one of two names for the same value, and the pairs whose values differ.
+    """The settings with one of two names for the same text, and the pairs that differ.
 
     A build from before 0.1, started again after the move, writes its names beside the new:
 
@@ -252,7 +262,7 @@ def main():
     for path, old, _ in found:
         differ = without_doubles(old)[1] if path.name == SETTINGS else []
         for before, after in differ:
-            print(f"{path}: has {before} and {after} with different values; remove one of them.", file=sys.stderr)
+            print(f"{path}: has {before} and {after}, not the same; remove one of them.", file=sys.stderr)
         if differ:
             return EXIT_LEFT
     for path, old, new in found:
