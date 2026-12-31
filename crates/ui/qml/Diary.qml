@@ -9,7 +9,7 @@ import "songs.js" as Songs
 // "Listening history": what Navidrome counted as heard in the last 90 days, day by day. An
 // album heard in one go and a stretch of radio are one row each that opens. A tap on a song
 // plays the day from there on. It loads anew when the page is back and for another server;
-// songs that are missing from the list are counted above it.
+// songs that are missing from the list, or a reload that failed, are told above it.
 //
 //   ← Hörverlauf
 //   HEUTE                                      or, where the server cannot tell:
@@ -31,9 +31,11 @@ ColumnLayout {
     property var open: ({})
     /** Why the server cannot tell; only of the load on screen. */
     readonly property var missing: request.shown === "empty" ? diary.missing : null
-    /** A list is there to see, also while it is loaded anew. */
-    readonly property bool reloading: request.running && rows.count > 0
-    readonly property bool listed: request.shown === "ok" || reloading
+    /** Loading anew failed: the list from before is all there is. */
+    readonly property bool stale: request.shown === "failed" && rows.count > 0
+    /** The list from before stays while it is loaded anew, and if that fails. */
+    readonly property bool kept: stale || request.running && rows.count > 0
+    readonly property bool listed: request.shown === "ok" || kept
     /** The server is being asked who it is: another one may answer. */
     property bool moving: false
     readonly property var locale: Qt.locale(Lang.t("de_DE", "en_GB"))
@@ -56,17 +58,62 @@ ColumnLayout {
     }
 
     function show(fresh) {
-        // From the top of the list: its origin moves when the rows are made anew.
-        var at = list.contentY - list.originY
-        var again = rows.count > 0
+        var held = view.place()
         view.diary = fresh
         rows.clear()
         Days.rows(fresh.days, view.open).forEach(function (row) { rows.append(row) })
-        if (again) {
-            list.forceLayout()
-            list.contentY = list.originY + at
-            list.returnToBounds()
+        view.scrollTo(held)
+    }
+
+    // The song of row `at`; a head stands for its first.
+    function songAt(at) {
+        var row = rows.get(at)
+        return runOf(row.day, row.run).songs[row.type === "run" ? 0 : row.song]
+    }
+
+    // The first row in sight, by what it shows, and how far down it stands: the rows are made
+    // anew, and new plays come in on top. None at the top: there one stays.
+    function place() {
+        if (list.atYBeginning) {
+            return null
         }
+        for (var down = 0; down < list.height; down += KanteStyle.unit(4)) {
+            var at = list.indexAt(list.width / 2, list.contentY + down)
+            if (at >= 0) {
+                var song = view.songAt(at)
+                return { type: rows.get(at).type, id: song.id, at: song.at,
+                         y: list.itemAtIndex(at).y - list.contentY }
+            }
+        }
+        return null
+    }
+
+    // The row of `held`; where it is gone, the first one heard no later.
+    function rowOf(held) {
+        var older = -1
+        for (var i = 0; i < rows.count; i++) {
+            var song = view.songAt(i)
+            if (song.at === held.at && song.id === held.id && rows.get(i).type === held.type) {
+                return i
+            }
+            if (older < 0 && song.at <= held.at) {
+                older = i
+            }
+        }
+        return older
+    }
+
+    function scrollTo(held) {
+        list.forceLayout()
+        var at = held ? view.rowOf(held) : -1
+        if (at < 0) {
+            list.positionViewAtBeginning()
+            return
+        }
+        list.positionViewAtIndex(at, ListView.Beginning)
+        list.forceLayout()
+        list.contentY = list.itemAtIndex(at).y - held.y
+        list.returnToBounds()
     }
 
     // The list of another server says nothing about this one.
@@ -74,6 +121,8 @@ ColumnLayout {
         rows.clear()
         view.diary = view.none()
         request.request = 0
+        // No request yet, but the page waits.
+        request.phase = "loading"
     }
 
     function follow() {
@@ -140,8 +189,10 @@ ColumnLayout {
             : Lang.t("%1 Songs ließen sich nicht laden.", "%1 songs could not be loaded.").arg(n)
     }
     function goneText(n) {
-        return n === 1 ? Lang.t("1 Song gibt es auf dem Server nicht mehr.", "1 song is no longer on the server.")
-            : Lang.t("%1 Songs gibt es auf dem Server nicht mehr.", "%1 songs are no longer on the server.").arg(n)
+        return n === 1 ? Lang.t("1 Song ist auf dem Server nicht mehr zu finden oder nicht freigegeben.",
+                                "1 song can no longer be found on the server or is not shared with you.")
+            : Lang.t("%1 Songs sind auf dem Server nicht mehr zu finden oder nicht freigegeben.",
+                     "%1 songs can no longer be found on the server or are not shared with you.").arg(n)
     }
 
     Component.onCompleted: load()
@@ -182,8 +233,23 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: sizes.margin
         Layout.rightMargin: sizes.margin
-        visible: (view.listed || request.shown === "empty") && (view.diary.unread > 0 || view.diary.gone > 0)
+        visible: view.stale
+            || (view.listed || request.shown === "empty") && (view.diary.unread > 0 || view.diary.gone > 0)
         spacing: KanteStyle.unit(6)
+
+        QQC2.Label {
+            objectName: "stale"
+            Layout.fillWidth: true
+            visible: view.stale
+            wrapMode: Text.WordWrap
+            text: Lang.t("Neu laden fehlgeschlagen: %1", "Loading anew failed: %1").arg(request.reason)
+        }
+        KanteButton {
+            objectName: "retryStale"
+            visible: view.stale
+            text: Lang.t("Erneut versuchen", "Try again")
+            onClicked: view.load()
+        }
 
         QQC2.Label {
             objectName: "unread"
@@ -327,7 +393,7 @@ ColumnLayout {
             id: request
             objectName: "load"
             app: view.app
-            display: !view.missing && !view.reloading
+            display: !view.missing && !view.kept
             // Songs that are gone were heard: then it is not "nothing".
             emptyTitle: view.diary.gone > 0 ? Lang.t("Nichts anzuzeigen", "Nothing to show")
                 : Lang.t("Noch nichts gehört", "Nothing heard yet")

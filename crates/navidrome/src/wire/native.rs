@@ -128,7 +128,8 @@ impl From<RawNativeSong> for Song {
 }
 
 /// The id of the cover as the server names it: the song's own picture, else its disc's,
-/// else its album's. A picture's hash follows its id; the album's is not told here.
+/// else its album's. The picture's hash follows the id; `image_hash` is that of the song's
+/// own picture, else of the album's.
 fn picture(raw: &RawNativeSong) -> Option<String> {
     if raw.image_absent {
         return None;
@@ -137,7 +138,7 @@ fn picture(raw: &RawNativeSong) -> Option<String> {
         _ if raw.has_cover_art => format!("mf-{}", raw.id),
         _ if raw.album_id.is_empty() => return None,
         Some(disc) if disc > 0 => format!("dc-{}:{disc}", raw.album_id),
-        _ => return Some(format!("al-{}", raw.album_id)),
+        _ => format!("al-{}", raw.album_id),
     };
     match raw.image_hash.is_empty() {
         true => Some(id),
