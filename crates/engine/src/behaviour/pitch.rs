@@ -597,3 +597,26 @@ fn any_commands_in_a_transition_tell_each_event_once() {
         );
     }
 }
+
+/// The way back after a mix is longer than the mix: the song coming in holds its pitch over
+/// all of it, and at its end.
+#[test]
+fn a_song_keeps_its_pitch_all_the_way_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 8, A_HZ);
+    let b = tone_at(dir.path(), "b", 20, B_HZ);
+    let glide = |t: f64| 1.06 - 0.06 * ((t - 1.0) / 8.0).clamp(0.0, 1.0);
+    let mut plan = plan((1.0, 0.0, 1.0), |_| 1.0, glide);
+    plan.incoming.speed = deck(9.0, 1.0, glide).speed;
+
+    let engine = engine();
+    mixing(&engine, &a, &b, plan);
+    let out = render(&engine, 12.0);
+
+    // A is gone at 2 s, B is back at its own tempo at 10 s.
+    for from in (2..11).map(f64::from) {
+        let cents = off_cents(&out, B_HZ, from + 0.1, from + 1.1);
+        assert!(cents.abs() < CENTS, "at {from} s: {cents} cents off");
+    }
+    assert!(!engine.status().signal.expect("a signal").stretched);
+}

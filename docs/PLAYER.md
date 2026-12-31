@@ -229,9 +229,9 @@ call the mix off: the next song then comes as it would have. A queue edit that p
 song next skips to that one at once.
 
 The song playing keeps its tempo (ratio 1). The next one comes in at it, its bars on the
-other's, and after the mix glides back to its own, at most 0.4 % per bar (6 % take 16 bars; the
-pitch glides along until #358). `mixing` ends with the mix. A second skip during the glide
-brings the song after in at the tempo heard; a seek ends the glide. It cuts at once also where
+other's, and after the mix glides back to its own, at most 0.4 % per bar (6 % take 16 bars).
+`mixing` ends with the mix. A second skip during the glide brings the song after in at the
+tempo heard; a seek ends the glide. It cuts at once also where
 the next song is too short (30 s must be left after the glide) and without an open output.
 Smart mix off, stop and the sleep timer's "end of song" end the wait (the song then runs out);
 the DJ off or of another mode takes a waiting guest out and skips to what comes instead.

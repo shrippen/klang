@@ -37,7 +37,10 @@ fn the_speed_goes_on_after_the_mix_and_the_mix_does_not() {
 
     assert_eq!(engine.status().mixing, None, "the mix is over");
     let signal = engine.status().signal.expect("a signal");
-    assert!(signal.between, "another speed: interpolated");
+    assert!(
+        signal.stretched && !signal.between,
+        "its tempo, not its pitch"
+    );
     assert!((ran(&engine) - 2.0 * FAST).abs() < EVEN_S);
 }
 
@@ -93,6 +96,5 @@ fn a_next_mix_leaves_the_glide_alone() {
 
     assert!(engine.status().mixing.is_some(), "\"c\" comes in");
     let out = render(&engine, 0.5);
-    let faster = B_HZ * FAST as f32;
-    assert!(at(&out, faster, 0.1) > THERE);
+    assert!(at(&out, B_HZ, 0.1) > THERE);
 }

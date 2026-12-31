@@ -712,10 +712,16 @@ fn next_waits_for_the_bar_and_mixes_over() {
     library.grid(&a).unwrap().expect("bars of the first song");
 
     stage.plays([&a, &b]);
-    let ready = |status: &Status| {
-        playing(&a.id)(status) && status.coming.is_some() && status.position_s > BEFORE_SKIP_S
+    // Planned: the start of the next song is analysed and kept. That takes long on a busy
+    // machine; the skip's own job then only reads it, within the hold.
+    let planned = |status: &Status| {
+        let next = status.next.as_ref();
+        next.is_some_and(|(_, made)| !matches!(made, Made::Crossfade { why } if why == "planning"))
     };
-    assert!(stage.until(ready), "the next song was not lined up");
+    let ready = |status: &Status| {
+        playing(&a.id)(status) && planned(status) && status.position_s > BEFORE_SKIP_S
+    };
+    assert!(stage.until(ready), "the next song was not planned");
     stage.hold(BEFORE_SKIP_S);
     stage.player.skip();
 
