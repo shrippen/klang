@@ -192,6 +192,8 @@ ModePage {
         app: page.app
         history: true
         blank: page.rooms.length === 0
+        // Loading anew leaves the hall in sight.
+        display: page.rooms.length === 0 || shown !== "loading"
         failedTitle: page.t("Hörverlauf nicht geladen", "Listening history not loaded")
         emptyTitle: page.t("Noch kein Flur", "No hall yet")
         emptyText: emptyNote.words
@@ -206,7 +208,7 @@ ModePage {
             app: page.app
             told: page.told
             worded: false
-            stage: page
+            stage: hall
             onAgreed: page.loadHistory()
         }
     }

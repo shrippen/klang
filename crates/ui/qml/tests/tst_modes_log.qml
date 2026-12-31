@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
+import Kante
 import "../lang.js" as Lang
 
 // The modes that start from the listening log (Bohrkern, Flur, Echolot): each says why when
@@ -155,6 +156,18 @@ Item {
             compare(m.app.count("history"), 2)
         }
 
+        // The dialog still takes clicks while it fades: one yes, one load.
+        function test_a_double_click_says_yes_once() {
+            var m = lacking()
+            var dialog = asked(m)
+            mouseDoubleClickSequence(yes(dialog))
+            yes(dialog).clicked()
+            dialog.accept()
+            tryCompare(dialog, "visible", false)
+            compare(set(m.app).length, 1)
+            compare(m.app.count("history"), 2)
+        }
+
         // The line and the button have their own place, also in the smallest window.
         function test_the_line_covers_nothing_data() {
             return [ { tag: "wide", w: 1100, h: 700 }, { tag: "tall", w: 360, h: 640 }, { tag: "smallest", w: 432, h: 396 } ]
@@ -170,6 +183,50 @@ Item {
                 verify(at.x >= 0 && at.y >= 0 && at.x + at.width <= data.w && at.y + at.height <= data.h, item.objectName + " outside " + at)
                 verify(at.y + at.height <= taken.y || at.y >= taken.y + taken.height, item.objectName + " " + at + " over the stage " + taken)
             })
+        }
+    }
+
+    // From an empty mode the yes leads to the stage that then fills: its keys work at once.
+    ModeCase {
+        name: "AskingEmpty"
+        host: root
+
+        function yesFromEmpty(file) {
+            var server = JSON.stringify({ navidrome: { url: "http://navi.lan" } })
+            var m = open(file, { settings: server })
+            m.app.history = root.told([], "plain", 0)
+            m.app.end("history", "empty", "")
+            if (file === "Echolot") {
+                m.app.end("catalog", "empty", "")
+            }
+            tryVerify(function () { return shown(m.page, "askPlain") !== null && shown(m.page, "askPlain").width > 0 })
+            waitForRendering(m.page)
+            var button = shown(m.page, "askPlain")
+            mouseClick(button)
+            var dialog = findChild(button.parent, "plainDialog")
+            tryCompare(dialog, "opened", true)
+            mouseClick(dialog.standardButton(QQC2.Dialog.Ok))
+            tryCompare(dialog, "visible", false)
+            m.app.history = root.told([root.row(2025, "a1", 5), root.row(2023, "a2", 4)])
+            m.app.end("history", "ok", "")
+            return m
+        }
+
+        function test_flur_walks_with_the_keys() {
+            var m = yesFromEmpty("Flur")
+            tryCompare(findChild(m.page, "stage"), "activeFocus", true)
+            var at = m.page.at
+            keyClick(Qt.Key_Up)
+            verify(m.page.at < at, "still at " + m.page.at)
+        }
+
+        function test_echolot_pings_with_space() {
+            var m = yesFromEmpty("Echolot")
+            m.app.catalog = JSON.stringify([{ id: "a1s1", title: "u", artist: "X", year: 1999 }])
+            m.app.end("catalog", "ok", "")
+            tryCompare(findChild(m.page, "stage"), "activeFocus", true)
+            keyClick(Qt.Key_Space)
+            compare(m.page.pings.length, 1)
         }
     }
 
@@ -405,6 +462,67 @@ Item {
             verify(labelSays(m.page, Lang.t("aufgeweitet", "widened")))
         }
 
+        function test_albums_heard_alike_stay_in_the_core_data() {
+            return [ { tag: "13 narrow", n: 13, w: 360 }, { tag: "15 narrow", n: 15, w: 360 },
+                     { tag: "25 narrow", n: 25, w: 360 }, { tag: "24 wider", n: 24, w: 900 } ]
+        }
+
+        function test_albums_heard_alike_stay_in_the_core(data) {
+            var rows = []
+            for (var i = 0; i < data.n; i++) {
+                rows.push(root.row(2025, "a" + i, 5))
+            }
+            var m = open("Bohrkern", {}, { width: data.w, height: 640 })
+            m.app.history = root.told(rows)
+            m.app.end("history", "ok", "")
+            waitForRendering(m.page)
+            // Alike, so any of them may stand last.
+            var last = null
+            for (var k = 0; k < data.n; k++) {
+                var band = findChild(m.page, "band a" + k)
+                last = last === null || band.x > last.x ? band : last
+            }
+            verify(last.width >= 1, "width " + last.width)
+            // The row grows with its bands: the layer says how much room there is.
+            var room = last.parent.parent.bandsWidth
+            verify(last.x + last.width <= room, "ends at " + (last.x + last.width) + " of " + room)
+            mouseClick(last)
+            compare(m.app.count("playList"), 1)
+        }
+
+        // The find log, the drill and what is lined up show the layers as they now are.
+        function test_loading_anew_reads_the_new_layers() {
+            var m = open("Bohrkern")
+            m.app.history = root.told([root.row(2025, "a1", 5), root.row(2024, "a2", 3)])
+            m.app.end("history", "ok", "")
+            m.page.dig(m.page.layers[0], m.page.layers[0].bands[0])
+            m.page.loadHistory()
+            m.app.history = root.told([root.row(2025, "a1", 100), root.row(2024, "a3", 9), root.row(2024, "a2", 3)])
+            m.app.end("history", "ok", "")
+            compare(m.page.pick.band.hours, 100)
+            verify(m.page.pick.layer === m.page.layers[0], "old layer in the find log")
+            verify(m.page.current.band === m.page.layers[0].bands[0], "old band under the drill")
+            compare(m.page.coming.band.albumId, "a3")
+        }
+
+        // Already queued, the next album stays the one that will play.
+        function test_what_is_queued_stays() {
+            var m = open("Bohrkern")
+            m.app.history = root.told([root.row(2025, "a1", 5), root.row(2024, "a2", 3)])
+            m.app.end("history", "ok", "")
+            m.page.dig(m.page.layers[0], m.page.layers[0].bands[0])
+            m.app.status = JSON.stringify({ song: { id: "a1s1", albumId: "a1" } })
+            var queued = m.app.count("queueList")
+            verify(queued > 0)
+            m.page.loadHistory()
+            m.app.history = root.told([root.row(2025, "a1", 5), root.row(2024, "a3", 9), root.row(2024, "a2", 3)])
+            m.app.end("history", "ok", "")
+            compare(m.page.coming.band.albumId, "a2")
+            compare(m.page.coming.band.hours, 3)
+            verify(m.page.coming.layer === m.page.layers[1], "old layer lined up")
+            compare(m.app.count("queueList"), queued)
+        }
+
         function test_loading_anew_leaves_the_drill_alone() {
             var m = open("Bohrkern")
             m.app.history = root.told([root.row(2025, "a1", 5), root.row(2024, "a2", 3)], "plain", 0)
@@ -445,6 +563,14 @@ Item {
     ModeCase {
         name: "Flur"
         host: root
+
+        function test_loading_anew_leaves_the_hall_in_sight() {
+            var m = open("Flur")
+            m.app.history = root.told([root.row(2025, "a1", 5)])
+            m.app.end("history", "ok", "")
+            m.page.loadHistory()
+            verify(!labelSays(m.page, Lang.t("Lädt", "Loading")), "loading lies over the hall")
+        }
 
         // The old fault: with no player (or a failure) the page said "No hall yet", not why.
         function test_failed_history_says_why() {
@@ -490,6 +616,42 @@ Item {
     ModeCase {
         name: "Echolot"
         host: root
+
+        // In a low window the sonar keeps its room: hints move into a tip, the key into a line.
+        function test_a_low_window_shows_the_sonar_data() {
+            return [ { tag: "smallest", w: 432, h: 396 }, { tag: "tall", w: 360, h: 640 } ]
+        }
+
+        function test_a_low_window_shows_the_sonar(data) {
+            var m = open("Echolot", {}, { width: data.w, height: data.h })
+            m.app.history = root.told([root.row(2025, "a1", 5)], "plain", 0)
+            m.app.end("history", "ok", "")
+            m.app.catalog = JSON.stringify([{ id: "a1s1", title: "u", artist: "X", year: 1999, energy: 0.5, valence: 0.5 },
+                                            { id: "a1s0", title: "t", artist: "X", year: 2020, energy: 0.2, valence: 0.8 }])
+            m.app.end("catalog", "ok", "")
+            waitForRendering(m.page)
+            var sonar = findChild(m.page, "stage")
+            tryVerify(function () { return sonar.height >= 180 }, 1000, "sonar " + sonar.height)
+            verify(findChild(m.page, "timeline").height >= m.page.axisH)
+            var low = data.h < 520
+            compare(shown(m.page, "echolotHint") === null, low)
+            if (!low) {
+                return
+            }
+            verify(shown(m.page, "earsHint") === null)
+            var tip = findChild(m.page, "echolotTip")
+            verify(tip && tip.text.indexOf(m.page.withoutPhones) >= 0, "the hints are nowhere")
+            verify(tip.text.indexOf(Lang.t("Leertaste", "press space")) >= 0, "the cut heading is nowhere")
+            // Rings too close for every distance: no number lies on another.
+            var labels = [0, 1, 2].map(function (i) { return findChild(m.page, "ring " + i) })
+                .filter(function (l) { return l && l.visible })
+            verify(labels.length >= 1, "no distance left")
+            for (var i = 1; i < labels.length; i++) {
+                verify(labels[i].x >= labels[i - 1].x + labels[i - 1].width, "distances overlap")
+            }
+            var key = shown(m.page, "echolotKey")
+            verify(key && key.height < 2 * KanteStyle.unit(24), "the key takes " + (key ? key.height : "no") + " px")
+        }
 
         // The old fault: with no player the chain hung on its first step for good.
         function test_player_never_opens_chain_ends_with_reason() {

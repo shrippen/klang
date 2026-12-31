@@ -67,8 +67,15 @@ RowLayout {
         rejectText: Lang.t("Abbrechen", "Cancel")
         // The keys rest on the way out: no yes to a readable password by accident.
         onOpened: rejectButton().forceActiveFocus(Qt.TabFocusReason)
+        // It still takes clicks while it fades: one yes for each opening.
+        property bool said: false
+        onAboutToShow: said = false
         onClosed: Qt.callLater(note.stage.forceActiveFocus)
         onAccepted: {
+            if (said) {
+                return
+            }
+            said = true
             Back.signInAnyway(note.app)
             note.agreed()
         }

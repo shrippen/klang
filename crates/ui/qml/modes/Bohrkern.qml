@@ -31,7 +31,8 @@ ModePage {
     /** So many of a year's most heard albums are bands of their own, however small: heard
      *  broadly, no album may reach `minShare`. */
     readonly property int ownBands: 6
-    /** An album's band is at least this wide to be hit, in a narrow core a twelfth of it. */
+    /** An album's band is at least this wide to be hit, in a narrow core a twelfth of it, and
+     *  with more bands than that an equal share of it. */
     readonly property int hitWidth: KanteStyle.unit(24)
     readonly property int leastParts: 12
     /** The last `history`, for what it lacks ({by, unread}). */
@@ -118,7 +119,7 @@ ModePage {
     // The bands' widths by share, but each album's wide enough to hit; what that takes comes
     // from the grey, without enough of it from the widest.
     function bandWidths(layer, room) {
-        var least = Math.min(hitWidth, Math.floor(room / leastParts))
+        var least = Math.min(hitWidth, Math.floor(room / Math.max(leastParts, layer.bands.length)))
         var bands = layer.bands
         var widths = bands.map(function (b) { return Math.floor(room * b.hours / layer.total) })
         var lacking = 0
@@ -226,9 +227,37 @@ ModePage {
         told = app.history ? JSON.parse(app.history) : {}
         layers = build(told.rows || [])
         maxTotal = Math.max.apply(null, [1].concat(layers.map(function (l) { return l.total })))
+        readAnew()
         if (layers.length > 0 && window.arg("--act", "") === "dig") {
             actDig()
         }
+    }
+
+    // `held` (a layer and a band of it) as the layers now have it, by year and album; null
+    // where the album is gone.
+    function inLayers(held) {
+        var layer = layers.find(function (l) { return l.year === held.layer.year })
+        var band = layer && layer.bands.find(function (b) { return !b.rest && b.albumId === held.band.albumId })
+        return band ? Object.assign({}, held, { layer: layer, band: band }) : null
+    }
+
+    // After loading anew: the find log, the drill and what is lined up show the new numbers.
+    function readAnew() {
+        if (pick !== null) {
+            pick = inLayers(pick)
+        }
+        if (current === null) {
+            return
+        }
+        // An album gone from the layers still plays out.
+        current = inLayers(current) || current
+        // Queued with the last song's start: that one stays.
+        if (coming !== null && songId === current.lastId) {
+            coming = inLayers(coming) || coming
+            return
+        }
+        coming = null
+        prepare()
     }
 
     // The top band of the next layer down that is another album, or null at the bottom.

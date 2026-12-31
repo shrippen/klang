@@ -109,6 +109,12 @@ ModePage {
     /** `notes` say what the history lacks: no song came from it. */
     property bool saidInNotes: false
     property bool built: false
+    /** What the keys play. */
+    readonly property Item stage: sonar
+    /** A window too low for the sonar beside all the words: hints go into a tip. */
+    readonly property bool low: height < KanteStyle.unit(520)
+    readonly property string howTo: t(answered + " von " + songs.length + " Liedern sichtbar. Antwort antippen oder H: festhalten. Zeit: Achse, Mausrad, Pfeiltasten (Bild auf/ab: 5 Jahre).",
+                                      answered + " of " + songs.length + " songs visible. Tap an answer or H: hold it. Time: axis, mouse wheel, arrow keys (page up/down: 5 years).")
 
     // Loading, one after the other: phase history, sounds or catalog.
     property string phase: "history"
@@ -133,6 +139,11 @@ ModePage {
         { color: KanteStyle.focusColor, marker: "ring", text: page.t("Ping: Ring durch Raum und Zeit", "Ping: ring through space and time") },
         { color: KanteStyle.strongTextColor, marker: "ring", text: page.t("Gehalten", "Held") }
     ]
+    // The same keys in one line; what they mean in full is in the tip.
+    readonly property var shortLegend: legendModel.map(function (key, i) {
+        return { color: key.color, marker: key.marker, text: shortKeys[i] }
+    })
+    readonly property var shortKeys: [t("Lied", "Song"), t("Höhe", "Height"), "Ping", t("Gehalten", "Held")]
 
 
     // The wheel moves one step per notch; the small deltas of a touchpad add up to one.
@@ -526,6 +537,9 @@ ModePage {
                     opacity: 0.35
                 }
                 QQC2.Label {
+                    objectName: "ring " + index
+                    // Rings closer than a number is wide: only the outer one says its distance.
+                    visible: page.gridM * sonar.k >= width + KanteStyle.unit(4) || index + 1 === Math.floor(page.farM / page.gridM)
                     textFormat: Text.PlainText
                     x: Math.min(sonar.cx + parent.r + KanteStyle.unit(4), sonar.width - width)
                     y: sonar.cy - height
@@ -675,6 +689,7 @@ ModePage {
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {
+            id: heading
             textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
@@ -683,28 +698,42 @@ ModePage {
             color: page.picked ? KanteStyle.strongTextColor : KanteStyle.textColor
             font: KanteStyle.headingFont(KanteStyle.defaultFont.pointSize * 1.2)
             elide: Text.ElideRight
+
+            Accessible.description: tip.text
+            KanteHoverTip {
+                id: tip
+                objectName: "echolotTip"
+                text: page.low ? [heading.text, page.howTo, page.earsHint].join(" ").trim() : ""
+            }
         }
         QQC2.Label {
+            objectName: "echolotHint"
             textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            text: page.t(page.answered + " von " + page.songs.length + " Liedern sichtbar. Antwort antippen oder H: festhalten. Zeit: Achse, Mausrad, Pfeiltasten (Bild auf/ab: 5 Jahre).",
-                         page.answered + " of " + page.songs.length + " songs visible. Tap an answer or H: hold it. Time: axis, mouse wheel, arrow keys (page up/down: 5 years).")
+            visible: !page.low
+            text: page.howTo
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap
         }
 
         EcholotTimeline {
+            objectName: "timeline"
             host: page
             Layout.fillWidth: true
             Layout.preferredHeight: page.axisH
         }
 
         KanteLegend {
+            objectName: "echolotKey"
             Layout.fillWidth: true
             visible: sonar.width <= page.legendAt
-            model: page.legendModel
+            model: page.low ? page.shortLegend : page.legendModel
+
+            KanteHoverTip {
+                text: page.low ? page.legendModel.map(function (key) { return key.text }).join(" · ") : ""
+            }
         }
         QQC2.Label {
             textFormat: Text.PlainText
@@ -736,6 +765,7 @@ ModePage {
             onAgreed: page.begin()
         }
         EarsHint {
+            visible: !page.low && page.earsHint !== ""
             page: page
             Layout.fillWidth: true
         }
