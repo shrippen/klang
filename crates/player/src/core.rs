@@ -48,7 +48,7 @@ mod undo;
 use ambience::Before;
 use begun::Aside;
 pub use begun::{Begun, What};
-pub(crate) use device::{DeviceSounds, Sync as SoundSync};
+pub(crate) use device::{Sync as SoundSync, follow as follow_device_sound};
 use dj::Booth;
 #[cfg(test)]
 pub(crate) use dj::Taste;

@@ -648,6 +648,11 @@ impl Player {
         self.send(Command::Settings(Box::new(settings)));
     }
 
+    /// Applies what the shared cell holds, after [`SettingsCell::change`].
+    pub fn take_settings(&self) {
+        self.send(Command::Settings(Box::new(self.settings.get())));
+    }
+
     pub fn events(&self) -> &Receiver<Event> {
         &self.events
     }

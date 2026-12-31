@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "eq.js" as Eq
 import "theme.js" as Theme
 import "connection.js" as Connection
 import "volume.js" as Volume
@@ -17,6 +18,25 @@ Kirigami.ScrollablePage {
 
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
     function t(de, en) { return Lang.t(de, en) }
+    // The device the equalizer and preamp belong to now; "" while to none.
+    readonly property string soundDevice: get("eq-device", "")
+    // A key still repeating from before another device moves the preamp no further.
+    property bool slipping: false
+
+    function slipped(event) {
+        if (slipping && event.isAutoRepeat) {
+            return true
+        }
+        slipping = false
+        return false
+    }
+
+    // Lets go of a preamp held by the pointer: it is not for the new device.
+    onSoundDeviceChanged: {
+        slipping = true
+        preamp.enabled = false
+        preamp.enabled = true
+    }
     function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
     function get(path, fallback) {
         var node = settings
@@ -340,11 +360,26 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Vorverstärkung", "Preamp")
-                hint: page.t("−12 bis +6 dB", "−12 to +6 dB")
-                PageSlider {
-                    from: -12; to: 6; stepSize: 0.5
-                    value: page.get("dsp.preamp-db", 0)
-                    onMoved: page.set("dsp.preamp-db", value)
+                hint: page.t("−%1 bis +%2 dB", "−%1 to +%2 dB").arg(-Eq.MIN_PREAMP).arg(Eq.MAX_PREAMP)
+                Row {
+                    spacing: KanteStyle.unit(8)
+                    QQC2.Label {
+                        objectName: "preampValue"
+                        textFormat: Text.PlainText
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Eq.written(Eq.round(page.get("dsp.preamp-db", 0), 1), Lang.de) + " dB"
+                        color: KanteStyle.mutedTextColor
+                        font: KanteStyle.smallFont
+                    }
+                    PageSlider {
+                        id: preamp
+                        objectName: "preamp"
+                        Accessible.name: page.t("Vorverstärkung", "Preamp")
+                        from: Eq.MIN_PREAMP; to: Eq.MAX_PREAMP; stepSize: 0.5
+                        value: page.get("dsp.preamp-db", 0)
+                        onMoved: page.set("dsp.preamp-db", value)
+                        Keys.onPressed: function (event) { event.accepted = page.slipped(event) }
+                    }
                 }
             }
             KanteSettingRow {
@@ -469,7 +504,7 @@ Kirigami.ScrollablePage {
                 eq: page.get("dsp.eq", ({}))
                 preampDb: page.get("dsp.preamp-db", 0)
                 limited: page.get("dsp.limiter.enabled", true)
-                device: page.app ? (JSON.parse(page.app.status).eqFor || {}).id || "" : ""
+                device: page.soundDevice
                 onEnabledSet: function (on) { page.set("dsp.eq.enabled", on) }
                 onBandsSet: function (bands) { page.set("dsp.eq.bands", bands) }
                 onPreampSet: function (db) { page.set("dsp.preamp-db", db) }

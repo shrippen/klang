@@ -191,6 +191,7 @@ fn settings() -> Settings {
     settings.radio_browser = true;
     settings.eq_per_device = false;
     settings.device_eqs = [(HEADSET.to_string(), headset())].into();
+    settings.eq_device = Some(HEADSET.into());
     settings
 }
 
@@ -214,6 +215,7 @@ fn settings_file_of_0_1() {
     expected.audiomuse.token_of.clear();
     expected.eq_per_device = true;
     expected.device_eqs.clear();
+    expected.eq_device = None;
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
 }

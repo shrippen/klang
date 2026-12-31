@@ -43,3 +43,28 @@ fn a_file_not_read_is_not_written_over() {
     core.keep_sound();
     assert_eq!(std::fs::read_to_string(file).unwrap(), "notify: maybe\n");
 }
+
+/// A write made for the device the window was shown does not land on the next one.
+#[test]
+fn a_write_for_the_device_left_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+    let open = |core: &Core, id: &str| {
+        core.settings
+            .change(|settings| settings.eq_device = Some(id.into()));
+    };
+    open(&core, "sink:a");
+    core.settings_json();
+    open(&core, "sink:b");
+
+    core.change("dsp.preamp-db", "-6.0");
+    core.change("output.volume", "0.5");
+    let settings = core.settings.get();
+    assert_eq!(settings.dsp.preamp_db, 0.0);
+    assert_eq!(settings.output.volume, 0.5);
+
+    // Told of the new one, it writes again.
+    core.settings_json();
+    core.change("dsp.preamp-db", "-6.0");
+    assert_eq!(core.settings.get().dsp.preamp_db, -6.0);
+}

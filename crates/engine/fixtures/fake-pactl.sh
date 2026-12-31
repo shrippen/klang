@@ -3,7 +3,10 @@
 # says (`default`, `sinks`). `event` there makes `subscribe` tell of a change, `end` end.
 here=$(dirname "$0")
 case "$*" in
-get-default-sink) cat "$here/default" ;;
+get-default-sink)
+    if [ -e "$here/hang" ]; then exec sleep 60; fi
+    cat "$here/default"
+    ;;
 '--format=json list sinks') cat "$here/sinks" ;;
 subscribe)
     echo >>"$here/subscribed"

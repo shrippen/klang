@@ -171,9 +171,14 @@ ColumnLayout {
     spacing: KanteStyle.unit(12)
     onEqChanged: follow()
     // What a preset replaced is not for another device.
+    // Another device: nothing on its way, held or replaced is for it.
     onDeviceChanged: {
+        graph.stop()
+        pace.stop()
+        unsaved = false
         replaced = null
         said = ""
+        follow()
     }
     Component.onCompleted: follow()
 

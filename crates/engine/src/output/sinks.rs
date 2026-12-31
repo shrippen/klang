@@ -4,10 +4,11 @@
 //! ```text
 //!  pactl subscribe ─ a change ─▶ wait for quiet ─▶ get-default-sink, list sinks ─▶ news
 //!        └─ ends (server restarted): again after 1 s, 2 s, 4 s … 30 s
+//!  a question that fails or hangs (3 s): nothing is known; again after 1 s, 2 s … 30 s
 //! ```
 //! A thread of its own; nothing here touches what is rendered.
 
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, BufRead, BufReader, Read};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -20,6 +21,10 @@ const SETTLE: Duration = Duration::from_millis(300);
 /// How long a subscription that ended is waited with, doubling up to the longest.
 const FIRST_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
+/// How long one question may take.
+const QUERY_LIMIT: Duration = Duration::from_secs(3);
+/// Failures in a row, never answered, after which there is taken to be no server to ask.
+const TRIES: u32 = 3;
 /// What `subscribe` says of the things the default output may change with.
 const CHANGES: [&str; 3] = [" on server", " on sink #", " on card #"];
 
@@ -35,10 +40,10 @@ pub struct Sink {
 /// What is known of the default output.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum SinkNews {
-    /// No answer yet.
+    /// No answer yet, or the last question failed: which it is, is not known.
     #[default]
     Pending,
-    /// There is no asking: no `pactl`, or no server it can ask.
+    /// There is no asking: no `pactl`, or none of the first questions was answered.
     Unknown,
     Known(Sink),
 }
@@ -139,76 +144,129 @@ impl Drop for SinkWatch {
     }
 }
 
-/// The thread: asks at the start and after each change, until stopped. Where the first
-/// question fails there is no asking here, and it ends.
-fn watch(program: &str, shared: &Shared, notes: &Sender<Note>, heard: &Receiver<Note>) {
-    let mut wait = FIRST_WAIT;
-    let mut answered = false;
-    loop {
-        // Subscribed before the question: no change falls between them.
-        let subscribed = shared.subscribe(program, notes);
-        match subscribed.and_then(|()| ask(program)) {
+/// How the questions went so far.
+#[derive(Default)]
+struct Trials {
+    answered: bool,
+    /// Failures in a row.
+    failed: u32,
+}
+
+impl Trials {
+    /// What to tell after a failure.
+    fn news(&self) -> SinkNews {
+        match !self.answered && self.failed >= TRIES {
+            true => SinkNews::Unknown,
+            false => SinkNews::Pending,
+        }
+    }
+
+    /// Asks and tells; when to ask again without being told of a change, or `Err` where
+    /// there is no `pactl`.
+    fn ask(&mut self, program: &str, shared: &Shared) -> Result<Option<Duration>, ()> {
+        match ask(program) {
             Ok(sink) => {
-                answered = true;
                 shared.tell(SinkNews::Known(sink));
+                *self = Trials {
+                    answered: true,
+                    failed: 0,
+                };
+                Ok(None)
             }
-            Err(why) if !answered => {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => {
                 log::warn!("default output unknown, {program}: {why}");
                 shared.tell(SinkNews::Unknown);
-                return shared
-                    .subscription
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .end();
+                Err(())
             }
-            Err(why) => log::debug!("default output, {program}: {why}"),
+            Err(why) => {
+                if self.failed == 0 {
+                    log::warn!("default output, {program}: {why}");
+                }
+                self.failed = self.failed.saturating_add(1);
+                shared.tell(self.news());
+                Ok(Some(backoff(self.failed)))
+            }
         }
-
-        if follow(program, shared, heard, &mut wait) == Flow::Stop {
-            return;
-        }
-        // The server may be restarting.
-        if let Ok(Note::Stop) | Err(RecvTimeoutError::Disconnected) = heard.recv_timeout(wait) {
-            return;
-        }
-        wait = (wait * 2).min(LONGEST_WAIT);
     }
 }
 
-#[derive(PartialEq)]
-enum Flow {
-    Again,
+/// The wait before the next try after `failed` of them: 1 s, 2 s, 4 s … 30 s.
+fn backoff(failed: u32) -> Duration {
+    let doubled = 1u32 << failed.saturating_sub(1).min(5);
+    (FIRST_WAIT * doubled).min(LONGEST_WAIT)
+}
+
+/// The thread: asks at the start, after each change and again after a failure, until
+/// stopped.
+fn watch(program: &str, shared: &Shared, notes: &Sender<Note>, heard: &Receiver<Note>) {
+    let mut trials = Trials::default();
+    let mut subscribed = false;
+    let mut wait = FIRST_WAIT;
+    loop {
+        // Subscribed before the question: no change falls between them.
+        subscribed = subscribed || shared.subscribe(program, notes).is_ok();
+        let Ok(again) = trials.ask(program, shared) else {
+            break;
+        };
+        match next(heard, again) {
+            Next::Ask => {}
+            // It talked: the next end is a new one.
+            Next::Change => wait = FIRST_WAIT,
+            Next::Ended => {
+                subscribed = false;
+                // The server may be restarting.
+                if let Ok(Note::Stop) | Err(RecvTimeoutError::Disconnected) =
+                    heard.recv_timeout(wait)
+                {
+                    return;
+                }
+                wait = (wait * 2).min(LONGEST_WAIT);
+            }
+            Next::Stop => return,
+        }
+    }
+    shared
+        .subscription
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .end();
+}
+
+/// Why the thread goes on.
+enum Next {
+    /// The time to try again came.
+    Ask,
+    Change,
+    /// The subscription ended.
+    Ended,
     Stop,
 }
 
-/// Asks after each burst of changes until the subscription ends.
-fn follow(program: &str, shared: &Shared, heard: &Receiver<Note>, wait: &mut Duration) -> Flow {
-    loop {
-        match heard.recv() {
-            Ok(Note::Changed) => {}
-            Ok(Note::Ended) => return Flow::Again,
-            Ok(Note::Stop) | Err(_) => return Flow::Stop,
-        }
-        // It talks: the next end is a new one.
-        *wait = FIRST_WAIT;
+/// Waits for a change, the end of the subscription or `again`; a burst is one change.
+fn next(heard: &Receiver<Note>, again: Option<Duration>) -> Next {
+    let note = match again {
+        Some(wait) => heard.recv_timeout(wait),
+        None => heard.recv().map_err(|_| RecvTimeoutError::Disconnected),
+    };
+    match note {
+        Ok(Note::Changed) => {}
+        Ok(Note::Ended) => return Next::Ended,
+        Err(RecvTimeoutError::Timeout) => return Next::Ask,
+        Ok(Note::Stop) | Err(RecvTimeoutError::Disconnected) => return Next::Stop,
+    }
 
-        std::thread::sleep(SETTLE);
-        let mut ended = false;
-        for note in heard.try_iter() {
-            match note {
-                Note::Changed => {}
-                Note::Ended => ended = true,
-                Note::Stop => return Flow::Stop,
-            }
+    std::thread::sleep(SETTLE);
+    let mut ended = false;
+    for note in heard.try_iter() {
+        match note {
+            Note::Changed => {}
+            Note::Ended => ended = true,
+            Note::Stop => return Next::Stop,
         }
-
-        match ask(program) {
-            Ok(sink) => shared.tell(SinkNews::Known(sink)),
-            Err(why) => log::debug!("default output, {program}: {why}"),
-        }
-        if ended {
-            return Flow::Again;
-        }
+    }
+    match ended {
+        true => Next::Ended,
+        false => Next::Change,
     }
 }
 
@@ -243,18 +301,37 @@ fn listener(program: &str) -> io::Result<Child> {
     }
 }
 
-/// What `program` prints for `args`.
+/// What `program` prints for `args`, within [`QUERY_LIMIT`]; a slower one is ended.
 fn run(program: &str, args: &[&str]) -> io::Result<String> {
-    let done = Command::new(program)
+    let mut child = Command::new(program)
         .args(args)
         .env("LC_ALL", "C.UTF-8")
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()?;
-    if !done.status.success() {
-        return Err(io::Error::other(format!("{args:?}: {}", done.status)));
+        .spawn()?;
+
+    // Read aside: the answer may be more than the pipe holds, and the read has no limit.
+    let said = child.stdout.take();
+    let (send, answer) = crossbeam_channel::bounded(1);
+    std::thread::Builder::new()
+        .name("klang-sinks-ask".into())
+        .spawn(move || {
+            let mut bytes = Vec::new();
+            let read = said.map(|mut said| said.read_to_end(&mut bytes));
+            let _ = send.send(read.map(|read| read.map(|_| bytes)));
+        })?;
+    let Ok(Some(Ok(bytes))) = answer.recv_timeout(QUERY_LIMIT) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(io::Error::other(format!("{args:?}: no answer")));
+    };
+
+    let status = child.wait()?;
+    if !status.success() {
+        return Err(io::Error::other(format!("{args:?}: {status}")));
     }
-    Ok(String::from_utf8_lossy(&done.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn ask(program: &str) -> io::Result<Sink> {

@@ -108,3 +108,38 @@ fn a_dropped_watch_ends_its_subscription() {
     assert!(held.stopped && held.child.is_none());
     drop(folder);
 }
+
+fn speaker() -> SinkNews {
+    known(
+        "sink:alsa_output.example-card:out-speaker",
+        "Example Card – Speakers",
+    )
+}
+
+/// As when a device is pulled: the default is named before it is listed.
+#[test]
+fn a_question_that_fails_is_asked_again() {
+    let (folder, program) = stand_in();
+    say(folder.path(), "default", "not-listed-yet");
+    let watch = SinkWatch::start(&program);
+    std::thread::sleep(Duration::from_millis(200));
+    say(folder.path(), "default", "alsa_output.example-card");
+    wait_for(&watch, &speaker());
+
+    // Once it was known, a failed question leaves nothing known, not the last one.
+    say(folder.path(), "default", "not-listed-yet");
+    say(folder.path(), "event", "");
+    wait_for(&watch, &SinkNews::Pending);
+    say(folder.path(), "default", "alsa_output.example-card");
+    wait_for(&watch, &speaker());
+}
+
+#[test]
+fn a_pactl_that_hangs_is_ended_and_asked_again() {
+    let (folder, program) = stand_in();
+    say(folder.path(), "hang", "");
+    let watch = SinkWatch::start(&program);
+    std::thread::sleep(Duration::from_millis(500));
+    std::fs::remove_file(folder.path().join("hang")).unwrap();
+    wait_for(&watch, &speaker());
+}

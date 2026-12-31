@@ -11,6 +11,11 @@ use super::{Core, Origin, live};
 /// The keys of the own look begin so.
 const THEME: &str = "theme";
 
+/// Whether `key` is of what each output device has its own.
+fn is_sound(key: &str) -> bool {
+    key == "dsp.preamp-db" || key.starts_with("dsp.eq.")
+}
+
 /// Said when no key store answers; `troubles.js` words it in German.
 pub(super) const NO_KEY_STORE: &str = "The password needs a key store, such as KWallet or \
     GNOME Keyring; none answers. Unlock it, then press Connect in the settings.";
@@ -114,6 +119,7 @@ impl Core {
         tree["navidrome"]["password"] = json!(settings.navidrome.password);
         tree["audiomuse"]["token"] = json!(settings.audiomuse.token);
         tree["read"] = json!(self.reads);
+        *self.shown_device.borrow_mut() = Some(settings.eq_device.clone());
         tree.to_string()
     }
 
@@ -133,13 +139,16 @@ impl Core {
     /// The player applies what changed at once; servers on the next start.
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        let before = self.settings.get();
-        let mut settings = self.silenced(apply(&before, key, value)?);
-        let taken_along = mark_others(&mut settings, &before);
+        // In one step: the player switches the sound of a device in the same value.
+        let made = self
+            .settings
+            .change(|held| self.changed(held, key, value))?;
+        let Some(taken_along) = made else {
+            return Ok(());
+        };
         let secret = key == PASSWORD || key == TOKEN;
-        match &self.player {
-            Some(player) => player.set(settings),
-            None => self.settings.set(settings),
+        if let Some(player) = &self.player {
+            player.take_settings();
         }
         self.heed_consent();
         if self.origin == Origin::Servers {
@@ -165,6 +174,29 @@ impl Core {
             #[cfg(feature = "demo")]
             Origin::Demo => Ok(()),
         }
+    }
+
+    /// Sets `key` to `value` in `held`: the secrets then to store for another account; none
+    /// where nothing is set, the change being for a device no longer there.
+    fn changed(
+        &self,
+        held: &mut Settings,
+        key: &str,
+        value: &str,
+    ) -> Result<Option<Vec<(&'static str, String)>>, String> {
+        // Made for the device the window was last shown.
+        let shown = self.shown_device.borrow();
+        if is_sound(key) && shown.as_ref().is_some_and(|shown| *shown != held.eq_device) {
+            return Ok(None);
+        }
+
+        let mut settings = self.silenced(apply(held, key, value)?);
+        if !settings.eq_per_device {
+            settings.eq_device = None;
+        }
+        let taken_along = mark_others(&mut settings, held);
+        *held = settings;
+        Ok(Some(taken_along))
     }
 
     /// The player changed a device's sound: saved, and the window told.
