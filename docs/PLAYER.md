@@ -457,7 +457,12 @@ what arrives; `Event::Title` for each new title, not for the same one after a re
   chosen meanwhile (live: what comes now), and receives anew. A
   pause while the station still loads brings it paused.
 - A lost connection: the tape plays on as far as it reaches. A station that says no while the
-  person is behind, or has tape left to hear, plays to the end of its tape, then fails.
+  person is behind, or has tape left to hear, plays to the end of its tape, then fails; a
+  decoder's error before that end reads the place anew (3 times at most, as below).
+- `state` of a taped or untaped station: `Paused` goes first; then, while it is heard,
+  `Playing`; else what the reception says (`Retrying` with its reason, `Failed` with the
+  reason of a station gone, though its tape may be opening still; `Buffering` while it
+  sends; `Connecting`).
 - Without a tape (no cache folder, or the disk takes no more: then only the newest 1 MiB is
   kept, in memory) nothing is held: `tape` is none, pause disconnects (also a pause during
   which the disk fills), play connects anew.
@@ -851,7 +856,10 @@ it, plain AAC-LC or not.
 
 A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
 without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
-`ended()`, `failed(why)`. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
+`ended()`, `failed(why)`; `unread()` says what no deck has read, and `keep_order()`, for a
+filler that reads from a store and may be connections ahead, makes a deck begin with the
+oldest connection not given up, not with the newest. A connection is complete once the next
+is told, also with no byte yet (`connect("")`); one that does not open is given up. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
 and never holds up the filler). It opens with 32 KiB (4 s at 64 kbit/s, 0.8 s at 320); it
 goes silent only once all it had is played, and on again with 3 s of audio (at least 32 KiB,
 at most 256 KiB), so that a station too slow pauses seldom; meanwhile `status.waiting` is

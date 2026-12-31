@@ -16,6 +16,9 @@
 //!
 //! One deck reads: the newest. An older one ends with what it has decoded.
 //!
+//! A connection is complete once the next one is told, also one without a byte yet: what is
+//! left of it opens, however little. One that does not open is given up for good.
+//!
 //! Only the filler and the decode side take the lock, never the render thread.
 
 use std::collections::VecDeque;
@@ -176,7 +179,8 @@ impl Default for Stream {
 /// Where a deck's decoder begins to read.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum From {
-    /// A new deck: at the newest connection's first byte, while nothing was heard.
+    /// A new deck, while nothing was heard: at the newest connection's first byte, kept in
+    /// order at the oldest one not given up.
     Start,
     /// The same deck after a connection or a broken one: where the one before stopped.
     Here,
@@ -485,7 +489,9 @@ impl Stream {
     pub(crate) fn missed(&self, start: u64, at: u64, why: String) -> Opening {
         let mut inner = self.lock();
         if let Some(next) = inner.end_of(start) {
+            // Forgotten, so that no deck begins with it again.
             inner.cursor = next;
+            inner.move_on();
             return Opening::Wait;
         }
         // In the middle of a connection (also: its start was dropped), e.g. an Ogg title

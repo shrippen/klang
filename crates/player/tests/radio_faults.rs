@@ -230,3 +230,80 @@ fn the_end_of_a_tape_with_a_silence_is_reached() {
         on.state == AirState::Failed && on.why.contains("404")
     });
 }
+
+/// 48 kbit/s: what is left of a few seconds is less than a decoder waits for.
+const THIN_HZ: u32 = 3_000;
+
+fn waits_with_a_reason(on: &OnAir) -> bool {
+    on.state == AirState::Retrying && !on.why.is_empty()
+}
+
+#[test]
+fn a_station_whose_first_connection_holds_no_audio_is_heard() {
+    let (_, url) = station(|number, socket, _| {
+        answer(socket, WAV)?;
+        if number == 1 {
+            return socket.write_all(&[0; 500]);
+        }
+        socket.write_all(&wav_header(FAST_HZ))?;
+        in_time(socket, FAST_HZ, |_| false)
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let player = tuned(dir.path(), url);
+
+    until(&player, "heard", |at, on| {
+        on.state == AirState::Playing && at > 2.0
+    });
+}
+
+/// A short pause, a long silence, then nothing answers: the reason is shown.
+#[test]
+fn a_station_lost_after_a_short_pause_says_why() {
+    let (_, url) = station(|number, socket, _| {
+        if number > 1 {
+            return Ok(());
+        }
+        answer(socket, WAV)?;
+        socket.write_all(&wav_header(SLOW_HZ))?;
+        at_once(socket, SLOW_HZ, BURST_S)?;
+        in_time(socket, SLOW_HZ, |sent| sent > Duration::from_secs(7))?;
+        std::thread::sleep(Duration::from_secs(14));
+        at_once(socket, SLOW_HZ, 1)
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let player = tuned(dir.path(), url);
+    until(&player, "heard", |at, _| at > 1.0);
+
+    player.pause();
+    std::thread::sleep(Duration::from_millis(300));
+    player.resume();
+
+    until(&player, "retrying", |_, on| waits_with_a_reason(on));
+}
+
+/// Wound back to the last seconds of a lost connection: they play, then the reason shows.
+#[test]
+fn the_rest_of_a_lost_connection_is_played() {
+    let (wishes, url) = station(|number, socket, wishes| {
+        if number > 1 {
+            return Ok(());
+        }
+        answer(socket, WAV)?;
+        socket.write_all(&wav_header(THIN_HZ))?;
+        at_once(socket, THIN_HZ, BURST_S)?;
+        in_time(socket, THIN_HZ, |_| wishes.cut.load(Ordering::SeqCst))
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let player = tuned(dir.path(), url);
+    until(&player, "held", |at, on| at > 1.0 && held(on) > 8.0);
+    wishes.cut.store(true, Ordering::SeqCst);
+    until(&player, "retrying", |_, on| waits_with_a_reason(on));
+
+    let held = held(&player.status().on_air.unwrap());
+    player.seek(held - 5.0);
+    until(&player, "behind", |at, on| behind(on) > 3.0 && at < 3.0);
+
+    until(&player, "the rest, then why", |at, on| {
+        at > 3.0 && waits_with_a_reason(on)
+    });
+}

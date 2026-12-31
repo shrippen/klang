@@ -47,6 +47,8 @@ enum Item {
     Connected(String),
     Audio(Vec<u8>),
     News(News),
+    /// The connection was left.
+    Left,
     /// Nothing more will come.
     Closed,
 }
@@ -131,10 +133,20 @@ fn write(
                 tape.append(&bytes, began.elapsed());
                 None
             }
-            Item::News(news) => Some(news),
+            Item::News(news) => {
+                if matches!(news, News::State(State::Retrying(_))) {
+                    tape.cut();
+                }
+                Some(news)
+            }
+            // From the reception itself, not from a take: nothing to tell.
+            Item::Left => {
+                tape.cut();
+                continue;
+            }
             Item::Closed => {
                 tape.close();
-                None
+                continue;
             }
         };
         let held = tape.held();
@@ -196,6 +208,11 @@ fn read(tape: &Mutex<Tape>, stream: &Stream, spot: TapeSpot, woken: &mpsc::Recei
                 stream.push(&buf[..count]);
                 Duration::ZERO
             }
+            // The next connection, empty still: the decoder plays out what it has.
+            Step::Cut => {
+                stream.connect("");
+                POLL
+            }
             Step::Wait => POLL,
             Step::Over => return stream.ended(),
         };
@@ -249,13 +266,15 @@ impl Reception {
         self.reader = Reader::start(self.tape.clone(), stream, spot);
     }
 
-    /// Ends the reception; for good, the tape is complete once what waits is written.
+    /// Ends the reception; the tape is told once what waits is written.
     pub(crate) fn hangup(&mut self, gone: Gone) {
         self.source = None;
-        if gone == Gone::ForGood {
-            // No reception has take 0: the core drops the report.
-            let _ = self.queue.send((0, Item::Closed));
-        }
+        let item = match gone {
+            Gone::ForNow => Item::Left,
+            Gone::ForGood => Item::Closed,
+        };
+        // No reception has take 0.
+        let _ = self.queue.send((0, item));
     }
 
     /// Receives the station, onto the tape there is. The demo's stations are made up:

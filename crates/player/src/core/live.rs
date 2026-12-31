@@ -426,9 +426,10 @@ impl Core {
     }
 
     /// The engine could not play source `id`. A stream that lost its thread is connected
-    /// anew, a few times.
+    /// anew, a few times; of a station gone, the tape is read anew while some is left.
     pub(super) fn air_failed(&mut self, id: &str, why: &str) {
-        if self.air_over(id) {
+        let at_end = self.air_at_end();
+        if at_end && self.air_over(id) {
             return;
         }
         let held = self.heard.get(id).is_some_and(|heard| *heard >= HELD_S);
@@ -438,12 +439,13 @@ impl Core {
         if air.link.as_ref().is_none_or(|(_, source)| source != id) {
             return;
         }
-        if why != STREAM_LOST {
+        let gone = air.rewind.gone();
+        if why != STREAM_LOST && gone.is_none() {
             return self.give_up(why);
         }
         air.losses = if held { 1 } else { air.losses + 1 };
         if air.losses >= LOST_MOST {
-            return self.give_up(KEEPS_BREAKING);
+            return self.give_up(gone.as_deref().unwrap_or(KEEPS_BREAKING));
         }
         if self.reread() {
             return;
@@ -685,12 +687,10 @@ impl Core {
         if !matches!(self.want, Want::Live) && air.link.is_none() {
             return None;
         }
-        let state = match (air.state, heard) {
-            (AirState::Playing, Heard::Nothing) => AirState::Buffering,
-            (state, _) => state,
-        };
+        let (state, why) = self.air_shows(air, heard);
         let mut shown = air.shown(state);
-        self.show_tape(&mut shown, heard);
+        shown.why = why;
+        shown.tape = self.air_taped();
         Some(shown)
     }
 }

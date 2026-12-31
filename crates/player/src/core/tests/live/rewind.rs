@@ -336,3 +336,107 @@ fn without_a_tape_a_pause_disconnects() {
     assert!(untuned(&effects));
     assert_eq!(on_air(&run).tape, None);
 }
+
+/// Far from its end a gone station's tape is read anew, not given up; not without end.
+#[test]
+fn a_gone_stations_tape_is_read_anew_far_from_its_end() {
+    let (mut run, take) = taped_station();
+    seek(&mut run, 5.0);
+    gone(&mut run, take);
+
+    for _ in 0..2 {
+        let effects = lose(&mut run, STREAM_LOST);
+        assert_eq!(replayed(&effects), Some(TapeSpot::At(5.0)));
+    }
+    let effects = lose(&mut run, STREAM_LOST);
+
+    assert!(untuned(&effects));
+    assert_eq!(on_air(&run).state, AirState::Failed);
+    assert_eq!(on_air(&run).why, GONE);
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Reception {
+    Connects,
+    Sends,
+    Retries,
+    Gone,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Sound {
+    Plays,
+    Nothing,
+    Broke,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Listens {
+    Live,
+    Behind,
+    Paused,
+}
+
+fn shown(reception: Reception, sound: Sound, listens: Listens) -> (AirState, String) {
+    let (mut run, take) = taped_station();
+    match listens {
+        Listens::Live => {}
+        Listens::Behind => {
+            seek(&mut run, 20.0);
+        }
+        Listens::Paused => {
+            run.step(Input::Paused);
+            holds(&mut run, take, 0.0, HELD + 30.0);
+        }
+    }
+    let _ = match reception {
+        Reception::Connects => news(&mut run, take, News::State(klang_live::State::Connecting)),
+        Reception::Sends => Vec::new(),
+        Reception::Retries => retrying(&mut run, take),
+        Reception::Gone => gone(&mut run, take),
+    };
+    if sound == Sound::Broke {
+        lose(&mut run, STREAM_LOST);
+    }
+
+    let heard = match sound {
+        Sound::Plays => Heard::Sound,
+        Sound::Nothing | Sound::Broke => Heard::Nothing,
+    };
+    let on = run.core.on_air(heard).expect("a station is on air");
+    (on.state, on.why)
+}
+
+/// A pause goes first; then what sounds is playing; else the reception has the word.
+#[test]
+fn what_is_shown_of_a_taped_station() {
+    const BUSY: &str = "the station answers HTTP 503";
+    let receptions = [
+        (Reception::Connects, AirState::Connecting, ""),
+        (Reception::Sends, AirState::Buffering, ""),
+        (Reception::Retries, AirState::Retrying, BUSY),
+        (Reception::Gone, AirState::Failed, GONE),
+    ];
+    let places = [Listens::Live, Listens::Behind, Listens::Paused];
+
+    for (reception, state, why) in receptions {
+        for listens in places {
+            for sound in [Sound::Plays, Sound::Nothing, Sound::Broke] {
+                let kept = match reception {
+                    Reception::Retries => BUSY,
+                    _ => "",
+                };
+                let expected = match (listens, sound) {
+                    (Listens::Paused, _) => (AirState::Paused, kept),
+                    (_, Sound::Plays) => (AirState::Playing, ""),
+                    _ => (state, why),
+                };
+
+                let (shown, told) = shown(reception, sound, listens);
+
+                let case = (reception, sound, listens);
+                assert_eq!((shown, told.as_str()), expected, "{case:?}");
+            }
+        }
+    }
+}

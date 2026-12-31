@@ -64,6 +64,11 @@ impl Rewind {
         })
     }
 
+    /// Why the station gave up for good.
+    pub(super) fn gone(&self) -> Option<String> {
+        self.gone.clone()
+    }
+
     /// A title arrived, at the end of the tape.
     pub(super) fn arrived(&mut self, title: String) {
         if self.titles.back().is_some_and(|(_, last)| *last == title) {
@@ -270,6 +275,12 @@ impl Core {
         }
     }
 
+    /// Whether nothing is left to hear of a tape.
+    pub(super) fn air_at_end(&self) -> bool {
+        let place = self.air_place();
+        place.is_none_or(|(position, _, to)| to - position < LIVE_SNAP_S)
+    }
+
     /// The station gave up: the tape is played to its end first.
     pub(super) fn air_gone(&mut self, why: String) {
         let taped = self.rewinds();
@@ -322,28 +333,33 @@ impl Core {
         }
     }
 
-    /// How the status shows a station held on tape: paused and winding back are its own.
-    pub(super) fn show_tape(&self, shown: &mut super::OnAir, sound: super::Heard) {
-        let Some(air) = self.air.as_ref().filter(|air| air.link.is_some()) else {
-            return;
-        };
-        shown.tape = air.rewind.shown(self.air_heard());
-        if shown.tape.is_none() || air.state == AirState::Failed {
-            return;
+    /// What the status says of the station. A pause goes first; then what is heard is
+    /// playing; else the reception has the word.
+    pub(super) fn air_shows(&self, air: &super::Air, heard: super::Heard) -> (AirState, String) {
+        let kept = || air.why.clone();
+        // Disconnected, nothing of it can be heard.
+        if air.state == AirState::Failed || air.link.is_none() {
+            return (air.state, kept());
         }
         if self.paused {
-            shown.state = AirState::Paused;
-            return;
+            return (AirState::Paused, kept());
         }
-        // Behind, the tape is heard, whatever the reception does.
-        let behind = shown.tape.as_ref().map_or(0.0, |tape| tape.behind_s);
-        if behind >= LIVE_SNAP_S {
-            shown.state = match sound {
-                super::Heard::Sound => AirState::Playing,
-                super::Heard::Nothing => AirState::Buffering,
-            };
-            shown.why = String::new();
+        if heard == super::Heard::Sound {
+            return (AirState::Playing, String::new());
         }
+        if let Some(why) = &air.rewind.gone {
+            return (AirState::Failed, why.clone());
+        }
+        match air.state {
+            AirState::Playing => (AirState::Buffering, kept()),
+            state => (state, kept()),
+        }
+    }
+
+    /// How far the station can be wound back; none without a tape.
+    pub(super) fn air_taped(&self) -> Option<super::Taped> {
+        let air = self.air.as_ref().filter(|air| air.link.is_some())?;
+        air.rewind.shown(self.air_heard())
     }
 }
 

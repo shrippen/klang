@@ -107,6 +107,8 @@ pub(crate) enum Step {
     Bytes(usize),
     /// Nothing more yet.
     Wait,
+    /// The connection broke off and all of it is read.
+    Cut,
     /// The tape is closed and played to its end.
     Over,
 }
@@ -126,6 +128,8 @@ struct Connection {
     /// The second of the tape it began at, and when that was.
     second: f64,
     since: Duration,
+    /// Nothing more of it will come.
+    broken: bool,
 }
 
 /// Where the bytes lie.
@@ -210,7 +214,15 @@ impl Tape {
             scan: Scan::new(),
             second: self.edge_s,
             since: now,
+            broken: false,
         });
+    }
+
+    /// The connection is lost or left: what is there of it is all.
+    pub(crate) fn cut(&mut self) {
+        if let Some(connection) = self.connections.back_mut() {
+            connection.broken = true;
+        }
     }
 
     /// The station is gone: what is there is all.
@@ -329,9 +341,11 @@ impl Tape {
         }
         // Before a connection is announced: one without a byte yet is not.
         if at >= self.end {
-            return match self.closed {
-                true => Step::Over,
-                false => Step::Wait,
+            let broken = self.connections.back().is_some_and(|last| last.broken);
+            return match (self.closed, broken) {
+                (true, _) => Step::Over,
+                (false, true) => Step::Cut,
+                (false, false) => Step::Wait,
             };
         }
         let Some(index) = self.connections.iter().rposition(|c| c.start <= at) else {

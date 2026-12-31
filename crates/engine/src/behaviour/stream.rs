@@ -562,3 +562,42 @@ fn a_stream_kept_in_order_begins_with_its_first_connection() {
     let second = onset(&out, B_HZ, 0).expect("the second one");
     assert!(first < second);
 }
+
+/// What is no audio, ended, ahead of the rest.
+fn junk(stream: &Stream) {
+    stream.connect(MP3);
+    stream.push(&[0; 500]);
+}
+
+/// A connection given up is not come back to.
+#[test]
+fn a_stream_kept_in_order_passes_what_does_not_open() {
+    for unreadable in [1, 3] {
+        let stream = Stream::new();
+        stream.keep_order();
+        (0..unreadable).for_each(|_| junk(&stream));
+        stream.connect(MP3);
+        stream.push(&fixture("a.mp3"));
+        stream.ended();
+        let engine = playing(&stream);
+
+        let out = render(&engine, 6.0);
+
+        assert!(onset(&out, A_HZ, 0).is_some(), "silent after {unreadable}");
+    }
+}
+
+#[test]
+fn a_stream_kept_in_order_of_nothing_readable_fails() {
+    let stream = Stream::new();
+    stream.keep_order();
+    junk(&stream);
+    junk(&stream);
+    stream.ended();
+    let engine = playing(&stream);
+
+    render(&engine, 2.0);
+
+    let failed = |event: &Event| matches!(event, Event::Failed { .. });
+    assert!(engine.events().try_iter().any(|event| failed(&event)));
+}

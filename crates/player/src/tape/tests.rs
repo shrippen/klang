@@ -47,7 +47,7 @@ fn read(tape: &Tape, spot: TapeSpot) -> (Vec<String>, Vec<u8>) {
                 bytes.extend_from_slice(&head);
             }
             Step::Bytes(count) => bytes.extend_from_slice(&buf[..count]),
-            Step::Wait | Step::Over => return (kinds, bytes),
+            Step::Wait | Step::Cut | Step::Over => return (kinds, bytes),
         }
     }
 }
