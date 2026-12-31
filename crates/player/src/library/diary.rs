@@ -11,7 +11,9 @@ use crate::diary::{self, Diary, NoHistory};
 use crate::history;
 use crate::source::Source;
 
-/// Songs asked of the server at once.
+/// Songs asked in one request: the ids stay within a few KB of address.
+const BUNDLE: usize = 100;
+/// Requests at the server at once.
 const AT_ONCE: usize = 8;
 /// Asks failing in a row after which the server counts as gone: each may take until the
 /// time limit.
@@ -25,7 +27,7 @@ enum Counted {
 
 impl Library {
     /// What was heard on the days `spans` (`(from, to)` in Unix seconds, newest first).
-    /// Blocking: one request per song; once `wanted` says no, no further.
+    /// Blocking: one request per `BUNDLE` songs; once `wanted` says no, no further.
     pub fn diary(
         &self,
         spans: &[(i64, i64)],
@@ -44,7 +46,11 @@ impl Library {
                 });
             }
         };
-        let songs = songs_of(source, &server, wanted).map_err(|why| why.to_string())?;
+        let ids: HashSet<&str> = server.iter().map(|play| play.song_id.as_str()).collect();
+        let ids: Vec<&str> = ids.into_iter().collect();
+        // What the list of names already holds is not asked again.
+        let mut songs = self.names.songs(&ids);
+        fetch_songs(source, &ids, &mut songs, wanted).map_err(|why| why.to_string())?;
         // Only for the label: a log that does not read costs that and nothing else.
         let log = match source.made_diary() {
             Some(log) => log,
@@ -72,34 +78,38 @@ fn counted(source: &dyn Source, from: i64, to: i64) -> Result<Counted, Error> {
     }
 }
 
-/// The songs the plays name, by id; one the server no longer has is left out.
-fn songs_of(
+/// Gives `songs` those of `ids` it lacks, `BUNDLE` in one ask. Whatever came stays; a
+/// failure is told only if there is no song at all.
+fn fetch_songs(
     source: &dyn Source,
-    server: &[Scrobbled],
+    ids: &[&str],
+    songs: &mut HashMap<String, Song>,
     wanted: &(dyn Fn() -> bool + Sync),
-) -> Result<HashMap<String, Song>, Error> {
-    let ids: HashSet<&str> = server.iter().map(|play| play.song_id.as_str()).collect();
-    let ids = ids.into_iter().collect();
-    let (found, lost) = at_once(ids, wanted, |id| source.song(id))?;
+) -> Result<(), Error> {
+    let lacking: Vec<&str> = ids
+        .iter()
+        .copied()
+        .filter(|id| !songs.contains_key(*id))
+        .collect();
+    let bundles = lacking.chunks(BUNDLE).collect();
+    let (found, lost) = at_once(bundles, wanted, |ids| source.songs_by_id(ids));
+    let found = found.into_iter().flatten();
+    songs.extend(found.map(|song| (song.id.clone(), song)));
 
-    // Whatever came is shown; a failure is told only if nothing did.
     match lost {
-        Some(why) if found.is_empty() => Err(why),
-        _ => Ok(found
-            .into_iter()
-            .map(|song| (song.id.clone(), song))
-            .collect()),
+        Some(why) if songs.is_empty() => Err(why),
+        _ => Ok(()),
     }
 }
 
-/// What `fetch` gives for each of `ids`, up to `AT_ONCE` at a time, and the last failure
-/// passed over: what fails is left out. An error only if `MOST_FAILED` failed in a row. A
-/// gone id is no failure.
-fn at_once<T: Send>(
-    ids: Vec<&str>,
+/// What `fetch` gives for each of `asks`, up to `AT_ONCE` at a time, and a failure passed
+/// over: what fails is left out. After `MOST_FAILED` in a row nothing more is asked. What
+/// is gone is no failure.
+fn at_once<A: Copy + Send + Sync, T: Send>(
+    asks: Vec<A>,
     wanted: &(dyn Fn() -> bool + Sync),
-    fetch: impl Fn(&str) -> Result<T, Error> + Sync,
-) -> Result<(Vec<T>, Option<Error>), Error> {
+    fetch: impl Fn(A) -> Result<T, Error> + Sync,
+) -> (Vec<T>, Option<Error>) {
     let next = AtomicUsize::new(0);
     let failed = AtomicUsize::new(0);
     let given_up = AtomicBool::new(false);
@@ -107,10 +117,10 @@ fn at_once<T: Send>(
         let mut found = Vec::new();
         let mut error = None;
         while wanted() && !given_up.load(Ordering::Relaxed) {
-            let Some(id) = ids.get(next.fetch_add(1, Ordering::Relaxed)) else {
+            let Some(ask) = asks.get(next.fetch_add(1, Ordering::Relaxed)) else {
                 break;
             };
-            match fetch(id) {
+            match fetch(*ask) {
                 Ok(one) => found.push(one),
                 Err(Error::NotFound) => {}
                 Err(why) => {
@@ -127,7 +137,7 @@ fn at_once<T: Send>(
     };
 
     let parts: Vec<(Vec<T>, Option<Error>)> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..AT_ONCE.min(ids.len()))
+        let workers: Vec<_> = (0..AT_ONCE.min(asks.len()))
             .map(|_| scope.spawn(work))
             .collect();
         workers
@@ -142,10 +152,7 @@ fn at_once<T: Send>(
         error = error.or(why);
     }
 
-    match error {
-        Some(why) if given_up.into_inner() => Err(why),
-        passed => Ok((found, passed)),
-    }
+    (found, error)
 }
 
 #[cfg(test)]
@@ -165,7 +172,7 @@ mod tests {
             "bad" => Err(away()),
             _ => Ok(id.to_string()),
         });
-        let (mut found, passed) = found.unwrap();
+        let (mut found, passed) = found;
         assert_eq!(passed, Some(away()));
         found.sort();
         assert_eq!(found, ["a", "b"]);
@@ -176,11 +183,11 @@ mod tests {
     fn a_dead_server_is_given_up() {
         let asked = AtomicUsize::new(0);
         let ids = vec!["x"; 200];
-        let found: Result<(Vec<()>, Option<Error>), Error> = at_once(ids, &|| true, |_| {
+        let found: (Vec<()>, Option<Error>) = at_once(ids, &|| true, |_| {
             asked.fetch_add(1, Ordering::Relaxed);
             Err(away())
         });
-        assert_eq!(found, Err(away()));
+        assert_eq!(found, (vec![], Some(away())));
         assert!(asked.into_inner() <= MOST_FAILED + AT_ONCE);
     }
 }

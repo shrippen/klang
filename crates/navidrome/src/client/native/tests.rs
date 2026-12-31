@@ -9,6 +9,8 @@ use super::*;
 use crate::client::Config;
 use crate::rules::{Condition, Field, Op, Value};
 
+mod songs;
+
 const PASSWORD: &str = "hunter2-secret";
 const LOGIN: &str = r#"{"token":"first-token"}"#;
 const SMART: &str =

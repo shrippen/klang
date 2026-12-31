@@ -68,7 +68,9 @@ struct Past {
     plain: Option<String>,
     /// Songs it fails to give.
     lost: Vec<String>,
-    /// How many songs or albums were asked.
+    /// Whose names it lists; none: it lists none.
+    owner: Option<String>,
+    /// How many asks for songs or albums there were.
     asked: Arc<AtomicUsize>,
 }
 
@@ -114,6 +116,31 @@ impl Source for Held {
             return Err(Error::Navidrome("away".into()));
         }
         Source::song(&self.demo, id)
+    }
+
+    fn owner(&self) -> Option<String> {
+        self.past.owner.clone()
+    }
+
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, crate::source::NoNames> {
+        Source::listing(&self.demo, size, from)
+    }
+
+    /// One ask for them all, failing if one of them is lost.
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        self.past.asked.fetch_add(1, Ordering::SeqCst);
+        if self
+            .past
+            .lost
+            .iter()
+            .any(|lost| ids.contains(&lost.as_str()))
+        {
+            return Err(Error::Navidrome("away".into()));
+        }
+        let songs = ids
+            .iter()
+            .filter_map(|id| Source::song(&self.demo, id).ok());
+        Ok(songs.collect())
     }
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {

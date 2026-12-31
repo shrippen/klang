@@ -64,6 +64,20 @@ pub(crate) trait Source: Send + Sync {
 
     fn song(&self, id: &str) -> Result<Song, Error>;
 
+    /// The songs of many ids, in any order; an id without a song is left out. A server
+    /// that can takes them in one request.
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        let mut songs = Vec::new();
+        for id in ids {
+            match self.song(id) {
+                Ok(song) => songs.push(song),
+                Err(Error::NotFound) => {}
+                Err(why) => return Err(why),
+            }
+        }
+        Ok(songs)
+    }
+
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error>;
 
     /// As `search`, given up after `wait` at the latest.
@@ -271,6 +285,10 @@ impl Source for Servers {
 
     fn song(&self, id: &str) -> Result<Song, Error> {
         self.navidrome.song(id).map_err(nd)
+    }
+
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        self.navidrome.songs_by_id(ids).map_err(nd)
     }
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {

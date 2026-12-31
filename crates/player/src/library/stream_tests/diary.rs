@@ -29,6 +29,8 @@ fn diary_of(past: Past, wanted: &(dyn Fn() -> bool + Sync)) -> Result<Diary, Str
         past,
     };
     let library = Library::with(Ok(Arc::new(held)), dir.path(), u64::MAX, history).unwrap();
+    // As the service does in the background: nothing to do for a source without an owner.
+    library.names.renew(library.source().unwrap(), &|| true);
 
     library.diary(&[(NOON - 43_200, NOON + 43_200)], wanted)
 }
@@ -40,14 +42,20 @@ fn two_songs() -> [String; 2] {
     [(); 2].map(|()| songs.next().unwrap().id)
 }
 
+fn play(id: &str, at: i64) -> Scrobbled {
+    Scrobbled {
+        song_id: id.to_string(),
+        at,
+    }
+}
+
 /// A server that counted `ids`, one a minute.
 fn counted(ids: &[String]) -> Past {
-    let play = |(n, id): (i64, &String)| Scrobbled {
-        song_id: id.clone(),
-        at: NOON + n * 60,
-    };
     Past {
-        plays: (0..).zip(ids).map(play).collect(),
+        plays: (0..)
+            .zip(ids)
+            .map(|(n, id)| play(id, NOON + n * 60))
+            .collect(),
         ..Past::default()
     }
 }
@@ -72,14 +80,19 @@ fn the_list_is_the_servers_answer() {
     assert_eq!(diary.missing, None);
 }
 
+/// A bundle that fails takes only its own songs with it.
 #[test]
-fn a_song_that_fails_leaves_the_rest_of_the_history() {
+fn a_bundle_that_fails_leaves_the_rest_of_the_history() {
     let [a, b] = two_songs();
+    // `a` fills the first bundle but for what follows; `lost` comes in another one.
+    let mut ids = vec![a.clone(), b];
+    ids.extend((0..300).map(|n| format!("song-{n}")));
     let past = Past {
-        lost: vec![b.clone()],
-        ..counted(&[a.clone(), b])
+        lost: vec!["song-0".into()],
+        ..counted(&ids)
     };
-    assert_eq!(heard(&diary_of(past, &|| true).unwrap()), [a]);
+    let heard = heard(&diary_of(past, &|| true).unwrap());
+    assert!(!heard.is_empty() && heard.len() < 3, "{heard:?}");
 }
 
 /// Before 0.64 and over http without a yes: a state of its own each, and nothing of klang's
@@ -134,5 +147,37 @@ fn what_nobody_waits_for_is_not_asked() {
         ..counted(&[a, b])
     };
     diary_of(past, &|| false).unwrap();
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+}
+
+/// Someone who listens a lot: the songs are asked in bundles, not one by one.
+#[test]
+fn a_thousand_songs_take_a_dozen_asks() {
+    let ids: Vec<String> = (0..1000).map(|n| format!("song-{n}")).collect();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let past = Past {
+        asked: asked.clone(),
+        plays: (0..).zip(&ids).map(|(n, id)| play(id, NOON + n)).collect(),
+        ..Past::default()
+    };
+    diary_of(past, &|| true).unwrap();
+    let asked = asked.load(Ordering::SeqCst);
+    assert!((1..=15).contains(&asked), "{asked} asks");
+}
+
+/// What the list of names already holds is not asked for again.
+#[test]
+fn a_known_song_is_not_asked() {
+    let [a, b] = two_songs();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let past = Past {
+        asked: asked.clone(),
+        owner: Some("ada".into()),
+        ..counted(&[a.clone(), b.clone()])
+    };
+
+    let mut all = vec![a, b];
+    all.sort();
+    assert_eq!(heard(&diary_of(past, &|| true).unwrap()), all);
     assert_eq!(asked.load(Ordering::SeqCst), 0);
 }
