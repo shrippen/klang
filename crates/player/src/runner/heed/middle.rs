@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use klang_dsp::Head;
 use klang_head::{Glance, Turn};
 
+use crate::HeadTrouble;
 use crate::settings::Middle;
 
 const COUNTDOWN: Duration = Duration::from_secs(3);
@@ -27,7 +28,7 @@ const SEEN: (usize, usize) = (3, 4);
 const STILL: f32 = 0.09;
 
 /// How far calibrating is, or how it ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Calibrating {
     /// Whole seconds until the head is looked at.
     Countdown(u32),
@@ -37,8 +38,8 @@ pub enum Calibrating {
     Moved,
     /// The head was not to be seen: nothing is taken.
     Unseen,
-    /// The camera does not work.
-    Failed,
+    /// The camera does not work; why, unless it just stayed silent.
+    Failed(Option<HeadTrouble>),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -91,7 +92,7 @@ impl Calibration {
         let Some(first) = self.first else {
             return match now - self.asked < SILENT {
                 true => Step::Going(Calibrating::Countdown(COUNTDOWN.as_secs() as u32)),
-                false => Step::Ended(Calibrating::Failed),
+                false => Step::Ended(Calibrating::Failed(None)),
             };
         };
 

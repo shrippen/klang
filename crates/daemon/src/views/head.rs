@@ -3,17 +3,36 @@
 use klang_player::{Calibrating, HeadState, HeadStatus, HeadTrouble, Heed};
 use serde_json::{Value, json};
 
-/// {step: "countdown" | "hold" | "done" | "moved" | "unseen" | "failed", left: seconds}.
-fn calibration(how: Calibrating) -> Value {
-    let (step, left) = match how {
-        Calibrating::Countdown(left) => ("countdown", left),
-        Calibrating::Hold => ("hold", 0),
-        Calibrating::Done => ("done", 0),
-        Calibrating::Moved => ("moved", 0),
-        Calibrating::Unseen => ("unseen", 0),
-        Calibrating::Failed => ("failed", 0),
+/// {step: "countdown" | "hold" | "done" | "moved" | "unseen" | "failed", left: seconds,
+/// trouble, detail: why it "failed", as below}.
+fn calibration(how: &Calibrating) -> Value {
+    let (step, left, why) = match how {
+        Calibrating::Countdown(left) => ("countdown", *left, None),
+        Calibrating::Hold => ("hold", 0, None),
+        Calibrating::Done => ("done", 0, None),
+        Calibrating::Moved => ("moved", 0, None),
+        Calibrating::Unseen => ("unseen", 0, None),
+        Calibrating::Failed(why) => ("failed", 0, why.as_ref()),
     };
-    json!({"step": step, "left": left})
+    let (trouble, detail) = named(why);
+    json!({"step": step, "left": left, "trouble": trouble, "detail": detail})
+}
+
+/// Why a source does not work: its name, and the words that came with it.
+fn named(trouble: Option<&HeadTrouble>) -> (Option<&'static str>, Option<&String>) {
+    let name = trouble.map(|trouble| match trouble {
+        HeadTrouble::NoCamera => "no-camera",
+        HeadTrouble::Gone => "gone",
+        HeadTrouble::Busy => "busy",
+        HeadTrouble::Denied => "denied",
+        HeadTrouble::Unfit => "unfit",
+        HeadTrouble::Failed(_) => "failed",
+    });
+    let detail = match trouble {
+        Some(HeadTrouble::Failed(why)) => Some(why),
+        _ => None,
+    };
+    (name, detail)
 }
 
 /// {state: "off" | "unheard" | "rests" | "opens" | "seen" | "lost" | "failed", trouble:
@@ -33,18 +52,7 @@ pub(super) fn head(status: &HeadStatus) -> Value {
         Heed::Follows(HeadState::Lost) => ("lost", None, None),
         Heed::Follows(HeadState::Failed(trouble)) => ("failed", None, Some(trouble)),
     };
-    let named = trouble.map(|trouble| match trouble {
-        HeadTrouble::NoCamera => "no-camera",
-        HeadTrouble::Gone => "gone",
-        HeadTrouble::Busy => "busy",
-        HeadTrouble::Denied => "denied",
-        HeadTrouble::Unfit => "unfit",
-        HeadTrouble::Failed(_) => "failed",
-    });
-    let detail = match trouble {
-        Some(HeadTrouble::Failed(why)) => Some(why),
-        _ => None,
-    };
+    let (named, detail) = named(trouble);
     let middle = status
         .middle
         .map(|(yaw, pitch)| json!({"yaw": yaw.round() as i32, "pitch": pitch.round() as i32}));
@@ -52,6 +60,6 @@ pub(super) fn head(status: &HeadStatus) -> Value {
         "state": state, "yaw": yaw, "trouble": named, "detail": detail,
         "cameras": status.cameras, "camera": status.camera, "middle": middle,
         "test": status.test, "heard": status.heard,
-        "calibration": status.calibration.map(calibration),
+        "calibration": status.calibration.as_ref().map(calibration),
     })
 }

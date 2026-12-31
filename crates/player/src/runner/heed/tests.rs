@@ -7,6 +7,7 @@ use klang_engine::{Format, Held, Opened, Sharing};
 use klang_head::{Glance, Turn};
 
 use super::*;
+use crate::HeadTrouble;
 
 #[derive(Default)]
 struct Room {
@@ -17,6 +18,8 @@ struct Room {
     looks: Vec<Glance>,
     fronts: Vec<Option<Turn>>,
     camera: &'static str,
+    /// Why the camera does not work.
+    trouble: Option<HeadTrouble>,
 }
 
 struct Fake(Arc<Mutex<Room>>);
@@ -29,7 +32,8 @@ impl Drop for Fake {
 
 impl Watching for Fake {
     fn state(&self) -> HeadState {
-        HeadState::Lost
+        let trouble = self.0.lock().unwrap().trouble.clone();
+        trouble.map_or(HeadState::Lost, HeadState::Failed)
     }
     fn cameras(&self) -> Vec<String> {
         vec![self.0.lock().unwrap().camera.into()]
@@ -504,4 +508,36 @@ fn a_camera_that_never_opened_keeps_the_front() {
     rig.tick(20_000);
     assert_eq!(rig.on(), 0);
     assert!(rig.heeding.front.is_some(), "forgotten");
+}
+
+/// Setting the middle has ends of its own: the test's does not cut it short.
+#[test]
+fn calibrating_outlives_the_test() {
+    let mut rig = rig();
+    rig.wish(HeadWish::Test);
+    rig.tick(0);
+    let late = rig.began + Duration::from_millis(119_000);
+    rig.heeding.wish(HeadWish::Calibrate, late);
+    for ms in (119_000..=124_000).step_by(100) {
+        rig.room.lock().unwrap().looks = vec![face(0.0)];
+        rig.tick(ms);
+    }
+    assert_eq!(rig.heeding.status().calibration, Some(Calibrating::Done));
+    assert!(rig.settings.head.middles.contains_key("A"));
+    assert_eq!(rig.on(), 0);
+}
+
+#[test]
+fn a_camera_that_does_not_work_is_named_until_something_new() {
+    let mut rig = rig();
+    rig.room.lock().unwrap().trouble = Some(HeadTrouble::Busy);
+    rig.wish(HeadWish::Calibrate);
+    for ms in [0, 100, 60_000] {
+        rig.tick(ms);
+    }
+    let told = format!("{:?}", rig.heeding.status().calibration);
+    assert!(told.contains("Busy"), "{told}");
+
+    rig.wish(HeadWish::Test);
+    assert_eq!(rig.heeding.status().calibration, None);
 }

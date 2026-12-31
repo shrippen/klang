@@ -256,6 +256,9 @@ impl Heeding {
     pub(super) fn wish(&mut self, wish: HeadWish, now: Instant) -> Option<Change> {
         match wish {
             HeadWish::Test => {
+                if self.calibration.is_none() {
+                    self.calibrating = None;
+                }
                 self.trial = Some(Trial {
                     began: now,
                     music: now,
@@ -312,7 +315,7 @@ impl Heeding {
             camera,
             test: self.trial.is_some(),
             heard: self.tracker.is_some() && self.turned.held(),
-            calibration: self.calibrating.map(|(how, _)| how),
+            calibration: self.calibrating.as_ref().map(|(how, _)| how.clone()),
         }
     }
 
@@ -345,10 +348,16 @@ impl Heeding {
     fn expire(&mut self, settings: &Settings, engine: &EngineStatus, now: Instant) -> bool {
         let music = plays(engine);
         let heard = settings.head.follow && audible(settings, engine);
-        // How the last calibrating ended is not told for ever.
-        let going = |how| matches!(how, Calibrating::Countdown(_) | Calibrating::Hold);
-        if self.calibrating.is_some_and(|(how, since)| {
-            !going(how) && now.saturating_duration_since(since) >= NOTICE
+        // How the last calibrating ended is not told for ever; why the camera failed stays
+        // until something new is asked.
+        let told = |how: &Calibrating| {
+            matches!(
+                how,
+                Calibrating::Done | Calibrating::Moved | Calibrating::Unseen
+            )
+        };
+        if self.calibrating.as_ref().is_some_and(|(how, since)| {
+            told(how) && now.saturating_duration_since(*since) >= NOTICE
         }) {
             self.calibrating = None;
         }
@@ -359,8 +368,8 @@ impl Heeding {
             let silent = now.saturating_duration_since(trial.music) >= TRIAL;
             let unheard = !heard && now.saturating_duration_since(trial.began) >= UNHEARD;
             if silent || unheard {
+                // Calibrating has ends of its own and goes on to them.
                 self.trial = None;
-                (self.calibration, self.calibrating) = (None, None);
             }
         }
         let guided = self.calibration.as_ref();
@@ -416,7 +425,7 @@ impl Heeding {
         let calibration = self.calibration.as_mut()?;
         let guided = calibration.way == Way::Guided;
         let step = match running.eyes.state() {
-            HeadState::Failed(_) => Step::Ended(Calibrating::Failed),
+            HeadState::Failed(why) => Step::Ended(Calibrating::Failed(Some(why))),
             _ => calibration.step(now, looks),
         };
         match step {

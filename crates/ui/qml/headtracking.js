@@ -73,7 +73,9 @@ function calibration(head) {
     case "unseen": return Lang.t("Die Kamera hat keinen Kopf gesehen: nichts geändert. Versuch es noch einmal.",
                                  "The camera saw no head: nothing changed. Try again.")
     }
-    return Lang.t("Ohne Kamera keine Mitte: nichts geändert.", "No middle without a camera: nothing changed.")
+    // Why, where the camera said it: `how` names it as the head's status does.
+    return (how.trouble ? trouble(how) + " " : "")
+        + Lang.t("Ohne Kamera keine Mitte: nichts geändert.", "No middle without a camera: nothing changed.")
 }
 
 /** What a screen reader is told of calibrating; `going`: it was told the sentence before. */

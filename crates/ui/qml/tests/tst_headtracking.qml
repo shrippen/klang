@@ -203,6 +203,7 @@ Item {
                 { tag: "done", how: { step: "done" }, says: [Lang.t("Mitte eingestellt", "The middle is set")], busy: false },
                 { tag: "moved", how: { step: "moved" }, says: [Lang.t("bewegt", "moved"), Lang.t("nichts geändert", "nothing changed")], busy: false },
                 { tag: "unseen", how: { step: "unseen" }, says: [Lang.t("keinen Kopf", "no head")], busy: false },
+                { tag: "busy", how: { step: "failed", trouble: "busy" }, says: [Lang.t("Ein anderes Programm", "Another program"), Lang.t("nichts geändert", "nothing changed")], busy: false },
                 { tag: "failed", how: { step: "failed" }, says: [Lang.t("Ohne Kamera", "without a camera")], busy: false }
             ]
         }
