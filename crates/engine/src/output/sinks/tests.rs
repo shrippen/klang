@@ -143,3 +143,21 @@ fn a_pactl_that_hangs_is_ended_and_asked_again() {
     std::fs::remove_file(folder.path().join("hang")).unwrap();
     wait_for(&watch, &speaker());
 }
+
+#[test]
+fn a_subscribe_that_does_not_start_is_tried_again() {
+    let (folder, program) = stand_in();
+    say(folder.path(), "default", "alsa_output.example-card");
+    let shared = Shared::default();
+    shared
+        .refusals
+        .store(1, std::sync::atomic::Ordering::SeqCst);
+    let watch = SinkWatch::with(&program, shared);
+    wait_for(&watch, &speaker());
+
+    // Past the retry: only a subscription tells of this change.
+    std::thread::sleep(Duration::from_millis(2500));
+    say(folder.path(), "default", "not-listed-yet");
+    say(folder.path(), "event", "");
+    wait_for(&watch, &SinkNews::Pending);
+}

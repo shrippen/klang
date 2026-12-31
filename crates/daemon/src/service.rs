@@ -442,12 +442,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Reconnect => core.reconnect(),
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::Presets(wish) => core.collection(wish),
-        Command::SetSetting { key, value } => {
-            let said = core.change(&key, &value);
-            let mut updates = vec![live(Live::Settings, core.settings_json())];
-            updates.extend(said);
-            return updates;
-        }
+        Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
         Command::SetWindow(window) => core.set_window(window),
         Command::Wave(feed) => core.send_wave(feed),
         Command::Cover { id, size } => return cover(core, id, size),
@@ -467,6 +462,18 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Queue(change) => queue(core, change),
     }
     Vec::new()
+}
+
+/// A change of settings: told at once as they then are.
+fn set(core: &mut Core, command: Command) -> Vec<wire::Update> {
+    let said = match command {
+        Command::SetSetting { key, value } => core.change(&key, &value),
+        Command::SetSound { device, changes } => core.change_sound(device.as_deref(), &changes),
+        _ => return Vec::new(),
+    };
+    let mut updates = vec![live(Live::Settings, core.settings_json())];
+    updates.extend(said);
+    updates
 }
 
 /// What the person put aside or kept. Told at once: an older list may still wait in the window.

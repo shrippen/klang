@@ -18,8 +18,10 @@ Kirigami.ScrollablePage {
 
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
     function t(de, en) { return Lang.t(de, en) }
-    // The device the equalizer and preamp belong to now; "" while to none.
-    readonly property string soundDevice: get("eq-device", "")
+    // The device the equalizer and preamp belong to now, or the last one known while it is
+    // not; "" while to none.
+    readonly property string soundDevice: get("eq-device", "") || get("eq-left", "")
+    readonly property bool soundUnsure: get("eq-left", "") !== ""
     // A key still repeating from before another device moves the preamp no further.
     property bool slipping: false
 
@@ -31,12 +33,15 @@ Kirigami.ScrollablePage {
         return false
     }
 
-    // Lets go of a preamp held by the pointer: it is not for the new device.
+    // Lets go of what the pointer holds: it is not for the new device.
     onSoundDeviceChanged: {
         slipping = true
-        preamp.enabled = false
-        preamp.enabled = true
+        for (var control of [preamp, eqOn]) {
+            control.enabled = false
+            control.enabled = true
+        }
     }
+    function setSound(device, changes) { app.setSound(device, JSON.stringify(changes)) }
     function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
     function get(path, fallback) {
         var node = settings
@@ -377,7 +382,7 @@ Kirigami.ScrollablePage {
                         Accessible.name: page.t("Vorverstärkung", "Preamp")
                         from: Eq.MIN_PREAMP; to: Eq.MAX_PREAMP; stepSize: 0.5
                         value: page.get("dsp.preamp-db", 0)
-                        onMoved: page.set("dsp.preamp-db", value)
+                        onMoved: page.setSound(page.soundDevice, { "dsp.preamp-db": value })
                         Keys.onPressed: function (event) { event.accepted = page.slipped(event) }
                     }
                 }
@@ -485,15 +490,17 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: page.t("Eingeschaltet", "Enabled")
                 KanteSwitch {
+                    id: eqOn
                     objectName: "eqOn"
                     checked: page.get("dsp.eq.enabled", false)
-                    onToggled: page.set("dsp.eq.enabled", checked)
+                    onToggled: page.setSound(page.soundDevice, { "dsp.eq.enabled": checked })
                 }
             }
             EqDeviceRow {
                 Layout.fillWidth: true
                 app: page.app
                 on: page.get("eq-per-device", true)
+                unsure: page.soundUnsure
                 onToggled: function (on) { page.set("eq-per-device", on) }
             }
             EqEditor {
@@ -505,9 +512,7 @@ Kirigami.ScrollablePage {
                 preampDb: page.get("dsp.preamp-db", 0)
                 limited: page.get("dsp.limiter.enabled", true)
                 device: page.soundDevice
-                onEnabledSet: function (on) { page.set("dsp.eq.enabled", on) }
-                onBandsSet: function (bands) { page.set("dsp.eq.bands", bands) }
-                onPreampSet: function (db) { page.set("dsp.preamp-db", db) }
+                onSoundSet: function (device, changes) { page.setSound(device, changes) }
             }
         }
 

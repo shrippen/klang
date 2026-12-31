@@ -11,6 +11,22 @@ use super::{Core, Origin, live};
 /// The keys of the own look begin so.
 const THEME: &str = "theme";
 
+/// Which output device a change was made for.
+#[derive(Clone, Copy)]
+enum MadeFor<'a> {
+    /// Whatever is there, as from the command line.
+    Now,
+    /// The one the window shows; none while it shows none.
+    Device(Option<&'a str>),
+}
+
+/// What became of a change.
+enum Done {
+    Set,
+    /// It was for another device.
+    Dropped,
+}
+
 /// Whether `key` is of what each output device has its own.
 fn is_sound(key: &str) -> bool {
     key == "dsp.preamp-db" || key.starts_with("dsp.eq.")
@@ -119,13 +135,38 @@ impl Core {
         tree["navidrome"]["password"] = json!(settings.navidrome.password);
         tree["audiomuse"]["token"] = json!(settings.audiomuse.token);
         tree["read"] = json!(self.reads);
-        *self.shown_device.borrow_mut() = Some(settings.eq_device.clone());
         tree.to_string()
     }
 
     /// Sets one value; what the window is then told of trouble.
     pub(crate) fn change(&mut self, key: &str, value: &str) -> Option<Update> {
-        match self.set_setting(key, value) {
+        let done = self.set_setting(key, value);
+        self.told(done)
+    }
+
+    /// Changes to the sound of the output `device` (none: of no device in particular),
+    /// taken whole, or not at all where another device is there by now.
+    pub(crate) fn change_sound(
+        &mut self,
+        device: Option<&str>,
+        changes: &[(String, String)],
+    ) -> Option<Update> {
+        let changes: Vec<(&str, &str)> = changes
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        if !changes.iter().all(|(key, _)| is_sound(key)) {
+            log::warn!("a change to a device's sound names another setting");
+            return None;
+        }
+        match self.set_all(&changes, MadeFor::Device(device)) {
+            Ok(Done::Dropped) => None,
+            done => self.told(done.map(drop)),
+        }
+    }
+
+    fn told(&mut self, done: Result<(), String>) -> Option<Update> {
+        match done {
             Err(why) => {
                 self.unsaved.clone_from(&why);
                 Some(Update::Trouble(why))
@@ -139,27 +180,36 @@ impl Core {
     /// The player applies what changed at once; servers on the next start.
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
+        self.set_all(&[(key, value)], MadeFor::Now).map(drop)
+    }
+
+    /// [`Core::set_setting`] for `changes` (key, value) that belong together.
+    fn set_all(&mut self, changes: &[(&str, &str)], made: MadeFor) -> Result<Done, String> {
         // In one step: the player switches the sound of a device in the same value.
-        let made = self
+        let set = self
             .settings
-            .change(|held| self.changed(held, key, value))?;
-        let Some(taken_along) = made else {
-            return Ok(());
+            .change(|held| self.changed(held, changes, made))?;
+        let Some(taken_along) = set else {
+            return Ok(Done::Dropped);
         };
-        let secret = key == PASSWORD || key == TOKEN;
+        let secret = changes
+            .iter()
+            .any(|(key, _)| [PASSWORD, TOKEN].contains(key));
         if let Some(player) = &self.player {
             player.take_settings();
         }
         self.heed_consent();
         if self.origin == Origin::Servers {
-            self.edits.note(key, value);
+            for (key, value) in changes {
+                self.edits.note(key, value);
+            }
             for (key, secret) in &taken_along {
                 self.edits.note(key, &json!(secret).to_string());
             }
         }
         if self.reading {
             // Saved with what is read, see `read_anew`.
-            return Ok(());
+            return Ok(Done::Set);
         }
         if self.file != SettingsFile::Read {
             return Err(self.standing.clone());
@@ -168,31 +218,36 @@ impl Core {
         match self.origin {
             Origin::Servers => match self.save() {
                 // The file is written before the store is asked: said once, at the secret.
-                Err(why) if why == NO_KEY_STORE && quiet => Ok(()),
-                saved => saved,
+                Err(why) if why == NO_KEY_STORE && quiet => Ok(Done::Set),
+                saved => saved.map(|()| Done::Set),
             },
             #[cfg(feature = "demo")]
-            Origin::Demo => Ok(()),
+            Origin::Demo => Ok(Done::Set),
         }
     }
 
-    /// Sets `key` to `value` in `held`: the secrets then to store for another account; none
-    /// where nothing is set, the change being for a device no longer there.
+    /// Makes `changes` in `held`: the secrets then to store for another account; none
+    /// where nothing is set, the changes being for a device no longer there.
     fn changed(
         &self,
         held: &mut Settings,
-        key: &str,
-        value: &str,
+        changes: &[(&str, &str)],
+        made: MadeFor,
     ) -> Result<Option<Vec<(&'static str, String)>>, String> {
-        // Made for the device the window was last shown.
-        let shown = self.shown_device.borrow();
-        if is_sound(key) && shown.as_ref().is_some_and(|shown| *shown != held.eq_device) {
+        // While it is not known what is open, the window shows the last one known.
+        let there = held.eq_device.as_deref().or(held.eq_left.as_deref());
+        if matches!(made, MadeFor::Device(device) if device != there) {
             return Ok(None);
         }
 
-        let mut settings = self.silenced(apply(held, key, value)?);
+        let mut settings = held.clone();
+        for (key, value) in changes {
+            settings = apply(&settings, key, value)?;
+        }
+        let mut settings = self.silenced(settings);
         if !settings.eq_per_device {
             settings.eq_device = None;
+            settings.eq_left = None;
         }
         let taken_along = mark_others(&mut settings, held);
         *held = settings;

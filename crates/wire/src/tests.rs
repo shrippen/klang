@@ -39,6 +39,10 @@ fn commands() -> Vec<Command> {
         Command::ConnectHaptik,
         Command::Presets(Collection::Fetch),
         Command::Presets(Collection::Stop),
+        Command::SetSound {
+            device: Some("sink:example".into()),
+            changes: vec![("dsp.preamp-db".into(), "-3.0".into())],
+        },
         Command::SetSetting {
             key: id(),
             value: "0.5".into(),

@@ -31,24 +31,24 @@ Item {
             var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: root.width, height: root.height })
             verify(page, pageMaker.errorString())
             var editor = findChild(page, "eqEditor")
-            editor.bandsSet.connect(function (bands) { keep(app, "bands", bands) })
-            editor.enabledSet.connect(function (on) { keep(app, "enabled", on) })
-            editor.preampSet.connect(function (db) {
+            editor.soundSet.connect(function (device, changes) {
                 var settings = JSON.parse(app.settings)
-                settings.dsp["preamp-db"] = db
+                for (var key in changes) {
+                    var path = key.split(".")
+                    var name = path.pop()
+                    var at = path.reduce(function (node, part) { return node[part] }, settings)
+                    at[name] = changes[key]
+                }
                 app.settings = JSON.stringify(settings)
             })
             waitForRendering(page)
             return { app: app, page: page, editor: editor, graph: findChild(page, "eqGraph") }
         }
-        function keep(app, key, value) {
-            var settings = JSON.parse(app.settings)
-            settings.dsp.eq[key] = value
-            app.settings = JSON.stringify(settings)
-        }
         function sets(app, key) {
-            return app.calls.filter(function (c) { return c.kind === "setSetting" && c.args[0] === key })
+            return app.calls.filter(function (c) { return c.kind === "setSound" })
                 .map(function (c) { return JSON.parse(c.args[1]) })
+                .filter(function (changes) { return key in changes })
+                .map(function (changes) { return changes[key] })
         }
         function handle(t, i) {
             var dot = t.graph.handleAt(i)

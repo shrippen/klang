@@ -5,6 +5,7 @@
 //!  pactl subscribe ─ a change ─▶ wait for quiet ─▶ get-default-sink, list sinks ─▶ news
 //!        └─ ends (server restarted): again after 1 s, 2 s, 4 s … 30 s
 //!  a question that fails or hangs (3 s): nothing is known; again after 1 s, 2 s … 30 s
+//!  `subscribe` does not start: again after the same waits, asking each time
 //! ```
 //! A thread of its own; nothing here touches what is rendered.
 
@@ -74,6 +75,9 @@ impl Subscription {
 struct Shared {
     news: Arc<Mutex<SinkNews>>,
     subscription: Arc<Mutex<Subscription>>,
+    /// Starts of `subscribe` that fail, as where the system has no room for one.
+    #[cfg(test)]
+    refusals: Arc<std::sync::atomic::AtomicU32>,
 }
 
 impl Shared {
@@ -83,6 +87,14 @@ impl Shared {
 
     /// Starts `program subscribe`, its changes sent to `notes`.
     fn subscribe(&self, program: &str, notes: &Sender<Note>) -> io::Result<()> {
+        #[cfg(test)]
+        {
+            use std::sync::atomic::Ordering::SeqCst;
+            let refuse = |left: u32| left.checked_sub(1);
+            if self.refusals.try_update(SeqCst, SeqCst, refuse).is_ok() {
+                return Err(io::Error::other("refused"));
+            }
+        }
         let mut held = self
             .subscription
             .lock()
@@ -112,8 +124,11 @@ pub struct SinkWatch {
 impl SinkWatch {
     /// `program` is `pactl`, or what stands in for it in a test.
     pub fn start(program: &str) -> SinkWatch {
+        SinkWatch::with(program, Shared::default())
+    }
+
+    fn with(program: &str, shared: Shared) -> SinkWatch {
         let (notes, heard) = crossbeam_channel::unbounded();
-        let shared = Shared::default();
         let (theirs, send, program) = (shared.clone(), notes.clone(), program.to_string());
         let thread = std::thread::Builder::new()
             .name("klang-sinks".into())
@@ -201,13 +216,29 @@ fn backoff(failed: u32) -> Duration {
 fn watch(program: &str, shared: &Shared, notes: &Sender<Note>, heard: &Receiver<Note>) {
     let mut trials = Trials::default();
     let mut subscribed = false;
+    // Starts of `subscribe` that failed in a row.
+    let mut refused = 0;
     let mut wait = FIRST_WAIT;
     loop {
         // Subscribed before the question: no change falls between them.
-        subscribed = subscribed || shared.subscribe(program, notes).is_ok();
-        let Ok(again) = trials.ask(program, shared) else {
+        if !subscribed {
+            let started = shared.subscribe(program, notes);
+            subscribed = started.is_ok();
+            if let Err(why) = started
+                && refused == 0
+            {
+                log::warn!("default output, {program} subscribe: {why}");
+            }
+            refused = if subscribed { 0 } else { refused + 1 };
+        }
+        let Ok(mut again) = trials.ask(program, shared) else {
             break;
         };
+        // Without a subscription nothing tells of a change: back to try it again.
+        if !subscribed {
+            let retry = backoff(refused);
+            again = Some(again.map_or(retry, |wait| wait.min(retry)));
+        }
         match next(heard, again) {
             Next::Ask => {}
             // It talked: the next end is a new one.

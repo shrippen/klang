@@ -1,7 +1,6 @@
 //! The Rust side of the app: the player, the songs QML has seen, and loads that run in the
 //! background. Knows nothing of Qt; `app.rs` turns its updates into properties.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -137,8 +136,6 @@ pub(crate) struct Core {
     reading: bool,
     /// How often they were: the window's fields then show what was read.
     reads: u32,
-    /// The device of the sound as the window was last told; none before it was told.
-    shown_device: RefCell<Option<Option<String>>>,
     player: Option<Player>,
     songs: HashMap<String, Song>,
     /// What the last search asked for, and up to how many of each.
@@ -224,7 +221,6 @@ impl Core {
             edits: Edits::default(),
             reading: false,
             reads: 0,
-            shown_device: RefCell::new(None),
             player: None,
             songs: HashMap::new(),
             searched: (String::new(), 0),

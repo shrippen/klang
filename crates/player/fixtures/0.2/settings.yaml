@@ -100,3 +100,4 @@ device-eqs:
         gain-db: 3.5
         q: 0.7
 eq-device: sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output
+eq-left: sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output

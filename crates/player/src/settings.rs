@@ -80,6 +80,9 @@ pub struct Settings {
     /// The device `dsp.eq` and the preamp belong to; none while they belong to none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eq_device: Option<String>,
+    /// The last device `dsp.eq` belonged to, while it is not known what is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eq_left: Option<String>,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -112,6 +115,7 @@ impl Default for Settings {
             eq_per_device: true,
             device_eqs: BTreeMap::new(),
             eq_device: None,
+            eq_left: None,
             kept: Kept::default(),
             seen: merge::Seen::default(),
         }

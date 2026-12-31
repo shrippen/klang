@@ -44,27 +44,74 @@ fn a_file_not_read_is_not_written_over() {
     assert_eq!(std::fs::read_to_string(file).unwrap(), "notify: maybe\n");
 }
 
-/// A write made for the device the window was shown does not land on the next one.
+/// A core with `sink:b` open at -18 dB; the window may still know `sink:a`.
+fn on_b(dir: &tempfile::TempDir) -> Core {
+    let core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+    core.settings.change(|settings| {
+        settings.eq_device = Some("sink:b".into());
+        settings.dsp.preamp_db = -18.0;
+    });
+    core
+}
+
+fn changes(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    let owned = |(key, value): &(&str, &str)| (key.to_string(), value.to_string());
+    pairs.iter().map(owned).collect()
+}
+
+/// Also once the service has made the news of the switch, which the window has not read.
 #[test]
-fn a_write_for_the_device_left_is_dropped() {
+fn a_change_for_the_device_left_is_dropped() {
     let dir = tempfile::tempdir().unwrap();
-    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
-    let open = |core: &Core, id: &str| {
-        core.settings
-            .change(|settings| settings.eq_device = Some(id.into()));
-    };
-    open(&core, "sink:a");
-    core.settings_json();
-    open(&core, "sink:b");
+    let mut core = on_b(&dir);
+    core.keep_sound();
 
-    core.change("dsp.preamp-db", "-6.0");
-    core.change("output.volume", "0.5");
-    let settings = core.settings.get();
-    assert_eq!(settings.dsp.preamp_db, 0.0);
-    assert_eq!(settings.output.volume, 0.5);
+    core.change_sound(Some("sink:a"), &changes(&[("dsp.preamp-db", "3.0")]));
+    assert_eq!(core.settings.get().dsp.preamp_db, -18.0);
 
-    // Told of the new one, it writes again.
+    core.change_sound(Some("sink:b"), &changes(&[("dsp.preamp-db", "-6.0")]));
+    assert_eq!(core.settings.get().dsp.preamp_db, -6.0);
+}
+
+#[test]
+fn what_belongs_together_is_taken_whole_or_not_at_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = on_b(&dir);
+    let broken = [("dsp.eq.enabled", "true"), ("dsp.preamp-db", "\"loud\"")];
+    core.change_sound(Some("sink:b"), &changes(&broken));
+    assert!(!core.settings.get().dsp.eq.enabled);
+
+    // Only what a device has its own of goes this way.
+    let other = [("dsp.eq.enabled", "true"), ("output.volume", "0.25")];
+    core.change_sound(Some("sink:b"), &changes(&other));
+    assert!(!core.settings.get().dsp.eq.enabled);
+    assert_ne!(core.settings.get().output.volume, 0.25);
+}
+
+/// While it is not known what is open, the window's device is the last one known.
+#[test]
+fn an_unknown_device_is_still_the_last_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = on_b(&dir);
+    core.settings.change(|settings| {
+        settings.eq_left = settings.eq_device.take();
+    });
+
+    core.change_sound(Some("sink:a"), &changes(&[("dsp.preamp-db", "3.0")]));
+    assert_eq!(core.settings.get().dsp.preamp_db, -18.0);
+    core.change_sound(Some("sink:b"), &changes(&[("dsp.preamp-db", "-6.0")]));
+    assert_eq!(core.settings.get().dsp.preamp_db, -6.0);
+}
+
+/// As from the command line, which names no device.
+#[test]
+fn a_single_setting_is_for_the_device_there_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = on_b(&dir);
     core.settings_json();
+    core.settings
+        .change(|settings| settings.eq_device = Some("sink:c".into()));
+
     core.change("dsp.preamp-db", "-6.0");
     assert_eq!(core.settings.get().dsp.preamp_db, -6.0);
 }

@@ -743,6 +743,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setSetting"]
         fn set_setting(self: Pin<&mut KlangApp>, key: &QString, value: &QString);
+        #[qinvokable]
+        #[cxx_name = "setSound"]
+        fn set_sound(self: Pin<&mut KlangApp>, device: &QString, changes: &QString);
     }
 }
 

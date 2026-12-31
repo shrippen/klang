@@ -72,6 +72,8 @@ QtObject {
     property var foreign: []
     // Every command the mode sent: {kind, args}.
     property var calls: []
+    // What the service does of a `setSound` before it answers: (device, changes).
+    property var serve: null
     // The id each kind of load was last given.
     property var pending: ({})
     property int lastId: 0
@@ -235,6 +237,12 @@ QtObject {
     function stop() { record("stop", []) }
     function reopenOutput() { record("reopenOutput", []) }
     function setSetting(key, value) { record("setSetting", [key, value]) }
+    function setSound(device, changes) {
+        record("setSound", [device, changes])
+        if (serve) {
+            serve(device, changes)
+        }
+    }
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function start() { record("start", []) }
     function reconnect() { record("reconnect", []) }

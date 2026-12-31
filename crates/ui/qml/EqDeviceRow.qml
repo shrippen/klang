@@ -12,6 +12,9 @@ KanteSettingRow {
     /** The setting `eq-per-device`. */
     property bool on: true
 
+    /** Which device is open is not known right now. */
+    property bool unsure: false
+
     signal toggled(bool on)
 
     // {id, name}: the device heard on; null while there is one for all, or unknown.
@@ -32,6 +35,8 @@ KanteSettingRow {
 
     title: Lang.t("Je Ausgabegerät", "Per output device")
     hint: on && device ? Lang.t("Gilt jetzt für: ", "Now for: ") + named()
+        : on && unsure ? Lang.t("Gerät gerade nicht bekannt. Änderungen gelten, bis es feststeht, und bleiben nur, wenn es dasselbe ist.",
+                                "Device not known right now. Changes apply until it is, and stay only if it is the same one.")
         : on ? Lang.t("Jedes Gerät behält seinen Equalizer und seine Vorverstärkung.",
                       "Each device keeps its own equalizer and preamp.")
         : Lang.t("Ein Klang für alle Geräte.", "One sound for all devices.")

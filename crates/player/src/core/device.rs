@@ -4,7 +4,8 @@
 //! ```text
 //!  open device changes:  dsp ─▶ device_eqs[eq_device]    device_eqs[new] ─▶ dsp
 //!                        (a device never heard takes dsp as it is)
-//!  not known what is open: eq_device none; a change then is no device's
+//!  not known what is open: eq_device none, eq_left the last one. A change then stays
+//!                          where that one returns, and is dropped where another does
 //! ```
 //! A change on the device open is no news: the save keeps it (`Settings::save`). One made
 //! without a player is in `dsp`, so it stays with `eq_device`.
@@ -23,6 +24,7 @@ pub(crate) fn follow(settings: &mut Settings, open: Option<&str>) -> Sync {
     // Off, the sound is no device's: nothing to tell, the person said so.
     if !settings.eq_per_device {
         settings.eq_device = None;
+        settings.eq_left = None;
         return Sync::Same;
     }
     let heard = settings.device_eq();
@@ -33,12 +35,15 @@ pub(crate) fn follow(settings: &mut Settings, open: Option<&str>) -> Sync {
     }
 
     if let Some(left) = settings.eq_device.take() {
-        settings.device_eqs.insert(left, heard.clone());
+        settings.device_eqs.insert(left.clone(), heard.clone());
+        settings.eq_left = Some(left);
     }
     if let Some(open) = open {
+        // Back after it was unknown: what was changed meanwhile is its own.
+        let back = settings.eq_left.take().is_some_and(|left| left == open);
         match settings.device_eqs.get(open).cloned() {
-            Some(known) => settings.hear(known),
-            None => {
+            Some(known) if !back => settings.hear(known),
+            _ => {
                 settings.device_eqs.insert(open.to_string(), heard);
             }
         }
@@ -138,6 +143,21 @@ mod tests {
         follow(&mut settings, PHONES);
         follow(&mut settings, DAC);
         assert_eq!(heard(&settings), -1.0);
+    }
+
+    #[test]
+    fn a_change_while_unknown_is_kept_where_the_same_device_returns() {
+        let mut settings = Settings::default();
+        set(&mut settings, -1.0);
+        follow(&mut settings, DAC);
+        follow(&mut settings, None);
+        set(&mut settings, -9.0);
+        follow(&mut settings, None);
+        follow(&mut settings, DAC);
+        assert_eq!(heard(&settings), -9.0);
+        follow(&mut settings, PHONES);
+        follow(&mut settings, DAC);
+        assert_eq!(heard(&settings), -9.0);
     }
 
     /// As at a start after the sound was changed without a player.
