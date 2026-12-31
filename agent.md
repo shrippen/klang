@@ -19,6 +19,11 @@ to test it). A PR that changes what the player offers updates that file.
 
 ## Repository
 
+- A real server (owner, 31.12.2026): run `tools/navidrome.sh check` (a throwaway Navidrome in
+  Docker) on main every 10 to 20 merged PRs and before every release, and add a line to the
+  table of #357. It is due from 10 merged PRs on since the commit named there last:
+  `git fetch origin; git rev-list --count --first-parent --merges --grep='^Merge pull request' <commit>..origin/main`.
+
 - CI (owner, 30.12.2026): GitHub Actions on the mirror test every push and report to Gitea as
   `github / test`; a PR merges when that is green. What needs a graphics card or a sound
   device they cannot run: run it locally before asking for review.
