@@ -23,7 +23,8 @@ VisualDisplay {
     /** Loads the song's grid while shown; false in a preview, which only shows one. */
     property bool asks: true
 
-    readonly property var shape: app ? JSON.parse(app.grid) : ({ id: "", bpm: 0, bars: [], loudness: [] })
+    // Its own copy: the window has one grid, which others load for other songs.
+    property var shape: ({ id: "", bpm: 0, bars: [], loudness: [] })
     readonly property bool gridded: songId !== "" && shape.id === songId && shape.bars.length > 1
 
     /** The time drawn: it runs on between the player's reports. */
@@ -120,6 +121,14 @@ VisualDisplay {
     property string askedFor: ""
     // The grid's load while it runs, else 0.
     property int request: 0
+    // Another load of a grid took the place of its own.
+    property bool displaced: false
+    function take() {
+        var grid = app ? JSON.parse(app.grid) : null
+        if (grid && grid.id === songId) {
+            shape = grid
+        }
+    }
     // Once a song, and only for a clock that is seen.
     function ask() {
         if (complete && asks && seen && app && songId !== "" && shape.id !== songId && askedFor !== songId) {
@@ -129,21 +138,35 @@ VisualDisplay {
     }
     Connections {
         target: clock.app
-        function onLoaded(id) {
-            if (id === clock.request) {
+        function onGridChanged() { clock.take() }
+        function onLoaded(id, kind, outcome) {
+            var mine = id === clock.request
+            if (mine) {
                 clock.request = 0
+                clock.displaced = outcome === "replaced"
+                return
+            }
+            // Once the other load is done: asked at once it would replace that one.
+            if (clock.displaced && kind === "grid" && outcome !== "replaced") {
+                clock.displaced = false
+                clock.askedFor = ""
+                clock.ask()
             }
         }
     }
+    onAppChanged: take()
     onAsksChanged: ask()
     onSeenChanged: ask()
     onSongIdChanged: {
         grown = posed ? 1 : 0
         request = 0
+        displaced = false
+        take()
         ask()
     }
     Component.onCompleted: {
         complete = true
+        take()
         at = position
         if (posed) {
             grown = 1

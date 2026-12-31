@@ -18,6 +18,13 @@ use crate::decode::each_block;
 /// Frames per chunk: fine enough for any sensible number of points.
 const CHUNK_FRAMES: usize = 1024;
 
+/// Whether the bands are worth measuring: not where they would be thrown away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bands {
+    Measure,
+    Skip,
+}
+
 /// Both waveforms of a file.
 #[derive(Debug)]
 pub struct Waveforms {
@@ -27,10 +34,10 @@ pub struct Waveforms {
     pub bands: [Vec<f32>; BANDS],
 }
 
-/// `points` values from 0 to 1 (the loudest is 1) for the file at `path`, and its bands,
-/// from one decoding. Blocking: decodes the whole file, which must be complete: a header's
+/// `points` values from 0 to 1 (the loudest is 1) for the file at `path`, and its bands
+/// if `bands` asks for them (else empty), from one decoding. Blocking: decodes the whole file, which must be complete: a header's
 /// length may be an estimate, so what decodes counts, and the caller hands only whole files.
-pub fn waveforms(path: &Path, points: usize) -> Result<Waveforms, Error> {
+pub fn waveforms(path: &Path, points: usize, bands: Bands) -> Result<Waveforms, Error> {
     let mut chunks = Chunks::default();
     let mut meter: Option<BandMeter> = None;
     let mut mono = Vec::new();
@@ -42,20 +49,21 @@ pub fn waveforms(path: &Path, points: usize) -> Result<Waveforms, Error> {
             chunks.push(power);
             mono.push(frame.iter().sum::<f32>() / channels as f32);
         }
-        meter
-            .get_or_insert_with(|| BandMeter::new(block.rate))
-            .feed(&mono);
+        if bands == Bands::Measure {
+            meter
+                .get_or_insert_with(|| BandMeter::new(block.rate))
+                .feed(&mono);
+        }
         ControlFlow::Continue(())
     })
     .map_err(Error::Decode)?;
 
-    let meter = meter.filter(|_| chunks.frames > 0);
-    let Some(meter) = meter else {
+    if chunks.frames == 0 {
         return Err(Error::Decode("the file holds no audio".into()));
-    };
+    }
     Ok(Waveforms {
         points: chunks.into_points(points),
-        bands: meter.finish(),
+        bands: meter.map(BandMeter::finish).unwrap_or_default(),
     })
 }
 
@@ -118,7 +126,7 @@ mod tests {
     fn a_tone_gives_a_flat_envelope_of_one() {
         let dir = tempfile::tempdir().unwrap();
         let path = testwav::tone_at(dir.path(), "t", 3, 440.0);
-        let points = waveforms(&path, 30).unwrap().points;
+        let points = waveforms(&path, 30, Bands::Measure).unwrap().points;
 
         assert_eq!(points.len(), 30);
         assert!(points.iter().all(|p| (p - 1.0).abs() < 0.05), "{points:?}");
@@ -128,7 +136,7 @@ mod tests {
     fn silence_after_a_tone_is_low_and_the_loudest_is_one() {
         let dir = tempfile::tempdir().unwrap();
         let path = testwav::tone_then_silence(dir.path(), "h", 2, 2);
-        let points = waveforms(&path, 40).unwrap().points;
+        let points = waveforms(&path, 40, Bands::Measure).unwrap().points;
 
         assert!((points[5] - 1.0).abs() < 0.05);
         assert!(points[35] < 0.01, "{}", points[35]);
@@ -138,10 +146,19 @@ mod tests {
     fn one_decoding_gives_both_waveforms() {
         let dir = tempfile::tempdir().unwrap();
         let path = testwav::tone_at(dir.path(), "t", 3, 440.0);
-        let wave = waveforms(&path, 30).unwrap();
+        let wave = waveforms(&path, 30, Bands::Measure).unwrap();
 
         assert_eq!(wave.points.len(), 30);
         assert_eq!(wave.bands.map(|band| band.len()), [150; 3]);
+    }
+
+    #[test]
+    fn bands_not_wanted_are_not_measured() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = testwav::tone_at(dir.path(), "t", 1, 440.0);
+        let wave = waveforms(&path, 30, Bands::Skip).unwrap();
+
+        assert!(wave.bands.iter().all(Vec::is_empty));
     }
 
     /// A header may only estimate the length (an MP3 without a Xing header): what decodes
@@ -152,7 +169,7 @@ mod tests {
         let path = testwav::tone_at(dir.path(), "c", 4, 440.0);
         let bytes = std::fs::read(&path).unwrap();
         std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
-        let result = waveforms(&path, 30).map(|wave| wave.points);
+        let result = waveforms(&path, 30, Bands::Measure).map(|wave| wave.points);
 
         assert_eq!(result.map(|points| points.len()).ok(), Some(30));
     }

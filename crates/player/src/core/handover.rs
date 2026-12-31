@@ -55,6 +55,34 @@ fn path(transition: &Transition, length_s: f64) -> Option<Vec<Meeting>> {
     }
 }
 
+/// `path` as it ran with the mix begun `from_s` seconds into the song going out, which
+/// is over at `length_s`: a moment already past begins the mix where the song is.
+///
+/// Planned from 195.5 of 201.5 s, begun at 199.5: from_s 199.5 … 201.5, over after 2 s.
+fn begun_at(mut path: Vec<Meeting>, from_s: f64, length_s: f64) -> Vec<Meeting> {
+    let late = from_s - path[0].from_s;
+    for point in &mut path {
+        point.from_s += late;
+    }
+    let over = path.iter().position(|point| point.from_s > length_s);
+    let Some(over) = over.filter(|_| length_s > 0.0) else {
+        return path;
+    };
+    let after = path[over];
+    path.truncate(over.max(1));
+    let last = path[path.len() - 1];
+    let share = (length_s - last.from_s) / (after.from_s - last.from_s);
+    if share > 0.0 && share.is_finite() {
+        path.push(Meeting {
+            t: last.t + (after.t - last.t) * share,
+            from_s: length_s,
+            to_s: last.to_s + (after.to_s - last.to_s) * share,
+        });
+    }
+    path[0].from_s = path[0].from_s.min(length_s);
+    path
+}
+
 /// Each deck moves by its speed, which the plan gives over the mix's seconds.
 fn planned(plan: &Plan) -> Vec<Meeting> {
     let speeds = |t: f64| {
@@ -109,7 +137,7 @@ fn thinned(points: Vec<Meeting>) -> Vec<Meeting> {
 
 impl Core {
     /// How long the lead is: as the engine measured it, else as the server says.
-    fn lead_length(&self) -> f64 {
+    pub(super) fn lead_length(&self) -> f64 {
         let Some(lead) = &self.lead else {
             return 0.0;
         };
@@ -137,15 +165,19 @@ impl Core {
         Some(mixed.clone())
     }
 
-    /// What follows takes over: how it came in is kept.
+    /// What follows takes over: how it came in is kept, from where the mix really began.
     pub(super) fn note_mixed(&mut self) {
-        self.mixed = self
-            .upcoming()
-            .zip(match &self.pick {
-                Pick::Ready(next) => Some(next.id.clone()),
-                _ => None,
-            })
-            .map(|(mixed, to)| (to, mixed));
+        let began = self.mix_began.take();
+        let next = match &self.pick {
+            Pick::Ready(next) => Some(next.id.clone()),
+            _ => None,
+        };
+        self.mixed = self.upcoming().zip(next).map(|(mut mixed, to)| {
+            if let Some((_, from_s)) = began.filter(|(id, _)| *id == to) {
+                mixed.path = begun_at(mixed.path, from_s, self.lead_length());
+            }
+            (to, mixed)
+        });
     }
 
     /// The engine says how long the source `id` is.

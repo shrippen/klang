@@ -11,13 +11,15 @@ mod playlists;
 mod playqueue;
 mod radios;
 mod smart;
+mod waves;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use klang_audiomuse::{Neighbour, Score};
+use klang_dsp::waveform::BANDS;
 use klang_engine::Growing;
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
@@ -43,7 +45,7 @@ use crate::radio_order::{self, RadioOrder, Shelf};
 use crate::settings::Settings;
 use crate::source::Search;
 use crate::source::{Servers, Source, own_history};
-use crate::waveform::{self, FineWave};
+use crate::waveform;
 
 use crate::SettingsCell;
 pub use radios::RadioAge;
@@ -53,6 +55,11 @@ pub use smart::RulesPage;
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
 const COVER_SUFFIX: &str = "cover";
+/// Fine waveforms kept, some 45 KB for five minutes.
+const BAND_CACHE_BYTES: u64 = 100 * 1024 * 1024;
+
+/// Bands by song id, the newest last.
+type Spare = VecDeque<(String, [Vec<f32>; BANDS])>;
 /// The longest a search waits for the server when klang has hits of its own.
 const OWN_HITS_WAIT: Duration = Duration::from_millis(1500);
 /// The names are not asked for while the first music starts.
@@ -103,9 +110,14 @@ pub struct Library {
     audio: AudioCache,
     covers: AudioCache,
     waves: Arc<PathBuf>,
-    /// The fine waveforms, and the turn of who decodes for one.
+    /// The fine waveforms.
     bands: Arc<PathBuf>,
-    analysing: Arc<Mutex<()>>,
+    /// Both folders as caches: who decodes for a song has its turn, so two asks at once
+    /// decode once and other songs do not wait; the fine ones are trimmed, oldest first.
+    wave_files: AudioCache,
+    band_files: AudioCache,
+    /// Bands measured along with a waveform, kept in memory until they are asked for.
+    spare: Arc<Mutex<Spare>>,
     grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
     later: Arc<Later>,
@@ -175,9 +187,11 @@ impl Library {
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
+            wave_files: AudioCache::new(wave_dir.clone(), u64::MAX),
+            band_files: AudioCache::new(band_dir.clone(), BAND_CACHE_BYTES),
+            spare: Arc::default(),
             waves: Arc::new(wave_dir),
             bands: Arc::new(band_dir),
-            analysing: Arc::default(),
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             favourites: Arc::new(Favourites::open(history.with_file_name(favourites::FILE))),
@@ -615,53 +629,6 @@ impl Library {
         self.audio.get(&key, &suffix, |path| {
             self.source()?.download(song, delivery, path, &mut |_| {})
         })
-    }
-
-    /// The loudness of `song` over its length, `waveform::POINTS` values from 0 to 1. Kept
-    /// on disk; else the whole file is fetched (a download that runs is joined, not made
-    /// twice) and analysed. Blocking.
-    pub fn waveform(&self, song: &Song) -> Result<Vec<f32>, Error> {
-        if let Some(points) = waveform::read(&self.waves, &song.id) {
-            return Ok(points);
-        }
-
-        let (points, _) = self.analyse_waves(song)?;
-        Ok(points)
-    }
-
-    /// The waveform of `song` in three bands, kept and made as [`Library::waveform`]; `None`
-    /// for a file too long to show so finely (as for the bar grid).
-    pub fn fine_wave(&self, song: &Song) -> Result<Option<FineWave>, Error> {
-        if grid::too_long(song) {
-            return Ok(None);
-        }
-        if let Some(fine) = waveform::read_fine(&self.bands, &song.id) {
-            return Ok(Some(fine));
-        }
-
-        let (_, fine) = self.analyse_waves(song)?;
-        Ok(fine)
-    }
-
-    /// Both waveforms from one decoding, both kept: whoever asks for the one is likely to
-    /// ask for the other. One at a time, so that two asks at once decode once.
-    fn analyse_waves(&self, song: &Song) -> Result<(Vec<f32>, Option<FineWave>), Error> {
-        let path = self.fetch(song)?;
-        let _turn = self.analysing.lock().unwrap_or_else(|e| e.into_inner());
-        let long = grid::too_long(song);
-        let kept = waveform::read(&self.waves, &song.id);
-        let fine = waveform::read_fine(&self.bands, &song.id);
-        if let Some(points) = kept
-            && (long || fine.is_some())
-        {
-            return Ok((points, fine));
-        }
-
-        let wave = klang_engine::waveforms(&path, waveform::POINTS)
-            .map_err(|why| Error::Cache(why.to_string()))?;
-        let points = waveform::write(&self.waves, &song.id, &wave.points);
-        let fine = (!long).then(|| waveform::write_fine(&self.bands, &song.id, &wave.bands));
-        Ok((points, fine))
     }
 
     /// The bar grid of `song`, `None` when there is none worth trusting. That verdict and a

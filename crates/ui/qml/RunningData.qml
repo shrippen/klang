@@ -10,6 +10,8 @@ QtObject {
     property var app: null
     /** The ids of the songs shown. */
     property var wanted: []
+    /** False where nobody sees the display: nothing is asked for then. */
+    property bool asking: true
 
     /** Per id {rate, low, mid, high}, null for a song without; per id its bar lines. */
     property var waves: ({})
@@ -21,6 +23,8 @@ QtObject {
     // The bars are asked for one at a time: a newer load would replace an older one.
     property int gridRequest: 0
     property string gridSong: ""
+    // Another load of a grid took the place of its own.
+    property bool displaced: false
 
     function put(map, id, value) {
         var next = Object.assign({}, data[map])
@@ -29,7 +33,7 @@ QtObject {
     }
 
     function ask() {
-        if (!app) {
+        if (!app || !asking) {
             return
         }
         wanted.forEach(function (id) {
@@ -41,7 +45,7 @@ QtObject {
     }
 
     function askGrid() {
-        if (gridRequest !== 0 || !app) {
+        if (gridRequest !== 0 || displaced || !app || !asking) {
             return
         }
         var missing = wanted.filter(function (id) { return bars[id] === undefined })
@@ -98,12 +102,16 @@ QtObject {
 
     function gridEnded(request, outcome) {
         if (request !== gridRequest) {
+            // The load that took its place is done: asked sooner it would replace that one.
+            if (displaced && outcome !== "replaced") {
+                displaced = false
+                askGrid()
+            }
             return
         }
         gridRequest = 0
         if (outcome === "replaced") {
-            // Another one asks for a grid just now: after it.
-            again.restart()
+            displaced = true
             return
         }
         if (outcome === "ok") {
@@ -113,11 +121,6 @@ QtObject {
             put("bars", gridSong, [])
         }
         askGrid()
-    }
-
-    property Timer again: Timer {
-        interval: 700
-        onTriggered: data.askGrid()
     }
 
     property Connections heard: Connections {
@@ -138,4 +141,5 @@ QtObject {
         ask()
     }
     onAppChanged: ask()
+    onAskingChanged: ask()
 }

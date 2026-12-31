@@ -347,6 +347,8 @@ pub(crate) struct Core {
     pick: Pick,
     /// How the lead came in by a transition, under its source id.
     mixed: Option<(String, Handover)>,
+    /// The source a mix began into, and the second of the one going out it began at.
+    mix_began: Option<(String, f64)>,
     /// The lead the pick was asked for: its entry and song.
     asked_for: Option<(Option<u32>, String)>,
     queue: Arc<Queue>,
@@ -418,6 +420,7 @@ impl Core {
             lead: None,
             pick: Pick::None,
             mixed: None,
+            mix_began: None,
             asked_for: None,
             queue: Arc::default(),
             booth: Booth::default(),

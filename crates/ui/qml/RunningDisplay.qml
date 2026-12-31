@@ -57,8 +57,21 @@ LiveDisplay {
     property real shown: 0
     // Seconds since the last report.
     property real since: 0
-    // After a jump the old reports are not followed.
-    property bool jumped: false
+    // After a jump: the second of the song it went to, running on until the reports are
+    // there, and the reports before that which are not followed.
+    property real aim: 0
+    // As Seek.qml: the status is told ten times a second.
+    Timer {
+        id: settle
+        interval: 300
+        onTriggered: {
+            display.since = 0
+            display.follow()
+        }
+    }
+    /** The list it stands in, if any, and that list's `Wheel`: see NotchWheel. */
+    property Flickable within: null
+    property var pager: null
     /** Pixels the hand has moved the song. */
     property real drag: 0
     readonly property real at: shown - drag / pixels
@@ -100,18 +113,20 @@ LiveDisplay {
         id: songs
         app: display.posed ? null : display.app
         wanted: display.wanted
+        asking: display.seen
     }
 
     function jumpTo(second) {
         if (!playable) {
             return
         }
-        var length = status.song.duration || 0
+        var length = status.length || status.song.duration || 0
         var to = length > 0 ? Math.min(second, length - 0.5) : second
         to = Math.max(0, to)
         app.seek(to)
+        aim = to
+        settle.restart()
         shown = Running.axisOf(lead, to)
-        jumped = true
     }
 
     function jump(direction) {
@@ -134,12 +149,20 @@ LiveDisplay {
         }
     }
 
+    // Without motion, or far off (a jump, another song), it is there at once.
+    function follow() {
+        if (!settle.running && (!KanteStyle.motion || !live || Math.abs(target - shown) > 0.5)) {
+            shown = target
+        }
+    }
     onTargetChanged: {
         since = 0
-        jumped = false
-        // Without motion, or far off (a jump, another song), it is there at once.
-        if (!KanteStyle.motion || !live || Math.abs(target - shown) > 0.5) {
-            shown = target
+        follow()
+    }
+    onLeadIdChanged: {
+        if (settle.running) {
+            settle.stop()
+            follow()
         }
     }
     onLiveChanged: {
@@ -160,8 +183,9 @@ LiveDisplay {
             return
         }
         since = Math.min(0.5, since + seconds)
+        aim += seconds * tempo
         var next = shown + seconds * tempo
-        if (!jumped) {
+        if (!settle.running) {
             next += (target + since * tempo - next) * Math.min(1, seconds * 5)
         }
         shown = next
@@ -210,7 +234,13 @@ LiveDisplay {
     function key(lanes, row) {
         return row > 0 && lanes[0].id === lanes[row].id ? lanes[row].id + "+" : lanes[row].id
     }
-    onSceneChanged: sync()
+    onSceneChanged: {
+        sync()
+        // The axis may be another one now: the second aimed at is where it was.
+        if (settle.running && lead) {
+            shown = Running.axisOf(lead, aim)
+        }
+    }
 
     ListModel { id: rows }
 
@@ -347,8 +377,17 @@ LiveDisplay {
                 display.drag = 0
                 moving = false
             }
-            onWheel: function (wheel) {
-                display.zoom(wheel.angleDelta.y > 0 ? 1 : -1)
+        }
+
+        NotchWheel {
+            anchors.fill: parent
+            enabled: !display.bare
+            within: display.within
+            pager: display.pager
+            onNotched: function (notches) {
+                for (var i = 0; i < Math.abs(notches); i++) {
+                    display.zoom(notches > 0 ? 1 : -1)
+                }
             }
         }
     }

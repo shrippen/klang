@@ -94,7 +94,7 @@ function scene(status, back, ahead) {
             return scene
         }
     }
-    return before(song, status.next ? status.next.mix : null, status.position, ahead)
+    return before(song, status.next ? status.next.mix : null, status.position, ahead, status.length)
 }
 
 // Just after a mix: the song that went out is above until it has left the display.
@@ -114,8 +114,8 @@ function after(mixed, position, back) {
 
 // The song playing, and the next below it once the mix is in sight. Until the mix starts
 // the axis is the song's own seconds.
-function before(song, mix, position, ahead) {
-    var alone = lane(song, [[0, 0]], 0, song.duration || Infinity)
+function before(song, mix, position, ahead, length) {
+    var alone = lane(song, [[0, 0]], 0, length || song.duration || Infinity)
     if (!mix || mix.from.id !== song.id) {
         return { lanes: [alone], lead: alone, now: position }
     }

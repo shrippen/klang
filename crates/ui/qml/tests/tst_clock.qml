@@ -178,6 +178,28 @@ Item {
             verify(text(o, "clockSmall").indexOf("3:20") >= 0, text(o, "clockSmall"))
         }
 
+        // The window has one grid: the running waveform loads the next song's into it.
+        function test_another_songs_grid_takes_nothing_from_it() {
+            var o = lone()
+            answer(o, "a")
+            answer(o, "b")
+            compare(o.view.gridded, true)
+            compare(text(o, "clockBig"), "68")
+        }
+
+        // Its load replaced by another one's, it asks again once that one is done.
+        function test_a_grid_replaced_by_another_load_is_asked_again() {
+            var o = lone()
+            var mine = o.view.request
+            o.app.loadGrid("b")
+            o.app.loaded(mine, "grid", "replaced", "")
+            compare(o.app.count("grid"), 2, "not while the other one loads")
+            answer(o, "b")
+            compare(o.app.count("grid"), 3)
+            answer(o, "a")
+            compare(o.view.gridded, true)
+        }
+
         function test_the_grid_of_another_song_is_not_drawn() {
             var o = lone()
             answer(o, "b")

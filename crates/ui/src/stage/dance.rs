@@ -96,6 +96,15 @@ struct Bars {
 }
 
 impl Bars {
+    /// The window has one grid, loaded for other songs too: what is held of `song`, the
+    /// one heard, is not given up for another's.
+    fn take(&mut self, grid: &str, song: &str) {
+        let read = Bars::read(grid);
+        if read.song == song || self.song != song {
+            *self = read;
+        }
+    }
+
     fn read(grid: &str) -> Bars {
         let value: Value = serde_json::from_str(grid).unwrap_or_default();
         let at = value["bars"].as_array();
@@ -212,8 +221,8 @@ impl Dance {
                 self.turn.song_changed();
             }
         }
-        if told.grid != self.told.grid {
-            self.bars = Bars::read(&told.grid);
+        if told.grid != self.told.grid || told.song != self.told.song {
+            self.bars.take(&told.grid, &told.song);
         }
         if told.position != self.told.position || told.song != self.told.song {
             self.heard_at = self.time;

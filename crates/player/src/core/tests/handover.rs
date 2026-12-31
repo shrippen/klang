@@ -183,6 +183,49 @@ fn a_seek_forgets_how_the_song_came_in() {
     assert_eq!(run.core.mixed(), None);
 }
 
+/// Sought past the planned start, or picked only after it: the mix begins where the song
+/// then is, and is told so.
+#[test]
+fn a_mix_begun_late_is_told_from_where_it_began() {
+    let mut run = waiting(Transition::Crossfade(CROSSFADE_S));
+    let (a, b) = (run.id_of("a"), run.id_of("b"));
+    let late = MEASURED_S - 2.0;
+    run.step(Input::Sought(late));
+
+    run.engine(EngineEvent::Mixing {
+        from: a,
+        to: b.clone(),
+        from_s: late,
+    });
+    run.engine(EngineEvent::Started { id: b });
+
+    let path = run.core.mixed().expect("a handover").path;
+    assert_eq!(at(&path, 0.0), (late, 0.0));
+    // It goes out at its own end, not at the fade's.
+    let last = path[path.len() - 1];
+    assert_eq!((last.t, last.from_s, last.to_s), (2.0, MEASURED_S, 2.0));
+}
+
+/// The song ran out before the next one began: no mix at all.
+#[test]
+fn a_song_that_ran_out_first_hands_over_at_its_end() {
+    let mut run = waiting(Transition::Crossfade(CROSSFADE_S));
+    let (a, b) = (run.id_of("a"), run.id_of("b"));
+
+    run.engine(EngineEvent::Ended { id: a });
+    run.engine(EngineEvent::Started { id: b });
+
+    let path = run.core.mixed().expect("a handover").path;
+    assert_eq!(
+        path,
+        [Meeting {
+            t: 0.0,
+            from_s: MEASURED_S,
+            to_s: 0.0
+        }]
+    );
+}
+
 #[test]
 fn a_song_cut_to_by_hand_came_in_by_no_transition() {
     let mut run = waiting(Transition::Gapless);

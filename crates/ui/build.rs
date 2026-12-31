@@ -184,6 +184,7 @@ const SHELL: &[&str] = &[
     "qml/VuDisplay.qml",
     "qml/SampleDisplay.qml",
     "qml/ScopeDisplay.qml",
+    "qml/NotchWheel.qml",
     "qml/RunningData.qml",
     "qml/RunningLane.qml",
     "qml/RunningDisplay.qml",

@@ -81,45 +81,11 @@ Item {
         }
     }
 
-    Timer { id: scrolling; interval: 400 }
-    Connections {
-        target: row.within
-        function onContentYChanged() { scrolling.restart() }
-    }
-
     // Above the parts: Plasma's slider takes the wheel by itself.
-    MouseArea {
-        // Eighths of a degree in one notch of a wheel; touchpads send less at a time.
-        readonly property int notch: 120
-        property int turned: 0
-
-        // By hand: refused, the wheel would go to Plasma's slider below, not to the list.
-        function scroll(notches) {
-            var top = row.within.originY - row.within.topMargin
-            var end = Math.max(top, row.within.originY + row.within.contentHeight - row.within.height)
-            row.within.contentY = Math.max(top, Math.min(end, row.within.contentY - notches * KanteStyle.unit(60)))
-        }
-
+    NotchWheel {
         anchors.fill: parent
-        acceptedButtons: Qt.NoButton
-        onWheel: function (wheel) {
-            // The list brought the row under the pointer; at its end it may stand still.
-            if (scrolling.running) {
-                scrolling.restart()
-                if (row.pager) {
-                    row.pager.turn(wheel)
-                } else {
-                    scroll(wheel.angleDelta.y / notch)
-                }
-                return
-            }
-            turned += wheel.angleDelta.y
-            var notches = Math.trunc(turned / notch)
-            if (notches === 0) {
-                return
-            }
-            turned -= notches * notch
-            row.write(Volume.stepped(row.volume, notches * Volume.STEP))
-        }
+        within: row.within
+        pager: row.pager
+        onNotched: function (notches) { row.write(Volume.stepped(row.volume, notches * Volume.STEP)) }
     }
 }
