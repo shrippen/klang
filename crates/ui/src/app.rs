@@ -539,8 +539,8 @@ pub mod qobject {
         fn load_radios(self: Pin<&mut KlangApp>) -> i32;
 
         /// Plays the internet radio `id` (from `radios`) until other music is asked for; the
-        /// queue waits. `status.onAir` is {id, name, cover, homePage, state, title, song, why}; `airWaits`, the same, is
-        /// the one waiting under a mode
+        /// queue waits. `status.onAir` is {id, name, cover, homePage, state, title, song, why, held, behind,
+        /// marks}; `airWaits`, the same, is the one waiting under a mode
         /// while it is on, `state` "connecting", "playing", "buffering", "retrying", "paused"
         /// or "failed"; else null. There is no song to sleep after then. Returns the id of the
         /// load (`loaded`, kind "tune"; `failed` without a server or for an unknown id).
@@ -621,6 +621,7 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "reopenOutput"]
         fn reopen_output(self: Pin<&mut KlangApp>);
+        /// To this second of the song; on a station, this long after the oldest held.
         #[qinvokable]
         fn seek(self: Pin<&mut KlangApp>, seconds: f64);
     }

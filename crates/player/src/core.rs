@@ -23,6 +23,7 @@ use klang_navidrome::{InternetRadio, Scrobble, Song};
 
 use crate::fetches::Fetches;
 use crate::mixer::{Made, Transition};
+use crate::tape::{Gone, TapeSpot};
 use crate::{Event, Part, Start};
 
 mod ambience;
@@ -53,7 +54,7 @@ pub(crate) use dj::{Ask, Take, Wish};
 use engine::Losses;
 use lead::{Lead, Onset};
 use live::Air;
-pub use live::{AirState, OnAir, RadioOrigin};
+pub use live::{AirState, OnAir, RadioOrigin, Taped, TitleMark};
 pub(crate) use live::{Heard, News, find_song};
 use next::waiting;
 pub(crate) use outlet::{Outlet, heard_on};
@@ -161,6 +162,11 @@ pub(crate) enum Input {
         take: u64,
         news: News,
     },
+    /// The first and last second on the tape of reception `take`; none without one.
+    Tape {
+        take: u64,
+        held: Option<(f64, f64)>,
+    },
     /// The library's song of the title station `radio` named, if it has one.
     Found {
         radio: String,
@@ -259,8 +265,21 @@ pub(crate) enum Effect {
         origin: RadioOrigin,
         stream: Stream,
     },
-    /// Receive nothing.
+    /// Receive nothing, and drop the tape.
     Untune,
+    /// Read the tape from `spot` into `stream`; what read it before ends.
+    Replay {
+        stream: Stream,
+        spot: TapeSpot,
+    },
+    /// Receive nothing; the tape stays.
+    Hangup(Gone),
+    /// Receive `radio` again, onto the same tape.
+    Redial {
+        take: u64,
+        radio: InternetRadio,
+        origin: RadioOrigin,
+    },
     /// Look for the title station `radio` named in the library.
     Search {
         radio: String,
@@ -496,7 +515,9 @@ impl Core {
             | Input::NothingMore { .. }
             | Input::AlbumPair { .. }) => self.pick_fact(pick),
             Input::Position { id, seconds } => self.position(id, seconds),
-            station @ (Input::OnAir { .. } | Input::Found { .. }) => self.air_fact(station),
+            station @ (Input::OnAir { .. } | Input::Found { .. } | Input::Tape { .. }) => {
+                self.air_fact(station)
+            }
             Input::Sought(seconds) => self.sought(seconds),
             // The person's wishes went to `person`.
             other => self.booth_fact(other),

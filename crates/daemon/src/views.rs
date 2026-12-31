@@ -548,7 +548,9 @@ fn also(rows: &mut [Value], folded: Vec<(String, &str)>) {
     }
 }
 
-/// {id, name, cover, homePage, state, title, song, why, station, placeId}; `why` is "" while all is well.
+/// {id, name, cover, homePage, state, title, song, why, station, placeId, held, behind,
+/// marks}; `why` is "" while all is well. `held`: seconds on tape, 0 without one; `behind`:
+/// seconds behind live; `marks`: [{at, title}], `at` seconds after the oldest held.
 fn on_air(air: &OnAir) -> Value {
     let state = match air.state {
         AirState::Connecting => "connecting",
@@ -562,7 +564,16 @@ fn on_air(air: &OnAir) -> Value {
         RadioOrigin::Server => (None, None),
         RadioOrigin::Listed { place } => (Some(&air.id), Some(place)),
     };
+    let tape = air.tape.as_ref();
+    let marks: Vec<Value> = tape
+        .iter()
+        .flat_map(|tape| &tape.marks)
+        .map(|mark| json!({ "at": mark.at_s, "title": mark.title }))
+        .collect();
     json!({
+        "held": tape.map_or(0.0, |tape| tape.held_s),
+        "behind": tape.map_or(0.0, |tape| tape.behind_s),
+        "marks": marks,
         "id": air.id,
         "name": air.name,
         "cover": air.cover,

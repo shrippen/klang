@@ -53,7 +53,7 @@ pub use fdk::take_missed_sbr;
 pub use growing::{Growing, State as GrowingState};
 pub use output::{Format, Held, Opened, OutputDevice, devices};
 pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
-pub use stream::{STREAM_LOST, Stream};
+pub use stream::{FILL_AHEAD, STREAM_LOST, Stream};
 pub use tempo::{FASTEST, NORMAL, SLOWEST};
 
 /// One file to play.

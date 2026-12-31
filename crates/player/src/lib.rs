@@ -44,6 +44,7 @@ mod serverqueue;
 mod settings;
 mod source;
 mod station;
+mod tape;
 #[cfg(test)]
 mod testlog;
 mod verdict;
@@ -59,7 +60,7 @@ use klang_dsp::{Layout, Levels};
 
 pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
-pub use core::{AirState, OnAir, RadioOrigin};
+pub use core::{AirState, OnAir, RadioOrigin, Taped, TitleMark};
 pub use core::{
     Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Tempo, Undo, What,
 };
@@ -610,6 +611,8 @@ impl Player {
         self.send(Command::Step(Input::Tempo(tempo)));
     }
 
+    /// To this second of the song. On an internet radio held on tape: this long after the oldest
+    /// held, the end of which is live.
     pub fn seek(&self, seconds: f64) {
         self.send(Command::Transport(Transport::Seek(seconds)));
     }

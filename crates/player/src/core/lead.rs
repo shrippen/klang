@@ -78,6 +78,10 @@ impl Core {
 
     /// A seek before the lead has begun: it starts there, and only from there is it heard.
     pub(super) fn sought(&mut self, seconds: f64) {
+        // A station is sought on its tape.
+        if matches!(self.want, Want::Live) {
+            return self.air_sought(seconds);
+        }
         let Some(lead) = self.lead.as_mut().filter(|lead| lead.onset != Onset::Begun) else {
             return;
         };

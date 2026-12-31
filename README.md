@@ -102,7 +102,7 @@ klang has no telemetry, no account and no update check. It connects only to:
 |---|---|---|
 | Your Navidrome server | always | your requests, what you play (scrobbles, playback reports), the queue, the computer's name as `klang (<name>)` |
 | Your AudioMuse-AI server | only with an address set | songs and search texts asked about |
-| Internet radio stations | while you listen; also servers a station or its playlist leads to | your IP address |
+| Internet radio stations | while you listen, and up to two hours of a pause; also servers a station or its playlist leads to | your IP address |
 | `codeload.github.com` | only if you download Milkdrop presets and say yes | your IP address |
 | Intiface Central | only with an address set | haptic commands |
 | Radio Browser and the stations on the globe | only after you agree | your IP address |
@@ -114,7 +114,8 @@ Navidrome's own sign-in, which sends the password itself: over `http` only after
 Password and token are kept in the system's key store. Settings are in `~/.config/klang`. In
 `~/.local/share/klang` are the listening log, the queue, albums put aside for later, kept radio
 stations and downloaded Milkdrop presets (about 180 MB), in `~/.cache/klang` downloaded music,
-covers and Radio Browser's list.
+covers, Radio Browser's list and, while an internet radio is on, up to 1 GiB of what it sent
+(for winding back; gone as you leave the station).
 
 ## Data by others
 
