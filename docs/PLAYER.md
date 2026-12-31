@@ -34,7 +34,7 @@ Read the file of what you touch, under `docs/player/`.
 | Looking back | `docs/player/lookback.md` | You show what was heard. |
 | Data of a song | `docs/player/songdata.md` | You need covers, lyrics, waveforms, bars, the signal path or the booklet. |
 | Displays and Milkdrop | `docs/player/displays.md` | You touch the visualizers, the running waveform, Milkdrop or the frame rate. |
-| Sound and outputs | `docs/player/sound.md` | You touch outputs, the equalizer or ReplayGain. |
+| Sound and outputs | `docs/player/sound.md` | You touch outputs, the equalizer, Klangzauber or ReplayGain. |
 | Settings and files | `docs/player/settings.md` | You add a setting or a file klang keeps. |
 | Window, keys and look | `docs/player/window.md` | You touch the window, the miniplayer, keys, scrolling or the look. |
 | Failures | `docs/player/errors.md` | You handle what can fail. |
