@@ -6,15 +6,16 @@ void Exposure::itemChange(ItemChange change, const ItemChangeData &data)
 {
     // The item meets its window, or leaves it.
     if (change == ItemSceneChange) {
-        if (window()) {
-            window()->removeEventFilter(this);
-            disconnect(window(), nullptr, this, nullptr);
+        if (m_window) {
+            m_window->removeEventFilter(this);
+            disconnect(m_window, nullptr, this, nullptr);
         }
-        if (data.window) {
-            data.window->installEventFilter(this);
-            connect(data.window, &QWindow::visibilityChanged, this, &Exposure::look);
+        m_window = data.window;
+        if (m_window) {
+            m_window->installEventFilter(this);
+            connect(m_window, &QWindow::visibilityChanged, this, &Exposure::look);
         }
-        // The new window is this item's only after this call.
+        // Looked at once the change is through.
         QMetaObject::invokeMethod(this, &Exposure::look, Qt::QueuedConnection);
     }
     QQuickItem::itemChange(change, data);

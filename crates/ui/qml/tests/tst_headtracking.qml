@@ -232,6 +232,12 @@ Item {
             }
         }
 
+        // It would take the place of the countdown.
+        function test_front_is_here_waits_while_the_middle_is_set() {
+            var t = make("headphones", { follow: true }, { state: "seen", yaw: 0, calibration: { step: "countdown", left: 2 } })
+            compare(part(t, "headCentre").enabled, false)
+        }
+
         function test_the_front_is_set_from_the_section() {
             var t = make("headphones", { follow: true }, { state: "seen", yaw: 20 })
             click(t, "headCentre")

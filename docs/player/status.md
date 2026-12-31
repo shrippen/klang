@@ -102,7 +102,7 @@ headphones the music follows meanwhile); `calibrate` finds the middle: 3 s count
 camera's first look, then the mean of 1 s of looks, taken only if a face was in most of them
 and held still (within 5°); `reset` forgets the camera's middle; `done` ends test and
 calibrating. A test also ends after 2 minutes without music, after 10 minutes where the head
-turns nothing one hears (`follow` false, or not on headphones), and with its window. The window
+turns nothing one hears (`follow` false, not on headphones, surround or the rate), and with its window. The window
 ends both when the section leaves the screen or nobody sees the window (`WindowSeen.qml`:
 under Wayland a minimized window is only unexposed).
 
@@ -115,7 +115,8 @@ by itself gets its own. Two cameras of the same name share one middle. However a
 Without a kept middle the front is the first way the head looks calmly for 0.7 s.
 `headWish("front")` ("Front is here") makes the next look with a face the camera's middle and keeps
 it as calibrating does; without a face for 5 s it is given up (`calibration.step` `unseen`),
-and it keeps no camera on. A head out of sight is held for 0.5 s, then the music
+and it keeps no camera on. "Front is here" leaves a countdown alone (the button is
+inactive meanwhile). How calibrating ended is told for 10 s. A head out of sight is held for 0.5 s, then the music
 goes to the front over 1.5 s. A head lost more than 30° aside of the camera is held for 5 s:
 there the camera loses a face that is still there.
 The music never jumps (but to "Front is here"): it turns 400° a second at most, and 60° to a

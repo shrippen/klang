@@ -191,6 +191,7 @@ ColumnLayout {
         KanteButton {
             objectName: "headCentre"
             visible: section.films
+            enabled: !Tracking.calibrating(section.head)
             text: section.t("Vorn ist hier", "Front is here")
             onClicked: section.app.headWish("front")
         }

@@ -2,6 +2,7 @@
 // minimized under Wayland, where Qt then only calls it unexposed, and QML cannot ask that.
 #pragma once
 
+#include <QtCore/QPointer>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 
@@ -34,5 +35,7 @@ protected:
 private:
     void look();
 
+    // The window listened to: `window()` names the new one by the time a change is told.
+    QPointer<QQuickWindow> m_window;
     bool m_exposed = false;
 };

@@ -31,6 +31,8 @@ const LINGER: Duration = Duration::from_secs(10);
 const TRIAL: Duration = Duration::from_secs(120);
 /// The longest music holds a test where the head turns nothing one hears.
 const UNHEARD: Duration = Duration::from_secs(600);
+/// How long the way a calibration ended is told.
+const NOTICE: Duration = Duration::from_secs(10);
 
 /// What the person asks of the head tracking beside switching it on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,8 +127,8 @@ pub(super) struct Heeding {
     /// The test under way.
     trial: Option<Trial>,
     calibration: Option<Calibration>,
-    /// Where calibrating is, or how the last one ended.
-    calibrating: Option<Calibrating>,
+    /// Where calibrating is, or how the last one ended, and since when.
+    calibrating: Option<(Calibrating, Instant)>,
 }
 
 struct Running {
@@ -166,11 +168,15 @@ enum Wanted {
     },
 }
 
-fn wanted(settings: &Settings, engine: &EngineStatus) -> Wanted {
-    let heard = settings.dsp.hearing == Hearing::Headphones
+/// A turning head turns what is heard: headphones, at a rate and in a layout that can.
+fn audible(settings: &Settings, engine: &EngineStatus) -> bool {
+    settings.dsp.hearing == Hearing::Headphones
         && engine.binaural
-        && engine.layout == Layout::Stereo;
-    match (settings.head.follow, heard) {
+        && engine.layout == Layout::Stereo
+}
+
+fn wanted(settings: &Settings, engine: &EngineStatus) -> Wanted {
+    match (settings.head.follow, audible(settings, engine)) {
         (false, _) => Wanted::Off,
         (true, false) => Wanted::Unheard,
         (true, true) => Wanted::Room {
@@ -207,7 +213,7 @@ impl Heeding {
         now: Instant,
     ) -> Option<Change> {
         self.asked.clone_from(&settings.head);
-        let tried = self.expire(settings, plays(engine), now);
+        let tried = self.expire(settings, engine, now);
         // A test or calibrating follows the head as if it were asked for.
         let wanted = match tried {
             true => {
@@ -261,7 +267,7 @@ impl Heeding {
             }
             HeadWish::Calibrate => {
                 self.calibration = Some(Calibration::new(Way::Guided, now));
-                self.calibrating = Some(Calibrating::Countdown(3));
+                self.calibrating = Some((Calibrating::Countdown(3), now));
             }
             HeadWish::Reset => return self.forget(),
         }
@@ -269,7 +275,12 @@ impl Heeding {
     }
 
     /// "Front is here": the next face is the middle; nothing while no head is followed.
+    /// A middle being set with the countdown is left to finish.
     pub(super) fn centre(&mut self) {
+        let guided = self.calibration.as_ref();
+        if guided.is_some_and(|how| how.way == Way::Guided) {
+            return;
+        }
         if self.tracker.is_some() {
             self.calibration = Some(Calibration::new(Way::AtOnce, Instant::now()));
             self.calibrating = None;
@@ -301,7 +312,7 @@ impl Heeding {
             camera,
             test: self.trial.is_some(),
             heard: self.tracker.is_some() && self.turned.held(),
-            calibration: self.calibrating,
+            calibration: self.calibrating.map(|(how, _)| how),
         }
     }
 
@@ -331,8 +342,16 @@ impl Heeding {
     ///  calibrating      15 s for a first look, then 4 s (`middle.rs`)
     ///  "Front is here"  never holds it; given up after 5 s (`middle.rs`)
     /// ```
-    fn expire(&mut self, settings: &Settings, music: bool, now: Instant) -> bool {
-        let heard = settings.head.follow && settings.dsp.hearing == Hearing::Headphones;
+    fn expire(&mut self, settings: &Settings, engine: &EngineStatus, now: Instant) -> bool {
+        let music = plays(engine);
+        let heard = settings.head.follow && audible(settings, engine);
+        // How the last calibrating ended is not told for ever.
+        let going = |how| matches!(how, Calibrating::Countdown(_) | Calibrating::Hold);
+        if self.calibrating.is_some_and(|(how, since)| {
+            !going(how) && now.saturating_duration_since(since) >= NOTICE
+        }) {
+            self.calibrating = None;
+        }
         if let Some(trial) = &mut self.trial {
             if music {
                 trial.music = now;
@@ -401,9 +420,9 @@ impl Heeding {
             _ => calibration.step(now, looks),
         };
         match step {
-            Step::Going(how) => self.calibrating = guided.then_some(how),
+            Step::Going(how) => self.calibrating = guided.then_some((how, now)),
             Step::Ended(how) => {
-                self.calibrating = Some(how);
+                self.calibrating = Some((how, now));
                 self.calibration = None;
             }
             Step::Found(front, middle) => {
@@ -413,7 +432,7 @@ impl Heeding {
                     .or_else(|| running.of.camera.clone())?;
                 running.eyes.set_front(Some(front));
                 running.camera = Some(camera.clone());
-                self.calibrating = guided.then_some(Calibrating::Done);
+                self.calibrating = guided.then_some((Calibrating::Done, now));
                 self.calibration = None;
                 return Some(Change::Set(camera, middle));
             }
@@ -442,11 +461,14 @@ impl Heeding {
         let Some(running) = self.tracker.take() else {
             return;
         };
-        self.front = running.eyes.front().map(|turn| Front {
-            of: running.of,
-            camera: running.camera,
-            turn,
-        });
+        // One that got no front leaves the remembered one.
+        if let Some(turn) = running.eyes.front() {
+            self.front = Some(Front {
+                of: running.of,
+                camera: running.camera,
+                turn,
+            });
+        }
         drop(running.eyes);
         self.turned.unwatched(&self.listener);
     }

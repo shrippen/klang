@@ -35,7 +35,8 @@ impl Watching for Fake {
         vec![self.0.lock().unwrap().camera.into()]
     }
     fn camera(&self) -> Option<String> {
-        Some(self.0.lock().unwrap().camera.into())
+        let name = self.0.lock().unwrap().camera;
+        (!name.is_empty()).then(|| name.into())
     }
     fn set_front(&self, front: Option<Turn>) {
         self.0.lock().unwrap().fronts.push(front);
@@ -410,11 +411,22 @@ fn music_holds_an_unheard_test_ten_minutes() {
         rig.settings.dsp.hearing = Hearing::Speakers;
     };
     let heard: fn(&mut Rig) = |rig| rig.settings.head.follow = true;
+    let surround: fn(&mut Rig) = |rig| {
+        rig.settings.head.follow = true;
+        rig.engine.layout = Layout::Surround51;
+    };
+    // As at 96 kHz.
+    let mute: fn(&mut Rig) = |rig| {
+        rig.settings.head.follow = true;
+        rig.engine.binaural = false;
+    };
 
     for (name, set, left_on) in [
         ("head tracking off", off, 0),
         ("speakers", speakers, 0),
         ("followed on headphones", heard, 1),
+        ("surround", surround, 0),
+        ("no binaural output", mute, 0),
     ] {
         let mut rig = rig();
         set(&mut rig);
@@ -450,4 +462,46 @@ fn another_first_camera_gets_its_middle() {
         let last = fronts.last().copied().flatten().map(Turn::parts);
         assert_eq!((fronts.len(), last), (2, handed));
     }
+}
+
+#[test]
+fn front_is_here_leaves_calibrating_alone() {
+    let mut rig = rig();
+    rig.wish(HeadWish::Calibrate);
+    rig.tick(0);
+    rig.heeding.centre();
+    rig.tick(100);
+    assert_eq!(rig.on(), 1, "calibrating was dropped");
+    assert_eq!(
+        rig.heeding.status().calibration,
+        Some(Calibrating::Countdown(3))
+    );
+}
+
+#[test]
+fn a_head_that_was_not_seen_is_not_told_for_ever() {
+    let mut rig = lost_and_paused();
+    rig.tick(6000);
+    assert_eq!(rig.heeding.status().calibration, Some(Calibrating::Unseen));
+    rig.tick(20_000);
+    assert_eq!(rig.heeding.status().calibration, None);
+}
+
+/// Another program holds the camera: no name, no front handed, so none to take back.
+#[test]
+fn a_camera_that_never_opened_keeps_the_front() {
+    let mut rig = rig();
+    rig.settings.head.follow = true;
+    rig.heeding.front = Some(Front {
+        of: rig.settings.head.clone(),
+        camera: Some("A".into()),
+        turn: Turn::NONE,
+    });
+    rig.room.lock().unwrap().camera = "";
+    rig.play();
+    rig.tick(0);
+    rig.engine.playing = None;
+    rig.tick(20_000);
+    assert_eq!(rig.on(), 0);
+    assert!(rig.heeding.front.is_some(), "forgotten");
 }

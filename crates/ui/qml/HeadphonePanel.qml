@@ -69,6 +69,7 @@ ColumnLayout {
     KanteButton {
         objectName: "panelCentre"
         visible: Tracking.films(panel.head)
+        enabled: !Tracking.calibrating(panel.head)
         text: panel.t("Vorn ist hier", "Front is here")
         onClicked: panel.app.headWish("front")
     }

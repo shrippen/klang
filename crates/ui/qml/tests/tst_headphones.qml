@@ -76,6 +76,12 @@ Item {
             compare(sent(t, "setSetting").pop(), ["dsp.hearing", "\"speakers\""])
         }
 
+        function test_front_is_here_waits_while_the_middle_is_set() {
+            var t = on({ state: "seen", yaw: 0, calibration: { step: "hold", left: 0 } })
+            opened(t)
+            compare(part(t, "panelCentre").enabled, false)
+        }
+
         function test_front_is_here_given_up_is_told() {
             var t = on({ state: "lost", calibration: { step: "unseen" } })
             opened(t)
