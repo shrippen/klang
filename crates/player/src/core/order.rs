@@ -394,6 +394,10 @@ impl Core {
         if matches!(self.want, Want::Live) {
             return;
         }
+        // Pressed again while it waits for its bar: at once.
+        if !self.beats.settle() && self.skip_on_beat() {
+            return;
+        }
         self.wake = true;
         // A song lined up behind itself (repeat) is not what a skip goes to.
         let again = self.follows.is_some() && self.follows == self.queue.playing();
@@ -417,9 +421,14 @@ impl Core {
     }
 
     fn edit(&mut self, edit: Edit) {
+        let waited = self.beats.waits();
         self.before_edit(&edit);
         self.queue_mut().edit(edit);
         self.recheck();
+        // Another song comes next now: the skip that waited goes to it at once.
+        if waited && !self.beats.waits() {
+            self.skip();
+        }
     }
 
     /// `song` could not be fetched or played. Only the queue's current entry is marked: the

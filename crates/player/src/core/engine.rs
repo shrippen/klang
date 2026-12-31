@@ -129,6 +129,7 @@ impl Core {
     /// What follows is the lead from now on, not begun yet.
     fn take_over(&mut self) {
         self.note_mixed();
+        self.beats.settle();
         let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
             return;
         };
@@ -274,6 +275,8 @@ impl Core {
             self.queue_mut().mark(key, true);
         }
         self.emit(Event::Failed { song, why });
+        // A skip that waited for its bar goes on to what comes instead.
+        self.skip |= self.beats.settle();
         let over = self
             .lead
             .as_ref()

@@ -84,6 +84,7 @@ impl Core {
         if matches!(self.want, Want::Live) {
             return self.air_sought(seconds);
         }
+        self.call_off();
         self.mixed = None;
         let Some(lead) = self.lead.as_mut().filter(|lead| lead.onset != Onset::Begun) else {
             return;

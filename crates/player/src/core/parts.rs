@@ -144,6 +144,7 @@ impl Core {
     /// The person paused: what was asked for before that waits in the pause.
     pub(super) fn paused(&mut self) {
         self.paused = true;
+        self.call_off();
         self.hold_air();
         self.wakes = false;
         self.wake = false;

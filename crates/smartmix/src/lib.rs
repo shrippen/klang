@@ -13,6 +13,7 @@ mod analysis;
 mod beat;
 mod grid;
 mod key;
+mod onbeat;
 mod phrase;
 mod plan;
 mod record;
@@ -25,6 +26,7 @@ use log::info;
 
 pub use analysis::{Clip, EXCERPT_SECONDS, SongBeats, Untrusted, analyse, whole};
 pub use key::{Key, Mode};
+pub use onbeat::plan_from;
 pub use record::EndBeats;
 pub use style::Style;
 
@@ -72,7 +74,7 @@ pub fn plan(tail_a: &EndBeats, head_b: &EndBeats, style: &Style) -> Result<Plan,
         bars,
         speed,
         cut_bars,
-    }) = plan::plan(tail_a, head_b, style)
+    }) = plan::plan(tail_a, head_b, style, plan::RAMP_BARS)
     else {
         info!(
             "smartmix: {:.1} BPM and {:.1} BPM do not line up within the tempo limits",

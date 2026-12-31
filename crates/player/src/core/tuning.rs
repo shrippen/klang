@@ -1,5 +1,7 @@
 //! What the core is told of how to play: the settings it decides by, what a pause is worth.
 
+use klang_smartmix::Style;
+
 use super::{Core, Tempo, Want};
 use crate::settings::{Dj, DjMode, Loudness};
 
@@ -13,7 +15,7 @@ pub enum Pause {
 }
 
 /// How the player sounds: values from the settings the decisions need.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Tuning {
     pub(crate) loudness: Loudness,
     pub(crate) crossfade_s: f64,
@@ -25,6 +27,8 @@ pub(crate) struct Tuning {
     pub(crate) dj_mode: DjMode,
     /// The settings offer another tempo.
     pub(crate) tempo_button: bool,
+    /// A skip waits for the next bar and mixes in this style: smart mix is on.
+    pub(crate) skip: Option<Style>,
 }
 
 impl Core {

@@ -695,3 +695,38 @@ fn a_new_output_plays_the_song_on() {
     let at = stage.player.status().position_s;
     assert!(at < before + 10.0, "it jumped from {before} to {at}");
 }
+
+/// Seconds of a song heard before "next", so the bars asked for as it began are there.
+const BEFORE_SKIP_S: f64 = 2.0;
+
+/// Smart mix on, as by default: "next" waits for the bar line and mixes into the next song.
+#[test]
+fn next_waits_for_the_bar_and_mixes_over() {
+    let mut stage = Stage::new();
+    let library = stage.player.library().clone();
+    let found = library.search("Kran 14", 1).unwrap();
+    let (_, songs) = library.album(&found.songs[0].album_id).unwrap();
+    // Not two neighbours of the album: those would join without a fade anyway.
+    let (a, b) = (songs[0].clone(), songs[2].clone());
+    // Kept on disk, so the player's own job has it at once.
+    library.grid(&a).unwrap().expect("bars of the first song");
+
+    stage.plays([&a, &b]);
+    let ready = |status: &Status| {
+        playing(&a.id)(status) && status.coming.is_some() && status.position_s > BEFORE_SKIP_S
+    };
+    assert!(stage.until(ready), "the next song was not lined up");
+    stage.hold(BEFORE_SKIP_S);
+    stage.player.skip();
+
+    assert!(stage.until(|status| status.skip_waits), "it did not wait");
+    assert!(playing(&a.id)(&stage.player.status()));
+    assert!(stage.until(playing(&b.id)), "the next song never came");
+    let status = stage.player.status();
+    assert!(!status.skip_waits && status.mixed.is_some(), "{status:?}");
+    let mixing = Event::Mixing {
+        from: a.clone(),
+        to: b.clone(),
+    };
+    assert!(stage.told(&mixing), "cut instead of mixed");
+}

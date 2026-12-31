@@ -11,6 +11,7 @@ use std::path::Path;
 use klang_dsp::waveform::BANDS;
 use klang_engine::Bands;
 use klang_navidrome::Song;
+use klang_smartmix::SongBeats;
 
 use super::{Error, Library};
 use crate::cache::AudioCache;
@@ -26,6 +27,23 @@ const WAVE_SUFFIX: &str = "yaml";
 type Decoded = (Vec<f32>, Option<[Vec<f32>; BANDS]>);
 
 impl Library {
+    /// The bar grid of `song`, `None` when there is none worth trusting. That verdict and a
+    /// grid are kept on disk; else the whole file is fetched as for `waveform` and analysed.
+    /// Blocking.
+    pub fn grid(&self, song: &Song) -> Result<Option<SongBeats>, Error> {
+        if grid::too_long(song) {
+            return Ok(None);
+        }
+        let read = || grid::read(&self.grids, &song.id).map(|kept| kept.result().ok());
+        // Asked by the display and the skip at once, one analyses and the other reads.
+        kept_or(&self.grid_files, &song.id, read, || {
+            let path = self.fetch(song)?;
+            let kept = grid::analyse(song, &path).map_err(Error::Cache)?;
+            grid::write(&self.grids, &song.id, &kept);
+            Ok(kept.result().ok())
+        })
+    }
+
     /// The loudness of `song` over its length, `waveform::POINTS` values from 0 to 1. Kept
     /// on disk; else the whole file is fetched (a download that runs is joined, not made
     /// twice) and analysed. Blocking.

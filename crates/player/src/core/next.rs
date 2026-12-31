@@ -106,6 +106,12 @@ impl Core {
         if !current {
             return;
         }
+        // Planned while the skip waits for its bar: how the song would have come.
+        let waiting = matches!(&self.pick, Pick::Ready(ready)
+            if self.beats.set_aside(&ready.id, &next.transition, &next.made));
+        if waiting {
+            return;
+        }
         let lead = self.lead.as_ref();
         settle(&mut next, lead, self.tuning.crossfade_s);
         self.failed_picks = 0;
@@ -132,6 +138,7 @@ impl Core {
     pub(super) fn pick_fact(&mut self, fact: Input) {
         match fact {
             Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
+            Input::Beats(found) => self.found(found),
             Input::NothingMore { ask } => self.nothing_more(ask),
             Input::AlbumPair { first, then } => {
                 self.pairs.insert((first, then));
@@ -176,7 +183,10 @@ impl Core {
         let (Some(lead), Pick::Ready(next)) = (self.lead.as_ref(), &mut self.pick) else {
             return;
         };
-        settle(next, Some(lead), self.tuning.crossfade_s);
+        // A mix onto the next bar starts sooner than a planned one may.
+        if !self.beats.holds(&next.id) {
+            settle(next, Some(lead), self.tuning.crossfade_s);
+        }
         let (lead_id, next_id) = (lead.id.clone(), next.id.clone());
         let (begin, plan, start_s) = next.transition.follow(&lead_id);
         let (song, path) = (next.song.clone(), next.path.clone());
@@ -216,6 +226,7 @@ impl Core {
             self.dirty = true;
         }
         self.pick = Pick::None;
+        self.beats.settle();
     }
 }
 

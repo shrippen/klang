@@ -22,7 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song};
+use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wanted, Wish, find_song};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -30,10 +30,11 @@ use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
 use crate::serverqueue::Sound;
-use crate::settings::{Settings, SettingsCell};
+use crate::settings::{MixMode, Settings, SettingsCell};
 use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
+mod bars;
 mod device;
 mod heard;
 mod next;
@@ -44,6 +45,7 @@ mod reopen;
 mod report;
 mod sync;
 
+use bars::BarsJob;
 use device::Devices;
 use next::NextJob;
 use openings::Openings;
@@ -106,6 +108,10 @@ struct Runner {
     plans: Pool,
     /// The DJ's questions, one at a time: a slow server holds up nothing else.
     guests: Pool,
+    /// The bars for skips, one at a time: nobody waits for them.
+    bars: Pool,
+    /// The song whose whole grid was asked last: an older one is not analysed.
+    latest_grid: Arc<AtomicU64>,
     /// The DJ's latest ask: an older one is not carried on.
     wished: Arc<AtomicU64>,
     mixer: Arc<Mixer>,
@@ -139,6 +145,7 @@ impl Drop for Runner {
     /// The player ends: no question to the servers is wanted any more.
     fn drop(&mut self) {
         self.wished.store(NO_ASK, Ordering::Release);
+        self.latest_grid.fetch_add(1, Ordering::AcqRel);
     }
 }
 
@@ -167,6 +174,8 @@ impl Runner {
             pool: Pool::new(Lane::Downloads),
             plans: Pool::new(Lane::Plans),
             guests: Pool::new(Lane::Guests),
+            bars: Pool::new(Lane::Bars),
+            latest_grid: Arc::new(AtomicU64::new(0)),
             wished: Arc::new(AtomicU64::new(0)),
             mixer,
             chooser: Arc::new(Mutex::new(shuffle)),
@@ -271,7 +280,7 @@ impl Runner {
                 self.set_chooser(chooser);
                 self.step(Input::Choose(songs));
             }
-            Command::Step(input) => self.step(input),
+            Command::Step(input) => self.wish(input),
             Command::Back => {
                 let position_s = self.parts.engine.status().position_s;
                 self.step(Input::Back { position_s });
@@ -287,6 +296,16 @@ impl Runner {
             }
         }
         Flow::Go
+    }
+
+    /// A wish that goes to the core as it is; a skip onto the beat counts from where the
+    /// song is now.
+    fn wish(&mut self, input: Input) {
+        if matches!(input, Input::Skip) {
+            let engine = self.parts.engine.status();
+            self.heard_at(&engine);
+        }
+        self.step(input);
     }
 
     fn transport(&mut self, wanted: Transport) {
@@ -386,6 +405,7 @@ impl Runner {
                 history,
             } => self.ask(ask, queued, current, history),
             Effect::Company { ask, wish } => self.look_for_company(ask, wish),
+            Effect::Beats(wanted) => self.analyse(wanted),
             Effect::Output(outlet) => self.output(outlet),
             station @ (Effect::Tune { .. }
             | Effect::Untune
@@ -509,6 +529,17 @@ impl Runner {
         };
         self.latest.store(ask, Ordering::Release);
         self.pool.run(move || job.run());
+    }
+
+    /// The bars a skip on the beat needs.
+    fn analyse(&self, wanted: Wanted) {
+        let job = BarsJob {
+            library: self.parts.library.clone(),
+            mixer: self.mixer.clone(),
+            facts: self.facts.0.clone(),
+            latest: self.latest_grid.clone(),
+        };
+        job.queue(&self.bars, wanted);
     }
 
     /// The DJ's songs for `wish`; none if the servers give none.
@@ -692,6 +723,7 @@ impl Runner {
             sleep: self.core.rest(Instant::now()),
             tempo: self.core.tempo(),
             mixing: engine.mixing,
+            skip_waits: self.core.skip_waits(),
             layout: engine.layout,
             binaural: engine.binaural,
             output,
@@ -758,6 +790,7 @@ fn tuning(settings: &Settings) -> Tuning {
         dj: settings.dj,
         dj_mode: settings.dj_mode,
         tempo_button: settings.tempo_button,
+        skip: (settings.mix.mode == MixMode::Smart).then_some(settings.mix.style),
     }
 }
 

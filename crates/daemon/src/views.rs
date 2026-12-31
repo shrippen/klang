@@ -389,6 +389,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "guests": status.takes_guests,
         "undo": undo(status.undo.as_deref()),
         "mixing": status.mixing,
+        "skipWaits": status.skip_waits,
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
         "binaural": status.binaural,
         "output": status.output.as_ref().map(opened),

@@ -15,6 +15,7 @@ use crate::{Event, Part, Place, Start, Strip};
 
 mod gap;
 mod handover;
+mod onbeat;
 
 const CROSSFADE_S: f64 = 6.0;
 
@@ -23,9 +24,7 @@ fn tuned(loudness: Loudness, crossfade_s: f64) -> Tuning {
         loudness,
         crossfade_s,
         ambience: true,
-        dj: Dj::Off,
-        dj_mode: Default::default(),
-        tempo_button: false,
+        ..Default::default()
     }
 }
 
