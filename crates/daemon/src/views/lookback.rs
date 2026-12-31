@@ -1,9 +1,9 @@
 //! What "Looking back" gets: songs, artists, albums and the hours that had music.
 
-use klang_player::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
+use klang_player::{HeardAlbum, HeardArtist, HeardBy, HeardHour, HeardSong, LookBack};
 use serde_json::{Value, json};
 
-/// {from, to, first, before, songCount, songs: [{id, title, artist, albumId, album, cover,
+/// {by, from, to, first, before, songCount, songs: [{id, title, artist, albumId, album, cover,
 /// duration, plays, seconds}], artists: [{id, name, plays, seconds}], albums: [{id, name,
 /// artist, cover, plays, seconds}], hours: [{at, seconds}]}. Times are Unix seconds; `first` and `before` may be null.
 pub(crate) fn look_back(back: &LookBack) -> Value {
@@ -13,6 +13,7 @@ pub(crate) fn look_back(back: &LookBack) -> Value {
     let hours: Vec<Value> = back.hours.iter().map(hour).collect();
 
     json!({
+        "by": by(back.by),
         "from": back.from,
         "to": back.to,
         "first": back.first,
@@ -23,6 +24,16 @@ pub(crate) fn look_back(back: &LookBack) -> Value {
         "albums": albums,
         "hours": hours,
     })
+}
+
+fn by(by: HeardBy) -> &'static str {
+    match by {
+        HeardBy::Navidrome => "navidrome",
+        HeardBy::TooOld => "tooOld",
+        HeardBy::Plain => "plain",
+        HeardBy::Empty => "empty",
+        HeardBy::Unread => "unread",
+    }
 }
 
 fn song(heard: &HeardSong) -> Value {

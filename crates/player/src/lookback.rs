@@ -1,8 +1,11 @@
-//! "Looking back": what was heard between two moments, worked out from klang's log.
+//! "Looking back": what was heard between two moments, worked out from klang's log and the
+//! plays the server counted beside it.
 //!
 //! ```text
-//!  log ──tally──▶ ids with plays and seconds, hour buckets ──resolve──▶ LookBack
-//!                 (pure)                                    (one request per album shown)
+//!  log ─────────────────┐
+//!  server's plays that  ├─merged─tally─▶ ids with plays and seconds, hour buckets
+//!  the log lacks ───────┘        (pure)                 │
+//!                                     resolve (one request per album shown) ─▶ LookBack
 //! ```
 //!
 //! Only entries with a time count. Times are Unix seconds: the window knows the zone.
@@ -10,7 +13,7 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
-use klang_navidrome::{Album, Song};
+use klang_navidrome::{Album, Scrobbled, Song};
 
 use crate::history::Listen;
 use crate::library::Error;
@@ -25,6 +28,22 @@ const TRIES: usize = 3;
 const MOST_FAILED: usize = 3;
 const HOUR_S: i64 = 3600;
 
+/// Whose plays a `LookBack` counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HeardBy {
+    /// The server's, from every program, and what only klang knows.
+    Navidrome,
+    /// klang's log alone: Navidrome before 0.64 does not tell its plays,
+    TooOld,
+    /// or the sign-in for them over http has no yes,
+    Plain,
+    /// or the server lists none,
+    Empty,
+    /// or its list could not be read.
+    #[default]
+    Unread,
+}
+
 /// What was heard from `from` up to `to`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LookBack {
@@ -38,8 +57,9 @@ pub struct LookBack {
     pub albums: Vec<HeardAlbum>,
     /// One per hour with any listening, oldest first.
     pub hours: Vec<HeardHour>,
-    /// The oldest time in the whole log.
+    /// The oldest time in the whole log, the server's plays included.
     pub first: Option<i64>,
+    pub by: HeardBy,
     /// Different songs heard, also those not in `songs`.
     pub song_count: usize,
     /// Seconds heard in the span as long just before; none unless the log covers it all.
@@ -88,6 +108,29 @@ pub(crate) struct Ranked {
     seconds: f64,
 }
 
+/// klang's `log` with the server's plays it lacks (`plays`) added, each as long as its song.
+/// One whose song is not in `songs` (the server no longer has it) is left out.
+pub(crate) fn merged(
+    mut log: Vec<Listen>,
+    plays: &[&Scrobbled],
+    songs: &HashMap<String, Song>,
+) -> Vec<Listen> {
+    log.extend(plays.iter().filter_map(|play| {
+        let song = songs.get(&play.song_id)?;
+        Some(Listen {
+            // No tally reads it: the server's plays go into no file.
+            year: 0,
+            album_id: song.album_id.clone(),
+            seconds: f64::from(song.duration_s),
+            song_id: Some(song.id.clone()),
+            artist: Some(song.artist.clone()),
+            at: Some(play.at),
+            radio: false,
+        })
+    }));
+    log
+}
+
 /// The log's side of a `LookBack`: ids only, all of them, best first.
 #[derive(Debug, Default)]
 pub(crate) struct Tally {
@@ -101,9 +144,10 @@ pub(crate) struct Tally {
     before: Option<f64>,
 }
 
-pub(crate) fn tally(log: &[Listen], from: i64, to: i64) -> Tally {
+/// `older` is the oldest play there is, where `log` does not hold all.
+pub(crate) fn tally(log: &[Listen], from: i64, to: i64, older: Option<i64>) -> Tally {
     let timed = || log.iter().filter_map(|l| Some((l.at?, l)));
-    let first = timed().map(|(at, _)| at).min();
+    let first = timed().map(|(at, _)| at).chain(older).min();
 
     let mut songs: HashMap<&str, Ranked> = HashMap::new();
     let mut artists: HashMap<&str, Ranked> = HashMap::new();
@@ -162,9 +206,14 @@ fn ranked(
     list
 }
 
-/// Seconds of the span as long as `from..to` just before it.
+/// Where the span as long as `from..to` just before it begins.
+pub(crate) fn span_before(from: i64, to: i64) -> i64 {
+    from.saturating_sub(to.saturating_sub(from))
+}
+
+/// Seconds of that span.
 fn before(log: &[Listen], from: i64, to: i64, first: Option<i64>) -> Option<f64> {
-    let start = from.saturating_sub(to.saturating_sub(from));
+    let start = span_before(from, to);
     if from <= 0 || first? > start {
         return None;
     }
@@ -216,6 +265,8 @@ pub(crate) fn resolve(
         albums: albums(&tally.albums, named, &mut shelf)?,
         hours: tally.hours,
         first: tally.first,
+        // The caller's to say: a tally does not know whose plays it counted.
+        by: HeardBy::default(),
         song_count: tally.songs.len(),
         before: tally.before,
     })

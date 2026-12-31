@@ -11,6 +11,7 @@ mod diary;
 mod headphones;
 mod playlists;
 mod playqueue;
+mod plays;
 mod radios;
 mod renewed;
 mod smart;
@@ -42,7 +43,6 @@ use crate::history::{self, Heard, Listen, YearShare};
 use crate::keep;
 use crate::kept;
 use crate::later::{Later, Noted};
-use crate::lookback::{self, LookBack};
 use crate::mixer::may_join;
 use crate::namelist::{self, Names};
 use crate::names::safe;
@@ -140,6 +140,8 @@ pub struct Library {
     spare: Arc<Mutex<Spare>>,
     grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
+    /// The server's plays asked so far (`plays.rs`).
+    kept: Arc<Mutex<plays::Kept>>,
     later: Arc<Later>,
     favourites: Arc<Favourites>,
     radio_order: Arc<RadioOrder>,
@@ -222,6 +224,7 @@ impl Library {
             favourites: Arc::new(Favourites::open(history.with_file_name(favourites::FILE))),
             radio_order: Arc::new(RadioOrder::open(history.with_file_name(radio_order::FILE))),
             history: Arc::new(history),
+            kept: Arc::default(),
             radios: Arc::new(Radios::browser(radios::file(cache))),
             headphones: Arc::new(Headphones::opra(headphones::file(cache))),
             delivery: Arc::default(),
@@ -597,27 +600,6 @@ impl Library {
     /// album heard.
     pub fn heard(&self) -> Result<Vec<Heard>, String> {
         Ok(history::heard(self.history()?, |id| self.album(id)))
-    }
-
-    /// What was heard from `from` up to `to` (Unix seconds), with the `named` best
-    /// songs, artists and albums. Blocking: one request per album of those; 0 asks none.
-    pub fn look_back(&self, from: i64, to: i64, named: usize) -> Result<LookBack, String> {
-        let tally = lookback::tally(&self.listens()?, from, to);
-        lookback::resolve(tally, named, |id| self.album(id)).map_err(|why| why.to_string())
-    }
-
-    /// For "On this day": the `named` longest heard albums of each of `spans` (`from`, `to`),
-    /// no songs or artists. A span without one is left out.
-    pub fn on_days(&self, spans: &[(i64, i64)], named: usize) -> Result<Vec<LookBack>, String> {
-        let log = self.listens()?;
-        let tallies = spans.iter();
-        let tallies = tallies.map(|&(from, to)| lookback::tally(&log, from, to));
-        let days = lookback::resolve_albums(tallies.collect(), named, |id| self.album(id))
-            .map_err(|why| why.to_string())?;
-        Ok(days
-            .into_iter()
-            .filter(|day| !day.albums.is_empty())
-            .collect())
     }
 
     /// klang's own log, read without a server too (its titles are not).

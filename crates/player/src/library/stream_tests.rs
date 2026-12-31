@@ -9,8 +9,8 @@
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender};
@@ -31,6 +31,8 @@ use crate::{Dj, Event, Guests, Player, Settings, SettingsCell, Silence, Start};
 
 /// What the history day by day makes of a held source.
 mod diary;
+/// What "Looking back" makes of it.
+mod lookback;
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 const SILENT: &str = "alsa:null";
@@ -74,6 +76,10 @@ struct Past {
     owner: Option<String>,
     /// How many asks for songs or albums there were.
     asked: Arc<AtomicUsize>,
+    /// Plays beside `plays` that a test changes while the library runs.
+    more: Arc<Mutex<Vec<Scrobbled>>>,
+    /// `(from, start)` of each ask for a page of plays.
+    pages: Arc<Mutex<Vec<(i64, usize)>>>,
 }
 
 impl Source for Held {
@@ -234,9 +240,25 @@ impl Source for Held {
             Some(why) => Err(why.clone()),
             None => {
                 let inside = |play: &&Scrobbled| (from..to).contains(&play.at);
-                Ok(self.past.plays.iter().filter(inside).cloned().collect())
+                let more = self.past.more.lock().unwrap();
+                let all = self.past.plays.iter().chain(more.iter());
+                Ok(all.filter(inside).cloned().collect())
             }
         }
+    }
+
+    fn scrobbled_since(
+        &self,
+        from: i64,
+        to: i64,
+        start: usize,
+        wanted: &dyn Fn() -> bool,
+    ) -> Result<Vec<Scrobbled>, Error> {
+        if !wanted() {
+            return Ok(Vec::new());
+        }
+        self.past.pages.lock().unwrap().push((from, start));
+        Ok(self.scrobbled(from, to)?.into_iter().skip(start).collect())
     }
 
     fn server_version(&self) -> Result<Option<String>, Error> {

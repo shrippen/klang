@@ -208,6 +208,24 @@ pub(crate) trait Source: Send + Sync {
     /// not tell them (Navidrome before 0.64).
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error>;
 
+    /// `scrobbled` without its first `start` plays, in the order counted. Once `wanted`
+    /// says no the answer may not be whole.
+    fn scrobbled_since(
+        &self,
+        from: i64,
+        to: i64,
+        start: usize,
+        _wanted: &dyn Fn() -> bool,
+    ) -> Result<Vec<Scrobbled>, Error> {
+        Ok(self.scrobbled(from, to)?.into_iter().skip(start).collect())
+    }
+
+    /// When the oldest play the server counted was; none: it lists none.
+    fn oldest_play(&self) -> Result<Option<i64>, Error> {
+        let plays = self.scrobbled(0, i64::MAX)?;
+        Ok(plays.iter().map(|play| play.at).min())
+    }
+
     /// The version the server names; none if it names none.
     fn server_version(&self) -> Result<Option<String>, Error> {
         Ok(None)
@@ -477,6 +495,21 @@ impl Source for Servers {
 
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
         self.navidrome.scrobbled(from, to).map_err(nd)
+    }
+
+    fn scrobbled_since(
+        &self,
+        from: i64,
+        to: i64,
+        start: usize,
+        wanted: &dyn Fn() -> bool,
+    ) -> Result<Vec<Scrobbled>, Error> {
+        let plays = self.navidrome.scrobbled_since(from, to, start, wanted);
+        plays.map_err(nd)
+    }
+
+    fn oldest_play(&self) -> Result<Option<i64>, Error> {
+        self.navidrome.oldest_scrobble().map_err(nd)
     }
 
     fn server_version(&self) -> Result<Option<String>, Error> {

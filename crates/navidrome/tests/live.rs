@@ -500,6 +500,35 @@ fn plays_of(client: &Client, songs: &[&str], from: i64, to: i64) -> Vec<Scrobble
     plays
 }
 
+/// What "Looking back" keeps the list by: rows come in the order counted, so a play told
+/// late with an old time is behind all there was.
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_later_play_is_behind_the_rows_there_were() {
+    let client = client();
+    let songs = ids(&album(&client, LONG_ALBUM).1);
+    let mine = songs[COUNTED.end + 1].as_str();
+    let now = now_s();
+    client.scrobble_at(mine, now - 60).unwrap();
+    let all = || client.scrobbled_since(0, now, 0, &|| true).unwrap();
+    let before = all().len();
+
+    // Older than any other play here.
+    let old = now - 30 * 24 * 3600;
+    client.scrobble_at(mine, old).unwrap();
+
+    let new = client.scrobbled_since(0, now, before - 1, &|| true);
+    let new = new.unwrap();
+    let last = new.last().expect("the last known row and the new one");
+    assert_eq!((last.song_id.as_str(), last.at), (mine, old));
+    assert!(
+        client
+            .oldest_scrobble()
+            .unwrap()
+            .is_some_and(|at| at <= old)
+    );
+}
+
 #[test]
 #[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
 fn each_play_is_counted_on_its_own_with_its_time() {

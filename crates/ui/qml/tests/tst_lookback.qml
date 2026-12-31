@@ -86,6 +86,41 @@ Item {
             compare(part(t, "days").value, "2")
         }
 
+        // One sentence on whose numbers these are, for every answer of the service.
+        function test_the_page_says_where_the_numbers_come_from_data() {
+            var klang = function (de, en) { return Lang.t("Nur was klang gespielt hat: " + de, "Only what klang played: " + en) }
+            var cases = [
+                { tag: "navidrome", says: Lang.t("Von Navidrome gezählt, aus allen Programmen.", "Counted by Navidrome, from every app.") },
+                { tag: "tooOld", says: klang("Navidrome ist älter als 0.64.", "Navidrome is older than 0.64.") },
+                { tag: "plain", says: klang("Über http ist die Anmeldung für Navidromes Liste nicht erlaubt.", "signing in for Navidrome's list over http is not allowed.") },
+                { tag: "empty", says: klang("Navidrome listet keine Wiedergaben.", "Navidrome lists no plays.") },
+                { tag: "unread", says: klang("Navidromes Liste war nicht zu lesen.", "Navidrome's list could not be read.") }
+            ]
+            return cases.concat(cases.map(function (one) { return { tag: one.tag + " narrow", says: one.says, width: 360 } }))
+        }
+        function test_the_page_says_where_the_numbers_come_from(data) {
+            var t = opened(heard({ by: data.tag.split(" ")[0] }))
+            t.view.width = data.width || root.width
+            wait(50)
+            var line = part(t, "reckoned")
+            verify(line.visible)
+            compare(line.text, data.says)
+            tryVerify(function () { return line.width > 0 && line.width <= t.view.width })
+            verify(line.contentWidth <= line.width + 1, "wrapped, not cut")
+        }
+
+        // Also over a span without music: it may be why.
+        function test_the_sentence_stays_over_an_empty_span() {
+            var t = opened(heard({ by: "unread", hours: [], songs: [], artists: [] }), "empty")
+            verify(part(t, "reckoned").visible)
+        }
+
+        function test_no_sentence_before_an_answer() {
+            var app = createTemporaryObject(fakeMaker, root)
+            var view = createTemporaryObject(viewMaker, root, { app: app, width: root.width, height: root.height })
+            verify(!findChild(view, "reckoned").visible)
+        }
+
         function test_nothing_to_compare_with() {
             var t = opened(heard({ before: null }))
             compare(part(t, "hours").delta, "")

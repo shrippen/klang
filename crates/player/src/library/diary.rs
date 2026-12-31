@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use klang_navidrome::{Scrobbled, Song};
+use klang_navidrome::Song;
 
 use super::{Error, Library};
 use crate::diary::{self, Diary, NoHistory};
@@ -23,9 +23,9 @@ const FIRST_TELLING: (u32, u32) = (0, 64);
 const CLOSED: &str = "the way /api is closed, perhaps by a proxy in front of the server";
 const UNKNOWN: &str = "the history is not there: the server is older than 0.64, or the way /api is closed, perhaps by a proxy";
 
-/// What the server says it counted, or why it cannot be asked.
-enum Counted {
-    Plays(Vec<Scrobbled>),
+/// What the server says of its plays, or why it cannot be asked.
+pub(super) enum Counted<T> {
+    Told(T),
     Missing(NoHistory),
 }
 
@@ -41,8 +41,9 @@ impl Library {
         let from = spans.iter().map(|span| span.0).min().unwrap_or(0);
         let to = spans.iter().map(|span| span.1).max().unwrap_or(0);
 
-        let server = match counted(source, from, to).map_err(|why| why.to_string())? {
-            Counted::Plays(plays) => plays,
+        let asked = counted(source, || source.scrobbled(from, to));
+        let server = match asked.map_err(|why| why.to_string())? {
+            Counted::Told(plays) => plays,
             Counted::Missing(why) => {
                 return Ok(Diary {
                     missing: Some(why),
@@ -74,12 +75,16 @@ impl Library {
     }
 }
 
-fn counted(source: &dyn Source, from: i64, to: i64) -> Result<Counted, Error> {
+/// `ask`s the server for plays; where it does not tell them, why.
+pub(super) fn counted<T>(
+    source: &dyn Source,
+    ask: impl FnOnce() -> Result<T, Error>,
+) -> Result<Counted<T>, Error> {
     if let Some(address) = source.login_needs_yes()? {
         return Ok(Counted::Missing(NoHistory::Plain(address)));
     }
-    match source.scrobbled(from, to) {
-        Ok(plays) => Ok(Counted::Plays(plays)),
+    match ask() {
+        Ok(told) => Ok(Counted::Told(told)),
         // Signed in and no such address: an old server, or a way closed before it.
         Err(Error::NotFound) => match source.server_version()?.as_deref().and_then(release) {
             Some(release) if release < FIRST_TELLING => Ok(Counted::Missing(NoHistory::TooOld)),
@@ -101,16 +106,16 @@ fn release(version: &str) -> Option<(u32, u32)> {
 
 /// The songs a list lacks.
 #[derive(Default)]
-struct Short {
+pub(super) struct Short {
     /// Not come: asking failed, or was given up.
-    unread: usize,
+    pub(super) unread: usize,
     /// The server answered without them.
-    gone: usize,
+    pub(super) gone: usize,
 }
 
 /// Gives `songs` those of `ids` it lacks, `BUNDLE` in one ask, and counts what is still
 /// lacking. Whatever came stays; a failure fails the load only if there is no song at all.
-fn fetch_songs(
+pub(super) fn fetch_songs(
     source: &dyn Source,
     ids: &[&str],
     songs: &mut HashMap<String, Song>,

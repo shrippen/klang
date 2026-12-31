@@ -34,9 +34,25 @@ impl Client {
     /// The plays from `from` to `to` (Unix seconds, both included), in the server's order.
     /// Signs in where that has not happened, as for the rules of playlists.
     pub fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
+        self.scrobbled_since(from, to, 0, &|| true)
+    }
+
+    /// The same from the row `start` on. The rows come by id, so what the server counted
+    /// later is behind all there was: also a play told late, with an old time. Once
+    /// `wanted` says no, no further page is asked and the answer is not whole.
+    pub fn scrobbled_since(
+        &self,
+        from: i64,
+        to: i64,
+        start: usize,
+        wanted: &dyn Fn() -> bool,
+    ) -> Result<Vec<Scrobbled>, Error> {
         let mut all = Vec::new();
         for page in 0..PAGES {
-            let start = page * PAGE;
+            if !wanted() {
+                break;
+            }
+            let start = start + page * PAGE;
             let end = start + PAGE;
             let path =
                 format!("{PATH}?from={from}&to={to}&_start={start}&_end={end}&_sort=id&_order=ASC");
@@ -50,6 +66,14 @@ impl Client {
         }
 
         Ok(all)
+    }
+
+    /// When the oldest play of this account was; none where the server lists none.
+    pub fn oldest_scrobble(&self) -> Result<Option<i64>, Error> {
+        let path = format!("{PATH}?_start=0&_end=1&_sort=submissionTime&_order=ASC");
+        let body = self.api(&path, Way::Get)?;
+
+        Ok(rows(&body)?.first().map(|play| play.at))
     }
 
     /// Whether the server lists any play of this account at all: none where there was none

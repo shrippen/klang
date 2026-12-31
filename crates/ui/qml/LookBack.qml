@@ -92,6 +92,20 @@ ColumnLayout {
                         : Lang.t(by + " weniger als davor", by + " less than before")
     }
 
+    /** Whose plays the numbers are, for the `by` of an answer. */
+    function reckoned(by) {
+        if (by === "navidrome") {
+            return Lang.t("Von Navidrome gezählt, aus allen Programmen.", "Counted by Navidrome, from every app.")
+        }
+        var why = {
+            tooOld: Lang.t("Navidrome ist älter als 0.64.", "Navidrome is older than 0.64."),
+            plain: Lang.t("Über http ist die Anmeldung für Navidromes Liste nicht erlaubt.", "signing in for Navidrome's list over http is not allowed."),
+            empty: Lang.t("Navidrome listet keine Wiedergaben.", "Navidrome lists no plays."),
+            unread: Lang.t("Navidromes Liste war nicht zu lesen.", "Navidrome's list could not be read.")
+        }[by]
+        return why === undefined ? "" : Lang.t("Nur was klang gespielt hat: ", "Only what klang played: ") + why
+    }
+
     Component.onCompleted: show(spanName)
 
     Shortcut {
@@ -139,6 +153,18 @@ ColumnLayout {
                 onClicked: view.show(modelData.name)
             }
         }
+    }
+
+    QQC2.Label {
+        objectName: "reckoned"
+        Layout.fillWidth: true
+        Layout.leftMargin: sizes.margin
+        Layout.rightMargin: sizes.margin
+        visible: text !== "" && (load.shown === "ok" || load.shown === "empty")
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        font: KanteStyle.smallFont
+        text: view.reckoned(view.heard.by)
     }
 
     Item {
