@@ -194,11 +194,10 @@ fn a_repeated_song_counts_once_a_round() {
     assert_eq!(desk.in_history(&song).len(), 2);
 }
 
-/// klang does not send a play again: what ends while the server is away is lost to it
-/// (#365). Whoever changes that changes this test.
+/// What ends while the server is away is told once it answers, with the time it was heard.
 #[test]
 #[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
-fn a_play_that_ends_while_the_server_is_away_is_not_sent_later() {
+fn a_play_that_ends_while_the_server_is_away_is_sent_later() {
     let desk = Desk::new();
     let (song, next) = (desk.song("Quay Lights"), desk.song("Stairwell"));
     let before = [desk.play_count(&song), desk.play_count(&next)];
@@ -208,12 +207,50 @@ fn a_play_that_ends_while_the_server_is_away_is_not_sent_later() {
     desk.relay.cut();
     // The first song fades out some seconds into the next: its report is due before this.
     desk.hears(&next, 12.0);
+    let away = now_s();
     desk.relay.mend();
-    // A later song is reported again, and takes nothing along.
     desk.ends(&next);
 
     desk.counted(&next, before[1], 1);
-    desk.counted(&song, before[0], 0);
+    desk.counted(&song, before[0], 1);
+    let at = desk.plays(&song)[0];
+    assert!(at <= away, "{at} is not when it was heard: {away}");
+}
+
+/// The same after klang was closed in between.
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_play_not_told_is_sent_after_a_restart() {
+    let desk = Desk::new();
+    let song = desk.song("Salt Static");
+    let before = desk.play_count(&song);
+
+    desk.put_on(&[&song]);
+    desk.hears(&song, 14.0);
+    desk.relay.cut();
+    desk.ends(&song);
+    sleep(SETTLE);
+    let desk = desk.again();
+
+    desk.counted(&song, before, 1);
+}
+
+/// The report arrived and only the answer did not: the server's list says so.
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_play_whose_answer_got_lost_is_not_sent_twice() {
+    let desk = Desk::new();
+    let (song, next) = (desk.song("Last Ferry"), desk.song("Night Drive"));
+    let before = [desk.play_count(&song), desk.play_count(&next)];
+
+    desk.put_on(&[&song, &next]);
+    desk.relay.lose_answers();
+    desk.hears(&next, 12.0);
+    desk.relay.mend();
+    desk.ends(&next);
+
+    desk.counted(&next, before[1], 1);
+    desk.counted(&song, before[0], 1);
 }
 
 #[test]

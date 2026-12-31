@@ -35,7 +35,7 @@ use serde_json::json;
 use serde_norway::Value;
 
 use super::*;
-use crate::core::{Guests, Repeat};
+use crate::core::{Guests, Repeat, Unsent};
 use crate::favourites::{Favourites, KeptStation};
 use crate::history::Listen;
 use crate::radio_order::{RadioOrder, Shelf};
@@ -528,6 +528,26 @@ fn serverqueue_file() {
         &plain,
         read_state,
         |state, path| write_state(path, state),
+    );
+}
+
+/// New since 0.1: the plays still to be told to the server.
+#[test]
+fn unsent_file() {
+    let play = |song_id: &str, tried| Unsent {
+        server: "http://music.example:4533".into(),
+        user: "mira".into(),
+        song_id: song_id.into(),
+        at: 1_793_650_000,
+        tried,
+    };
+    holds(
+        SETTINGS_WRITTEN,
+        UNSENT_FILE,
+        vec![play("so-1", true), play("so-2", true)],
+        &[Unsent::default()],
+        read_unsent,
+        |plays, path| write_unsent(path, plays).unwrap(),
     );
 }
 

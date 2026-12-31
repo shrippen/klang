@@ -448,6 +448,18 @@ impl Client {
         })
     }
 
+    /// Counts a play of song `id` heard at `at` (Unix seconds): one told later keeps its
+    /// time.
+    pub fn scrobble_at(&self, id: &str, at: i64) -> Result<(), Error> {
+        let params = [
+            ("id", id.to_string()),
+            ("submission", "true".to_string()),
+            ("time", ((at as f64 * MS_PER_S) as i64).to_string()),
+        ];
+
+        self.call("scrobble", &params).map(|_| ())
+    }
+
     pub fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         let submission = match kind {
             Scrobble::NowPlaying => "false",

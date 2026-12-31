@@ -64,6 +64,8 @@ pub fn now_s() -> i64 {
 #[derive(Default)]
 pub struct Line {
     cut: AtomicBool,
+    /// Scrobbles reach the server, their answers not the player.
+    deaf: AtomicBool,
     open: Mutex<Vec<TcpStream>>,
     pub scrobbles: AtomicUsize,
     pub reports: AtomicUsize,
@@ -97,7 +99,13 @@ impl Relay {
         }
     }
 
+    #[allow(dead_code)] // Not used by every test binary.
+    pub fn lose_answers(&self) {
+        self.line.deaf.store(true, Ordering::SeqCst);
+    }
+
     pub fn mend(&self) {
+        self.line.deaf.store(false, Ordering::SeqCst);
         self.line.cut.store(false, Ordering::SeqCst);
     }
 }
@@ -110,22 +118,31 @@ fn join(line: &Arc<Line>, from: TcpStream, server: &str) {
     let mut open = line.open.lock().unwrap();
     open.push(from.try_clone().unwrap());
     open.push(to.try_clone().unwrap());
+    // Set once this connection asked to count a play.
+    let scrobbled: Arc<AtomicBool> = Arc::default();
     pipe(
         line.clone(),
         from.try_clone().unwrap(),
         to.try_clone().unwrap(),
         Watch::Asks,
+        scrobbled.clone(),
     );
-    pipe(line.clone(), to, from, Watch::Nothing);
+    pipe(line.clone(), to, from, Watch::Answers, scrobbled);
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Watch {
     Asks,
-    Nothing,
+    Answers,
 }
 
-fn pipe(line: Arc<Line>, mut from: TcpStream, mut to: TcpStream, watch: Watch) {
+fn pipe(
+    line: Arc<Line>,
+    mut from: TcpStream,
+    mut to: TcpStream,
+    watch: Watch,
+    scrobbled: Arc<AtomicBool>,
+) {
     std::thread::spawn(move || {
         let mut chunk = [0; 16 * 1024];
         while let Ok(n @ 1..) = from.read(&mut chunk) {
@@ -134,8 +151,18 @@ fn pipe(line: Arc<Line>, mut from: TcpStream, mut to: TcpStream, watch: Watch) {
                 let text = String::from_utf8_lossy(&chunk[..n]);
                 line.reports
                     .fetch_add(text.matches(REPORT).count(), Ordering::SeqCst);
-                line.scrobbles
-                    .fetch_add(text.matches(SCROBBLE).count(), Ordering::SeqCst);
+                let scrobbles = text.matches(SCROBBLE).count();
+                line.scrobbles.fetch_add(scrobbles, Ordering::SeqCst);
+                if scrobbles > 0 {
+                    scrobbled.store(true, Ordering::SeqCst);
+                }
+            }
+            let lost = watch == Watch::Answers
+                && line.deaf.load(Ordering::SeqCst)
+                && scrobbled.load(Ordering::SeqCst);
+            if lost {
+                let _ = from.shutdown(Shutdown::Both);
+                break;
             }
             if to.write_all(&chunk[..n]).is_err() {
                 break;
@@ -152,13 +179,31 @@ pub struct Desk {
     pub server: Client,
     #[allow(dead_code)] // Not read by every test binary.
     pub began: i64,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 impl Desk {
     pub fn new() -> Desk {
-        let dir = tempfile::tempdir().unwrap();
-        let relay = Relay::new();
+        Desk::in_dir(tempfile::tempdir().unwrap(), Relay::new(), now_s())
+    }
+
+    /// klang closed and opened again on the same folders, the line mended first.
+    #[allow(dead_code)] // Not used by every test binary.
+    pub fn again(self) -> Desk {
+        let Desk {
+            player,
+            relay,
+            dir,
+            began,
+            ..
+        } = self;
+        drop(player);
+        relay.mend();
+
+        Desk::in_dir(dir, relay, began)
+    }
+
+    fn in_dir(dir: tempfile::TempDir, relay: Relay, began: i64) -> Desk {
         let settings = SettingsCell::new(settings(&relay.url));
         let history = dir.path().join("history.yaml");
         let cache = dir.path().join("cache");
@@ -168,8 +213,8 @@ impl Desk {
             player,
             relay,
             server: client(),
-            began: now_s(),
-            _dir: dir,
+            began,
+            dir,
         }
     }
 

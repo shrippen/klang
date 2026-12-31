@@ -7,7 +7,7 @@ use serde_norway::Value;
 
 use klang_navidrome::{Contributor, Movement, Person, ReplayGain, Song};
 
-use crate::core::{Guest, Kept};
+use crate::core::{Guest, Kept, Unsent};
 use crate::history::Listen;
 use crate::later::Noted;
 use crate::secrets::KeyStore;
@@ -122,6 +122,9 @@ fn the_other_files_have_no_other_names() {
     assert_eq!(breaking(&[listen]), Vec::<String>::new(), "history.yaml");
     assert_eq!(breaking(&[noted]), Vec::<String>::new(), "later.yaml");
     assert_eq!(breaking(&state), Vec::<String>::new(), "serverqueue.yaml");
+    // Server and user are the person's own words.
+    let unsent = Unsent::default();
+    assert_eq!(breaking(&[unsent]), Vec::<String>::new(), "unsent.yaml");
 }
 
 /// A guest a DJ brought is named in the queue as that DJ is in the settings.

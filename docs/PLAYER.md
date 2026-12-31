@@ -113,8 +113,19 @@ than 3 s from what the server works out (a seek, a stall). No heartbeat. A threa
 sends; only the latest goes. A failure (also of the question for the extension) is one line
 in the log; the report goes again every 30 s, the place worked out anew, 5 times at most. Always `ignoreScrobble`: plays
 are counted by klang's scrobble alone. The "now playing" scrobble is then left out. Other
-servers get that scrobble as before. Code: `player/src/runner/report.rs`. A play
-whose scrobble fails because the server is away is not sent later (#365).
+servers get that scrobble as before. Code: `player/src/runner/report.rs`.
+
+**Plays told later.** A play is written to `unsent.yaml` beside `history.yaml` (server, user,
+song id, when it was heard; 500 at most, the oldest drop out) until Navidrome took it, and is
+sent with that time (`scrobble` with `time`). One at a time, oldest first, also after a
+restart. No answer, a timeout or a 5xx: again after 30 s, doubling to 30 min, at once when the
+server answers something else or another song counts. A refused sign-in keeps the list and
+waits for such a sign; a song the server no longer has is dropped. A play sent before without a
+clear answer is first looked up in Navidrome's list (from 0.64; over http only with the yes of
+`navidrome.plain-login`); where that cannot be read it is dropped, never sent twice. With
+scrobble history switched off the list cannot say, and such a play may count twice. Another
+account or address leaves the plays of the first one waiting. Code:
+`player/src/core/outbox.rs`, `runner/outbox.rs`, `library/unsent.rs`.
 
 **Before the song** (`NowTab`). With entries in the queue before the one that plays or waits,
 the heading of "what comes" is a switch, "Als Nächstes | Davor" ("Next | Earlier"). "Davor"

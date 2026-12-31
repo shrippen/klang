@@ -34,6 +34,30 @@ fn am(error: klang_audiomuse::Error) -> Error {
     Error::AudioMuse(error.to_string())
 }
 
+/// Why a play was not told, or its list not read.
+#[derive(Debug)]
+pub(crate) enum Miss {
+    /// No usable answer: not reachable, too late, the server failed.
+    Away(String),
+    /// The sign-in was not accepted.
+    Refused(String),
+    /// Asking again changes nothing: the server has no such song.
+    Lost(String),
+}
+
+impl From<klang_navidrome::Error> for Miss {
+    fn from(error: klang_navidrome::Error) -> Miss {
+        use klang_navidrome::Error as Nd;
+        let why = error.to_string();
+        match error {
+            Nd::Auth => Miss::Refused(why),
+            Nd::NotFound => Miss::Lost(why),
+            // Anything else may be over tomorrow: a proxy, a limit, a full disk.
+            _ => Miss::Away(why),
+        }
+    }
+}
+
 /// Why the calls for the names brought nothing.
 #[derive(Debug)]
 pub(crate) enum NoNames {
@@ -178,6 +202,12 @@ pub(crate) trait Source: Send + Sync {
     fn update_smart(&self, id: &str, name: &str, rules: &Rules) -> Result<(), Error>;
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
+
+    /// Counts a play heard at `at` (Unix seconds).
+    fn scrobble_at(&self, id: &str, at: i64) -> Result<(), Miss>;
+
+    /// Whether the server has the play of `id` at `at`; none: it cannot tell.
+    fn counted(&self, id: &str, at: i64) -> Result<Option<bool>, Miss>;
 
     /// Whether the server takes [`Source::report_playback`].
     fn reports_playback(&self) -> Result<bool, Error> {
@@ -435,6 +465,23 @@ impl Source for Servers {
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         self.navidrome.scrobble(id, kind).map_err(nd)
+    }
+
+    fn scrobble_at(&self, id: &str, at: i64) -> Result<(), Miss> {
+        Ok(self.navidrome.scrobble_at(id, at)?)
+    }
+
+    fn counted(&self, id: &str, at: i64) -> Result<Option<bool>, Miss> {
+        use klang_navidrome::Error as Nd;
+        if self.navidrome.login_needs_yes()?.is_some() {
+            return Ok(None);
+        }
+        match self.navidrome.scrobbled(at, at) {
+            Ok(plays) => Ok(Some(plays.iter().any(|p| p.song_id == id && p.at == at))),
+            // Navidrome before 0.64, or its way /api closed.
+            Err(Nd::NotFound | Nd::NoLogin | Nd::PlainLogin | Nd::LedAway) => Ok(None),
+            Err(why) => Err(why.into()),
+        }
     }
 
     fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {

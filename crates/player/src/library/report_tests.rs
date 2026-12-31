@@ -8,6 +8,7 @@ use klang_navidrome::{PlayState, Playback, Scrobble};
 
 use super::Library;
 use crate::Settings;
+use crate::core::{Outcome, Unsent};
 use crate::source::Servers;
 
 const LISTED: &str = r#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[{"name":"playbackReport","versions":[1]}]}}"#;
@@ -105,6 +106,22 @@ fn a_server_without_reports_is_told_now_playing() {
     library.report_playback(&playback(), "desk").unwrap();
     assert_eq!(calls(&asked, "/scrobble"), 1);
     assert_eq!(calls(&asked, "/reportPlayback"), 0);
+}
+
+/// Over http without a yes the server's list cannot be read.
+#[test]
+fn a_play_that_cannot_be_looked_up_is_not_sent_twice() {
+    let (library, asked, _dir) = library(200, PLAIN);
+    let play = |tried| Unsent {
+        song_id: "a".into(),
+        tried,
+        ..Unsent::default()
+    };
+
+    assert_eq!(library.tell(&play(true)), Outcome::Done);
+    assert_eq!(calls(&asked, "/scrobble"), 0);
+    assert_eq!(library.tell(&play(false)), Outcome::Done);
+    assert_eq!(calls(&asked, "/scrobble"), 1);
 }
 
 /// The sender logs it and tries again.
