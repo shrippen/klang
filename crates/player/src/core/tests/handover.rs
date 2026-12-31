@@ -127,6 +127,7 @@ fn beats(from: f64, bar_s: f64, bars: usize) -> EndBeats {
         residual_ms: 5.0,
         downbeat_confidence: 1.0,
         key: None,
+        key_margin: 0.0,
     }
 }
 
