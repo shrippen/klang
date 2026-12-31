@@ -12,7 +12,10 @@ on:
   push:
     branches: ["**"]
 
-# No concurrency group: every commit keeps its own status.
+# A new push replaces the run of the old one; Gitea's mirror pushes a merge to main twice.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -42,8 +45,13 @@ jobs:
         env:
           GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
 
+  # Three parts side by side; none needs what another builds.
   test:
     if: github.server_url == 'https://github.com' && github.repository == 'shrippen/klang'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [lint, rust, qml]
     timeout-minutes: 120
     runs-on: ubuntu-latest
     container: archlinux:latest
@@ -57,6 +65,16 @@ jobs:
       # The runner's disk is small.
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
+      # The tests calculate a lot: optimized a little they take a fifth of the time.
+      CARGO_PROFILE_DEV_OPT_LEVEL: ${{ matrix.part == 'rust' && 1 || 0 }}
+      # klang-ui's C++ is made anew in every run and is mostly the same.
+      CC: ccache gcc
+      CXX: ccache g++
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_DIR: /home/tester/.cache/ccache
+      CCACHE_MAXSIZE: 500M
     # Not as root, who may write where a test expects a refusal.
     defaults:
       run:
@@ -65,7 +83,7 @@ jobs:
       - name: Tools
         shell: bash
         run: >
-          pacman -Syu --noconfirm --needed git nodejs python python-pipx base-devel rust clang
+          pacman -Syu --noconfirm --needed git nodejs python python-pipx base-devel rust clang ccache
           cmake curl dbus alsa-lib qt6-base qt6-declarative qt6-shadertools qt6-svg kirigami
           qqc2-desktop-style breeze-icons vulkan-headers vulkan-icd-loader noto-fonts plasma-integration libfdk-aac
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -77,19 +95,64 @@ jobs:
           locale-gen
           install -Dm644 -t /usr/local/share/fonts crates/ui/qml/Kante/fonts/*.ttf
           fc-cache
+      # What the packages of today build does not fit those of tomorrow: Arch moves on.
+      - name: Versions of the tools
+        id: tools
+        if: matrix.part != 'qml'
+        shell: bash
+        run: echo "hash=$(pacman -Q rust gcc clang cmake qt6-base qt6-declarative | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # Only main writes the caches, every branch reads them. A release never does (release.yml).
+      - name: Cached dependencies
+        id: deps
+        if: matrix.part != 'qml'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &deps |
+            /home/tester/.cargo/registry
+            /home/tester/.cargo/git
+            target
+          key: deps-${{ matrix.part }}-${{ steps.tools.outputs.hash }}-${{ hashFiles('Cargo.lock', '.github/workflows/ci.yml') }}
+      - name: Cached C++
+        if: matrix.part != 'qml'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/tester/.cache/ccache
+          key: ccache-${{ matrix.part }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.part }}-
       - name: A user of its own
         shell: bash
         run: |
           useradd -m tester
-          chown -R tester: "$GITHUB_WORKSPACE"
+          chown -R tester: /home/tester "$GITHUB_WORKSPACE"
       - name: Structure limits
+        if: matrix.part == 'lint'
         run: pipx run tools/structure-check.py
-      - run: scripts/release-notes.sh --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: >
+      - if: matrix.part == 'lint'
+        run: scripts/release-notes.sh --check
+      - if: matrix.part == 'lint'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - if: matrix.part == 'rust'
+        run: >
           cargo test --workspace --locked --no-fail-fast
           --features klang-daemon/demo,klang-player/demo,klang-ui/demo
-      - run: tools/qml-test.sh
+      - if: matrix.part == 'qml'
+        run: tools/qml-test.sh
+      # klang's own crates are built in every run: they would only make the cache large.
+      - name: Keep only the dependencies
+        if: matrix.part != 'qml' && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
+        run: cargo clean --workspace --locked
+      - name: Save the dependencies
+        if: matrix.part != 'qml' && github.ref == 'refs/heads/main' && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *deps
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Save the C++
+        if: matrix.part != 'qml' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/tester/.cache/ccache
+          key: ccache-${{ matrix.part }}-${{ github.sha }}
 
   # Also runs when test failed or was cancelled, so Gitea never keeps a stale "pending".
   report:
