@@ -22,7 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song, heard_on};
+use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -34,6 +34,7 @@ use crate::settings::{Settings, SettingsCell};
 use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
+mod device;
 mod heard;
 mod next;
 mod openings;
@@ -43,6 +44,7 @@ mod reopen;
 mod report;
 mod sync;
 
+use device::Devices;
 use next::NextJob;
 use openings::Openings;
 use refusal::Refusal;
@@ -87,6 +89,7 @@ struct Runner {
     /// Why the card asked for alone is not open so.
     refusal: Refusal,
     openings: Openings,
+    devices: Devices,
     wires: Wires,
     core: Core,
     /// The share of the volume the sleep timer leaves.
@@ -153,6 +156,7 @@ impl Runner {
             outlet: Outlet::Chosen,
             refusal: Refusal::default(),
             openings: Openings::default(),
+            devices: Devices::default(),
             wires,
             core: Core::new(tuning),
             hush: 1.0,
@@ -638,14 +642,7 @@ impl Runner {
             false => Sound::On,
         });
 
-        // Against what was asked: in a test run `KLANG_DEVICE` stands for the choice.
-        let chosen = crate::output_device(self.applied.output.device.clone());
-        let output = engine
-            .output
-            .clone()
-            .map(|open| heard_on(open, chosen.as_deref(), self.outlet));
-        let wanted = self.applied.output.asked();
-        let not_alone = self.refusal.now(output.as_ref(), wanted);
+        let (output, not_alone, eq_device) = self.output_now(engine.output.clone());
 
         // A song not begun yet has no position in the engine.
         let (position_s, length_s) = self
@@ -688,6 +685,7 @@ impl Runner {
             output,
             path,
             not_alone,
+            eq_device,
             haptik: self.haptik().map(|haptik| haptik.status()),
             voices: self.core.voices(engine.voices),
         };

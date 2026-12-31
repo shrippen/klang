@@ -733,22 +733,26 @@ pub mod qobject {
         #[cxx_name = "eqCurve"]
         fn eq_curve(self: Pin<&mut KlangApp>, eq: &QString, hz: &QString) -> QString;
 
+        /// The headphone profile (`ParametricEQ.txt`) in the file at `path`, at once:
+        /// {preamp, bands}, or {error, detail}.
+        #[qinvokable]
+        #[cxx_name = "eqFile"]
+        fn eq_file(self: Pin<&mut KlangApp>, path: &QString) -> QString;
+
         /// Changes one setting (`key` like "output.volume", "mix.mode") and saves the file.
         #[qinvokable]
         #[cxx_name = "setSetting"]
         fn set_setting(self: Pin<&mut KlangApp>, key: &QString, value: &QString);
+        #[qinvokable]
+        #[cxx_name = "setSound"]
+        fn set_sound(self: Pin<&mut KlangApp>, device: &QString, changes: &QString);
     }
 }
 
-use std::pin::Pin;
-
-use cxx_qt::CxxQtType;
-use cxx_qt_lib::QString;
-use klang_wire::{Command, Query, Reply};
-
-use crate::link::Link;
+use call::{list, s};
 use state::KlangAppRust;
 
+mod call;
 mod eq;
 mod loads;
 mod marks;
@@ -762,31 +766,3 @@ mod updates;
 mod wired;
 
 pub(crate) use wired::{Meeting, meet};
-
-fn s(text: &QString) -> String {
-    text.to_string()
-}
-
-/// A JSON array from QML; empty if it is none.
-fn list(json: &QString) -> Vec<String> {
-    serde_json::from_str(&s(json)).unwrap_or_default()
-}
-
-impl qobject::KlangApp {
-    fn link(self: Pin<&mut Self>) -> &mut Link {
-        &mut self.rust_mut().get_mut().link
-    }
-
-    fn tell(self: Pin<&mut Self>, command: Command) {
-        self.link().send(command);
-    }
-
-    /// The text of the reply; `none` if no reply comes.
-    fn ask(self: Pin<&mut Self>, query: Query, none: &str) -> QString {
-        match self.link().ask(query) {
-            Some(Reply::Text(text)) => QString::from(&text),
-            Some(Reply::Json(json)) => QString::from(json.text()),
-            _ => QString::from(none),
-        }
-    }
-}

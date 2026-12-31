@@ -165,6 +165,16 @@ impl Link {
         self.ask(Query::Settings)
     }
 
+    /// Changes the sound of `device`; the settings after it, which show what holds.
+    pub(crate) fn set_sound(
+        &mut self,
+        device: Option<String>,
+        changes: Vec<(String, String)>,
+    ) -> Option<Reply> {
+        self.send(Command::SetSound { device, changes });
+        self.ask(Query::Settings)
+    }
+
     /// The updates that arrived since the last poll, in order.
     pub(crate) fn poll(&mut self) -> Vec<Update> {
         while self.to.is_some() {

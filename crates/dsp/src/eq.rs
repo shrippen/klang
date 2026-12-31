@@ -1,5 +1,7 @@
 //! Parametric stereo EQ: one biquad per band, in series.
 
+pub mod file;
+
 use std::f64::consts::PI;
 
 use crate::biquad::{Biquad, Coeffs, IDENTITY, design};

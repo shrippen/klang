@@ -65,11 +65,15 @@ QtObject {
     signal quitAsked()
 
     // test-only begin
+    // What the next profile file read says.
+    property var profile: ({ error: "read" })
     // Ids of songs a page does not know, put in front of every nearest-song answer: the
     // player's catalog may hold songs a page left out.
     property var foreign: []
     // Every command the mode sent: {kind, args}.
     property var calls: []
+    // What the service does of a `setSound` before it answers: (device, changes).
+    property var serve: null
     // The id each kind of load was last given.
     property var pending: ({})
     property int lastId: 0
@@ -130,6 +134,10 @@ QtObject {
     function loadAlbums(order, n, offset) { return begin("albums", [order, n, offset]) }
     function loadGenres() { return begin("genres", []) }
     function loadOutputs() { return begin("outputs", []) }
+    function eqFile(path) {
+        record("eqFile", [path])
+        return JSON.stringify(profile)
+    }
     function eqCurve(eq, hz) { return JSON.stringify(fakeCurve(JSON.parse(eq), JSON.parse(hz))) }
     function loadArtist(id) { return begin("artist", [id]) }
     function loadWay(fromWhat, from, toWhat, to, count) { return begin("way", [fromWhat, from, toWhat, to, count]) }
@@ -229,6 +237,12 @@ QtObject {
     function stop() { record("stop", []) }
     function reopenOutput() { record("reopenOutput", []) }
     function setSetting(key, value) { record("setSetting", [key, value]) }
+    function setSound(device, changes) {
+        record("setSound", [device, changes])
+        if (serve) {
+            serve(device, changes)
+        }
+    }
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function start() { record("start", []) }
     function reconnect() { record("reconnect", []) }

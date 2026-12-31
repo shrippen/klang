@@ -153,6 +153,7 @@ impl Settings {
     /// Only a secret that changed goes to the key store, after the file: a locked store
     /// does not stop a change of the volume, it is only reported.
     pub fn save(&mut self, path: &Path, store: KeyStore) -> Result<(), String> {
+        self.keep_device_eq();
         self.write(path)?;
         let kept = [self.keep_password(store), self.keep_token(store)];
         // A mark taken off, also where the other secret failed.

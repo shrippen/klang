@@ -5,6 +5,7 @@ use std::pin::Pin;
 
 use cxx_qt_lib::QString;
 use klang_wire::{Collection, Command, Reply, Window};
+use serde_json::{Map, Value};
 
 use super::{qobject, s};
 
@@ -56,6 +57,21 @@ impl qobject::KlangApp {
 
     pub(super) fn set_setting(mut self: Pin<&mut Self>, key: &QString, value: &QString) {
         if let Some(Reply::Json(json)) = self.as_mut().link().set_setting(s(key), s(value)) {
+            self.set_settings(QString::from(json.text()));
+        }
+    }
+
+    /// As `set_setting`, the changes taken together and only while `device` is the one.
+    pub(super) fn set_sound(mut self: Pin<&mut Self>, device: &QString, changes: &QString) {
+        let device = Some(s(device)).filter(|device| !device.is_empty());
+        let Ok(changes) = serde_json::from_str::<Map<String, Value>>(&s(changes)) else {
+            return;
+        };
+        let changes = changes
+            .into_iter()
+            .map(|(key, value)| (key, value.to_string()));
+        let changes = changes.collect();
+        if let Some(Reply::Json(json)) = self.as_mut().link().set_sound(device, changes) {
             self.set_settings(QString::from(json.text()));
         }
     }

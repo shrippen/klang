@@ -11,6 +11,27 @@ use super::{Core, Origin, live};
 /// The keys of the own look begin so.
 const THEME: &str = "theme";
 
+/// Which output device a change was made for.
+#[derive(Clone, Copy)]
+enum MadeFor<'a> {
+    /// Whatever is there, as from the command line.
+    Now,
+    /// The one the window shows; none while it shows none.
+    Device(Option<&'a str>),
+}
+
+/// What became of a change.
+enum Done {
+    Set,
+    /// It was for another device.
+    Dropped,
+}
+
+/// Whether `key` is of what each output device has its own.
+fn is_sound(key: &str) -> bool {
+    key == "dsp.preamp-db" || key.starts_with("dsp.eq.")
+}
+
 /// Said when no key store answers; `troubles.js` words it in German.
 pub(super) const NO_KEY_STORE: &str = "The password needs a key store, such as KWallet or \
     GNOME Keyring; none answers. Unlock it, then press Connect in the settings.";
@@ -119,7 +140,33 @@ impl Core {
 
     /// Sets one value; what the window is then told of trouble.
     pub(crate) fn change(&mut self, key: &str, value: &str) -> Option<Update> {
-        match self.set_setting(key, value) {
+        let done = self.set_setting(key, value);
+        self.told(done)
+    }
+
+    /// Changes to the sound of the output `device` (none: of no device in particular),
+    /// taken whole, or not at all where another device is there by now.
+    pub(crate) fn change_sound(
+        &mut self,
+        device: Option<&str>,
+        changes: &[(String, String)],
+    ) -> Option<Update> {
+        let changes: Vec<(&str, &str)> = changes
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        if !changes.iter().all(|(key, _)| is_sound(key)) {
+            log::warn!("a change to a device's sound names another setting");
+            return None;
+        }
+        match self.set_all(&changes, MadeFor::Device(device)) {
+            Ok(Done::Dropped) => None,
+            done => self.told(done.map(drop)),
+        }
+    }
+
+    fn told(&mut self, done: Result<(), String>) -> Option<Update> {
+        match done {
             Err(why) => {
                 self.unsaved.clone_from(&why);
                 Some(Update::Trouble(why))
@@ -133,24 +180,36 @@ impl Core {
     /// The player applies what changed at once; servers on the next start.
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        let before = self.settings.get();
-        let mut settings = self.silenced(apply(&before, key, value)?);
-        let taken_along = mark_others(&mut settings, &before);
-        let secret = key == PASSWORD || key == TOKEN;
-        match &self.player {
-            Some(player) => player.set(settings),
-            None => self.settings.set(settings),
+        self.set_all(&[(key, value)], MadeFor::Now).map(drop)
+    }
+
+    /// [`Core::set_setting`] for `changes` (key, value) that belong together.
+    fn set_all(&mut self, changes: &[(&str, &str)], made: MadeFor) -> Result<Done, String> {
+        // In one step: the player switches the sound of a device in the same value.
+        let set = self
+            .settings
+            .change(|held| self.changed(held, changes, made))?;
+        let Some(taken_along) = set else {
+            return Ok(Done::Dropped);
+        };
+        let secret = changes
+            .iter()
+            .any(|(key, _)| [PASSWORD, TOKEN].contains(key));
+        if let Some(player) = &self.player {
+            player.take_settings();
         }
         self.heed_consent();
         if self.origin == Origin::Servers {
-            self.edits.note(key, value);
+            for (key, value) in changes {
+                self.edits.note(key, value);
+            }
             for (key, secret) in &taken_along {
                 self.edits.note(key, &json!(secret).to_string());
             }
         }
         if self.reading {
             // Saved with what is read, see `read_anew`.
-            return Ok(());
+            return Ok(Done::Set);
         }
         if self.file != SettingsFile::Read {
             return Err(self.standing.clone());
@@ -159,12 +218,59 @@ impl Core {
         match self.origin {
             Origin::Servers => match self.save() {
                 // The file is written before the store is asked: said once, at the secret.
-                Err(why) if why == NO_KEY_STORE && quiet => Ok(()),
-                saved => saved,
+                Err(why) if why == NO_KEY_STORE && quiet => Ok(Done::Set),
+                saved => saved.map(|()| Done::Set),
             },
             #[cfg(feature = "demo")]
-            Origin::Demo => Ok(()),
+            Origin::Demo => Ok(Done::Set),
         }
+    }
+
+    /// Makes `changes` in `held`: the secrets then to store for another account; none
+    /// where nothing is set, the changes being for a device no longer there.
+    fn changed(
+        &self,
+        held: &mut Settings,
+        changes: &[(&str, &str)],
+        made: MadeFor,
+    ) -> Result<Option<Vec<(&'static str, String)>>, String> {
+        // While it is not known what is open, the window shows the last one known.
+        let there = held.eq_device.as_deref().or(held.eq_left.as_deref());
+        if matches!(made, MadeFor::Device(device) if device != there) {
+            return Ok(None);
+        }
+
+        let mut settings = held.clone();
+        for (key, value) in changes {
+            settings = apply(&settings, key, value)?;
+        }
+        let mut settings = self.silenced(settings);
+        if !settings.eq_per_device {
+            settings.eq_device = None;
+            settings.eq_left = None;
+        }
+        let taken_along = mark_others(&mut settings, held);
+        *held = settings;
+        Ok(Some(taken_along))
+    }
+
+    /// The player changed a device's sound: saved, and the window told.
+    pub(super) fn keep_sound(&mut self) -> Vec<Update> {
+        let mut told = vec![live(Live::Settings, self.settings_json())];
+        // While the file is read, what is read stands.
+        let writes = !self.reading && self.file == SettingsFile::Read;
+        if !writes || self.origin != Origin::Servers {
+            return told;
+        }
+        match self.save() {
+            // Said at the secret, not over a change of device.
+            Err(why) if why != NO_KEY_STORE => {
+                self.unsaved.clone_from(&why);
+                told.push(Update::Trouble(why));
+            }
+            _ => {}
+        }
+        told
     }
 
     /// Writes the settings and keeps the secrets that changed.
