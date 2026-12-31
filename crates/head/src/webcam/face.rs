@@ -25,6 +25,11 @@ const ANSWER: usize = 16;
 const SURE: f32 = 0.5;
 /// How much more than the face the piece shows, as the models were trained.
 const ROOM: f32 = 1.5;
+/// A face turned far aside is often made out only in a tighter piece: below this sureness
+/// that one is asked too, and the surer answer counts. A rendered head turned by 54° is 0.54
+/// sure in the piece of the last picture and 0.04 in the detector's; tighter, over 0.85.
+const STEADY: f32 = 0.9;
+const TIGHT: f32 = 0.85;
 /// The outer corners of the eyes, of the person's right and left one.
 const EYES: [usize; 2] = [33, 263];
 
@@ -99,25 +104,32 @@ impl Faces {
 
     /// The points of the face in `piece`; none if there is none.
     fn trace(&mut self, picture: Picture, piece: Piece) -> TractResult<Option<Vec<Point>>> {
+        let (mut sure, mut points) = self.ask(picture, piece)?;
+        if sure < STEADY {
+            let side = piece.side * TIGHT;
+            let (again, tighter) = self.ask(picture, Piece { side, ..piece })?;
+            if again > sure {
+                (sure, points) = (again, tighter);
+            }
+        }
+        Ok((sure >= SURE).then_some(points))
+    }
+
+    /// How sure the points model is of a face in `piece`, and the points it makes out.
+    fn ask(&mut self, picture: Picture, piece: Piece) -> TractResult<(f32, Vec<Point>)> {
         picture.cut(piece, LANDMARKS_SIDE, &mut self.pixels);
         let answers = run(&self.landmarks, &self.pixels, LANDMARKS_SIDE)?;
         let sure = answers[1].to_plain_array_view::<f32>()?;
-        if sure.iter().next().is_none_or(|sure| sigmoid(*sure) < SURE) {
-            return Ok(None);
-        }
+        let sure = sure.iter().next().map_or(0.0, |sure| sigmoid(*sure));
 
         let points = answers[0].to_plain_array_view::<f32>()?;
         let scale = piece.side / LANDMARKS_SIDE as f32;
         let points = points.as_slice().unwrap_or_default().as_chunks::<3>().0;
-        Ok(Some(
-            points
-                .iter()
-                .map(|[x, y, z]| {
-                    let [x, y] = piece.point([x, y].map(|part| part / LANDMARKS_SIDE as f32));
-                    [x, y, z * scale]
-                })
-                .collect(),
-        ))
+        let points = points.iter().map(|[x, y, z]| {
+            let [x, y] = piece.point([x, y].map(|part| part / LANDMARKS_SIDE as f32));
+            [x, y, z * scale]
+        });
+        Ok((sure, points.collect()))
     }
 }
 
@@ -194,6 +206,15 @@ mod tests {
     fn portrait() -> image::RgbImage {
         let bytes = include_bytes!("../../tests/face.jpg");
         image::load_from_memory(bytes).expect("a picture").to_rgb8()
+    }
+
+    /// A rendered head, turned by 54°: the piece around it has to be tighter than usual.
+    #[test]
+    fn a_face_far_aside_is_still_found() {
+        let bytes = include_bytes!("../../tests/aside.jpg");
+        let picture = image::load_from_memory(bytes).expect("a picture").to_rgb8();
+        let [yaw, ..] = read(&picture).expect("a face");
+        assert!(yaw.abs() > 30.0, "{yaw}");
     }
 
     fn shown(bytes: &[u8]) -> Picture<'_> {
