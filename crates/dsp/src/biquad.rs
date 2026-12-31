@@ -156,6 +156,22 @@ impl<const N: usize> Biquad<N> {
         self.left == 0 && self.cur == IDENTITY && self.z.iter().all(|z| *z == [0.0; 2])
     }
 
+    /// Forgets what rings.
+    pub(crate) fn reset(&mut self) {
+        self.z = [[0.0; 2]; N];
+    }
+
+    /// Zeroes a state that has all but died away: left to itself it turns denormal and slow.
+    pub(crate) fn flush(&mut self) {
+        const TINY: f32 = 1e-12; // -240 dB
+        for z in &mut self.z {
+            // Both at once: one alone can keep the other going.
+            if z.iter().all(|z| z.abs() < TINY) {
+                *z = [0.0; 2];
+            }
+        }
+    }
+
     /// One frame through the filter.
     pub fn tick(&mut self, x: [f32; N]) -> [f32; N] {
         if self.left > 0 {

@@ -210,12 +210,33 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    // Over the open page, which lives on.
-    function openSettings() {
-        if (pageStack.currentItem && pageStack.currentItem.objectName === "settings") {
+    // Over the open page, which lives on. `show`: a card to scroll to, or "".
+    function openSettings(show) {
+        // Over Klangzauber the settings below it, if any, come back instead of a second one.
+        if (pageName() === "magic") {
+            pageStack.pop()
+        }
+        if (pageName() !== "settings") {
+            pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root })
+        }
+        if (show) {
+            pageStack.currentItem.show(show)
+        }
+    }
+
+    function pageName() {
+        return pageStack.currentItem ? pageStack.currentItem.objectName : ""
+    }
+
+    function openMagic() {
+        if (pageName() === "magic") {
             return
         }
-        pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root })
+        pageStack.push(Qt.resolvedUrl("MagicPage.qml"), { app: klang, window: root })
+    }
+
+    function closeMagic() {
+        pageStack.pop()
     }
 
     function closeSettings() {

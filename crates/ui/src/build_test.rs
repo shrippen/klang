@@ -1,7 +1,8 @@
 //! The QML tests load shell and modes from their folders; the app takes only what `build.rs`
 //! and `modes.yaml` list. A file left out there breaks the app alone, so they are compared.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// The pages and scripts directly in `folder` (e.g. `qml/modes`), as paths from the crate.
 fn files(folder: &str) -> Vec<String> {
@@ -28,4 +29,40 @@ fn the_build_lists_every_qml_file() {
     missing.sort();
 
     assert!(missing.is_empty(), "listed nowhere: {missing:?}");
+}
+
+/// The newest change among `paths`.
+fn newest(paths: impl IntoIterator<Item = PathBuf>) -> SystemTime {
+    let times = paths
+        .into_iter()
+        .map(|path| path.metadata().unwrap().modified().unwrap());
+    times.max().unwrap()
+}
+
+fn files_in(folder: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(folder).unwrap();
+    entries.map(|entry| entry.unwrap().path()).collect()
+}
+
+/// Cargo watches the files `build.rs` makes. One younger than its sources counts as changed:
+/// every build would then compile the whole window anew, minutes for nothing.
+#[test]
+fn made_files_are_as_old_as_their_sources() {
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut sources = files_in(&crate_dir.join("qml/shaders"));
+    sources.extend(["build.rs", "qml/modes/modes.yaml", "qml/shaders"].map(|p| crate_dir.join(p)));
+    let source = newest(sources);
+
+    let out = Path::new(env!("OUT_DIR"));
+    for made in ["modes", "shaders"]
+        .map(|folder| files_in(&out.join(folder)))
+        .concat()
+    {
+        let time = made.metadata().unwrap().modified().unwrap();
+        assert!(
+            time <= source,
+            "{} is younger than its sources",
+            made.display()
+        );
+    }
 }

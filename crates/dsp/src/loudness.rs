@@ -71,6 +71,34 @@ fn lufs(power: f64) -> f32 {
     (OFFSET_LU + 10.0 * power.log10() as f32).max(SILENCE_LUFS)
 }
 
+/// The K-weighting alone, frame by frame: what a sample counts for the ear.
+pub(crate) struct Weighting {
+    shelf: Biquad<2>,
+    high_pass: Biquad<2>,
+}
+
+impl Weighting {
+    pub(crate) fn new(rate: u32) -> Weighting {
+        Weighting {
+            shelf: Biquad::with(shelf(rate)),
+            high_pass: Biquad::with(high_pass(rate)),
+        }
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.shelf.reset();
+        self.high_pass.reset();
+    }
+
+    /// The weighted power of one stereo frame, both sides added.
+    pub(crate) fn power(&mut self, frame: [f32; 2]) -> f32 {
+        let y = self.high_pass.tick(self.shelf.tick(frame));
+        self.shelf.flush();
+        self.high_pass.flush();
+        y[0] * y[0] + y[1] * y[1]
+    }
+}
+
 pub struct Meter {
     rate: u32,
     shelf: Biquad<2>,

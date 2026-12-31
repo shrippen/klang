@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::Cursor;
 
 use serde::Serialize;
@@ -150,6 +151,10 @@ fn loads() -> Vec<Load> {
         }),
         Load::BySound(BySound::Sounds { ids: ids() }),
         Load::Past(Past::History),
+        Load::Past(Past::OnDay {
+            spans: vec![(1, 2)],
+            named: 3,
+        }),
         Load::Past(Past::Diary {
             spans: vec![(1, 2)],
         }),
@@ -188,6 +193,7 @@ fn loads() -> Vec<Load> {
         },
         Load::Lyrics { id: id() },
         Load::WorkedOut(WorkedOut::Wave { id: id() }),
+        Load::WorkedOut(WorkedOut::WaveFine { id: id() }),
         Load::WorkedOut(WorkedOut::Grid { id: id() }),
         Load::AlbumNotes { id: id() },
         Load::Endless(Endless::Radio {
@@ -202,6 +208,7 @@ fn loads() -> Vec<Load> {
         Load::Endless(Endless::Place { id: id() }),
         Load::Endless(Endless::TuneStation { id: id() }),
         Load::Endless(Endless::KeptStations),
+        Load::Endless(Endless::FindPlaces { text: id() }),
     ]
     .into_iter()
     .chain(albums)
@@ -311,11 +318,12 @@ fn every_request_comes_through() {
 /// pinned: the groups of the enum do not show on the wire.
 #[test]
 fn every_load_keeps_its_line_and_kind() {
-    const TABLE: [(&str, &str); 34] = [
+    const TABLE: [(&str, &str); 43] = [
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
         (r#""History""#, "history"),
+        (r#"{"OnDay":{"spans":[[1,2]],"named":3}}"#, "onDay"),
         (r#"{"Diary":{"spans":[[1,2]]}}"#, "diary"),
         (r#"{"Heard":{"from":1,"to":2,"named":3}}"#, "heard"),
         (r#"{"Describe":{"text":"a","count":1}}"#, "describe"),
@@ -338,6 +346,14 @@ fn every_load_keeps_its_line_and_kind() {
         (r#""Stations""#, "stations"),
         (r#"{"Tune":{"id":"a"}}"#, "tune"),
         (r#""Radios""#, "radios"),
+        (r#"{"TuneLive":{"id":"a"}}"#, "tune"),
+        (r#""Places""#, "places"),
+        (r#"{"Place":{"id":"a"}}"#, "place"),
+        (r#"{"FindPlaces":{"text":"a"}}"#, "findPlaces"),
+        (r#"{"TuneStation":{"id":"a"}}"#, "tune"),
+        (r#""KeptStations""#, "kept"),
+        (r#"{"Smooth":{"id":"a"}}"#, "smooth"),
+        (r#"{"Suggest":{"id":"a"}}"#, "suggestions"),
         (r#""Outputs""#, "outputs"),
         (r#"{"Albums":{"Shelf":{"order":"a","count":1}}}"#, "shelf"),
         (r#"{"Albums":{"One":{"id":"a"}}}"#, "album"),
@@ -359,6 +375,29 @@ fn every_load_keeps_its_line_and_kind() {
         assert_eq!(serde_json::to_string(&load).unwrap(), line);
         assert_eq!(load.kind().name(), kind, "{line}");
     }
+
+    let rows: HashSet<&str> = TABLE.iter().map(|(_, kind)| *kind).collect();
+    let missing: Vec<&str> = Kind::ALL
+        .iter()
+        .map(|kind| kind.name())
+        .filter(|name| !rows.contains(name))
+        .collect();
+    assert!(missing.is_empty(), "no line in TABLE for {missing:?}");
+
+    let loaded: HashSet<Kind> = loads().iter().map(Load::kind).collect();
+    let missing: Vec<&Kind> = Kind::ALL
+        .iter()
+        .filter(|kind| !loaded.contains(kind))
+        .collect();
+    assert!(missing.is_empty(), "none in loads() for {missing:?}");
+}
+
+/// QML tells loads apart by name: every kind needs one of its own.
+#[test]
+fn every_kind_has_a_name_of_its_own() {
+    let names: HashSet<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
+    assert!(!names.contains(""), "a kind without a name");
+    assert_eq!(names.len(), Kind::ALL.len(), "two kinds share a name");
 }
 
 #[test]

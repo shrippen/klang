@@ -8,9 +8,9 @@ import "tempo.js" as Tempo
 // The buttons beside the song's name in "Jetzt", what is used most first. More than three
 // stand in two rows, so the name keeps the room.
 //
-//   three                 more
-//   [♥][▤][⏱]            [♥][▤][ⓘ]
-//                         [⏱][110 %]
+//   three (a station)     more (✦ Klangzauber)
+//   [▤][✦][⏱]            [♥][▤][ⓘ]
+//                         [✦][⏱][110 %]
 GridLayout {
     id: keys
 
@@ -30,6 +30,9 @@ GridLayout {
     readonly property string sleepWaits: sleeper.waitsFor
     signal turn()
     signal bookletWanted()
+    signal magicWanted()
+    /** Klangzauber's variant while one is heard, else "". */
+    property string magic: ""
 
     // As the buttons below say when each is shown.
     readonly property bool hearted: !air || !!air.song
@@ -38,11 +41,11 @@ GridLayout {
     readonly property bool timed: on && Tempo.of(status) !== null
     // A song's badge stands beside its stars; a station has only this place for it.
     readonly property bool pathed: !!air && !!status.path
-    readonly property int shown: [true, hearted, booked, added, on, timed, pathed]
+    readonly property int shown: [true, hearted, booked, added, on, on, timed, pathed]
         .filter(function (one) { return one }).length
     readonly property int inOneRow: 3
 
-    columns: shown > inOneRow ? Math.ceil(shown / 2) : shown
+    columns: shown > inOneRow ? Math.min(inOneRow, Math.ceil(shown / 2)) : shown
     rowSpacing: KanteStyle.unit(4)
     columnSpacing: KanteStyle.unit(4)
 
@@ -82,6 +85,23 @@ GridLayout {
         Layout.alignment: Qt.AlignCenter
         app: keys.app
         songs: keys.added ? [keys.air.song] : []
+    }
+    KanteToolButton {
+        objectName: "magic"
+        visible: keys.on
+        Layout.alignment: Qt.AlignCenter
+        display: QQC2.AbstractButton.IconOnly
+        icon.name: "tools-wizard"
+        text: keys.magic !== "" ? keys.magic : Lang.t("Klangzauber", "Sound magic")
+        checked: keys.magic !== ""
+        // `checked` only shows the mark: a tap does not toggle it.
+        checkable: false
+        // Plasma's style marks no button that cannot be toggled: the symbol takes the accent.
+        // In Kante the button itself does, and the symbol keeps its ink.
+        icon.color: checked && !KanteStyle.themed ? KanteStyle.accentColor : "transparent"
+        QQC2.ToolTip.text: text
+        QQC2.ToolTip.visible: hovered
+        onClicked: keys.magicWanted()
     }
     SleepButton {
         id: sleeper

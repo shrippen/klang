@@ -113,7 +113,8 @@ than 3 s from what the server works out (a seek, a stall). No heartbeat. A threa
 sends; only the latest goes. A failure (also of the question for the extension) is one line
 in the log; the report goes again every 30 s, the place worked out anew, 5 times at most. Always `ignoreScrobble`: plays
 are counted by klang's scrobble alone. The "now playing" scrobble is then left out. Other
-servers get that scrobble as before. Code: `player/src/runner/report.rs`.
+servers get that scrobble as before. Code: `player/src/runner/report.rs`. A play
+whose scrobble fails because the server is away is not sent later (#365).
 
 **Before the song** (`NowTab`). With entries in the queue before the one that plays or waits,
 the heading of "what comes" is a switch, "Als Nächstes | Davor" ("Next | Earlier"). "Davor"
@@ -316,10 +317,11 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 | `fillPlan(seconds, arcJson)` | JSON `[{id, at, len, cut}]`: catalog songs whose lengths add up to `seconds`, laid along an energy arc (`arcJson`: wanted energies 0..1, evenly spaced over the span, interpolated). Each song once, nearest the arc first (mood near the middle breaks ties); a song that fits the time left wins, only if none does the last is `cut` to the time. Songs under 60 s or of unknown length are no candidates; under 45 s left, the plan ends. Fewer songs than time: it ends early. Plays nothing: hand the ids to `playList(ids, fade, "stop")`, and call `stop()` at `seconds` when the last is `cut`. Needs a loaded catalog. |
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
-`loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `heard`, `onDay`, `diary`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `smooth`, `suggestions`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave`, `waveFine`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places`, `place`, `findPlaces`, `findHeadphones` or `kept`. `outcome` is `ok`, `empty` (ok, nothing came),
+`loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is a name in
+the table of `crates/wire/src/word.rs`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `smooth`, `suggestions`, `picks`, `lately`, `later`, `unheard`, `heard`, `onDay`, `diary`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places`, `place`, `findPlaces` and `findHeadphones` also while it ran). `outputs` never waits. Every other load asked for before `ready` waits for the
+place while it still waited for the player; for a kind marked `Last` there also while it
+ran). `outputs` never waits. Every other load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not
@@ -529,6 +531,21 @@ chosen. Without a station one list; so is the list in the modes' bar. Under the 
 rows do not move, and a heading that may no longer hold is hidden until they do.
 Tests: `tst_onair.qml`, `tst_rewind.qml`, `tst_ambience.qml`, `tst_modestab.qml`.
 
+**Klangzauber** (`klang_dsp::magic`, in the chain after the compressor, before upmix and
+limiter): four fixed sounds over all klang plays. Settings `dsp.magic.variant` (`"room"`,
+`"hall"`, `"old-record"`, `"dream"`, or null: off) and one amount 0 to 1 per variant
+(`dsp.magic.room`, `.hall`, `.old-record`, `.dream`; default 0.5), whatever the output
+device. Off or at 0 no bit changes. The loudness stays about the same (a follower, settling
+within seconds; it holds in silence, follows much quieter music after 3 s and another
+variant at once), no latency. Pause, stop and a song's end: the tail rings out (below -80 dB
+the engine rests again); a seek or another song only cuts what goes in; a card following
+rates fades a tail out in 0.3 s and changes, so no song waits longer for it. A change of the
+output's rate or layout cuts it. The page
+`MagicPage.qml` (words in `magic.js`): a card per variant, "Off", one slider; reached by the
+button beside the song (`HeadKeys.qml`, marked while on), the equalizer card of the settings
+and the palette. Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs`,
+`tst_magic.qml`.
+
 **Equalizer per output device** (setting `eq-per-device`, default true; `core/device.rs`):
 `dsp.eq` and `dsp.preamp-db` are what is heard, `eq-device` says which device that belongs to,
 `device-eqs` keeps them for each device: `{<key>: {preamp-db, eq}}`, never removed. Another
@@ -588,7 +605,7 @@ its value until the setting changes, also when an undo or a queue taken up again
 with it while it still sounds. A mode's parts get the track's, but the queue's own song. Limit: the first song
 keeps the track's value where its neighbour is only seen later: track numbers missing, a
 track missing (1, 3, 4), or the neighbour added while it already plays), EQ, compressor, width,
-crossfeed, listen on speakers or headphones (binaural), upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows
+crossfeed, listen on speakers or headphones (binaural), Klangzauber (below), upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows
 `level`/`beats`.
 
 ## On the session bus
@@ -1101,9 +1118,8 @@ the output. Names: `transcoded` (asked converted, or another codec, rate, depth 
 than listed), `unknown`, `mode`, `channels` (mono, or folded to stereo), `precision` (above 24
 bit integer or 32 bit float), `resampled`, `interpolated` (after a change of output rate, or a
 mix that found no free stretcher), `tempo` (the tempo control, or a transition that changes a
-song's tempo),
-`mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
-bands), `width`, `crossfeed`, `compressor`, `upmix`, `limiter` (it turned peaks of this song
+song's tempo), `mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
+bands), `width`, `crossfeed`, `compressor`, `magic` (Klangzauber), `upmix`, `limiter` (it turned peaks of this song
 down, also while still recovering from the song before; held until another song or a jump, or
 until it is switched off; a peak in the few milliseconds of a change of song is not counted), `volume`, `sleep`, `shared` (a sound server: what it
 does, klang does not know), `dither` (16-bit output), `rounded` (float file to a whole-number
