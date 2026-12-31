@@ -82,11 +82,18 @@ fn a_cover_is_named_as_the_server_names_it() {
     const PICTURES: &str = r#"[
 {"id":"s1","albumId":"a1","discNumber":1,"hasCoverArt":true,"imageHash":"0f1e"},
 {"id":"s2","albumId":"a1","discNumber":2,"imageHash":"2d3c"},
-{"id":"s3","albumId":"a1","discNumber":1,"imageAbsent":true}]"#;
+{"id":"s3","albumId":"a1","discNumber":1,"imageAbsent":true},
+{"id":"s4","albumId":"a1","imageHash":"4b5a"}]"#;
     let (client, _seen) = client(vec![ok(LOGIN), ok(PICTURES)]);
 
-    let songs = client.songs_by_id(&["s1", "s2", "s3"]).unwrap();
+    let songs = client.songs_by_id(&["s1", "s2", "s3", "s4"]).unwrap();
 
     let covers: Vec<Option<&str>> = songs.iter().map(|song| song.cover.as_deref()).collect();
-    assert_eq!(covers, [Some("mf-s1_0f1e"), Some("dc-a1:2_2d3c"), None]);
+    let named = [
+        Some("mf-s1_0f1e"),
+        Some("dc-a1:2_2d3c"),
+        None,
+        Some("al-a1_4b5a"),
+    ];
+    assert_eq!(covers, named);
 }

@@ -66,7 +66,7 @@ pub struct Diary {
     pub missing: Option<NoHistory>,
     /// Songs counted that did not come: asking again may bring them.
     pub unread: usize,
-    /// Songs counted that the server no longer has.
+    /// Songs counted that the server does not give: gone, or not shared with this person.
     pub gone: usize,
 }
 

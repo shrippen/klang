@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 /// unread, gone}.
 /// Days and runs come newest first, a run's songs as heard; times are Unix seconds.
 /// `missing` is null, or why there are no days: {why: "tooOld"|"plain", detail}, the address
-/// for `plain`. `unread` songs did not come, `gone` ones the server no longer has.
+/// for `plain`. `unread` songs did not come, `gone` ones the server does not give.
 pub(crate) fn diary(diary: &Diary) -> Value {
     json!({
         "days": diary.days.iter().map(day).collect::<Vec<_>>(),

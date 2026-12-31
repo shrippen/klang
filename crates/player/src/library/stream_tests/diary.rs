@@ -128,6 +128,18 @@ fn a_new_server_with_no_history_address_is_not_too_old() {
     assert!(why.contains("/api"), "{why}");
 }
 
+/// A build of one's own names no release: old or closed, both are said.
+#[test]
+fn an_unreadable_version_names_both_reasons() {
+    let past = Past {
+        silent: Some(Error::NotFound),
+        version: Some("dev (abc)".into()),
+        ..Past::default()
+    };
+    let why = diary_of(past, &|| true).unwrap_err();
+    assert!(why.contains("0.64") && why.contains("/api"), "{why}");
+}
+
 /// Before 0.64 and over http without a yes: a state of its own each, and nothing of klang's
 /// log in its place.
 #[test]

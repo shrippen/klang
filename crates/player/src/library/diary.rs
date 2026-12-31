@@ -21,6 +21,7 @@ const MOST_FAILED: usize = 3;
 /// The first Navidrome that tells its plays.
 const FIRST_TELLING: (u32, u32) = (0, 64);
 const CLOSED: &str = "the way /api is closed, perhaps by a proxy in front of the server";
+const UNKNOWN: &str = "the history is not there: the server is older than 0.64, or the way /api is closed, perhaps by a proxy";
 
 /// What the server says it counted, or why it cannot be asked.
 enum Counted {
@@ -80,23 +81,22 @@ fn counted(source: &dyn Source, from: i64, to: i64) -> Result<Counted, Error> {
     match source.scrobbled(from, to) {
         Ok(plays) => Ok(Counted::Plays(plays)),
         // Signed in and no such address: an old server, or a way closed before it.
-        Err(Error::NotFound) => match source.server_version()? {
-            Some(version) if older(&version) => Ok(Counted::Missing(NoHistory::TooOld)),
-            _ => Err(Error::Navidrome(CLOSED.into())),
+        Err(Error::NotFound) => match source.server_version()?.as_deref().and_then(release) {
+            Some(release) if release < FIRST_TELLING => Ok(Counted::Missing(NoHistory::TooOld)),
+            Some(_) => Err(Error::Navidrome(CLOSED.into())),
+            None => Err(Error::Navidrome(UNKNOWN.into())),
         },
         Err(why) => Err(why),
     }
 }
 
-/// Whether `version` ("0.63.2 (abc)") is one before the history; not where it cannot be read.
-fn older(version: &str) -> bool {
+/// Major and minor of `version` ("0.63.2 (abc)"); none for a build of one's own ("dev").
+fn release(version: &str) -> Option<(u32, u32)> {
     let mut parts = version
         .split(['.', ' ', '-'])
         .map(|part| part.parse::<u32>().ok());
-    match (parts.next().flatten(), parts.next().flatten()) {
-        (Some(major), Some(minor)) => (major, minor) < FIRST_TELLING,
-        _ => false,
-    }
+
+    parts.next().flatten().zip(parts.next().flatten())
 }
 
 /// The songs a list lacks.
@@ -224,11 +224,10 @@ mod tests {
     }
 
     #[test]
-    fn only_a_version_before_the_history_is_old() {
-        assert!(older("0.63.2 (abc)"));
-        assert!(!older("0.64.0 (abc)"));
-        assert!(!older("1.0"));
-        assert!(!older("dev"));
+    fn a_version_reads_as_its_release() {
+        assert_eq!(release("0.63.2 (abc)"), Some((0, 63)));
+        assert_eq!(release("1.0"), Some((1, 0)));
+        assert_eq!(release("dev"), None);
     }
 
     /// A server that stopped answering is not asked for every song of 90 days.
