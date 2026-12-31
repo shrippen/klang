@@ -101,18 +101,32 @@ pub(crate) fn names() -> Vec<String> {
     names
 }
 
-/// The cameras' files and names in their order. Read from the system; none is switched on.
+/// The cameras' files and names in their order. None is switched on.
 fn nodes() -> Vec<(PathBuf, String)> {
+    listed()
+        .into_iter()
+        .filter(|(path, _)| films(path))
+        .collect()
+}
+
+/// The video devices the system lists, in their order.
+#[cfg(not(test))]
+fn listed() -> Vec<(PathBuf, String)> {
     let mut nodes = v4l::context::enum_devices();
     nodes.sort_by_key(|node| node.index());
     nodes
         .into_iter()
-        .filter(|node| films(node.path()))
         .map(|node| {
             let name = node.name();
             (node.path().to_path_buf(), name.unwrap_or_default())
         })
         .collect()
+}
+
+/// No test opens a camera of this computer, not even to ask what it can: a made-up one.
+#[cfg(test)]
+fn listed() -> Vec<(PathBuf, String)> {
+    vec![("/nonexistent/video0".into(), "Test camera".into())]
 }
 
 /// A camera's further nodes carry only data about its pictures.
@@ -185,6 +199,12 @@ fn trouble(why: io::Error) -> Trouble {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_test_reaches_the_systems_cameras() {
+        assert_eq!(names(), ["Test camera"]);
+        assert!(nodes().iter().all(|(path, _)| !path.starts_with("/dev")));
+    }
 
     #[test]
     fn the_smallest_picture_wide_enough_is_taken() {

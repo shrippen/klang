@@ -42,6 +42,8 @@ pub(crate) enum Flow {
 }
 
 mod limited;
+#[cfg(test)]
+mod tests;
 use limited::Limited;
 
 pub(crate) struct Mixer {

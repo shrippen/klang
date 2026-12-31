@@ -37,6 +37,8 @@ mod stage;
 mod stream;
 mod tempo;
 #[cfg(test)]
+mod testalloc;
+#[cfg(test)]
 mod testwav;
 
 use std::path::PathBuf;
