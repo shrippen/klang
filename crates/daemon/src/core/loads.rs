@@ -5,55 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use klang_player::Library;
+use klang_wire::Counts;
 pub(crate) use klang_wire::{Kind, Outcome};
 
 use super::{Brought, Core, Loaded, Update, tell};
 
 /// A load that waits for the player to open.
 pub(super) type Waiting = Box<dyn FnOnce(Library) -> Loaded + Send>;
-
-/// Only the last one asked counts: a page asks anew at every letter typed, and an older
-/// answer may come in later. Of the others a mode may have several on their way.
-fn last_counts(kind: Kind) -> bool {
-    match kind {
-        Kind::Find
-        | Kind::Albums
-        | Kind::Genres
-        | Kind::Artist
-        | Kind::Playlists
-        | Kind::Playlist
-        | Kind::Rules
-        | Kind::Picks
-        | Kind::Lately
-        | Kind::Later
-        | Kind::Unheard
-        | Kind::Heard
-        | Kind::OnDay
-        | Kind::Diary
-        | Kind::Lyrics
-        | Kind::AlbumNotes
-        | Kind::Wave
-        | Kind::Grid
-        | Kind::Radio
-        | Kind::Stations
-        | Kind::Tune
-        | Kind::Radios
-        | Kind::Outputs
-        | Kind::Places
-        | Kind::Place
-        | Kind::FindPlaces
-        | Kind::Kept
-        | Kind::Smooth
-        | Kind::Suggestions
-        | Kind::Way => true,
-        Kind::Catalog
-        | Kind::Shelf
-        | Kind::Album
-        | Kind::History
-        | Kind::Describe
-        | Kind::ToPlaylist => false,
-    }
-}
 
 /// The id of one load and what it fetches.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -185,7 +143,7 @@ impl Book {
 
     /// A newer load was asked for while this one ran, and only the last one counts.
     pub(super) fn overtaken(&self, ticket: Ticket) -> bool {
-        last_counts(ticket.kind) && self.newest.get(&ticket.kind) != Some(&ticket.id)
+        ticket.kind.counts() == Counts::Last && self.newest.get(&ticket.kind) != Some(&ticket.id)
     }
 
     /// The person chose other music: a radio, a station or a smoothed playlist still loading
@@ -297,96 +255,11 @@ impl Book {
     }
 }
 
-/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
-/// `NAMES` in the wire.
-#[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 36] {
-    let listed = |kind: Kind| match kind {
-        Kind::Catalog
-        | Kind::Shelf
-        | Kind::Album
-        | Kind::History
-        | Kind::Heard
-        | Kind::OnDay
-        | Kind::Diary
-        | Kind::Describe
-        | Kind::Find
-        | Kind::Albums
-        | Kind::Genres
-        | Kind::Artist
-        | Kind::Playlists
-        | Kind::Playlist
-        | Kind::Rules
-        | Kind::ToPlaylist
-        | Kind::Picks
-        | Kind::Lately
-        | Kind::Later
-        | Kind::Unheard
-        | Kind::Lyrics
-        | Kind::AlbumNotes
-        | Kind::Wave
-        | Kind::Grid
-        | Kind::Radio
-        | Kind::Stations
-        | Kind::Radios
-        | Kind::Tune
-        | Kind::Outputs
-        | Kind::Places
-        | Kind::Place
-        | Kind::FindPlaces
-        | Kind::Kept
-        | Kind::Smooth
-        | Kind::Suggestions
-        | Kind::Way => kind,
-    };
-    [
-        Kind::Catalog,
-        Kind::Shelf,
-        Kind::Album,
-        Kind::History,
-        Kind::Heard,
-        Kind::OnDay,
-        Kind::Diary,
-        Kind::Describe,
-        Kind::Find,
-        Kind::Albums,
-        Kind::Genres,
-        Kind::Artist,
-        Kind::Playlists,
-        Kind::Playlist,
-        Kind::Rules,
-        Kind::ToPlaylist,
-        Kind::Picks,
-        Kind::Lately,
-        Kind::Later,
-        Kind::Unheard,
-        Kind::Lyrics,
-        Kind::AlbumNotes,
-        Kind::Wave,
-        Kind::Grid,
-        Kind::Radio,
-        Kind::Stations,
-        Kind::Radios,
-        Kind::Tune,
-        Kind::Outputs,
-        Kind::Way,
-        Kind::Places,
-        Kind::Place,
-        Kind::FindPlaces,
-        Kind::Kept,
-        Kind::Smooth,
-        Kind::Suggestions,
-    ]
-    .map(listed)
-}
-
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
-
     use std::sync::atomic::Ordering;
 
-    use super::{Book, Kind, every_kind};
+    use super::{Book, Kind};
 
     /// A station without the yes to Radio Browser drops nothing: a pause holds both.
     #[test]
@@ -427,14 +300,5 @@ mod tests {
 
         book.disown();
         assert!(!second.load(Ordering::Relaxed), "the window is gone");
-    }
-
-    /// QML tells loads apart by name: every kind needs one of its own.
-    #[test]
-    fn every_kind_has_a_name_of_its_own() {
-        let kinds = every_kind();
-        let names: HashSet<&str> = kinds.iter().map(|kind| kind.name()).collect();
-        assert!(!names.contains(""), "a kind without a name");
-        assert_eq!(names.len(), kinds.len(), "two kinds share a name");
     }
 }

@@ -403,10 +403,9 @@ pub mod qobject {
         #[cxx_name = "loadGrid"]
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
-        /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, onDay, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way.
-        /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
-        /// newer load of the same kind took its place). The property of the load
+        /// A load ended, once per load. `kind`: a name of the table in `klang-wire`'s
+        /// `word.rs`. `outcome`: ok, empty (ok, nothing came), failed (`reason` says why),
+        /// replaced (a newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
         #[qsignal]
         fn loaded(

@@ -167,92 +167,80 @@ pub enum Feed {
     On,
 }
 
-/// What a load fetches, named as QML sees it (`loaded`'s `kind`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
-pub enum Kind {
-    Catalog,
-    Shelf,
-    Album,
-    History,
-    Heard,
-    OnDay,
-    Diary,
-    Describe,
-    Find,
-    Albums,
-    Genres,
-    Artist,
-    Playlists,
-    Playlist,
-    Rules,
-    ToPlaylist,
-    Picks,
-    Lately,
-    Later,
-    Unheard,
-    Lyrics,
-    AlbumNotes,
-    Wave,
-    Grid,
-    Radio,
-    Stations,
-    Tune,
-    Radios,
-    Outputs,
-    Way,
-    Places,
-    Place,
-    FindPlaces,
-    Kept,
-    Smooth,
-    Suggestions,
+/// Whether only the load of a kind asked last counts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Counts {
+    /// A mode may have several on their way.
+    Each,
+    /// A page asks anew at every letter typed, and an older answer may come in later.
+    Last,
 }
 
-/// Every kind with its name as QML sees it.
-const NAMES: [(Kind, &str); 36] = [
-    (Kind::Catalog, "catalog"),
-    (Kind::Shelf, "shelf"),
-    (Kind::Album, "album"),
-    (Kind::History, "history"),
-    (Kind::Heard, "heard"),
-    (Kind::OnDay, "onDay"),
-    (Kind::Diary, "diary"),
-    (Kind::Describe, "describe"),
-    (Kind::Find, "find"),
-    (Kind::Albums, "albums"),
-    (Kind::Genres, "genres"),
-    (Kind::Artist, "artist"),
-    (Kind::Playlists, "playlists"),
-    (Kind::Playlist, "playlist"),
-    (Kind::Rules, "rules"),
-    (Kind::ToPlaylist, "toPlaylist"),
-    (Kind::Picks, "picks"),
-    (Kind::Lately, "lately"),
-    (Kind::Later, "later"),
-    (Kind::Unheard, "unheard"),
-    (Kind::Lyrics, "lyrics"),
-    (Kind::AlbumNotes, "albumNotes"),
-    (Kind::Wave, "wave"),
-    (Kind::Grid, "grid"),
-    (Kind::Radio, "radio"),
-    (Kind::Stations, "stations"),
-    (Kind::Tune, "tune"),
-    (Kind::Radios, "radios"),
-    (Kind::Outputs, "outputs"),
-    (Kind::Way, "way"),
-    (Kind::Places, "places"),
-    (Kind::Place, "place"),
-    (Kind::FindPlaces, "findPlaces"),
-    (Kind::Kept, "kept"),
-    (Kind::Smooth, "smooth"),
-    (Kind::Suggestions, "suggestions"),
-];
+/// The kinds of load, one row each: the variant, QML's name, which answers count.
+macro_rules! kinds {
+    ($($kind:ident $name:literal $counts:ident;)+) => {
+        /// What a load fetches, named as QML sees it (`loaded`'s `kind`).
+        #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+        pub enum Kind {
+            $($kind,)+
+        }
 
-impl Kind {
-    pub fn name(self) -> &'static str {
-        let named = NAMES.iter().find(|(kind, _)| *kind == self);
-        named.map_or("", |(_, name)| name)
-    }
+        impl Kind {
+            /// Every kind, in the table's order.
+            pub const ALL: &[Kind] = &[$(Kind::$kind,)+];
+
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Kind::$kind => $name,)+
+                }
+            }
+
+            pub fn counts(self) -> Counts {
+                match self {
+                    $(Kind::$kind => Counts::$counts,)+
+                }
+            }
+        }
+    };
+}
+
+kinds! {
+    Catalog "catalog" Each;
+    Shelf "shelf" Each;
+    Album "album" Each;
+    History "history" Each;
+    Heard "heard" Last;
+    OnDay "onDay" Last;
+    Diary "diary" Last;
+    Describe "describe" Each;
+    Find "find" Last;
+    Albums "albums" Last;
+    Genres "genres" Last;
+    Artist "artist" Last;
+    Playlists "playlists" Last;
+    Playlist "playlist" Last;
+    Rules "rules" Last;
+    ToPlaylist "toPlaylist" Each;
+    Picks "picks" Last;
+    Lately "lately" Last;
+    Later "later" Last;
+    Unheard "unheard" Last;
+    Lyrics "lyrics" Last;
+    AlbumNotes "albumNotes" Last;
+    Wave "wave" Last;
+    Grid "grid" Last;
+    Radio "radio" Last;
+    Stations "stations" Last;
+    Tune "tune" Last;
+    Radios "radios" Last;
+    Outputs "outputs" Last;
+    Way "way" Last;
+    Places "places" Last;
+    Place "place" Last;
+    FindPlaces "findPlaces" Last;
+    Kept "kept" Last;
+    Smooth "smooth" Last;
+    Suggestions "suggestions" Last;
 }
 
 /// How a load ended.
