@@ -47,9 +47,7 @@ impl Core {
 
     /// The rules of the playlist `id`; without one, of a playlist to be made.
     pub(crate) fn load_rules(&mut self, id: Option<String>) -> i32 {
-        let yes = self.settings.get().navidrome.plain_login;
         self.spawn(Kind::Rules, move |library| {
-            library.allow_plain_login(&yes);
             let page = library.rules_page(id.as_deref()).map_err(|e| e.to_string());
             page.map(|page| Brought::rules(id.as_deref().unwrap_or_default(), &page))
         })
@@ -58,9 +56,7 @@ impl Core {
     /// Writes `rules` (JSON) and `name` to the playlist `id`, or makes one of them.
     pub(crate) fn save_rules(&mut self, id: Option<String>, name: &str, rules: String) -> i32 {
         let name = name.to_string();
-        let yes = self.settings.get().navidrome.plain_login;
         self.write(move |library| {
-            library.allow_plain_login(&yes);
             let rules: Rules = serde_json::from_str(&rules).map_err(|why| why.to_string())?;
             reported(match id {
                 Some(id) => library.update_smart(&id, &name, &rules),

@@ -9,8 +9,8 @@
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, Sender};
@@ -31,6 +31,8 @@ use crate::{Dj, Event, Guests, Player, Settings, SettingsCell, Silence, Start};
 
 /// What the history day by day makes of a held source.
 mod diary;
+/// What "Looking back" makes of it.
+mod lookback;
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 const SILENT: &str = "alsa:null";
@@ -66,14 +68,21 @@ struct Past {
     silent: Option<Error>,
     /// The address a sign-in would need a yes for.
     plain: Option<String>,
-    /// Songs it fails to give.
+    /// Songs it fails to give, until `healed`.
     lost: Vec<String>,
+    healed: Arc<std::sync::atomic::AtomicBool>,
+    /// Holds each page of plays until this closes.
+    gate: Option<Receiver<()>>,
     /// What its ping names as its version.
     version: Option<String>,
     /// Whose names it lists; none: it lists none.
     owner: Option<String>,
     /// How many asks for songs or albums there were.
     asked: Arc<AtomicUsize>,
+    /// Plays beside `plays` that a test changes while the library runs.
+    more: Arc<Mutex<Vec<Scrobbled>>>,
+    /// `(from, start)` of each ask for a page of plays.
+    pages: Arc<Mutex<Vec<(i64, usize)>>>,
 }
 
 impl Source for Held {
@@ -131,11 +140,13 @@ impl Source for Held {
     /// One ask for them all, failing if one of them is lost.
     fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
         self.past.asked.fetch_add(1, Ordering::SeqCst);
-        if self
-            .past
-            .lost
-            .iter()
-            .any(|lost| ids.contains(&lost.as_str()))
+        let healed = self.past.healed.load(Ordering::SeqCst);
+        if !healed
+            && self
+                .past
+                .lost
+                .iter()
+                .any(|lost| ids.contains(&lost.as_str()))
         {
             return Err(Error::Navidrome("away".into()));
         }
@@ -225,7 +236,10 @@ impl Source for Held {
         Source::set_playlist_songs(&self.demo, id, song_ids)
     }
 
-    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
+    fn login_needs_yes(
+        &self,
+        _purpose: klang_navidrome::SignInFor,
+    ) -> Result<Option<String>, Error> {
         Ok(self.past.plain.clone())
     }
 
@@ -234,9 +248,28 @@ impl Source for Held {
             Some(why) => Err(why.clone()),
             None => {
                 let inside = |play: &&Scrobbled| (from..to).contains(&play.at);
-                Ok(self.past.plays.iter().filter(inside).cloned().collect())
+                let more = self.past.more.lock().unwrap();
+                let all = self.past.plays.iter().chain(more.iter());
+                Ok(all.filter(inside).cloned().collect())
             }
         }
+    }
+
+    fn scrobbled_since(
+        &self,
+        from: i64,
+        to: i64,
+        start: usize,
+        wanted: &dyn Fn() -> bool,
+    ) -> Result<Vec<Scrobbled>, Error> {
+        if !wanted() {
+            return Ok(Vec::new());
+        }
+        self.past.pages.lock().unwrap().push((from, start));
+        if let Some(gate) = &self.past.gate {
+            let _ = gate.recv_timeout(PATIENCE);
+        }
+        Ok(self.scrobbled(from, to)?.into_iter().skip(start).collect())
     }
 
     fn server_version(&self) -> Result<Option<String>, Error> {

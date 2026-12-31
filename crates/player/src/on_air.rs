@@ -17,6 +17,7 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use klang_engine::{FILL_AHEAD, Stream};
 use klang_live::{Reach, Sink, State, Station, Tuner};
 use klang_navidrome::InternetRadio;
+use klang_radiobrowser::Station as RadioStation;
 
 use crate::core::{Input, News, RadioOrigin};
 use crate::library::Library;
@@ -308,6 +309,18 @@ impl Reception {
             _tuner: klang_live::tune(&wanted.radio.stream_url, reach, feed),
         });
     }
+}
+
+/// A station of the list as the player receives it: no cover, no home page.
+pub(crate) fn listed(station: &RadioStation, place: String) -> (InternetRadio, RadioOrigin) {
+    let radio = InternetRadio {
+        id: station.id.clone(),
+        name: station.name.clone(),
+        stream_url: station.url.clone(),
+        ..InternetRadio::default()
+    };
+
+    (radio, RadioOrigin::Listed { place })
 }
 
 #[cfg(test)]

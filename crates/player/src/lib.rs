@@ -92,7 +92,7 @@ pub use later::Noted;
 pub use library::{
     Error as LibraryError, Headphone, HeadphoneProfile, Library, RadioAge, RulesPage,
 };
-pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
+pub use lookback::{HeardAlbum, HeardArtist, HeardBy, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use path::{Change, Origin, SoundPath};
 pub use picks::Reason;
@@ -111,6 +111,7 @@ pub use station::{Listed, MIN_SONGS, Mood, Station};
 pub use waveform::FineWave;
 
 use crate::core::Input;
+use crate::on_air::listed;
 
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -174,7 +175,10 @@ pub struct Status {
     pub begun: Arc<Vec<Begun>>,
     /// The queue the last put on replaced, while it can still come back.
     pub undo: Option<Arc<Undo>>,
+    /// The second of the song heard now.
     pub position_s: f64,
+    /// Seconds of the song rendered past it: what is begun now is heard after them.
+    pub ahead_s: f64,
     pub length_s: Option<f64>,
     pub paused: bool,
     /// The sleep timer.
@@ -404,6 +408,7 @@ impl Player {
         cache: std::path::PathBuf,
         cameras: runner::Cameras,
     ) -> Result<Player, Error> {
+        library.follow_consent(&settings);
         let held = settings.get();
         let engine = klang_engine::Engine::start(held.engine()).map_err(Error::Engine)?;
 
@@ -760,18 +765,6 @@ impl Drop for Player {
             let _ = worker.join();
         }
     }
-}
-
-/// A station of the list as the player receives it: no cover, no home page.
-fn listed(station: &RadioStation, place: String) -> (InternetRadio, RadioOrigin) {
-    let radio = InternetRadio {
-        id: station.id.clone(),
-        name: station.name.clone(),
-        stream_url: station.url.clone(),
-        ..InternetRadio::default()
-    };
-
-    (radio, RadioOrigin::Listed { place })
 }
 
 /// The output to play into: in a demo build a headless run stays silent, whatever is chosen

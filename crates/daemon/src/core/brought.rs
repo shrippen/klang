@@ -8,7 +8,7 @@ use klang_player::{
     RulesPage, Song, SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::marks::Said;
 use super::way::Way;
@@ -105,8 +105,10 @@ impl Brought {
     }
 
     /// One entry per earlier year with an album heard on this day; empty without one.
-    pub(super) fn on_day(days: Vec<LookBack>) -> Brought {
-        let json = Value::from(days.iter().map(views::look_back).collect::<Vec<_>>());
+    /// `partial`: asking again later may bring more.
+    pub(super) fn on_day((days, partial): (Vec<LookBack>, bool)) -> Brought {
+        let entries: Vec<Value> = days.iter().map(views::look_back).collect();
+        let json = json!({"days": entries, "partial": partial});
         Brought {
             told: told(Property::Page(Page::OnDay), json),
             outcome: filled(days.len()),

@@ -39,7 +39,7 @@ QtObject {
     property string laterIds: "[]"
     property string unheard: "[]"
     property string heard: '{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}'
-    property string onDay: "[]"
+    property string onDay: '{"days":[],"partial":false}'
     property string diary: '{"days":[],"missing":null}'
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'

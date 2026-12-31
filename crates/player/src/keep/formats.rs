@@ -139,6 +139,7 @@ fn settings() -> Settings {
         url: "http://music.example:4533".into(),
         user: "mira".into(),
         plain_login: "http://music.example:4533".into(),
+        plain_login_plays: "http://music.example:4533".into(),
         password_of: "mira@http://old.example:4533".into(),
         password: String::new(),
     };
@@ -243,6 +244,7 @@ fn settings_file_of_0_1() {
     expected.frame_rate = FrameRate::Sixty;
     expected.theme.scheme.clear();
     expected.navidrome.password_of.clear();
+    expected.navidrome.plain_login_plays.clear();
     expected.audiomuse.token_of.clear();
     expected.eq_per_device = true;
     expected.device_eqs.clear();

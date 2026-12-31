@@ -128,7 +128,7 @@ impl Default for KlangAppRust {
             later_ids: QString::from("[]"),
             unheard: QString::from("[]"),
             heard: QString::from(NO_HEARD),
-            on_day: QString::from("[]"),
+            on_day: QString::from(r#"{"days":[],"partial":false}"#),
             diary: QString::from(NO_DIARY),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),

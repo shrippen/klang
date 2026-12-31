@@ -18,6 +18,8 @@ impl Runner {
             let id = id.clone();
             self.step(Input::Measured { id, length_s });
         }
+        // The core plans past what is rendered, not what is heard.
+        self.step(Input::Ahead(engine.rendered_s - engine.position_s));
         self.step(Input::Position {
             id,
             seconds: engine.position_s,
