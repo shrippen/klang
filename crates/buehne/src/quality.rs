@@ -135,9 +135,12 @@ impl Governor {
         }
     }
 
-    /// Another screen, another frame time. With more of it, what was too much gets another
-    /// try. Called for every frame.
+    /// Another screen or rate, another time for a frame. With more of it, what was too
+    /// much gets another try; frames measured before say nothing. Called for every frame.
     pub fn aim(&mut self, budget: f32) {
+        if budget != self.budget {
+            (self.seen, self.hot, self.calm) = (0, 0.0, 0.0);
+        }
         if budget > self.budget {
             self.failed = [0; TIERS.len()];
         }
@@ -355,6 +358,18 @@ mod tests {
         run(&mut governor, |_| 2.0, 1.0);
         assert!(!governor.note(60.0, 0.06));
         assert_eq!(run(&mut governor, |_| 2.0, 5.0), 0);
+    }
+
+    /// Another rate set: what was measured for the old budget says nothing about the new.
+    #[test]
+    fn a_new_budget_is_not_judged_by_old_frames() {
+        let mut governor = Governor::new(false, 10.0);
+        // nearly half a second too slow: a few more frames and it steps down
+        assert_eq!(run(&mut governor, |_| 12.0, 0.8), 0);
+        governor.aim(11.0);
+        assert_eq!(run(&mut governor, |_| 12.0, 0.5), 0);
+        // judged by the new one, it still steps down
+        assert!(run(&mut governor, |_| 12.0, 1.0) > 0);
     }
 
     /// A frame at 90 Hz, and what the card may take of it.

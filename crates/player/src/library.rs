@@ -7,6 +7,7 @@
 //! ```
 
 mod cuts;
+mod diary;
 mod headphones;
 mod playlists;
 mod playqueue;

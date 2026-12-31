@@ -5,6 +5,7 @@ import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
 import "radio.js" as Radio
+import "framerate.js" as Rate
 
 // Milkdrop in a square: the picture, in words why there is none, the bar over it, and the
 // first time a word on flashing presets.
@@ -23,6 +24,8 @@ Item {
     enum Status { Scanning, NoFolder, Empty, Loading, Shown, Failed, Starting }
 
     property var app
+    /** Pictures a second the picture draws at most, 0: as the screen. */
+    readonly property int rate: Rate.limit(app ? app.settings : "")
     /** MilkdropState. */
     property var milk
     property int role: MilkdropDisplay.Role.Big

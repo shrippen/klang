@@ -592,6 +592,7 @@ const CHOICES: &[(&str, &str)] = &[
     ("output: { rates: ? }", "follow"),
     ("dsp: { crossfeed: ? }", "off"),
     ("dsp: { hearing: ? }", "speakers"),
+    ("dsp: { magic: { variant: ? } }", "~"),
     ("dsp: { upmix: { layout: ? } }", "stereo"),
     ("dsp: { upmix: { method: ? } }", "spectral"),
     (
@@ -737,4 +738,25 @@ fn a_save_keeps_the_sound_under_its_device() {
     settings.save(&file, KeyStore::Memory).unwrap();
     let read = Settings::load(&file, KeyStore::Memory).unwrap();
     assert_eq!(read.device_eqs["sink:example"].preamp_db, -3.0);
+}
+
+#[test]
+fn frame_rate_is_sixty_unless_the_file_says_otherwise() {
+    let (_dir, file) = file();
+    let rate = |yaml: &str| {
+        std::fs::write(&file, yaml).unwrap();
+        let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+        serde_json::to_value(loaded).unwrap()["frame-rate"].clone()
+    };
+
+    // A file from before the value; a word or a number a person typed; anything else.
+    assert_eq!(rate("notify: false\n"), "60");
+    for said in ["30", "'30'"] {
+        assert_eq!(rate(&format!("frame-rate: {said}\n")), "30", "{said}");
+    }
+    assert_eq!(rate("frame-rate: 120\n"), "120");
+    assert_eq!(rate("frame-rate: screen\n"), "screen");
+    for said in ["59", "often", "[30]", "~"] {
+        assert_eq!(rate(&format!("frame-rate: {said}\n")), "60", "{said}");
+    }
 }

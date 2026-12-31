@@ -48,6 +48,7 @@ fn warming_beside_a_running_window_ends() {
             height: 36,
             textures: Vec::new(),
             seed: 1,
+            fps: 60,
         };
         Show::new(&device, &queue, setup).unwrap();
         warming.join().unwrap();

@@ -68,6 +68,11 @@ impl Core {
         }
     }
 
+    /// Whether the song playing was brought, not lined up by hand (`Queue::brought`).
+    pub(crate) fn brought(&self) -> bool {
+        self.queue.brought()
+    }
+
     /// What follows could not be fetched: reported. An entry of the queue is passed over
     /// for the one after it; the chooser is asked anew only while nothing plays. Both a
     /// few times, then once more when the lead ends.

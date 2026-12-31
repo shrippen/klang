@@ -18,6 +18,7 @@ use klang_buehne::sound::{Ear, Heard, Mood};
 use serde_json::Value;
 
 use crate::pictures::Pictures;
+use crate::stage::Pacer;
 use crate::worlds::{self, Song};
 
 /// Seconds the picture still moves after the music stopped: the lights come to rest.
@@ -61,8 +62,9 @@ pub(crate) struct Journey {
     /// Something changed that shows, music or not.
     pub(crate) dirty: bool,
     settle: f32,
-    /// When the last picture was drawn, and how long that took.
+    /// When the last picture was begun, and how long it took.
     pub(crate) drawn: Option<(Instant, f32)>,
+    pub(crate) pacer: Pacer,
     /// The last step left something moving: the time since then counts.
     moved: bool,
     /// Pictures drawn so far.
@@ -127,6 +129,7 @@ impl Default for Journey {
             dirty: true,
             settle: 0.0,
             drawn: None,
+            pacer: Pacer::default(),
             moved: false,
             frames: 0,
         }

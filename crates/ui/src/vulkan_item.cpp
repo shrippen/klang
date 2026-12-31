@@ -1,6 +1,5 @@
 #include "vulkan_item.h"
 
-#include <QtCore/QTimer>
 #include <QtGui/QScreen>
 #include <QtGui/QVulkanInstance>
 #include <QtQuick/QQuickWindow>
@@ -54,6 +53,14 @@ private:
 VulkanItem::VulkanItem(EngineHold engine, QQuickItem *parent) : QQuickItem(parent), m_engine(engine)
 {
     setFlag(ItemHasContents);
+    m_timer.setSingleShot(true);
+    m_timer.setTimerType(Qt::PreciseTimer);
+    connect(&m_timer, &QTimer::timeout, this, &QQuickItem::update);
+    // Another rate holds at once.
+    connect(this, &VulkanItem::rateChanged, this, [this] {
+        m_due = QDeadlineTimer(0);
+        update();
+    });
     connect(this, &QQuickItem::visibleChanged, this, &VulkanItem::look);
     connect(this, &QQuickItem::windowChanged, this, &VulkanItem::meet);
 }
@@ -120,7 +127,16 @@ bool VulkanItem::eventFilter(QObject *, QEvent *event)
 void VulkanItem::next()
 {
     if (m_moving && seen()) {
-        QTimer::singleShot(m_wait, this, &QQuickItem::update);
+        m_timer.start(int(m_due.remainingTime()));
+    }
+}
+
+// While a picture is on its way, the window is not asked for one of its own: it would be
+// composed anew to show what it shows.
+void VulkanItem::wake()
+{
+    if (!m_moving || m_due.hasExpired()) {
+        update();
     }
 }
 
@@ -171,7 +187,7 @@ QSGNode *VulkanItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *)
     }
     const Drawn drawn = draw(device, size, float(window()->screen()->refreshRate()));
     m_moving = drawn.moving;
-    m_wait = int(drawn.waitMs);
+    m_due = QDeadlineTimer(int(drawn.waitMs), Qt::PreciseTimer);
     m_frames = int(drawn.frames);
     report(drawn.image != 0, drawn.failed);
     if (!drawn.image) {

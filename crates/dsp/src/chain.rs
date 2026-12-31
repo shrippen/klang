@@ -7,6 +7,7 @@
 //! ```
 //! Between the two the engine may move the stereo to the ears (its virtual speakers).
 //!
+//! Klangzauber sits between compressor and upmix: it colours what the person's settings made.
 //! The ears (binaural, on headphones) join after width and crossfeed: both would smear the
 //! differences between the ears that tell where a sound is. The compressor, after them,
 //! hears everything.
@@ -17,6 +18,7 @@ use crate::db;
 use crate::eq::Eq;
 use crate::layout::Layout;
 use crate::limiter::{Limiter, Limiting};
+use crate::magic::Magic;
 use crate::settings::{self, DspSettings};
 use crate::upmix::{self, Upmix};
 use crate::util::{Glide, glide_frames};
@@ -32,6 +34,7 @@ pub struct Chain {
     compressor: Compressor,
     width: Width,
     crossfeed: Crossfeed,
+    magic: Magic,
     upmix: Option<Upmix>,
     limiter: Limiter,
 }
@@ -44,6 +47,7 @@ impl Chain {
             Layout::Stereo => None,
             _ => Some(Upmix::new(rate, out, &settings.upmix)),
         };
+        let (variant, amount) = settings.magic.heard();
         Chain {
             rate,
             out,
@@ -53,6 +57,7 @@ impl Chain {
             compressor: Compressor::new(rate, &settings.compressor),
             width: Width::new(rate, settings.width),
             crossfeed: Crossfeed::new(rate, settings.crossfeed),
+            magic: Magic::new(rate, variant, amount),
             upmix,
             limiter: Limiter::new(rate, out.channels(), &settings.limiter),
         }
@@ -69,6 +74,8 @@ impl Chain {
         self.compressor.update(&settings.compressor);
         self.width.set(settings.width);
         self.crossfeed.set(settings.crossfeed);
+        let (variant, amount) = settings.magic.heard();
+        self.magic.set(variant, amount);
         if let Some(up) = &mut self.upmix {
             up.update(&settings.upmix);
         }
@@ -78,6 +85,12 @@ impl Chain {
     /// Another crossfeed than the settings have, until the next `update`.
     pub fn cross(&mut self, crossfeed: settings::Crossfeed) {
         self.crossfeed.set(crossfeed);
+    }
+
+    /// Whether Klangzauber is heard: the music through it, or its tail, which sounds on
+    /// while silence goes in.
+    pub fn rings(&self) -> bool {
+        self.magic.rings()
     }
 
     pub fn layout(&self) -> Layout {
@@ -124,6 +137,7 @@ impl Chain {
             *sample += ear;
         }
         self.compressor.process(input);
+        self.magic.process(input);
         match &mut self.upmix {
             Some(up) => up.process(input, output),
             None => output.copy_from_slice(input),

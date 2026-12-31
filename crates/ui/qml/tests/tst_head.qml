@@ -22,7 +22,7 @@ Item {
         property Component maker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
 
         property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../PlayerPage.qml"))
-        readonly property var names: ["heart", "read", "booklet", "sleep", "tempo"]
+        readonly property var names: ["heart", "read", "booklet", "magic", "sleep", "tempo"]
 
         function playing(tempo) {
             var song = { id: "a", title: "A rather long title that wants all the room there is", artist: "Ada",
@@ -67,16 +67,23 @@ Item {
             return ys.length
         }
 
+        // A station that names no song has no heart.
         function test_three_buttons_stand_in_one_row() {
-            var found = places(open(null).page)
-            compare(Object.keys(found), ["heart", "read", "sleep"])
+            var t = open(null)
+            var onAir = { id: "r1", name: "Welle Eins", cover: null, homePage: null, state: "playing",
+                          title: "", song: null, why: "" }
+            t.app.status = JSON.stringify({ song: null, position: 65, length: null, paused: false, onAir: onAir })
+            waitForRendering(t.page)
+            var found = places(t.page)
+            compare(Object.keys(found), ["read", "magic", "sleep"])
             compare(rows(found), 1)
         }
 
         function test_more_stand_in_two_rows_data() {
-            return [{ tag: "with tempo", tempo: 100, wide: false, shown: 4 },
-                    { tag: "wide", tempo: null, wide: true, shown: 4 },
-                    { tag: "wide with tempo", tempo: 100, wide: true, shown: 5 }]
+            return [{ tag: "a song", tempo: null, wide: false, shown: 4 },
+                    { tag: "with tempo", tempo: 100, wide: false, shown: 5 },
+                    { tag: "wide", tempo: null, wide: true, shown: 5 },
+                    { tag: "wide with tempo", tempo: 100, wide: true, shown: 6 }]
         }
         function test_more_stand_in_two_rows(data) {
             var t = open(data.tempo, data.wide)

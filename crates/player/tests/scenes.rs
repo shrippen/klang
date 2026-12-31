@@ -695,3 +695,60 @@ fn a_new_output_plays_the_song_on() {
     let at = stage.player.status().position_s;
     assert!(at < before + 10.0, "it jumped from {before} to {at}");
 }
+
+/// The log says which songs a station chose: also the one cut off by other music, though the
+/// chooser is another by then.
+#[test]
+fn the_log_tells_a_stations_songs_apart() {
+    let mut stage = Stage::new();
+    let mut pool = stage.songs(41);
+    let own = pool.pop().unwrap();
+    pool.retain(|song| song.id != own.id);
+    let id = own.id.clone();
+    stage.player.tune(Station::Mixed, pool);
+    let moved = |status: &Status| status.song.is_some() && status.position_s > MOVED_S;
+    assert!(stage.until(moved), "the station never began");
+
+    stage
+        .player
+        .put_on(vec![own], 0, Box::new(Silence), Guests::Never);
+    let chosen = |status: &Status| {
+        status.song.as_ref().is_some_and(|song| song.id == id) && status.position_s > MOVED_S
+    };
+    assert!(stage.until(chosen), "the chosen song never began");
+    stage.reopen();
+
+    let log = std::fs::read_to_string(stage.dir.path().join("history.yaml")).unwrap();
+    assert_eq!(log.matches("- year:").count(), 2, "{log}");
+    assert_eq!(log.matches("radio: true").count(), 1, "{log}");
+    assert!(log.find("radio: true") < log.rfind("- year:"), "{log}");
+}
+
+/// A song the person lined up while a station plays is not the station's.
+#[test]
+fn a_song_added_by_hand_is_not_the_stations() {
+    let mut stage = Stage::new();
+    let mut pool = stage.songs(41);
+    let own = pool.pop().unwrap();
+    pool.retain(|song| song.id != own.id);
+    let id = own.id.clone();
+    stage.player.tune(Station::Mixed, pool);
+    let moved = |status: &Status| status.song.is_some() && status.position_s > MOVED_S;
+    assert!(stage.until(moved), "the station never began");
+
+    stage.player.edit(Edit::Add {
+        songs: vec![own],
+        spot: Spot::Next,
+    });
+    stage.player.skip();
+    let added = |status: &Status| {
+        status.song.as_ref().is_some_and(|song| song.id == id) && status.position_s > MOVED_S
+    };
+    assert!(stage.until(added), "the added song never began");
+    stage.reopen();
+
+    let log = std::fs::read_to_string(stage.dir.path().join("history.yaml")).unwrap();
+    assert_eq!(log.matches("- year:").count(), 2, "{log}");
+    assert_eq!(log.matches("radio: true").count(), 1, "{log}");
+    assert!(log.find("radio: true") < log.rfind("- year:"), "{log}");
+}

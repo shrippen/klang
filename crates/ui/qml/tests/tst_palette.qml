@@ -95,7 +95,7 @@ Item {
                 "Schlafzeit aus", "Schlafzeit: 15 Minuten", "Schlafzeit: 30 Minuten", "Schlafzeit: 45 Minuten",
                 "Schlafzeit: 60 Minuten", "Schlafzeit: 90 Minuten", "Schlafzeit: bis Songende",
                 "Gehe zu: Jetzt [Strg+1]", "Gehe zu: Suchen [Strg+2]", "Gehe zu: Alben [Strg+3]", "Gehe zu: Sender [Strg+4]", "Gehe zu: Modi [Strg+5]",
-                "Rückblick", "Einstellungen öffnen [Strg+,]", "Beenden [Strg+Q]"])
+                "Rückblick", "Klangzauber", "Einstellungen öffnen [Strg+,]", "Beenden [Strg+Q]"])
             compare(shown("en"), [
                 "Play / pause [Space]", "Next song [Ctrl+Right]", "Previous song [Ctrl+Left]",
                 "Louder [Ctrl+Up]", "Quieter [Ctrl+Down]", "Shuffle the queue",
@@ -106,7 +106,7 @@ Item {
                 "Sleep timer: 60 minutes", "Sleep timer: 90 minutes", "Sleep timer: until the song ends",
                 "Go to: Now playing [Ctrl+1]", "Go to: Search [Ctrl+2]", "Go to: Albums [Ctrl+3]", "Go to: Stations [Ctrl+4]",
                 "Go to: Modes [Ctrl+5]",
-                "Looking back", "Open settings [Ctrl+,]", "Quit [Ctrl+Q]"])
+                "Looking back", "Sound magic", "Open settings [Ctrl+,]", "Quit [Ctrl+Q]"])
         }
 
         function test_every_shortcut_shown_works() {

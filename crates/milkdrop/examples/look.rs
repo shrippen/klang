@@ -55,6 +55,7 @@ fn main() -> Result<(), String> {
             height: HEIGHT,
             textures: textures.to_vec(),
             seed: 1,
+            fps: 60,
         };
         let mut show = Show::new(&device, &queue, setup)?;
         show.load(preset);

@@ -5,7 +5,7 @@ use klang_dsp::{DspSettings, Head, Hearing};
 use super::*;
 use crate::testwav::music;
 
-fn on(hearing: Hearing) -> Engine {
+pub(super) fn on(hearing: Hearing) -> Engine {
     let config = Config {
         volume: 1.0,
         dsp: DspSettings {
@@ -17,7 +17,7 @@ fn on(hearing: Hearing) -> Engine {
     Engine::offline(config, RATE)
 }
 
-fn turned(degrees: f32) -> Option<Head> {
+pub(super) fn turned(degrees: f32) -> Option<Head> {
     Some(Head {
         yaw: degrees.to_radians(),
         ..Head::default()

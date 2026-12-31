@@ -344,6 +344,10 @@ pub enum Past {
         spans: Vec<(i64, i64)>,
         named: usize,
     },
+    /// The history day by day; `spans` are the days as `(from, to)`, newest first.
+    Diary {
+        spans: Vec<(i64, i64)>,
+    },
 }
 
 impl Past {
@@ -352,6 +356,7 @@ impl Past {
             Past::History => Kind::History,
             Past::Heard { .. } => Kind::Heard,
             Past::OnDay { .. } => Kind::OnDay,
+            Past::Diary { .. } => Kind::Diary,
         }
     }
 }
@@ -640,6 +645,7 @@ pub enum Page {
     Unheard,
     Heard,
     OnDay,
+    Diary,
     Lyrics,
     Wave,
     WaveFine,

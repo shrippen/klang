@@ -1,5 +1,6 @@
 .pragma library
 .import "lang.js" as Lang
+.import "magic.js" as Magic
 .import "soundpath.js" as Sound
 
 // The words of the sound path (status `path`): a verdict, and four stations, each with what
@@ -152,6 +153,7 @@ var WORDS = {
     room: function () { return Lang.t("Aus zwei Lautsprechern im Raum, gegen den Kopf gedreht",
                                       "From two speakers in the room, turned against the head") },
     compressor: function () { return Lang.t("Kompressor", "Compressor") },
+    magic: function (of) { return Magic.said(of.dsp) },
     upmix: function (of) { return "Upmix " + (LAYOUT_NAMES[of.status.layout] || "") },
     limiter: function () { return Lang.t("Der Limiter hat Spitzen begrenzt", "The limiter turned peaks down") },
     volume: function (of) { return Lang.t("Lautstärke ", "Volume ") + percent(of.path.volume) },

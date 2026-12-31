@@ -58,6 +58,8 @@ pub enum Change {
     /// Heard from two speakers that stand in the room while the head turns.
     Room,
     Compressor,
+    /// Klangzauber's sound over it.
+    Magic,
     Upmix,
     /// It turned peaks of this song down.
     Limiter,
@@ -176,6 +178,7 @@ fn chain(facts: &Facts, changes: &mut Vec<Change>) {
     add(changes, crossfed, Change::Crossfeed);
     add(changes, room, Change::Room);
     add(changes, dsp.compressor.enabled, Change::Compressor);
+    add(changes, dsp.magic.on(), Change::Magic);
     add(changes, facts.layout != Layout::Stereo, Change::Upmix);
 }
 

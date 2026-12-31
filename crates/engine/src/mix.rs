@@ -8,6 +8,8 @@
 //!        ─▶ Analyzer (levels) ─▶ Chain (between its halves: the room, for a head that is
 //!        followed) ─▶ volume, pause ramp ─▶ the block
 //! ```
+//! Where the chain rings (Klangzauber), a pause fades what goes into it instead, so the tail
+//! sounds on; meanwhile the stage stands. A card that waits to change its rate fades a tail out.
 //! A segment ends where something changes (a source begins, a track ends), so a mix
 //! starts on the exact frame its plan names.
 
@@ -29,6 +31,8 @@ const EVENTS: usize = 64;
 pub(crate) const BLOCK: usize = 512;
 /// Seconds a pause or resume fades.
 const PAUSE_FADE_S: f32 = 0.02;
+/// Seconds a tail fades when a card waits to change its rate: it must not hold up the next song.
+const TAIL_CUT_S: f32 = 0.3;
 /// Seconds filters begun anew sound wrong: they start from silence.
 const FILTERS_S: f32 = 0.02;
 /// Seconds a full-scale volume change takes: long enough that a jump (0.04 to 1.0 is
@@ -61,6 +65,10 @@ pub(crate) struct Mixer {
     /// Pause ramp: the gain now and where it heads.
     pause_gain: f32,
     pause_target: f32,
+    /// The pause ramp fades what goes into the chain, not what comes out: its tail rings.
+    rings_out: bool,
+    /// Gain over a tail that stands in a card's way: down to 0 before the card changes.
+    tail_gain: f32,
     /// Frames still kept silent while the filters find in.
     muted: usize,
     /// Frames of silence rendered since the stage wished for another rate.
@@ -102,6 +110,8 @@ impl Mixer {
             volume_target: config.volume,
             pause_gain: 1.0,
             pause_target: 1.0,
+            rings_out: false,
+            tail_gain: 1.0,
             muted: 0,
             quiet: 0,
             mix: vec![0.0; BLOCK * 2],
@@ -128,7 +138,8 @@ impl Mixer {
 
     /// Paused down to silence: there is nothing to render.
     pub(crate) fn silent(&self) -> bool {
-        self.pause_target == 0.0 && self.pause_gain == 0.0
+        let faded = self.pause_target == 0.0 && self.pause_gain == 0.0;
+        faded && !(self.rings_out && self.chain.rings())
     }
 
     pub(crate) fn handle(&mut self, command: Command) -> Flow {
@@ -142,7 +153,7 @@ impl Mixer {
         match command {
             Command::Set(scene) => self.set(scene),
             Command::Tempo(tempo) => self.tempo.set(tempo),
-            Command::Pause => self.pause_target = 0.0,
+            Command::Pause => self.pause(),
             Command::Resume => self.pause_target = 1.0,
             Command::Seek(seconds) => {
                 self.analyzer.reset();
@@ -195,6 +206,14 @@ impl Mixer {
         self.stage.head().is_some()
     }
 
+    fn pause(&mut self) {
+        // Asked again, the ramp stays where it was chosen: a jump of it would click.
+        if self.pause_target > 0.0 {
+            self.rings_out = self.chain.rings();
+        }
+        self.pause_target = 0.0;
+    }
+
     /// A source whose end is still to be heard has left the stage: a caller that does not
     /// know yet names it again, and it must not begin anew.
     fn set(&mut self, mut scene: Scene) {
@@ -222,6 +241,8 @@ impl Mixer {
     /// comes in over the pause fade.
     pub(crate) fn move_to(&mut self, rate: u32, layout: Layout) {
         self.pause_gain = 0.0;
+        // What rang is lost with what the old output had not played.
+        self.rings_out = false;
         if rate == self.opener.rate && layout == self.layout {
             return;
         }
@@ -236,6 +257,8 @@ impl Mixer {
         self.layout = layout;
         self.chain = Chain::new(rate, layout, &self.dsp);
         self.set_chain();
+        // The new chain has no tail.
+        self.tail_gain = 1.0;
         self.muted = self.chain.latency() + (FILTERS_S * rate as f32) as usize;
         self.rendered = vec![0.0; BLOCK * layout.channels()];
     }
@@ -253,14 +276,24 @@ impl Mixer {
     }
 
     /// The rate the card should change to now: nothing sounds, what the chain held back
-    /// is rendered. None while paused.
+    /// is rendered, a tail is faded out. None while paused.
     pub(crate) fn wish(&self) -> Option<u32> {
+        let tail_heard = self.chain.rings() && self.tail_gain > 0.0;
+        let ready = self.flushed() && !tail_heard && self.pause_target > 0.0;
+        self.stage.wish().filter(|_| ready)
+    }
+
+    /// Whether the song's last frames are out of the chain since the stage wished.
+    fn flushed(&self) -> bool {
         // The block the wish came in may still hold the last frames.
         let held = self.tempo.output_frames(self.tempo.held());
-        let flushed = self.quiet >= self.chain.latency() + held + BLOCK;
-        self.stage
-            .wish()
-            .filter(|_| flushed && self.pause_target > 0.0)
+        self.quiet >= self.chain.latency() + held + BLOCK
+    }
+
+    /// Whether only a tail stands between the stage and the rate it wishes for.
+    fn tail_in_the_way(&self) -> bool {
+        let playing = self.pause_target > 0.0;
+        playing && self.chain.rings() && self.flushed() && self.stage.wish().is_some()
     }
 
     /// The card changed its rate from silence: no fade, the next song's first frame is
@@ -285,9 +318,18 @@ impl Mixer {
     /// Renders one block of `BLOCK` frames in the output layout. `levels` gets what the
     /// analyzer measured, in order.
     pub(crate) fn render(&mut self, levels: impl FnMut(Levels)) -> &[f32] {
-        match self.tempo.idle() {
-            true => self.mix_song(0),
-            false => self.mix_stretched(),
+        // Faded out and ringing: the stage stands, silence goes into the chain.
+        let held = self.rings_out && self.pause_target == 0.0 && self.pause_gain == 0.0;
+        match (held, self.tempo.idle()) {
+            (true, _) => {
+                self.mix.fill(0.0);
+                self.ears.fill(0.0);
+            }
+            (false, true) => self.mix_song(0),
+            (false, false) => self.mix_stretched(),
+        }
+        if self.rings_out {
+            self.fade_in_front();
         }
         self.queue_events();
         self.tell();
@@ -368,27 +410,51 @@ impl Mixer {
         latency + self.stage.onset(BLOCK).unwrap_or(BLOCK)
     }
 
+    /// The pause ramp on what goes into the chain.
+    fn fade_in_front(&mut self) {
+        let step = 1.0 / (PAUSE_FADE_S * self.opener.rate as f32);
+        for i in 0..BLOCK {
+            self.pause_gain = toward(self.pause_gain, self.pause_target, step);
+            let gain = self.pause_gain;
+            for sample in &mut self.mix[i * 2..i * 2 + 2] {
+                *sample *= gain;
+            }
+            for sample in &mut self.ears[i * 2..i * 2 + 2] {
+                *sample *= gain;
+            }
+        }
+    }
+
     /// Volume and the pause ramp, per frame so neither clicks.
     fn apply_gain(&mut self) {
         let channels = self.layout.channels();
         let rate = self.opener.rate as f32;
         let step = 1.0 / (PAUSE_FADE_S * rate);
         let volume_step = 1.0 / (VOLUME_GLIDE_S * rate);
+        let (tail_target, tail_step) = match self.tail_in_the_way() {
+            true => (0.0, 1.0 / (TAIL_CUT_S * rate)),
+            false => (1.0, step),
+        };
 
         let muted = self.muted.min(BLOCK);
         self.muted -= muted;
         let (silent, heard) = self.rendered.split_at_mut(muted * channels);
         silent.fill(0.0);
         for frame in heard.chunks_exact_mut(channels) {
-            self.pause_gain = match self.pause_gain < self.pause_target {
-                true => (self.pause_gain + step).min(self.pause_target),
-                false => (self.pause_gain - step).max(self.pause_target),
+            // In front of a ringing chain the ramp is done already.
+            let pause = match self.rings_out {
+                true => 1.0,
+                false => {
+                    self.pause_gain = toward(self.pause_gain, self.pause_target, step);
+                    self.pause_gain
+                }
             };
             self.volume = match self.volume < self.volume_target {
                 true => (self.volume + volume_step).min(self.volume_target),
                 false => (self.volume - volume_step).max(self.volume_target),
             };
-            let gain = self.volume * self.pause_gain;
+            self.tail_gain = toward(self.tail_gain, tail_target, tail_step);
+            let gain = self.volume * pause * self.tail_gain;
             frame.iter_mut().for_each(|sample| *sample *= gain);
         }
     }
@@ -470,6 +536,14 @@ impl Mixer {
             *level = now;
             *heard = loud;
         }
+    }
+}
+
+/// `now`, one `step` nearer to `target`.
+fn toward(now: f32, target: f32, step: f32) -> f32 {
+    match now < target {
+        true => (now + step).min(target),
+        false => (now - step).max(target),
     }
 }
 

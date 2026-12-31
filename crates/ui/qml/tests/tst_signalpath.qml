@@ -83,7 +83,7 @@ Item {
         function test_every_change_has_words() {
             var names = ["transcoded", "unknown", "mode", "channels", "precision", "resampled", "interpolated",
                          "tempo", "mixing", "replaygain", "fading", "preamp", "equalizer", "width", "crossfeed", "room",
-                         "compressor", "upmix", "limiter", "volume", "sleep", "shared", "dither", "rounded"]
+                         "compressor", "magic", "upmix", "limiter", "volume", "sleep", "shared", "dither", "rounded"]
             var said = []
             Path.stations(way(names), song, {}, status(null)).forEach(function (station) {
                 said = said.concat(station.changes)

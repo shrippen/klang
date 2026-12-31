@@ -5,7 +5,6 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "eq.js" as Eq
-import "theme.js" as Theme
 import "connection.js" as Connection
 import "volume.js" as Volume
 
@@ -42,6 +41,14 @@ Kirigami.ScrollablePage {
         }
     }
     function setSound(device, changes) { app.setSound(device, JSON.stringify(changes)) }
+
+    // Scrolls to the card `name`, once the page is in and laid out.
+    function show(name) {
+        if (name === "equalizer") {
+            toEqualizer.restart()
+        }
+    }
+    property ScrollLater toEqualizer: ScrollLater { view: page.flickable; item: equalizer }
     function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
     function get(path, fallback) {
         var node = settings
@@ -63,24 +70,6 @@ Kirigami.ScrollablePage {
     readonly property bool binauralMissing: app ? JSON.parse(app.status).binaural === false : false
 
     function withState(hint, state) { return state === "" ? hint : hint + "\n" + state }
-
-    /** Fills the fields of "own" from a ready scheme; null: back to Kante's grounds. */
-    function dress(scheme) {
-        if (!scheme) {
-            set("theme.scheme", "")
-            return
-        }
-        set("theme", Object.assign({}, settings.theme, {
-            scheme: scheme.id, brightness: scheme.light ? "light" : "dark", accent: scheme.accent
-        }))
-    }
-    // Another brightness or tone: the scheme's grounds give way.
-    function retint(key, value) {
-        if (get("theme.scheme", "") !== "") {
-            set("theme.scheme", "")
-        }
-        set("theme." + key, value)
-    }
 
     /** Intiface's state, live from the haptics, or the problem of the last connect. */
     function haptikSaid() {
@@ -201,7 +190,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 visible: page.get("navidrome.plain-login", "") !== ""
                 title: page.t("Anmeldung über http", "Sign-in over http")
-                hint: page.t("Für Playlists nach Regeln erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules at %1. The password can be read in the network.").arg(page.get("navidrome.plain-login", ""))
+                hint: page.t("Für Playlists nach Regeln und den Hörverlauf erlaubt bei %1. Das Passwort ist dabei im Netz lesbar.", "Allowed for playlists by rules and the listening history at %1. The password can be read in the network.").arg(page.get("navidrome.plain-login", ""))
                 KanteButton {
                     objectName: "plainLoginOff"
                     text: page.t("Zurücknehmen", "Take back")
@@ -504,6 +493,9 @@ Kirigami.ScrollablePage {
                     onToggled: page.setSound(page.soundDevice, { "dsp.eq.enabled": checked })
                 }
             }
+            MagicRow {
+                onWanted: page.window.openMagic()
+            }
             EqDeviceRow {
                 Layout.fillWidth: true
                 app: page.app
@@ -640,106 +632,13 @@ Kirigami.ScrollablePage {
             }
         }
 
-        Card {
+        LookSettings {
             id: look
             objectName: "lookCard"
+            page: page
             width: cards.column
             x: cards.second
             y: cards.under(cards.two ? notices : milkdrop)
-            title: page.t("Darstellung", "Look")
-            // The rows below belong to the style "own" (`theme` in the settings file).
-            readonly property int style: Theme.look(page.get("theme.style", "kante"))
-            readonly property bool own: style === Theme.OWN
-            readonly property bool light: page.get("theme.brightness", "dark") === "light"
-            // Four choices beside a title do not fit a narrower card: the control goes below.
-            readonly property bool stacked: width < KanteStyle.unit(480)
-            LastRow {
-                last: !look.own
-                KanteSettingRow {
-                    narrow: look.stacked
-                    width: parent.width
-                    title: page.t("Stil", "Style")
-                    KanteSegmented {
-                        objectName: "styleChoice"
-                        model: ["System", "Kante", page.t("Kante Hell", "Kante Light"), page.t("Eigenes", "Own")]
-                        currentIndex: look.style
-                        onActivated: function (index) { page.set("theme.style", Theme.STYLES[index]) }
-                    }
-                }
-            }
-            // A ready scheme fills brightness and accent and brings its own grounds.
-            KanteSettingRow {
-                id: schemeRow
-                Layout.fillWidth: true
-                narrow: look.stacked
-                visible: look.own
-                title: page.t("Farbschema", "Colour scheme")
-                KanteComboBox {
-                    objectName: "themeScheme"
-                    Accessible.name: schemeRow.title
-                    model: [page.t("Keines", "None")].concat(Theme.SCHEMES.map(function (s) { return s.name }))
-                    currentIndex: 1 + Theme.SCHEMES.indexOf(Theme.scheme(page.get("theme.scheme", "")))
-                    onActivated: function (index) { page.dress(index > 0 ? Theme.SCHEMES[index - 1] : null) }
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                narrow: look.stacked
-                visible: look.own
-                title: page.t("Helligkeit", "Brightness")
-                KanteSegmented {
-                    objectName: "themeBrightness"
-                    model: [page.t("Dunkel", "Dark"), page.t("Hell", "Light")]
-                    currentIndex: look.light ? 1 : 0
-                    onActivated: function (index) { page.retint("brightness", index === 1 ? "light" : "dark") }
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                narrow: look.stacked
-                visible: look.own
-                title: page.t("Akzent", "Accent")
-                KanteSwatchPicker {
-                    objectName: "themeAccent"
-                    // Each as it would be worn.
-                    colors: KanteStyle.accentNames.map(function (name) {
-                        return KanteStyle.makePalette(look.light ? KanteStyle.Brightness.Light : KanteStyle.Brightness.Dark,
-                                                      name, "").accent
-                    })
-                    names: KanteStyle.accentNames.map(function (name) { return Theme.colourName(name, page.t) })
-                    currentIndex: KanteStyle.accentNames.indexOf(page.get("theme.accent", "yellow"))
-                    onPicked: function (index) { page.set("theme.accent", KanteStyle.accentNames[index]) }
-                }
-            }
-            KanteSettingRow {
-                Layout.fillWidth: true
-                narrow: look.stacked
-                visible: look.own
-                title: page.t("Grundton", "Tone")
-                KanteSegmented {
-                    objectName: "themeTone"
-                    model: KanteStyle.toneNames.map(function (name) { return Theme.toneName(name, page.t) })
-                    // A scheme has its own grounds: none is chosen then.
-                    currentIndex: page.get("theme.scheme", "") === ""
-                        ? KanteStyle.toneNames.indexOf(page.get("theme.tone", "warm")) : -1
-                    onActivated: function (index) { page.retint("tone", KanteStyle.toneNames[index]) }
-                }
-            }
-            LastRow {
-                visible: look.own
-                KanteSettingRow {
-                    narrow: look.stacked
-                    width: parent.width
-                    title: page.t("Akzent aus dem Cover", "Accent from the cover")
-                    hint: page.t("Wechselt mit dem Lied. Ohne Farbe im Cover gilt der Akzent oben.",
-                                 "Changes with the song. A cover without colour leaves the accent above.")
-                    KanteSwitch {
-                        objectName: "themeCover"
-                        checked: page.get("theme.from", "chosen") === "cover"
-                        onToggled: page.set("theme.from", checked ? "cover" : "chosen")
-                    }
-                }
-            }
         }
 
         MilkdropSettings {
@@ -775,17 +674,4 @@ Kirigami.ScrollablePage {
     }
 
     component Card: KanteSettingGroup {}
-
-    // A card's last row: without the line under it, while nothing follows (`last`).
-    component LastRow: Item {
-        default property alias row: holder.data
-        property bool last: true
-        Layout.fillWidth: true
-        implicitHeight: holder.childrenRect.height - (last ? KanteStyle.borderWidth : 0)
-        clip: true
-        Item {
-            id: holder
-            width: parent.width
-        }
-    }
 }

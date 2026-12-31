@@ -5,7 +5,7 @@ use std::path::Path;
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
+    Markable, PlayQueue, Playlist, Rules, Scrobble, Scrobbled, SmartList, Song,
 };
 
 use super::Demo;
@@ -202,6 +202,23 @@ impl Source for Demo {
     /// asks for spans by the clock.
     fn made_past(&self) -> Option<Vec<Listen>> {
         Some(Demo::listens(self, crate::date::clock_today()))
+    }
+
+    /// The made-up diary as a server would count it: each play as it ended.
+    fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
+        let log = Demo::diary(self, crate::date::clock_now());
+        let counted = log.into_iter().filter_map(|listen| {
+            let at = listen.at? + listen.seconds.round() as i64;
+            let song_id = listen.song_id?;
+            (from..to)
+                .contains(&at)
+                .then_some(Scrobbled { song_id, at })
+        });
+        Ok(counted.collect())
+    }
+
+    fn made_diary(&self) -> Option<Vec<Listen>> {
+        Some(Demo::diary(self, crate::date::clock_now()))
     }
 
     /// The demo's files are local: `_delivery` is ignored.
