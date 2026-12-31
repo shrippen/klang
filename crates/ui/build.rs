@@ -380,10 +380,10 @@ fn age_note(before: Option<SystemTime>) {
         .unwrap()
         .modified()
         .unwrap();
-    let note = File::options().append(true).open(QMLLS).unwrap();
-    note.set_modified(time).unwrap();
+    // Fails where the file is another user's: that costs a second build, not this one.
+    let _ = File::open(QMLLS).and_then(|note| note.set_modified(time));
     if let Some(before) = before {
-        File::open(".").unwrap().set_modified(before).unwrap();
+        let _ = File::open(".").and_then(|folder| folder.set_modified(before));
     }
 }
 

@@ -50,7 +50,9 @@ fn unknown(log: &str) -> Vec<&str> {
             .iter()
             .any(|parts| parts.iter().all(|part| message.contains(part)))
     };
-    let known = |message: &&str| message.contains(RULE) && form(message);
+    // Another rule in the same piece: a message that started without `vkDebug:`.
+    let ruled = |message: &str| message.matches("VUID-").count() == message.matches(RULE).count();
+    let known = |message: &&str| message.contains(RULE) && ruled(message) && form(message);
     before
         .into_iter()
         .chain(parts.filter(|message| !known(message)))
@@ -266,5 +268,7 @@ fn only_known_messages_of_the_layer_pass() {
     let ruled = says(KNOWN[1]).replace(RULE, "VUID-StandaloneSpirv-None-04633");
     let other = "vkDebug: VUID-VkSamplerCreateInfo-anisotropyEnable-01070\n";
     assert_eq!(unknown(&format!("{mixed}{known}{ruled}{other}")).len(), 3);
-    assert_eq!(unknown("Validation Error: [ VUID-x ]").len(), 1);
+    let bare = "Validation Error: [ VUID-x ]";
+    assert_eq!(unknown(bare).len(), 1);
+    assert_eq!(unknown(&format!("{known}{bare}")).len(), 1);
 }
