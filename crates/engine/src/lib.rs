@@ -5,7 +5,7 @@
 //! ```text
 //!   Engine (handle) ──set(scene), commands──▶ render thread ──▶ output ring ──▶ cpal callback
 //!                                   │  Stage: sources ◀─ decoders (file → stereo @ device rate)
-//!                                   │    levels gliding, plan curves, varispeed, deck EQ
+//!                                   │    levels gliding, plan curves, tempo, deck EQ
 //!                                   │  Analyzer ─▶ levels, released when they are heard
 //!                                   └  Chain (EQ, upmix, limiter, …)
 //!   Engine ◀──events, levels, status──┘
@@ -16,6 +16,8 @@
 
 #[cfg(test)]
 mod behaviour;
+#[cfg(test)]
+mod counting;
 mod deck;
 mod decode;
 mod decoders;
