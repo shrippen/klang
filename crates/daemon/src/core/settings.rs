@@ -464,6 +464,7 @@ mod tests {
             ("mix.style.bars", r#"{"fixed":8}"#),
             ("haptics.prefs.follow", r#""band""#),
             ("dsp.eq.bands", band),
+            ("dsp.magic.variant", r#""cathedral""#),
         ];
         let taken: Vec<_> = cases
             .iter()
@@ -475,6 +476,9 @@ mod tests {
             ("mix.style.bars", "8"),
             ("dsp.eq.bands", &band.replace("comb", "notch")),
             ("output.volume", "1"),
+            ("dsp.magic.variant", r#""old-record""#),
+            ("dsp.magic.variant", "null"),
+            ("dsp.magic.old-record", "0.3"),
         ] {
             apply(&Settings::default(), key, value).unwrap();
         }

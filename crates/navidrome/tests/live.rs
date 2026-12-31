@@ -3,26 +3,42 @@
 //! counts, and no two tests change the same thing: hearts, stars and plays each have an
 //! album of their own, playlists a name of their own.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::ops::Range;
+use std::path::PathBuf;
+use std::thread::sleep;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use klang_navidrome::{
     Album, AlbumOrder, Client, Codec, Condition, Config, Delivery, Error, Field, Mark, Markable,
-    Op, PlayState, Playback, Rules, Scrobble, Song, Sort, Value,
+    Op, PlayState, Playback, Rules, Scrobble, Scrobbled, Song, Sort, Value,
 };
 
 const URL_VAR: &str = "KLANG_TEST_NAVIDROME_URL";
 const USER_VAR: &str = "KLANG_TEST_NAVIDROME_USER";
 const PASSWORD_VAR: &str = "KLANG_TEST_NAVIDROME_PASSWORD";
+const MUSIC_VAR: &str = "KLANG_TEST_NAVIDROME_MUSIC";
 
 /// The made-up library of the script.
-const ALBUMS: usize = 5;
+const ALBUMS: usize = 6;
 const LONG_ALBUM: &str = "Many Small Things";
 const LONG_SONGS: usize = 400;
 /// The album only the marking test changes.
 const MARKED_ALBUM: &str = "Paper Moons";
 /// The album only the scrobble test plays.
 const PLAYED_ALBUM: &str = "Glass Rooms";
+/// Its songs carry what the two APIs might tell differently; one is taken away for a while.
+const ODD_ALBUM: &str = "Odd Ends (Deluxe)";
+const TAGGED: &str = "Many Tags (Live)";
+const GONE: &str = "Soon Gone";
+const GONE_FILE: &str = "Nils Ember/Odd Ends/2.flac";
+/// The songs of the long album whose plays two tests count.
+const COUNTED: Range<usize> = 10..14;
+/// Ids in one ask, as `Library::diary` bundles them.
+const BUNDLE: usize = 100;
+/// For the server's scanner to see a file come or go.
+const SCAN_WAIT: Duration = Duration::from_secs(60);
 
 fn config() -> Config {
     let var = |name: &str| {
@@ -450,4 +466,273 @@ fn playback_reports_are_taken_and_count_nothing() {
     }
 
     assert_eq!(client.song(&song.id).unwrap().play_count, before);
+}
+
+fn now_s() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    since.as_secs() as i64
+}
+
+/// The counted plays of `songs` between `from` and `to`, oldest first. Other tests play
+/// other songs at the same time.
+fn plays_of(client: &Client, songs: &[&str], from: i64, to: i64) -> Vec<Scrobbled> {
+    let mut plays = client.scrobbled(from, to).unwrap();
+    plays.retain(|play| songs.contains(&play.song_id.as_str()));
+    plays.sort_by_key(|play| play.at);
+    plays
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn each_play_is_counted_on_its_own_with_its_time() {
+    let client = client();
+    let songs = ids(&album(&client, LONG_ALBUM).1);
+    let mine = [&songs[COUNTED][0], &songs[COUNTED][1]].map(String::as_str);
+    let from = now_s();
+
+    // The same song twice at once, then another.
+    for id in [mine[0], mine[0], mine[1]] {
+        client.scrobble(id, Scrobble::Played).unwrap();
+    }
+    client.scrobble(mine[1], Scrobble::NowPlaying).unwrap();
+    let to = now_s();
+
+    let plays = plays_of(&client, &mine, from, to);
+    let of = |id: &str| plays.iter().filter(|play| play.song_id == id).count();
+    assert_eq!((of(mine[0]), of(mine[1])), (2, 1), "{plays:?}");
+    assert!(
+        plays.iter().all(|play| (from..=to).contains(&play.at)),
+        "{plays:?} not in {from}..={to}"
+    );
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn from_and_to_cut_the_plays_and_count_themselves() {
+    let client = client();
+    let songs = ids(&album(&client, LONG_ALBUM).1);
+    let mine = [&songs[COUNTED][2], &songs[COUNTED][3]].map(String::as_str);
+    let from = now_s();
+    client.scrobble(mine[0], Scrobble::Played).unwrap();
+    sleep(Duration::from_millis(2100));
+    client.scrobble(mine[1], Scrobble::Played).unwrap();
+
+    let all = plays_of(&client, &mine, from, now_s());
+    assert_eq!(all.len(), 2, "{all:?}");
+    let (first, second) = (all[0].at, all[1].at);
+    assert!(second > first, "{all:?}");
+    assert_eq!(plays_of(&client, &mine, first, first), all[..1]);
+    assert_eq!(plays_of(&client, &mine, second, second), all[1..]);
+    assert_eq!(plays_of(&client, &mine, first + 1, second - 1), []);
+}
+
+/// The fields in which two songs differ.
+fn differences(subsonic: &Song, native: &Song) -> Vec<String> {
+    macro_rules! differing {
+        ($($field:ident)*) => {{
+            // Fails to build when `Song` gets a field this does not compare.
+            let Song { $($field: _),* } = subsonic;
+            let mut all = Vec::new();
+            $(
+                if subsonic.$field != native.$field {
+                    all.push(format!(
+                        "{}: subsonic {:?}, native {:?}",
+                        stringify!($field),
+                        subsonic.$field,
+                        native.$field
+                    ));
+                }
+            )*
+            all
+        }};
+    }
+    differing!(
+        id title artist album album_id duration_s suffix bit_rate sampling_rate bit_depth
+        channels track disc year genre genres artists album_artists contributors works
+        movements bpm play_count played starred rating gain cover
+    )
+}
+
+/// The fields in which the two APIs differ on `wanted`, each with how often and the first
+/// song that shows it.
+fn compare(client: &Client, wanted: &[&str]) -> BTreeMap<String, (usize, String)> {
+    let mut native = HashMap::new();
+    for bundle in wanted.chunks(BUNDLE) {
+        for song in client.songs_by_id(bundle).unwrap() {
+            native.insert(song.id.clone(), song);
+        }
+    }
+    assert_eq!(native.len(), wanted.len());
+
+    // The server tells contributors in no fixed order.
+    let sorted = |mut song: Song| {
+        song.contributors
+            .sort_by(|a, b| (&a.role, &a.person.id).cmp(&(&b.role, &b.person.id)));
+        song
+    };
+    let mut differing: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    for id in wanted {
+        // Read now: marks and plays may have moved since the list.
+        let subsonic = sorted(client.song(id).unwrap());
+        for line in differences(&subsonic, &sorted(native[*id].clone())) {
+            let field = line.split(':').next().unwrap_or_default().to_string();
+            let example = format!("{}: {line}", subsonic.title);
+            differing.entry(field).or_insert((0, example)).0 += 1;
+        }
+    }
+
+    differing
+}
+
+/// Every song of the library, from both APIs: they must tell the same.
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn many_songs_at_once_are_told_as_one_by_one() {
+    let client = client();
+    let counted = ids(&album(&client, LONG_ALBUM).1)[COUNTED].to_vec();
+    let all: Vec<Song> = albums(&client)
+        .iter()
+        // Changed by other tests while this one reads.
+        .filter(|one| one.name != MARKED_ALBUM && one.name != PLAYED_ALBUM)
+        .flat_map(|one| client.album(&one.id).unwrap().1)
+        // Other tests count these, or take one away, meanwhile.
+        .filter(|song| song.title != GONE && !counted.contains(&song.id))
+        .collect();
+    let tagged = all.iter().find(|song| song.title == TAGGED).expect(TAGGED);
+    client
+        .mark(Markable::Song, &tagged.id, Mark::Starred)
+        .unwrap();
+    client
+        .mark(Markable::Song, &tagged.id, Mark::Rated(3))
+        .unwrap();
+    client.scrobble(&tagged.id, Scrobble::Played).unwrap();
+
+    // What the made music is there for.
+    let subsonic = client.song(&tagged.id).unwrap();
+    assert_eq!(subsonic.artists.len(), 2, "{subsonic:?}");
+    assert_eq!(subsonic.bit_depth, Some(24), "{subsonic:?}");
+    assert!(subsonic.gain.is_some(), "{subsonic:?}");
+    assert!(!subsonic.contributors.is_empty(), "{subsonic:?}");
+    assert!(!subsonic.movements.is_empty(), "{subsonic:?}");
+
+    let wanted = ids(&all);
+    let wanted: Vec<&str> = wanted.iter().map(String::as_str).collect();
+    // The server hashes pictures for some seconds after a scan: until then a cover's name
+    // changes between the two reads.
+    let end = Instant::now() + SCAN_WAIT;
+    let differing = loop {
+        let differing = compare(&client, &wanted);
+        if !differing.contains_key("cover") || Instant::now() > end {
+            break differing;
+        }
+        sleep(Duration::from_secs(1));
+    };
+    client
+        .mark(Markable::Song, &tagged.id, Mark::Unstarred)
+        .unwrap();
+    client
+        .mark(Markable::Song, &tagged.id, Mark::Rated(0))
+        .unwrap();
+
+    assert!(differing.is_empty(), "of {}: {differing:#?}", wanted.len());
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn all_of_a_long_album_comes_in_one_ask_too() {
+    let client = client();
+    let songs = ids(&album(&client, LONG_ALBUM).1);
+    let asked: Vec<&str> = songs.iter().map(String::as_str).collect();
+
+    let came = client.songs_by_id(&asked).unwrap();
+
+    assert_eq!(came.len(), LONG_SONGS);
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn the_cover_of_a_song_from_the_native_api_is_a_picture() {
+    let client = client();
+    let dir = tempfile::tempdir().unwrap();
+    // One with a picture of its own, one with the album's.
+    for (name, title) in [(ODD_ALBUM, TAGGED), ("Neon Harbour", "Night Drive")] {
+        let songs = album(&client, name).1;
+        let song = songs.iter().find(|song| song.title == title).expect(title);
+        // The server hashes an album's picture some seconds after a scan; a song's own
+        // picture is named without one.
+        let end = Instant::now() + SCAN_WAIT;
+        let subsonic = loop {
+            let cover = client.song(&song.id).unwrap().cover.expect("a cover");
+            if title == TAGGED || cover.contains('_') {
+                break cover;
+            }
+            assert!(Instant::now() < end, "{title}: {cover} never got a hash");
+            sleep(Duration::from_secs(1));
+        };
+        let native = client.songs_by_id(&[&song.id]).unwrap().remove(0);
+        let cover = native.cover.expect("a cover");
+        assert_eq!(cover, subsonic, "{title}");
+
+        let file = dir.path().join(title);
+        client.cover(&cover, 100, &file).unwrap();
+
+        let picture = fs::read(&file).unwrap();
+        let magics: [&[u8]; 3] = [b"\xff\xd8\xff", b"\x89PNG", b"RIFF"];
+        assert!(
+            magics.iter().any(|magic| picture.starts_with(magic)),
+            "{cover}: no picture"
+        );
+    }
+}
+
+/// Puts the file back however the test ends.
+struct Away {
+    file: PathBuf,
+    aside: PathBuf,
+}
+
+impl Drop for Away {
+    fn drop(&mut self) {
+        let _ = fs::rename(&self.aside, &self.file);
+    }
+}
+
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_song_that_is_gone_or_never_was() {
+    let client = client();
+    let found = albums(&client)
+        .into_iter()
+        .find(|album| album.name == ODD_ALBUM)
+        .expect(ODD_ALBUM);
+    let songs = client.album(&found.id).unwrap().1;
+    let gone = songs.iter().find(|song| song.title == GONE).expect(GONE);
+    let kept = songs
+        .iter()
+        .find(|song| song.title == TAGGED)
+        .expect(TAGGED);
+
+    let never = client.songs_by_id(&["no-such-song", &kept.id]).unwrap();
+    assert_eq!(ids(&never), std::slice::from_ref(&kept.id));
+    assert_eq!(client.songs_by_id(&["no-such-song"]).unwrap(), []);
+
+    client.scrobble(&gone.id, Scrobble::Played).unwrap();
+    let music = std::env::var(MUSIC_VAR).expect(MUSIC_VAR);
+    let file = PathBuf::from(&music).join(GONE_FILE);
+    let aside = PathBuf::from(&music).join("../gone.flac");
+    fs::rename(&file, &aside).unwrap();
+    let away = Away { file, aside };
+
+    let end = Instant::now() + SCAN_WAIT;
+    while client.album(&found.id).unwrap().1.len() == songs.len() {
+        assert!(Instant::now() < end, "the server never saw the file go");
+        sleep(Duration::from_millis(500));
+    }
+    let one = client.song(&gone.id).map(|song| song.title);
+    let many = client.songs_by_id(&[&gone.id]).unwrap();
+    let played = plays_of(&client, &[&gone.id], 0, now_s()).len();
+    drop(away);
+
+    // Both ways must say the same of it; up to 0.66 both still tell the song.
+    assert_eq!(one.is_ok(), many.len() == 1, "{one:?}, {played} plays");
 }

@@ -8,7 +8,8 @@ than 3 s from what the server works out (a seek, a stall). No heartbeat. A threa
 sends; only the latest goes. A failure (also of the question for the extension) is one line
 in the log; the report goes again every 30 s, the place worked out anew, 5 times at most. Always `ignoreScrobble`: plays
 are counted by klang's scrobble alone. The "now playing" scrobble is then left out. Other
-servers get that scrobble as before. Code: `player/src/runner/report.rs`.
+servers get that scrobble as before. Code: `player/src/runner/report.rs`. A play
+whose scrobble fails because the server is away is not sent later (#365).
 
 ## Know what plays
 

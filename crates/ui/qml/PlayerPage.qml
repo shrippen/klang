@@ -431,6 +431,7 @@ Kirigami.Page {
         coverColor: page.coloured ? colors.average : "transparent"
         onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
         onBookletWanted: function (song) { page.openBooklet(song) }
+        onMagicWanted: page.window.openMagic()
     }
 
     // Everything but "Jetzt": in its place, or beside it.

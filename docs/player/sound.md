@@ -11,6 +11,21 @@
 | `loadOutputs()` | `outputs`: this computer's sound cards, `[{id, name, isDefault, channels, exclusive}]` as the engine lists them (ids as `output.device` takes them; `exclusive`: the id names a card whose `front:` device is listed too, so it can be had alone — nothing is opened or reserved to tell); kind `outputs`, only the last one asked fills it. It needs no server and no player, so it also works when the chosen device does not open. Listing probes every card and can be slow; a card another program holds alone may be missing. |
 | `eqCurve(eqJson, hzJson)` | Answers at once, in the window: the gain in dB of the EQ `eqJson` (as the setting `dsp.eq`) at each frequency of `hzJson`, from the filters' own coefficients at 48 kHz; `"[]"` if either is not that. |
 
+**Klangzauber** (`klang_dsp::magic`, in the chain after the compressor, before upmix and
+limiter): four fixed sounds over all klang plays. Settings `dsp.magic.variant` (`"room"`,
+`"hall"`, `"old-record"`, `"dream"`, or null: off) and one amount 0 to 1 per variant
+(`dsp.magic.room`, `.hall`, `.old-record`, `.dream`; default 0.5), whatever the output
+device. Off or at 0 no bit changes. The loudness stays about the same (a follower, settling
+within seconds; it holds in silence, follows much quieter music after 3 s and another
+variant at once), no latency. Pause, stop and a song's end: the tail rings out (below -80 dB
+the engine rests again); a seek or another song only cuts what goes in; a card following
+rates fades a tail out in 0.3 s and changes, so no song waits longer for it. A change of the
+output's rate or layout cuts it. The page
+`MagicPage.qml` (words in `magic.js`): a card per variant, "Off", one slider; reached by the
+button beside the song (`HeadKeys.qml`, marked while on), the equalizer card of the settings
+and the palette. Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs`,
+`tst_magic.qml`.
+
 **Equalizer per output device** (setting `eq-per-device`, default true; `core/device.rs`):
 `dsp.eq` and `dsp.preamp-db` are what is heard, `eq-device` says which device that belongs to,
 `device-eqs` keeps them for each device: `{<key>: {preamp-db, eq}}`, never removed. Another
@@ -70,5 +85,5 @@ its value until the setting changes, also when an undo or a queue taken up again
 with it while it still sounds. A mode's parts get the track's, but the queue's own song. Limit: the first song
 keeps the track's value where its neighbour is only seen later: track numbers missing, a
 track missing (1, 3, 4), or the neighbour added while it already plays), EQ, compressor, width,
-crossfeed, listen on speakers or headphones (binaural), upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows
+crossfeed, listen on speakers or headphones (binaural), Klangzauber (above), upmix to 2.1–7.1, limiter. **Haptics**: buttplug.io via Intiface follows
 `level`/`beats`.

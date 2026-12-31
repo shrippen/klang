@@ -20,6 +20,10 @@ the player offers updates the file of that topic.
 
 ## Repository
 
+- A real server (owner, 31.12.2026): run `tools/navidrome.sh check` (a throwaway Navidrome in
+  Docker) on main every 10 to 20 merged PRs and before every release, and add a line to the
+  table of #357. It is due from 10 merged PRs on since the commit named there last:
+  `git fetch origin; git rev-list --count --first-parent --merges --grep='^Merge pull request' <commit>..origin/main`.
 - CI (owner, 30.12.2026): GitHub Actions on the mirror test every push (clippy, all Rust and
   QML tests, structure limits) and report to Gitea as `github / test`; a PR merges when that
   is green. What needs a graphics card or a sound device they cannot run: run it locally, the
@@ -35,9 +39,10 @@ the player offers updates the file of that topic.
     see (#119);
   - the quick build above, then every mode with `tools/modes-check.sh`;
   - where the PRs touch `crates/buehne`, `crates/milkdrop`, anything in `crates/ui/src` but
-    `app*`, or a QML file named `*Stage.qml` or `*Ride.qml`, the tests that need a graphics card
-    (the mode check draws the globe without its 3D, the QML tests take a fake one). `unseen`
-    needs the package `vulkan-validation-layers`; a test that measures time wants a free machine:
+    `app*`, or a QML file named `Globus.qml`, `*Stage.qml` or `*Ride.qml`, the tests that need a
+    graphics card (the mode check draws the globe without its 3D, the QML tests take a fake
+    one). `unseen` needs the package `vulkan-validation-layers`; a test that measures time wants
+    a free machine:
 
     ```bash
     cargo test -p klang-buehne -p klang-milkdrop
