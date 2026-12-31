@@ -268,12 +268,18 @@ ModePage {
         if (length > 0) {
             fade = Math.min(fade, length / 2)
         }
-        var left = (length > 0 ? length : unknownLenS) - status.position
-        if (left > fade + leadS) {
+        if (leftToFade(length) > fade + leadS) {
             return
         }
         fired = true
         app.fadeTo(chain[head + 1].id, fade)
+    }
+
+    // Seconds of the song left where a fade asked for now begins: where it is rendered
+    // to, not where it is heard.
+    function leftToFade(length) {
+        var begins = status.position + (status.ahead || 0)
+        return (length > 0 ? length : unknownLenS) - begins
     }
 
     onStatusChanged: follow()

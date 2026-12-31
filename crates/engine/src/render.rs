@@ -6,10 +6,10 @@
 //! ```
 //! Renders only while the ring has room and no more than `AHEAD_S` ahead of the speaker.
 
+mod lag;
 mod retune;
 
 use std::collections::VecDeque;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -26,9 +26,9 @@ use crate::{Command, Config, Error, Event, Loss, Sharing, Status};
 
 /// Rendered audio kept ahead of the speaker. More is safer, less reacts faster.
 const AHEAD_S: f64 = 0.12;
-/// Measured windows that may wait to be heard: 0.7 s at 48 kHz, more than `AHEAD_S` and a slow
-/// device's latency. Room for them from the start: each is 8 KB.
-const WINDOWS_AHEAD: usize = 32;
+/// Measured windows that may wait to be heard: 3.4 s at 48 kHz, more than `AHEAD_S` and a
+/// slow device's latency. Room for them from the start: each is 8 KB.
+const WINDOWS_AHEAD: usize = 160;
 /// How long the thread sleeps when there is nothing to render.
 const IDLE: Duration = Duration::from_millis(4);
 /// What [`Event::DeviceLost`] says of a card another program asked for.
@@ -189,6 +189,8 @@ struct Render {
     mixer: Mixer,
     pace: Pace,
     heard: VecDeque<(Instant, Levels)>,
+    /// Since when the ring of a paused output is empty.
+    emptied: Option<Instant>,
     /// While the card plays out to change its rate.
     drain: Option<retune::Drain>,
     /// Outputs opened, `out` included: [`Status::openings`].
@@ -212,6 +214,7 @@ impl Render {
             wires,
             mixer,
             heard: VecDeque::with_capacity(WINDOWS_AHEAD),
+            emptied: None,
             drain: None,
             openings: 1,
             lingering: Lingering::default(),
@@ -340,7 +343,7 @@ impl Render {
     /// One block into the ring; its levels are due when the speaker plays it.
     fn render_block(&mut self) {
         let ahead = self.ahead_frames() + self.mixer.latency();
-        let device = Duration::from_micros(self.out.latency_us.load(Ordering::Relaxed));
+        let device = self.latency();
         let due = Instant::now()
             + Duration::from_secs_f64(ahead as f64 / f64::from(self.out.rate))
             + device;
@@ -366,11 +369,12 @@ impl Render {
 
     /// Shows the player where playback stands. Never waits: a reader holding the status
     /// skips one update.
-    fn publish(&self) {
+    fn publish(&mut self) {
+        let unheard = self.unheard_frames(Instant::now());
         let Ok(mut status) = self.wires.status.try_lock() else {
             return;
         };
-        self.mixer.publish(&mut status);
+        self.mixer.publish(&mut status, unheard);
         status.openings = self.openings;
         // Compared first: the render thread does not copy the id on every round.
         if status.output.as_ref() != self.out.opened() {
@@ -380,7 +384,7 @@ impl Render {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use klang_dsp::Layout;
 
     use super::*;
@@ -466,9 +470,9 @@ mod tests {
     }
 
     const CARD: &str = "alsa:front:CARD=Busy,DEV=0";
-    const OTHER: &str = "alsa:front:CARD=Other,DEV=0";
+    pub(super) const OTHER: &str = "alsa:front:CARD=Other,DEV=0";
 
-    fn want(device: Option<&str>, sharing: Sharing) -> Wanted {
+    pub(super) fn want(device: Option<&str>, sharing: Sharing) -> Wanted {
         Wanted {
             device: device.map(String::from),
             sharing,
@@ -479,7 +483,7 @@ mod tests {
     }
 
     /// A render thread's state after `playing` opened, on the silent device.
-    fn render_of(playing: Wanted) -> (Render, Receiver<Event>) {
+    pub(super) fn render_of(playing: Wanted) -> (Render, Receiver<Event>) {
         let (_commands, commands) = crossbeam_channel::unbounded();
         let (events, told) = crossbeam_channel::unbounded();
         let (levels, _heard) = crossbeam_channel::bounded(1);
