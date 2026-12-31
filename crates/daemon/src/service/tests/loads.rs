@@ -337,7 +337,7 @@ fn list_rows(world: &World) -> Vec<Row> {
         (
             json!({"OnDay": {"spans": [[0, 4_000_000_000_i64]], "named": 2}}),
             "onDay",
-            sets(page(Page::OnDay), Value::is_array),
+            sets(page(Page::OnDay), |value| value["days"].is_array()),
         ),
         (json!({"Smooth": {"id": "late-night"}}), "smooth", None),
         (
