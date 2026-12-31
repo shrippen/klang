@@ -45,6 +45,8 @@ pub(super) struct Faces {
     /// The last answer was unsure.
     missed: bool,
     pixels: Vec<f32>,
+    /// How sure the points model was of the last picture's face; 0 where none was asked.
+    sure: f32,
     /// How often the points model ran.
     #[cfg(test)]
     asked: usize,
@@ -60,13 +62,19 @@ impl Faces {
             tight: false,
             missed: false,
             pixels: Vec::new(),
+            sure: 0.0,
             #[cfg(test)]
             asked: 0,
         })
     }
 
+    pub(super) fn sure(&self) -> f32 {
+        self.sure
+    }
+
     /// The points of the face in `picture`, in its pixels; none without one.
     pub(super) fn find(&mut self, picture: Picture) -> Result<Option<Vec<Point>>, String> {
+        self.sure = 0.0;
         let piece = match self.expected.take() {
             Some(piece) => Some(piece),
             None => self.detect(picture).map_err(|why| why.to_string())?,
@@ -120,6 +128,7 @@ impl Faces {
             runs -= 1;
             let side = piece.side * if self.tight { TIGHT } else { 1.0 };
             let (sure, points) = self.ask(picture, Piece { side, ..piece })?;
+            self.sure = sure;
             self.missed = sure < SURE;
             if !self.missed {
                 return Ok(Some(points));

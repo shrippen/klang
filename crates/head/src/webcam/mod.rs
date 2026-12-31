@@ -7,12 +7,13 @@ mod pose;
 mod shape;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use camera::Camera;
 pub(crate) use camera::names;
 use face::Faces;
 
-use crate::{Look, Sensor, Trouble};
+use crate::{Format, Look, Sensor, Trouble};
 
 /// Who looks through a camera: one tracker at a time. The next waits here for the one before
 /// to let its camera go, instead of finding it busy.
@@ -53,6 +54,18 @@ impl Sensor for Webcam {
         let points = self.faces.find(picture).map_err(Trouble::Failed)?;
         let turn = points.and_then(|points| pose::turn(&points, width, height));
         Ok(turn.map_or(Look::Nobody, Look::Head))
+    }
+
+    fn taken(&self) -> Instant {
+        self.camera.taken()
+    }
+
+    fn sure(&self) -> f32 {
+        self.faces.sure()
+    }
+
+    fn format(&self) -> Format {
+        self.camera.format()
     }
 }
 

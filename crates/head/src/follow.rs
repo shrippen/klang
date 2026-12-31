@@ -35,8 +35,10 @@ const ASIDE: f32 = 0.52;
 /// Seconds the way back to the front takes, and the way from there to a head found again.
 const AWAY_S: f32 = 1.5;
 const BACK_S: f32 = 0.4;
-/// Seconds looked ahead at full speed, against the camera's and the player's delay.
+/// Seconds looked ahead at full speed, against the camera's and the player's delay, on top of
+/// the age of the look; an age counts no further than the second (0.1 s).
 const AHEAD_S: f32 = 0.05;
+const MOST_AGE_S: f64 = 0.1;
 /// Radians per second from which on the look ahead counts in full; slower is mostly noise.
 const FAST: f32 = 1.0;
 /// Radians per second the music turns at most: 300°, gliding down to 60° in full doubt and
@@ -118,12 +120,19 @@ impl Follow {
         self.returning = false;
     }
 
-    /// The head at `now` (seconds), after a look that found it turned so, or did not.
+    /// [`Follow::step_aged`] for a look that took no time.
+    #[cfg(test)]
     pub(crate) fn step(&mut self, now: f64, turn: Option<Turn>) -> Head {
+        self.step_aged(now, 0.0, turn)
+    }
+
+    /// The head at `now` (seconds), after a look at a picture taken `age` seconds before that
+    /// found it turned so, or did not.
+    pub(crate) fn step_aged(&mut self, now: f64, age: f64, turn: Option<Turn>) -> Head {
         let passed = self.at.map_or(0.0, |at| (now - at).max(0.0) as f32);
         self.at = Some(now);
         match turn {
-            Some(turn) => self.look(now, turn),
+            Some(turn) => self.look(now, age, turn),
             // A head that went and came back begins anew.
             None => (self.calm, self.measured) = (None, None),
         }
@@ -184,7 +193,7 @@ impl Follow {
         self.heard
     }
 
-    fn look(&mut self, now: f64, turn: Turn) {
+    fn look(&mut self, now: f64, age: f64, turn: Turn) {
         // Gone for a while: where it was says nothing about how fast it moves.
         let fresh = self.seen.is_none_or(|seen| now - seen > HOLD_S);
         self.seen = Some(now);
@@ -211,10 +220,13 @@ impl Follow {
         let head = middle.undone().after(turn).head();
         self.measured = Some(head);
         let [yaw, pitch, roll] = &mut self.angles;
+        // The filter goes by when the pictures were taken: computing takes its own time.
+        let age = age.clamp(0.0, MOST_AGE_S);
+        let (taken, ahead) = (now - age, AHEAD_S + age as f32);
         self.last = Head {
-            yaw: yaw.next(now, head.yaw),
-            pitch: pitch.next(now, head.pitch),
-            roll: roll.next(now, head.roll),
+            yaw: yaw.next(taken, ahead, head.yaw),
+            pitch: pitch.next(taken, ahead, head.pitch),
+            roll: roll.next(taken, ahead, head.roll),
         };
     }
 
@@ -243,8 +255,8 @@ struct Angle {
 }
 
 impl Angle {
-    /// The angle a little after `now`, when it was measured as `value`.
-    fn next(&mut self, now: f64, value: f32) -> f32 {
+    /// The angle `ahead` seconds after `now`, when it was measured as `value`.
+    fn next(&mut self, now: f64, ahead: f32, value: f32) -> f32 {
         let Some((at, was)) = self.last else {
             self.last = Some((now, value));
             self.raw = [Some((now, value)), None];
@@ -264,7 +276,7 @@ impl Angle {
         self.last = Some((now, is));
 
         let trust = (self.speed.abs() / FAST).min(1.0);
-        is + self.speed * trust * AHEAD_S * (1.0 - doubt)
+        is + self.speed * trust * ahead * (1.0 - doubt)
     }
 
     /// Doubts `value` as far as it lies off the course of the two looks before it, by their
@@ -595,6 +607,44 @@ mod tests {
         }));
         let step = largest_step(&heads[before..]);
         assert!(step <= 7.0, "{step}° in one frame");
+    }
+
+    /// The review's case: pictures 1/30 s apart, but the computing takes 13 ms for one and
+    /// up to 45 ms for another. A smooth quick turn is no shake then either.
+    #[test]
+    fn a_quick_turn_is_no_shake_however_long_computing_takes() {
+        let slow = [0.013, 0.013, 0.045, 0.013, 0.025, 0.013, 0.033];
+        for start in 0..slow.len() {
+            let mut follow = settled();
+            let mut lag = 0.0f32;
+            for frame in 0..27 {
+                let taken = f64::from(frame) / 30.0;
+                let computing = slow[(frame as usize + start) % slow.len()];
+                let turn = front().after(turned(swung(taken, 60.0, 0.5), 0.0, 0.0));
+                let head = follow.step_aged(2.0 + taken + computing, computing, Some(turn));
+                lag = lag.max(swung(taken, 60.0, 0.5) - head.yaw.to_degrees());
+            }
+            assert!(lag < 3.0, "start {start}: {lag}° behind");
+        }
+    }
+
+    /// The older a look is when it is done, the further ahead it is taken.
+    #[test]
+    fn a_look_is_taken_ahead_by_its_age() {
+        let heard = |age: f64| {
+            let mut follow = settled();
+            let mut head = 0.0;
+            for frame in 0..30 {
+                let taken = f64::from(frame) / 30.0;
+                let turn = front().after(turned(60.0 * taken as f32, 0.0, 0.0));
+                let now = 2.0 + taken + age;
+                head = follow.step_aged(now, age, Some(turn)).yaw.to_degrees();
+            }
+            head
+        };
+        let further = heard(0.04) - heard(0.0);
+        // 2.4° by the true speed; the filter's own runs up to half above it at this rate.
+        assert!((2.0..4.0).contains(&further), "{further}° further at 60°/s");
     }
 
     #[test]

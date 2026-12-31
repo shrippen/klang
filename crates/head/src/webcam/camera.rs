@@ -1,9 +1,10 @@
 //! A webcam through Video4Linux: small YUYV pictures, 30 a second. They stay in the
 //! driver's memory; nothing is copied, kept or sent.
 
+use std::collections::VecDeque;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use v4l::buffer::Type;
 use v4l::capability::Flags;
@@ -16,7 +17,7 @@ use v4l::video::capture::Parameters;
 use v4l::{Device, FourCC};
 
 use super::picture::Picture;
-use crate::Trouble;
+use crate::{Format, Trouble};
 
 /// What every webcam sends uncompressed at small sizes.
 const YUYV: &[u8; 4] = b"YUYV";
@@ -29,12 +30,21 @@ const BUFFERS: u32 = 2;
 const WAIT: Duration = Duration::from_secs(3);
 /// Linux' "device or resource busy".
 const BUSY: i32 = 16;
+/// Pictures a driver's stamps are set against the arrivals of: three seconds of them, so that
+/// two clocks that drift apart do no harm.
+const KEPT: usize = 90;
+/// No picture is older than this when it arrives; a stamp that says so is wrong.
+const TOO_OLD: Duration = Duration::from_secs(1);
 
 pub(super) struct Camera {
     stream: Stream<'static>,
     width: usize,
     height: usize,
     stride: usize,
+    format: Format,
+    clock: Clock,
+    /// When the last picture was taken.
+    taken: Instant,
     /// Declared last: the stream ends before its device.
     _device: Device,
 }
@@ -69,6 +79,11 @@ impl Camera {
             log::info!("head: the camera keeps its pace: {why}");
         }
 
+        let pace = device.params().map(|params| params.interval);
+        let fps = pace.map_or(0.0, |pace| {
+            pace.denominator as f32 / pace.numerator.max(1) as f32
+        });
+
         let mut stream =
             Stream::with_buffers(&device, Type::VideoCapture, BUFFERS).map_err(trouble)?;
         stream.set_timeout(WAIT);
@@ -77,20 +92,96 @@ impl Camera {
             width: format.width as usize,
             height: format.height as usize,
             stride: format.stride as usize,
+            format: Format {
+                width: format.width,
+                height: format.height,
+                fps,
+            },
+            clock: Clock::default(),
+            taken: Instant::now(),
             _device: device,
         })
+    }
+
+    pub(super) fn format(&self) -> Format {
+        self.format
+    }
+
+    /// When the picture `next` gave last was taken.
+    pub(super) fn taken(&self) -> Instant {
+        self.taken
     }
 
     /// Waits for the next picture.
     pub(super) fn next(&mut self) -> Result<Picture<'_>, Trouble> {
         let (width, height, stride) = (self.width, self.height, self.stride);
-        let (bytes, _) = CaptureStream::next(&mut self.stream).map_err(trouble)?;
+        let (bytes, about) = CaptureStream::next(&mut self.stream).map_err(trouble)?;
+        let stamp = about.timestamp;
+        let stamp = Duration::new(stamp.sec.max(0) as u64, 0)
+            + Duration::from_micros(stamp.usec.max(0) as u64);
+        self.taken = self.clock.taken(stamp, Instant::now());
         Ok(Picture {
             bytes,
             width,
             height,
             stride,
         })
+    }
+}
+
+/// When pictures were taken, by the driver's stamps. Its clock is not ours: a picture is
+/// taken to have come with no delay when its stamp lies least behind its arrival among the last
+/// ones, and the others are as much older as they lie further behind. What every picture takes
+/// on its way is so not counted.
+///
+/// ```text
+///  stamps   0     33    66    99      arrival - stamp: 2, 2, 32, 2 ─▶ ages 0, 0, 30, 0
+///  arrivals 2     35    98    101
+/// ```
+#[derive(Default)]
+struct Clock {
+    /// The first arrival: what arrivals are counted from.
+    began: Option<Instant>,
+    /// Arrival less stamp of the last pictures, in nanoseconds.
+    behind: VecDeque<i128>,
+    stamp: Duration,
+    /// What was said last: no picture is older than the one before.
+    said: Option<Instant>,
+}
+
+impl Clock {
+    /// When the picture stamped `stamp` was taken, having `arrived` then; the arrival where
+    /// the stamp is of no use.
+    fn taken(&mut self, stamp: Duration, arrived: Instant) -> Instant {
+        let taken = self.read(stamp, arrived).unwrap_or(arrived);
+        let taken = self.said.map_or(taken, |said| taken.max(said)).min(arrived);
+        self.said = Some(taken);
+        taken
+    }
+
+    /// None for no stamp, one that does not go on, and one that makes the picture absurdly
+    /// old: the driver's clock then begins anew.
+    fn read(&mut self, stamp: Duration, arrived: Instant) -> Option<Instant> {
+        let goes_on = !stamp.is_zero() && stamp > self.stamp;
+        self.stamp = stamp;
+        if !goes_on {
+            self.behind.clear();
+            return None;
+        }
+        let began = *self.began.get_or_insert(arrived);
+        let behind = arrived.duration_since(began).as_nanos() as i128 - stamp.as_nanos() as i128;
+        if self.behind.len() == KEPT {
+            self.behind.pop_front();
+        }
+        self.behind.push_back(behind);
+
+        let age = behind - self.behind.iter().copied().min()?;
+        let age = Duration::from_nanos(u64::try_from(age).ok()?);
+        if age > TOO_OLD {
+            self.behind = VecDeque::from([behind]);
+            return None;
+        }
+        arrived.checked_sub(age)
     }
 }
 
@@ -235,6 +326,48 @@ mod tests {
             .map(|(path, _)| path)
             .collect();
         assert_eq!(found, [Path::new("/nonexistent/video999")]);
+    }
+
+    fn ms(part: u64) -> Duration {
+        Duration::from_millis(part)
+    }
+
+    /// How long before its arrival each picture is said to be taken, in milliseconds.
+    fn ages(looks: &[(u64, u64)]) -> Vec<u64> {
+        let mut clock = Clock::default();
+        let began = Instant::now();
+        let mut before = began;
+        looks
+            .iter()
+            .map(|(stamp, arrived)| {
+                let arrived = began + ms(*arrived);
+                let taken = clock.taken(ms(*stamp), arrived);
+                assert!(taken <= arrived, "taken after it arrived");
+                assert!(taken >= before.min(arrived), "backwards");
+                before = taken;
+                ((arrived - taken).as_secs_f64() * 1000.0).round() as u64
+            })
+            .collect()
+    }
+
+    /// Stamped 33 ms apart on a clock of its own; the third arrives 30 ms late.
+    #[test]
+    fn a_late_picture_was_taken_when_the_driver_says() {
+        let looks = [(5000, 2), (5033, 35), (5066, 98), (5099, 101)];
+        assert_eq!(ages(&looks), [0, 0, 30, 0]);
+    }
+
+    /// No stamp, one that runs backwards, one out of the future or from long ago: then the
+    /// arrival stands.
+    #[test]
+    fn a_stamp_of_no_use_gives_the_arrival() {
+        assert_eq!(ages(&[(0, 2), (0, 40)]), [0, 0]);
+        assert_eq!(ages(&[(5000, 2), (4000, 35), (4000, 70)]), [0, 0, 0]);
+        assert_eq!(
+            ages(&[(5000, 2), (90_000, 35), (5066, 68), (5099, 101)]),
+            [0, 0, 0, 0]
+        );
+        assert_eq!(ages(&[(5000, 2), (5033, 3000)]), [0, 0]);
     }
 
     #[test]

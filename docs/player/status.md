@@ -77,13 +77,18 @@ angle lies further off the course of the two before it than a head can move in t
 least 4°), it is doubted: followed sluggishly, and the top speed glides down to 60° a second,
 which also holds on the way back after a gap. A slow camera or a lost picture is no doubt. The
 points model reads a turned head as turned less than it is, and is unsure from about 50° (tried
-on a rendered head; a face there is also sought in a tighter piece).
+on a rendered head; a face there is also sought in a tighter piece). A look counts from when
+its picture was taken (the driver's stamps), not from when it was worked out, and is looked
+ahead by that age too.
 `status.head` is `{state, yaw, trouble, detail, cameras}`: `state` `off`, `unheard` (speakers,
 surround or the rate), `rests` (no music: camera off), `opens`, `seen` (`yaw` in degrees to the
 right), `lost`, `failed` (`trouble`: `no-camera`, `gone` (the chosen one; no other stands in), `busy`, `denied`, `unfit`, `failed`; tried
 again every 3 s). While the camera is on, the symbol in the panel says so too, and a sign
 (`HeadMark.qml`, no button) stands in the bar over a mode and in the miniplayer. Try it without
-klang: `cargo run --release -p klang-head --example head`. Tests: `tst_headtracking.qml`,
+klang: `cargo run --release -p klang-head --example head`; with `--record FILE` it leads
+through a minute of moves and writes every look as numbers (YAML, never a picture), which
+`KLANG_HEAD_RECORD=FILE cargo test -p klang-head replay_a_recording -- --nocapture` plays
+through the filter again. Tests: `tst_headtracking.qml`,
 `tst_bar.qml`, `tst_mini.qml`,
 `crates/engine/src/behaviour/head.rs`.
 

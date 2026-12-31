@@ -12,11 +12,13 @@
 //! Pictures of the camera stay in memory for the moment they are looked at.
 
 mod follow;
+mod record;
 mod turn;
 mod webcam;
 
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -24,6 +26,7 @@ use klang_dsp::Head;
 use serde::{Deserialize, Serialize};
 
 use follow::Follow;
+pub use record::{Format, Glance};
 pub use turn::Turn;
 use webcam::Webcam;
 
@@ -46,6 +49,20 @@ pub enum Source {
 pub(crate) trait Sensor {
     /// Waits for the next look, at most a few seconds.
     fn look(&mut self) -> Result<Look, Trouble>;
+
+    /// When the picture of the last look was taken.
+    fn taken(&self) -> Instant {
+        Instant::now()
+    }
+
+    /// How sure it was of a face, 0 to 1.
+    fn sure(&self) -> f32 {
+        1.0
+    }
+
+    fn format(&self) -> Format {
+        Format::default()
+    }
 }
 
 /// What a source saw.
@@ -106,6 +123,8 @@ struct Shared {
     cameras: Mutex<Vec<String>>,
     front: Mutex<Option<Turn>>,
     measured: Mutex<Option<Head>>,
+    /// Who asked for every look.
+    looks: Mutex<Option<Sender<Glance>>>,
     /// "Front is here" was asked and is not done yet.
     centre: AtomicBool,
     /// Held while the head is told: after the end nothing is.
@@ -181,6 +200,14 @@ impl Tracker {
     /// trying the camera (example `head`). None without a face or a front.
     pub fn measured(&self) -> Option<Head> {
         held(&self.0.measured)
+    }
+
+    /// Every look from now on, in order, with its times and angles: for recording what a real
+    /// camera gives (example `head --record`). The last one to ask gets them.
+    pub fn looks(&self) -> Receiver<Glance> {
+        let (told, looks) = mpsc::channel();
+        keep(&self.0.looks, Some(told));
+        looks
     }
 
     /// The names of the cameras there are; empty until the source was opened.
@@ -261,7 +288,9 @@ impl<T: Fn(Head)> Run<T> {
                 Ok(Look::Nobody) => None,
                 Err(trouble) => return Some(trouble),
             };
-            let head = self.step(turn);
+            let taken = sensor.taken();
+            let head = self.step(turn, taken.elapsed().as_secs_f64());
+            self.tell_look(&*sensor, taken, turn, head);
             keep(
                 &self.shared.state,
                 match turn {
@@ -277,16 +306,36 @@ impl<T: Fn(Head)> Run<T> {
     fn rest(&mut self) {
         let until = Instant::now() + RETRY;
         while !self.ended() && Instant::now() < until {
-            self.step(None);
+            self.step(None, 0.0);
             std::thread::sleep(STEP);
         }
     }
 
-    fn step(&mut self, turn: Option<Turn>) -> Head {
+    fn tell_look(&self, sensor: &dyn Sensor, taken: Instant, turn: Option<Turn>, heard: Head) {
+        let Ok(looks) = self.shared.looks.lock() else {
+            return;
+        };
+        let Some(looks) = looks.as_ref() else {
+            return;
+        };
+        // One who no longer listens misses nothing.
+        let _ = looks.send(Glance {
+            taken: taken.saturating_duration_since(self.began).as_secs_f64(),
+            done: self.began.elapsed().as_secs_f64(),
+            camera: turn.map(Turn::head),
+            measured: self.follow.measured(),
+            sure: sensor.sure(),
+            heard,
+            format: sensor.format(),
+        });
+    }
+
+    fn step(&mut self, turn: Option<Turn>, age: f64) -> Head {
         if self.shared.centre.swap(false, Ordering::Relaxed) {
             self.follow.centre();
         }
-        let head = self.follow.step(self.began.elapsed().as_secs_f64(), turn);
+        let now = self.began.elapsed().as_secs_f64();
+        let head = self.follow.step_aged(now, age, turn);
         let ended = self.shared.ended.lock();
         let ended = ended.unwrap_or_else(PoisonError::into_inner);
         if !*ended {
@@ -369,6 +418,26 @@ mod tests {
         let count = told.lock().unwrap().len();
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(told.lock().unwrap().len(), count);
+    }
+
+    /// What `head --record` writes: every look in order, with when it was taken and done.
+    #[test]
+    fn every_look_is_handed_to_who_asks() {
+        let open = || -> Result<Box<dyn Sensor>, Trouble> {
+            Ok(Box::new(Acted {
+                looks: 0,
+                breaks: usize::MAX,
+            }))
+        };
+        let tracker = Tracker::with(open, None, |_| {});
+        let looks = tracker.looks();
+        let mut before = 0.0;
+        for _ in 0..10 {
+            let look = looks.recv_timeout(Duration::from_secs(20)).expect("a look");
+            assert!(look.taken >= before && look.done >= look.taken, "{look:?}");
+            assert!(look.camera.is_some(), "{look:?}");
+            before = look.taken;
+        }
     }
 
     /// A camera that sends nothing is on all the same, each time it is tried.
