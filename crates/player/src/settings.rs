@@ -11,6 +11,7 @@
 //! notify: true
 //! theme: { brightness: light, accent: violet, tone: cool, from: cover }
 //! transcode: { format: opus, kbps: 128 }   # default: { format: original }
+//! frame-rate: 30                            # 30, 60 (default), 120 or screen
 //! ```
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
@@ -68,6 +69,8 @@ pub struct Settings {
     pub time_left: bool,
     /// A song tapped in a list is played alone, not the list from there; the window's too.
     pub tap_plays_one: bool,
+    /// How many pictures a second 3D scenes and Milkdrop draw at most; the window's, too.
+    pub frame_rate: FrameRate,
     /// The yes to asking Radio Browser for the internet radios of the world; without it
     /// nothing is asked.
     pub radio_browser: bool,
@@ -117,6 +120,7 @@ impl Default for Settings {
             tempo_button: false,
             time_left: false,
             tap_plays_one: false,
+            frame_rate: FrameRate::default(),
             radio_browser: false,
             opra: false,
             eq_profile: None,
@@ -457,6 +461,39 @@ impl Transcode {
         Delivery::Transcoded {
             codec,
             max_kbps: self.kbps,
+        }
+    }
+}
+
+/// Pictures a second of what draws in 3D, and of Milkdrop.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Loose")]
+pub enum FrameRate {
+    #[serde(rename = "30")]
+    Thirty,
+    #[default]
+    #[serde(rename = "60")]
+    Sixty,
+    #[serde(rename = "120")]
+    HundredTwenty,
+    /// As many as the screen shows.
+    #[serde(rename = "screen")]
+    Screen,
+}
+
+/// `frame-rate` as written: a number or a word; anything else is the default.
+impl From<Loose> for FrameRate {
+    fn from(written: Loose) -> FrameRate {
+        let word = match written {
+            Loose::Text(word) => word,
+            Loose::Whole(number) => number.to_string(),
+            _ => return FrameRate::default(),
+        };
+        match word.as_str() {
+            "30" => FrameRate::Thirty,
+            "120" => FrameRate::HundredTwenty,
+            "screen" => FrameRate::Screen,
+            _ => FrameRate::Sixty,
         }
     }
 }

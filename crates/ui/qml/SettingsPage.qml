@@ -6,6 +6,7 @@ import Kante
 import "lang.js" as Lang
 import "eq.js" as Eq
 import "theme.js" as Theme
+import "framerate.js" as Rate
 import "connection.js" as Connection
 import "volume.js" as Volume
 
@@ -645,6 +646,21 @@ Kirigami.ScrollablePage {
             readonly property bool light: page.get("theme.brightness", "dark") === "light"
             // Four choices beside a title do not fit a narrower card: the control goes below.
             readonly property bool stacked: width < KanteStyle.unit(480)
+            KanteSettingRow {
+                id: rateRow
+                Layout.fillWidth: true
+                narrow: look.stacked
+                title: page.t("Bilder je Sekunde", "Frames per second")
+                hint: page.t("Für 3D-Szenen und Milkdrop. Weniger spart Strom.",
+                             "For 3D scenes and Milkdrop. Fewer save power.")
+                KanteSegmented {
+                    objectName: "frameRate"
+                    Accessible.name: rateRow.title
+                    model: Rate.CHOICES.map(function (c) { return c === "screen" ? page.t("Bildschirm", "Screen") : c })
+                    currentIndex: Rate.CHOICES.indexOf(Rate.choice(page.app.settings))
+                    onActivated: function (index) { page.set("frame-rate", Rate.CHOICES[index]) }
+                }
+            }
             LastRow {
                 last: !look.own
                 KanteSettingRow {

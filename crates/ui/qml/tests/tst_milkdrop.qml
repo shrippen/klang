@@ -34,6 +34,13 @@ Item {
             return { app: app, display: display, milk: milk }
         }
 
+        function test_the_picture_is_told_the_frame_rate() {
+            var o = open(state())
+            compare(o.display.rate, 60)
+            o.app.settings = JSON.stringify({ "frame-rate": "120" })
+            compare(o.display.rate, 120)
+        }
+
         function test_nothing_is_drawn_before_the_word_on_flashing() {
             var milk = state()
             milk.hintSeen = false

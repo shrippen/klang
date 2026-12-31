@@ -2,6 +2,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import Kante
 import "linie.js" as Line
+import "../framerate.js" as Rate
 
 // The window of the train: the 3D ride (LinieStage, on Vulkan) and, until its picture is
 // there or where it cannot be, the drawn carriage (LinieCarriage). Turns the page into what
@@ -13,6 +14,8 @@ Item {
     required property var host
 
     readonly property var song: host.heard.song
+    /** Pictures a second the ride draws at most, 0: as the screen. */
+    readonly property int rate: Rate.limit(host.app.settings)
     // The ride's item draws with Vulkan only, and its type exists only in the app: a test
     // says otherwise and puts a stand-in.
     property bool vulkan: GraphicsInfo.api === GraphicsInfo.Vulkan

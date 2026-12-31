@@ -105,6 +105,9 @@ Window {
 
     readonly property var steps: [
         { name: "playing", run: function () {}, moves: true, settle: 3000 },
+        // 1.5 s at the rate asked for, on a screen that would take any number.
+        { name: "thirty a second", run: function () { ride.rate = 30 }, moves: true, least: 30, most: 50 },
+        { name: "as the screen", run: function () { ride.rate = 0 }, moves: true, least: 60 },
         { name: "paused", run: function () { ride.running = false }, moves: false, settle: 8000 },
         { name: "resumed", run: function () { ride.running = true }, moves: true },
         { name: "resized", run: function () { win.width = 480; win.height = 300 }, moves: true },
@@ -145,7 +148,7 @@ Window {
             } else {
                 var drawn = win.ride ? win.ride.frames - win.mark : 0
                 console.warn("ride: " + step.name + ": " + drawn + " pictures in 1.5 s")
-                if ((drawn > 0) !== step.moves) {
+                if ((drawn > 0) !== step.moves || drawn < (step.least || 0) || drawn > (step.most || drawn)) {
                     Qt.exit(10 + win.at)
                     return
                 }

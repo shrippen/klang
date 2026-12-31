@@ -87,6 +87,7 @@ dj-mode: same-time
 tempo-button: true
 time-left: true
 tap-plays-one: true
+frame-rate: screen
 radio-browser: true
 opra: true
 eq-profile: Example Audio Studio 400 · Anna Muster
