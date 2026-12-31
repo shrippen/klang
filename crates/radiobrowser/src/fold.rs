@@ -52,7 +52,8 @@ pub(crate) fn folded(text: &str) -> String {
 }
 
 /// The words of a folded text: `Köln-Mülheim` is `koln`, `mulheim`.
-pub(crate) fn words(text: &str) -> Vec<String> {
+/// Shared with klang's own search of names.
+pub fn words(text: &str) -> Vec<String> {
     folded(text)
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -61,7 +62,7 @@ pub(crate) fn words(text: &str) -> Vec<String> {
 }
 
 /// Folded, and once more with umlauts written out where it has any: `koln koeln`.
-pub(crate) fn searched(text: &str) -> String {
+pub fn searched(text: &str) -> String {
     let small = text.to_lowercase();
     let spelled = small
         .replace('ä', "ae")

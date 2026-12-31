@@ -1,4 +1,4 @@
-//! What the invokables share: QML's strings read, and the service told or asked.
+//! What the commands share: text from QML, and the way to the service.
 
 use std::pin::Pin;
 

@@ -81,6 +81,13 @@ pub enum Command {
         /// JSON text, as QML gave it; may be a password: never logged.
         value: String,
     },
+    /// Changes to what each output device has its own, meant for `device` (`eq-device` as
+    /// the window saw it, none for none): all of them, or none where another is there.
+    SetSound {
+        device: Option<String>,
+        /// (key, JSON text).
+        changes: Vec<(String, String)>,
+    },
     SetWindow(Window),
     /// A display wants `Update::Wave`, or none does any more.
     Wave(Feed),
@@ -248,8 +255,8 @@ pub enum Load {
     },
     Albums(Shelves),
     Write(Write),
-    /// The sound cards to choose from; needs no server.
-    Outputs,
+    #[serde(untagged)]
+    Local(Local),
     #[serde(untagged)]
     BySound(BySound),
     #[serde(untagged)]
@@ -275,12 +282,30 @@ impl Load {
             Load::AlbumNotes { .. } => Kind::AlbumNotes,
             Load::Albums(shelves) => shelves.kind(),
             Load::Write(_) => Kind::ToPlaylist,
-            Load::Outputs => Kind::Outputs,
+            Load::Local(local) => local.kind(),
             Load::BySound(_) => Kind::Catalog,
             Load::Past(past) => past.kind(),
             Load::Lists(lists) => lists.kind(),
             Load::WorkedOut(wanted) => wanted.kind(),
             Load::Endless(endless) => endless.kind(),
+        }
+    }
+}
+
+/// What is asked of this computer and OPRA, without the music server.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Local {
+    /// The sound cards to choose from.
+    Outputs,
+    /// The headphones of OPRA that fit `text`, with their profiles.
+    FindHeadphones { text: String },
+}
+
+impl Local {
+    fn kind(&self) -> Kind {
+        match self {
+            Local::Outputs => Kind::Outputs,
+            Local::FindHeadphones { .. } => Kind::FindHeadphones,
         }
     }
 }
@@ -371,6 +396,7 @@ impl Lists {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum WorkedOut {
     Wave { id: String },
+    WaveFine { id: String },
     Grid { id: String },
 }
 
@@ -378,6 +404,7 @@ impl WorkedOut {
     fn kind(&self) -> Kind {
         match self {
             WorkedOut::Wave { .. } => Kind::Wave,
+            WorkedOut::WaveFine { .. } => Kind::WaveFine,
             WorkedOut::Grid { .. } => Kind::Grid,
         }
     }
@@ -619,6 +646,7 @@ pub enum Page {
     Diary,
     Lyrics,
     Wave,
+    WaveFine,
     Grid,
     AlbumNotes,
     Stations,
@@ -628,6 +656,8 @@ pub enum Page {
     Place,
     /// What `FindPlaces` found.
     PlaceHits,
+    /// What `FindHeadphones` found.
+    Headphones,
     /// The stations kept.
     Kept,
     /// Songs that would fit a playlist.

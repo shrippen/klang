@@ -25,6 +25,7 @@ after your system's language.
   ([all of them](crates/ui/qml/modes/modes.yaml)).
 - **Transitions:** gapless, crossfade, or a mix on the beat ("Smart"). Albums in order stay
   gapless. ReplayGain per track or album, or "Smart": album value inside an album.
+- **Headphone profiles:** find yours in the OPRA collection and take its equalizer settings.
 - **Sound:** equalizer, compressor, crossfeed, upmix to 2.1 up to 7.1, a device for klang
   alone. Binaural hearing on headphones (Steam Audio) for the modes that place sounds around
   you, up to 48 kHz.
@@ -44,6 +45,7 @@ after your system's language.
 - A **Secret Service** key store for the password (KWallet or another one).
 - Optional: `layer-shell-qt` (miniplayer beside the panel on Wayland), `libfdk-aac` (HE-AAC and
   AAC with more than two channels), `pipewire-alsa` (sound beside other programs),
+  `pactl` from `libpulse` (an equalizer for each output behind the default device),
   [Intiface Central](https://intiface.com/central/) (haptics).
 
 ## Install (Arch Linux)
@@ -102,10 +104,11 @@ klang has no telemetry, no account and no update check. It connects only to:
 |---|---|---|
 | Your Navidrome server | always | your requests, what you play (scrobbles, playback reports), the queue, the computer's name as `klang (<name>)` |
 | Your AudioMuse-AI server | only with an address set | songs and search texts asked about |
-| Internet radio stations | while you listen; also servers a station or its playlist leads to | your IP address |
+| Internet radio stations | while you listen, and up to two hours of a pause; also servers a station or its playlist leads to | your IP address |
 | `codeload.github.com` | only if you download Milkdrop presets and say yes | your IP address |
 | Intiface Central | only with an address set | haptic commands |
 | Radio Browser and the stations on the globe | only after you agree | your IP address |
+| OPRA's list of headphone profiles (`opra.roonlabs.net`, Roon Labs, through Cloudflare) | only after you agree, when you search and it is over a month old | your IP address; not what you search for |
 
 The password is sent to Navidrome as the Subsonic API does it, a salted checksum; over `http`
 others in your network can read the traffic, so use `https`. Rules of smart playlists need
@@ -114,10 +117,15 @@ Navidrome's own sign-in, which sends the password itself: over `http` only after
 Password and token are kept in the system's key store. Settings are in `~/.config/klang`. In
 `~/.local/share/klang` are the listening log, the queue, albums put aside for later, kept radio
 stations and downloaded Milkdrop presets (about 180 MB), in `~/.cache/klang` downloaded music,
-covers and Radio Browser's list.
+covers, Radio Browser's list, OPRA's list and, while an internet radio is on, up to 1 GiB of what it sent
+(for winding back; gone as you leave the station).
 
 ## Data by others
 
+- Headphone profiles: [OPRA](https://github.com/opra-project/OPRA), licensed
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); each names who made it.
+  Much of it comes from [AutoEq](https://github.com/jaakkopasanen/AutoEq). Not shipped with
+  klang: loaded only with a yes, then limited to what klang's equalizer takes.
 - Internet radios of the world: [Radio Browser](https://www.radio-browser.info), public domain,
   asked only with a yes in the settings.
 - Town and region names, their places and German names: [GeoNames](https://www.geonames.org), licensed

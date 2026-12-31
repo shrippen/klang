@@ -5,7 +5,7 @@
 // spectrum's frequencies.
 
 // The displays one can choose, in the order the popup shows them.
-var NAMES = ["wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope"]
+var NAMES = ["wave", "spectrum", "spectrogram", "loudness", "vu", "oscilloscope", "running"]
 
 // klang's own visualizers, and all the cover can show: they first. The stereo field needs a
 // square, so only the cover has it.
@@ -13,7 +13,7 @@ var VISUALS = ["night", "mountains", "prism", "clock", "milkdrop"]
 var COVER = VISUALS.concat(NAMES, ["stereo"])
 
 // A station has sound and no song: these need one (its wave, its bars).
-var SONG_ONLY = ["wave", "clock"]
+var SONG_ONLY = ["wave", "running", "clock"]
 
 function offered(onStation) {
     return onStation ? COVER.filter(function (name) { return SONG_ONLY.indexOf(name) < 0 }) : COVER

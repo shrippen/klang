@@ -692,3 +692,55 @@ fn debug_shows_no_secret() {
 }
 
 mod unknown;
+
+/// The player switches the sound while a single setting is written: neither is lost.
+#[test]
+fn a_change_and_a_switch_of_the_sound_both_hold() {
+    let cell = SettingsCell::default();
+    let other = cell.clone();
+    let switch = cell.change(|settings| {
+        let switch = std::thread::spawn(move || other.edit(|s| s.dsp.preamp_db = -6.0));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        settings.output.volume = 0.5;
+        switch
+    });
+    switch.join().unwrap();
+    assert_eq!(cell.get().output.volume, 0.5);
+    assert_eq!(cell.get().dsp.preamp_db, -6.0);
+}
+
+/// What is saved is kept for the device it belongs to, without a second save.
+#[test]
+fn a_save_keeps_the_sound_under_its_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
+    let mut settings = Settings {
+        eq_device: Some("sink:example".into()),
+        ..Settings::default()
+    };
+    settings.dsp.preamp_db = -3.0;
+    settings.save(&file, KeyStore::Memory).unwrap();
+    let read = Settings::load(&file, KeyStore::Memory).unwrap();
+    assert_eq!(read.device_eqs["sink:example"].preamp_db, -3.0);
+}
+
+#[test]
+fn frame_rate_is_sixty_unless_the_file_says_otherwise() {
+    let (_dir, file) = file();
+    let rate = |yaml: &str| {
+        std::fs::write(&file, yaml).unwrap();
+        let loaded = Settings::load(&file, KeyStore::Memory).unwrap();
+        serde_json::to_value(loaded).unwrap()["frame-rate"].clone()
+    };
+
+    // A file from before the value; a word or a number a person typed; anything else.
+    assert_eq!(rate("notify: false\n"), "60");
+    for said in ["30", "'30'"] {
+        assert_eq!(rate(&format!("frame-rate: {said}\n")), "30", "{said}");
+    }
+    assert_eq!(rate("frame-rate: 120\n"), "120");
+    assert_eq!(rate("frame-rate: screen\n"), "screen");
+    for said in ["59", "often", "[30]", "~"] {
+        assert_eq!(rate(&format!("frame-rate: {said}\n")), "60", "{said}");
+    }
+}

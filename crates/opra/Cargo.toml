@@ -1,0 +1,21 @@
+[package]
+name = "klang-opra"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "OPRA client: headphones and their equalizer profiles."
+
+[lints]
+workspace = true
+
+[dependencies]
+klang-dsp.workspace = true
+klang-http.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+klang-http = { workspace = true, features = ["testing"] }

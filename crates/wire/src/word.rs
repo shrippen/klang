@@ -228,6 +228,7 @@ kinds! {
     Lyrics "lyrics" Last;
     AlbumNotes "albumNotes" Last;
     Wave "wave" Last;
+    WaveFine "waveFine" Each;
     Grid "grid" Last;
     Radio "radio" Last;
     Stations "stations" Last;
@@ -238,6 +239,7 @@ kinds! {
     Places "places" Last;
     Place "place" Last;
     FindPlaces "findPlaces" Last;
+    FindHeadphones "findHeadphones" Last;
     Kept "kept" Last;
     Smooth "smooth" Last;
     Suggestions "suggestions" Last;

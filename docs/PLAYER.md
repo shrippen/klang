@@ -7,12 +7,12 @@ A mode (QML page under `crates/ui/qml/modes`) only talks to `app` (`KlangApp`,
 `crates/ui/src/app.rs`). `KlangApp` talks only over the wire (`crates/wire`) to the core, which
 talks to `klang_player::Player`. Nothing else. What a call without a return value changes (also
 `start()`, `reconnect()`, `connectHaptik`: `ready`, `connection`, `trouble`) is in the properties after a next
-`poll()`, not when the call returns. Only `setSetting` has `settings` ready at once, except for
-the password and the token, which may wait for the key store.
+`poll()`, not when the call returns. Only `setSetting` and `setSound` have `settings` ready at once, except for
+addresses, user, password and token, which may wait for the key store.
 
 `start()` (each window as it opens) asks the servers and opens the player, unless that is done
-or under way, or a song is heard. `reconnect()` (the settings page's button) always does, and
-what plays stops. When a window goes, its mode's scene blends back to the queue and the queue
+or under way, or a song is heard. `reconnect()` (the settings page's button) always does, reads
+file and key store anew before, and what plays stops. When a window goes, its mode's scene blends back to the queue and the queue
 plays on (`docs/SERVICE.md`).
 
 ## Play
@@ -30,6 +30,7 @@ plays on (`docs/SERVICE.md`).
 | `loadPlace(id)` | `place`: `{id, stations: [{id, name, tags, codec, bitrate, secure}]}`, never addresses; encrypted stations (`secure`) first, each half the busiest first. `failed` for an unknown id and as `loadPlaces` without consent. Kind `place`, only the last one asked fills it. |
 | `findPlaces(text)` | `placeHits`: `{text, places: [id], stations: [{id, name, tags, codec, bitrate, secure, placeId}]}`, the places (by town or country) and stations (by name, genre, town or country) that hold every word of `text`, at most 50 of each, the busiest first; 100 characters of `text` are read. `empty` where nothing does; as `loadPlaces` without consent. Kind `findPlaces`, only the last one asked fills it. |
 | `tuneStation(id)` | As `tuneLive`, for a station of `place`; `status.onAir` (and `airWaits`) then name it in `station` (its id) and its place in `placeId`, both null for a server's radio. Returns a load id (kind `tune`; `failed` for an unknown id, or `no-consent`). |
+| `findHeadphones(text)` | `headphones`: `{text, hits: [{id, vendor, model, profiles: [{author, details, preamp, bands, cut, unknown}]}]}`, the headphones of OPRA (below, "Headphone profiles") whose name fits `text`, best first, at most 30; 100 characters of `text` are read. An empty `text` only loads the list (`empty`). `bands` as `dsp.eq.bands`; `cut`: bands beyond the 10 there is room for; `unknown`: kinds left out. Returns a load id (kind `findHeadphones`, only the last one asked fills it). Without the setting `opra` it is `failed` with `no-consent` (no `trouble`), and nothing goes out. Needs no Navidrome answer beyond the open player. |
 | `leaveLive()` | Leaves the internet radio for the queue. Nothing without one, or under a mode's scene over it. |
 | `play(id)` | That song now, cut. Then songs that sound alike. |
 | `playList(idsJson, fade, after)` | The songs in order, the first faded in over `fade` s (0 cuts). `after` is `"next"` (then alike songs) or `"stop"` (the last song plays to its own end, no transition, then silence). `[]` stops. |
@@ -52,6 +53,7 @@ plays on (`docs/SERVICE.md`).
 | `setWindowActive(active)` | `Main.qml` tells whether the window is the active one (`onActiveChanged`). While it is not, a new song gives a desktop notification (see Notification below). Until told, the window counts as active. |
 | `setWindowMini()` | `Windows.qml` tells that the miniplayer is the only window (beside the big one that one counts): no notice for a new song while it is open, none that klang plays on when it closes. |
 | `setSetting(key, value)` | One setting (`output.volume`, `mix.mode`, …), saved and handed to the player, which applies at once what changed: output device, sharing and layout (the song plays on), volume, sound, loudness (the song plays on, its level glides there), mix, haptics prefs (servers and cache on the next start). Transfer: `transcode` is `{format: original|opus|mp3, kbps}` (default original; a missing key keeps it): the stream call then carries Subsonic `format` and `maxBitRate`, the original sends neither. It applies to songs fetched after the change; files kept stay. A transcode is cached under its own key (`<id>~opus128.opus`), so it is never taken for the original and back. `output.sharing` is `"shared"` (default; a missing key too) or `"exclusive"`: the chosen device is opened alone, as `reopenOutput` and the start do. The default device (`output.device` null) is always shared; the value is kept. `output.rates` is `"follow"` (default; a missing key too) or `"fixed"` and counts only for a card had alone: with `follow` it takes each song's rate between two songs, with `fixed` it keeps one and the others are converted. A change opens a card had alone anew (a short silence, also mid-song; to `follow` it keeps the rate it runs at until the next song); a card refused or given to another program is not asked for again. The settings page has the switch "Always convert" under "Exclusive", only while that is on (test `tst_exclusive.qml`). The settings page row "Transfer" offers Original, Opus 128, Opus 192, MP3 320 (`SettingsPage.qml`, test `tst_settings.qml`). The demo ignores it. `theme.*` is the window's look: its style and the colours of "Own" (below, "Look"); the player ignores it. `output.heard` follows by itself: the last volume above silence, what unmuting goes back to. `value` is JSON text: `JSON.stringify(0.8)`, `JSON.stringify("smart")`. |
+| `setSound(device, changes)` | Changes to the equalizer or preamp of the output `device` (`""`: none): `changes` is JSON `{key: value}` of `dsp.eq.enabled`, `dsp.eq.bands`, `dsp.preamp-db`, `eq-profile`, taken whole, or not at all where another device is there (below, "Equalizer per output device"). |
 
 An id the app has not seen yet is looked up in the library first (blocking). Ids the
 library does not know are left out without a word: `play` and `playList` with none left stop the music, `fadeTo` does
@@ -216,7 +218,7 @@ the next song cannot be loaded or the radio has played all neighbours it knows.
 
 | Property | Content |
 |---|---|
-| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made}, position, length, paused, sleep, tempo, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why, station, placeId}` (below, "Internet radio"; the last two only for a station of the list, else null). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
+| `status` (JSON) | `{song, scene, ambience, rests, station, guests, next: {song, made, mix}, mixed, position, length, paused, sleep, tempo, repeat, undo, mixing, layout, binaural, voices: [{id, level, heard}], haptik, onAir, devices}`. `onAir` null, or the internet radio on: `{id, name, cover, homePage, state, title, song, why, station, placeId, held, behind, marks}` (below, "Internet radio"; `station` and `placeId` only for a station of the list, else null). `guests` true while the queue is one the DJ brings guests to; `song` null when idle; `scene` true while a mode's scene or ambience is on; `ambience` the mode whose ambience sounds, else null; `rests` true under a mode whose end brings no music back (the queue was paused or silent before it, or there is none); `station` the id of the station tuned to, else null; `next` null until the next song is chosen; `next.mix` (null until it waits in the engine) and `mixed` (how the song playing came in, if by a transition and not sought since; else null) are `{from: {id, title}, to: {id, title}, path: [[t, a, b]]}`: `t` seconds after the mix begins, `a` is the second of `from` and `b` of `to` that is heard; between points both run evenly, before the first and after the last at their own speed (1). `from` ends at the last `a`; `to` begins at the first `b`. In `mixed` they are where the mix really began: sought past its planned start, or with the next song chosen only after it, it begins where the song then is, and the path says so (cut where `from` runs out); `haptik` null without Intiface; `length` null when unknown; `binaural` false where the device cannot hear points binaurally (above 48 kHz; headphones are then heard as speakers); a voice's `level` is the gain it glides to, `heard` how loud it sounds now (after strip, curve and place fall-off; a peak, about 0.25 for a full-scale tone at level 1, released over ~0.3 s; 0 while it is silent); `mixing` 0..1 during a mix, else null. `undo` is `{kind, count, named}` (as an entry of `begun`) for what `undo()` would bring back, else null. `{}` until the player is open (`ready`). `made.by`: gapless, crossfade (`why`), server (`style`: AudioMuse-AI's `beat_mix`, `beat_rise`, `percussion_mix`, `eq_blend`, `filter_rise`, `vocal_handoff`, `crossfade`, or `other` for a name not known; `tempoFrom`, `tempoTo`: beats per minute it measured, each null if it sent none), here. |
 | `queue` (JSON) | `{playing: key or null, waits: seconds or null, entries: [{key, broken, next, guest, song}]}` in playing order; `next` is the mark above, `guest` see "The DJ"; before `playing` what was played. An entry keeps its `key` while the queue lives (a song may stand twice). `playing` moves at once on a jump, `status.song` when the song is heard. |
 | `level`, `low`, `mid`, `high` | Loudness 0..~1 as it reaches the ear (device latency compensated). |
 | `beats` | +1 on every beat heard. |
@@ -271,7 +273,7 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 | `loadShelf(order, n)` | `shelf`: albums with their songs, plays, last played, starred. |
 | `loadAlbum(id)` | that album into `shelf`. An album, here and in every list, also carries what the server says about the release, a key only where it does: `version` (edition), `types` (e.g. `Album`, `EP`), `labels`, `originalYear`, `releaseYear`, `discs` (`[{disc, title}]`), `genres`, `moods` (names), `compilation` (true). OpenSubsonic; odd values are left out. `AlbumView` shows them as a line of facts and one of genres and moods, and heads a disc with its title. It links each album artist (the songs' `albumArtists` if several, else `artist`), heads the first song of each work with its name, and lists below the songs the credits of all songs: a row per contributor role, each person once, with instruments and, if not on every song, the track numbers (`2`, on several discs `2-5`; per instrument where they differ; a count, "1 of 3 songs", where a song has no number); four rows, then "more"; nothing if nobody is named. Test: `tst_album.qml`. |
 | `loadAlbumNotes(id)` | `albumNotes`: `{id, notes}`, the server's notes on an album (`getAlbumInfo2`) as plain text, cleaned like an artist's `bio`; kind `albumNotes`, only the last one asked fills it. `empty` if there are none, also when the server fails: it is never `trouble`. Match `id`. `AlbumView` asks once the songs are in and shows four lines, with "more". |
-| `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover, starred, rating}`. Ask at every letter: only the last one asked fills `found`. |
+| `find(text, n)` | `found`: `{songs, albums, artists}` for what was typed, up to `n` of each, best first; albums as in `albums`, an artist is `{id, name, count, cover, starred, rating}`. Ask at every letter: only the last one asked fills `found`. klang searches itself (below, "Its own search"), so typos and half words are found. |
 | `loadGenres()` | `genres`: the library's genres, `[{name, albums}]` (`albums` their album count), to filter `loadAlbums` by with `genre:<name>` (no page asks it now: `AlbumsTab` reads the genres off the albums); kind `genres`, only the last one asked fills it, `empty` if there are none. The demo derives them from its albums. |
 | `loadAlbums(order, n, offset)` | `albums`: one page of albums without their songs (`songs` is `[]`), in one request; `order` as in `loadShelf` (`newest`, `frequent`, `recent`, `name`, `starred`, `random`), `artist` (by artist name), `highest` (best rated first), `genre:<name>` (the albums of that genre, the server's `byGenre`; the name as `genres` gives it), or `years:1990:1999` for the albums of those years (both included, the server's `byYear`; `years:1999:1990`, the later year first, lists the newest first). The server sorts by one key (its `type`): there is no multi-level sort, and a genre or years order cannot be sorted further; `AlbumsTab` reads the whole library for that. The same strings work for `loadShelf`. For lists that grow: ask with the next `offset`; fewer than `n` is the end. |
 | `AlbumsTab` (QML) | "Alben". Quick lists: a sort chooser (`order`: New, Often, Recent, Title A-Z, Artist A-Z, Rating, Random, Starred: `newest`, `frequent`, `recent`, `name`, `artist`, `highest`, `random`, `starred`), paged; only `frequent`, `recent` and `highest` are asked anew when the tab is shown again. "Filter +" (`AlbumFilterPopup`): decade (original year, else year), genre, mood, type, label, last heard (never, over 182 days, within 31), starred, at least n stars; several values of a kind are OR, kinds AND; each value with the number of albums it would leave, none shown that would leave none; a kind without data is not offered. With the popup open or a filter set the whole library is read once (`loadAlbums("name", 500, offset)`, `AlbumLibrary`), kept, asked anew when the tab is shown after 5 minutes or the server is checked again, and filtered and sorted in QML (`albumfilter.js`) by two keys (artist, year, title, plays, last heard, rating, each either way; unknown last). No sort by date added (albums carry none). Stars and hearts set since the read count only after the next one. "Keep" names filter and sort; up to 24, chips above (`KeptFilters`), kept by the window as `ui/albumFilters`. Test: `tst_albumfilter.qml`, `tst_albumstab.qml`, `tst_player.qml`. |
@@ -293,14 +295,16 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 | `loadUnheard(n)` | `unheard`: up to `n` albums as in `albums`, taken from the 200 most played, last played 180 days ago or more (no last play: left out), most played first. The start shows them as "Lange nicht gehört", each with how long ago it was heard (`lastDays`). |
 | `loadLyrics(id)` | `lyrics`: the words of a song, `{id, lines: [{at, text, words, also}]}`. `at` is the second a line is sung at, null in all lines of a text without times; an empty `text` is a gap between verses, or nobody singing. `words` `[{text, at, end}]` are the line's words or syllables, joined they are `text` (untimed text goes with the word before), `end` may be null; empty where the server times only lines (no OpenSubsonic songLyrics version 2, or its offsets are broken). `also` is `{translations: [{lang, text}], pronunciation}` (ISO 639 `lang`, `und`/`xxx` not known; transcription or null). Of several voices only the main one is there. Of several texts the first timed one; `empty` if the server has none. Match `id`: the song may have changed. In QML `LyricsView` (`app`, `songId`, `position`, `playable`) does all this: the words of the line sung light up as they are sung, transcription and translation (the system language's first) stand under their line, each switched off by its chip (kept as `uiPronunciation`, `uiTranslation` by the window). |
 | `loadWave(id)` | `wave`: the loudness of a song over its length, `{id, points: [0..1]}`, 300 RMS values scaled so the loudest is 1. Needs the whole file: it joins a download that runs (never a second one) and then decodes it, so it can take as long as the download; kept in the cache folder `waves-1/` (YAML, two digits; the number is the analysis' version; folders of earlier ones are removed, a higher one stays) and answered from there next time. `failed` if the file does not decode. Match `id`. In QML `Waveform` (`app`, `songId`, `position`, `length`, `playable`) draws it over the seek slider of `NowTab`, not asking again for a song whose wave is there; a click or drag goes there. Its room is always there: without data a flat line stands in it (Accessible says it loads or there is none), the bars grow out of it, and on a new song the old ones sink first. |
+| `loadWaveFine(id)` | `waveFine`: `{id, rate, low, mid, high}`, the loudness of a song in three bands (below 200 Hz, 200 to 2500 Hz, above), `rate` (50) values a second; each band a string, one character a value: its place in the base64 alphabet, 0 to 63, is the square root of the loudness, the loudest of all three bands 1. Needs the whole file, as `loadWave` does, and is made from the same decoding. Kept in the cache folder `bands-1/` (YAML; strings, not lists, to stay under 200 KB for the longest file), only once this was asked for; over 100 MB the oldest go. `loadWave` alone keeps nothing there, its bands stay in memory for the last few songs. `empty` with empty strings for a file over 20 minutes; `failed` if it does not decode. Unlike `loadWave` several may be on their way (`replaced` only while waiting for the player). Match `id`. |
 | `loadGrid(id)` | `grid`: the bars of a song, `{id, bpm, bars: [seconds], loudness: [0..1]}`: where each bar begins and how loud it is, the loudest 1. klang computes it over the whole song with the analysis of the transitions (4/4 only; a song below about 70 BPM counts double, a beat it loses shifts every bar after it). Needs the whole file, as `loadWave` does; grid or verdict are kept in the cache folder `grids-1/` (YAML; the number as for `waves-1/`, and `beats-1/` for the ends the transitions are planned from). `empty` with no bars when there is none worth trusting (no beat, unsure, free tempo, a file over 20 minutes); `failed` if the file does not decode. Match `id`. |
 | (displays in `NowTab`, called "Visualizer" in the GUI) | In the waveform's place the person may choose Spectrum (32 bars, falling peaks), Spectrogram (time to the left, frequency up, denser is stronger), Loudness (`level` of the last 20 s, dB), VU (300 ms needle, 0 VU = -14 dB of `level`) or Oscilloscope (mean of left and right over 384 frames, 8 ms at 48 kHz, from the rising zero crossing most like the picture before, so that also a bass stands still, up to 96 kHz; `ScopeDisplay.qml`, from `samples`), all of the mix before EQ, width, limiter and volume. The name under the display opens all of them as still pictures, the one pointed at or with the focus running (`Displays.qml`, popup by mouse or keys); the window keeps the choice (`ui/display`). All step once per frame of the screen, on springs (`LiveDisplay.qml`); only what is seen is computed (not scrolled away or minimised), and only while a song runs; at pause they come to rest in under a second. `samples` are asked for only while such a display draws. The stereo field is in the cover only. Not in the miniplayer. Tests: `tst_displays.qml`, `tst_displaymaths.qml`, `tst_scope.qml`. |
+| (the running waveform, `RunningDisplay.qml`) | The display "Running waveform" (`running`): the head stands at a third, the song runs under it, 12 s across (wheel or `+`/`-`: 4 to 30 s), with its bar lines from `loadGrid` over the whole height (none where there is no grid worth trusting). One song has the whole height. Bands stacked from the middle: low, mid, high (legend below; the pointer says song, time and bar). `status.next.mix` puts the next song on a second lane once the mix is in the span (the first glides into the upper half, and back; at once without motion), warped so that what is heard together stands one under the other; `status.mixed` keeps both in place after the change of songs, until the song before has left; the lane then moves up. Dragging moves the song and seeks on release (a tap does nothing); Left and Right seek a bar back or on (5 s without bars). After a jump the reports of the 300 ms before are not followed. The wheel counts whole notches, sideways rolling does nothing, and while the list rolls it under the pointer the wheel stays the list's (`NotchWheel.qml`, as the volume). Unseen it asks for nothing. The position glides between the reports at `status.tempo`, stands at pause; with reduced motion it steps with the reports. Its pieces of 4 s are built once and only moved. On a station only the flat line is left, as with the waveform; a still picture in the chooser. Data: `RunningData.qml`, maths: `running.js`. Tests: `tst_runningwave.qml`, `tst_runningmaths.qml`. |
 | (the cover in `NowTab`) | The square turns: cover, lyrics, display (`face`; on an internet radio cover and display only, without waveform and bar clock, which need a song: chosen, they show Night city there), only by the button under it (`read`); a tap on the square turns nothing, one on a timed line seeks. The display face (`CoverDisplay.qml`) holds one of the displays above, the Stereo field (`StereoDisplay.qml`: left against right turned by 45°, so mono stands upright, L, R, M, S marked, an afterglow; below, the correlation from -1 to +1) or a visualizer: Milkdrop (below) or one of klang's own, Night city (a house per spectrum band, windows lit by `level`, a tram at an even speed that follows the beat, a sixteenth of its way per beat of `beats`), Mountains (the spectra of the last seconds as ridges, hidden lines, the beat's ridge stronger), Prism (cut-corner frames that turn a step per beat and breathe with `low`) or Bar clock (`ClockDisplay.qml`: a tick per bar of `loadGrid` clockwise from 12, as long as the bar is loud, in groups of 4 and 16, the played ones in the cover's colour; the bar now a wedge that fills with its four beats; the bar number in the middle; a hand once round a minute; `low` swells the middle. Without a grid 60 marks count the seconds and the middle tells the time. The grid is asked for only while the clock is shown, not by its preview). Without beats for 2 s tram and prism follow `level`. The bar clock counts by the song's position, not by `beats`. The name in the corner opens all of them, still but the pointed or focused one; the window keeps the choice (`ui/visual`, first: Night city). klang's own take the cover's colour, use Kante's dark colours in every theme, are drawn by shaders and items (no `Canvas`), come to rest at pause and with reduced motion do not turn, glide or show the tram. Of them only Milkdrop is in the miniplayer. Tests: `tst_visuals.qml`, `tst_clock.qml`, `tst_motion.qml`. |
 | (Milkdrop, `MilkdropDisplay.qml`) | The `.milk` presets of one folder (default `/usr/share/projectM/presets`; klang ships none), drawn on Vulkan by lactea, in the cover's square and, while it is the chosen visualizer, in the miniplayer's cover place: both show one preset. A preset changes by itself (about every half minute, on a bar where `loadGrid` knows it; on an internet radio also with a new title, unless the preset changed within the last 10 s) unless held. One that stays black for 3 s of audible music (nothing to make out but a few dots) is dropped like a broken one, unless held or chosen by hand (about 3 % of projectM's large collection are). Under the pointer or with the focus a bar: previous, next, hold, favourite, the preset's name; in the miniplayer only next and hold (`MilkdropBar.qml`). The first time, before anything is drawn, a card warns of flashing and offers to soften it. Paused, or on a station that is not heard, the picture comes to rest within a second (black: the song's or station's picture); opened paused it shows one still preset, or the song's cover where that one is black. A blend under way finishes first. Without presets, while loading, where none loads and without Vulkan one sentence says so. Full screen (#186): a button in the big window's bar or a double click on its picture opens a window of its own on that window's screen (`MilkdropWindow.qml`, `MilkdropFull.qml`): the picture alone, which chooses while it is seen, the others show its preset. A mouse move or a key shows title, transport and the preset bar for 3 s and the pointer with them; a new song or station title shows the title for 6 s. Esc, F11 or a double click leave it; closing the big window closes it. klang keeps no screen saver or screen lock away. Settings card "Milkdrop" (`MilkdropSettings.qml`): folder and how many presets it holds, "Download presets", only favourites, soften flashes (off). The download (`fetchPresets`, `stopPresets`, state in `presets`) first says source, size and that the licence is unclear, and sends nothing before a yes; klangd then fetches "Cream of the Crop" and the texture pack from GitHub at fixed commits (about 36 MB, 180 MB on disk) into a folder of their own, named after both commits (`$XDG_DATA_HOME/klang/milkdrop/cream-of-the-crop-0180df2-6368812`, or with `-2`, `-3` where something else has the name), with progress and Cancel. The folder appears only once it is whole and its content has the pinned sum, and is then chosen; one that is there already is chosen without loading. A download never replaces or removes anything but its own temporary folder (`.download-*` beside it, left behind if klangd ends meanwhile). Redirects are followed only to https. It ends with klangd: closing the window while nothing plays loses it. Kept by the window (`ui/milk…`). A favourite is the preset's content, not its path (`milkFavorites`: fingerprints, FNV-1a 64 of the text with CRLF as LF, 16 hex digits): it stays one in another folder or a newer collection, and a changed preset is none. "Only favourites" with none in the folder plays all of them and says so on the picture above the bar (not in the miniplayer; the settings card states the rule). The star cannot be pressed while the preset shown has no fingerprint; with a list it cannot read, its tooltip and the settings card say that the list stays in `window.conf` as it is. The card counts fingerprints only. The demo downloads into its own cache folder. Tests: `tst_milkdrop.qml`, `stage/dance/tests.rs`, `milk_test.rs`. |
 | `loadHistory()` | `history`: one row per year and album from klang's own listening log: `{year, albumId, hours, album, artist, state, reason, songs, trackIds}`. The albums come along (one request per album, not per row): `songs` best first (played ones by plays, then the tracks from the second on), `trackIds` in album order. `state` is `ok`, `gone` (the server no longer has the album) or `failed` (`reason` says why); both come with no name and no songs. |
-| `loadHeard(from, to, named)` | What was heard from `from` up to `to` (Unix seconds), into `heard`: `{from, to, first, before, songCount, songs, artists, albums, hours}`. `songs` `[{id, title, artist, albumId, album, cover, duration, plays, seconds}]`, most played first; `artists` `[{id, name, plays, seconds}]` (`id` "" if their songs are gone) and `albums` `[{id, name, artist, cover, plays, seconds}]`, longest first: of each the `named` best, at most 100 (one request per album; one the server no longer has is left out, and only three are tried for each one named; with 0 the server is asked nothing and only the first artist comes, without `id`, as the start page's sentence does it); `hours` `[{at, seconds}]`, one per hour that had music (`at` its begin; days and hours of day are the window's to work out, in its zone); `songCount` all different songs; `first` the oldest time in the log; `before` the seconds of the span as long just before, null unless the log reaches back that far. `empty` without an hour in the span (the property is still set); kind `heard`, only the last one asked fills it. Only entries of the log with a time count (`history.yaml`: `{year, album-id, seconds, song-id, artist, at, radio, resumed}`; `song-id`, `artist` and `at` since this page, older entries count for `loadHistory` alone; `radio: true` only where a radio or station chose the song; `resumed: true` only where the song went on where it was left (a restart, a queue laid aside, one from the server, undo, after a scene or a stop), not after a seek). `at` is when the song began, taken as the time of the report minus the seconds heard. The demo lays its world's hours of this year and the last over their days, up to the clock's day (not `DEMO_TODAY`), and leaves its own log out. |
+| `loadHeard(from, to, named)` | What was heard from `from` up to `to` (Unix seconds), into `heard`: `{from, to, first, before, songCount, songs, artists, albums, hours}`. `songs` `[{id, title, artist, albumId, album, cover, duration, plays, seconds}]`, most played first; `artists` `[{id, name, plays, seconds}]` (`id` "" if their songs are gone) and `albums` `[{id, name, artist, cover, plays, seconds}]`, longest first: of each the `named` best, at most 100 (one request per album; one the server no longer has is left out, and only three are tried for each one named; with 0 the server is asked nothing and only the first artist comes, without `id`, as the start page's sentence does it); `hours` `[{at, seconds}]`, one per hour that had music (`at` its begin; days and hours of day are the window's to work out, in its zone); `songCount` all different songs; `first` the oldest time in the log; `before` the seconds of the span as long just before, null unless the log reaches back that far. `empty` without an hour in the span (the property is still set); kind `heard`, only the last one asked fills it. Only entries of the log with a time count (`history.yaml`: `{year, album-id, seconds, song-id, artist, at, radio}`; `song-id`, `artist` and `at` since this page, older entries count for `loadHistory` alone; `radio: true` only where a radio or station chose the song). `at` is when the song began, taken as the time of the report minus the seconds heard. The demo lays its world's hours of this year and the last over their days, up to the clock's day (not `DEMO_TODAY`), and leaves its own log out. |
 | `loadOnDay(spans, named)` | "On this day": `spans` is JSON `[[from, to]]`; `onDay` holds an entry shaped as `heard` for each span with an album to name, the others left out (`empty` with none): its `named` longest heard albums only, no songs, artists or hours. An album that cannot be had is passed over; `failed` only where one failed and none came, or three failed in a row (no more are asked then). The window sends the calendar day of `now` in each of the 20 years before, in its own time zone (`lookback.js`, `sameDay`): a year without 29 February has none on that day, and on 28 February of a common year the leap days of earlier years count too. The start page asks once a calendar day and connection, one that begins with `checking` (again after a failure, at once if the connection changed meanwhile), and shows a row of albums per year ("On this day 2025"), nothing without. Kind `onDay`, only the last one asked fills it. Test: `tst_onday.qml`. |
-| `loadDiary(spans)` | "Listening history": `spans` is JSON `[[from, to]]`, the days newest first, in Unix seconds (`diary.js`: the last 90 local days). `diary` holds `{days: [{from, runs: [{kind, songs}]}], onlyKlang}`: days and runs newest first, a day without a play left out; `songs` as in `catalog`, each with `at`, in the order heard. `kind`: `album` (three or more songs of one album in a row), `radio` (songs a `radio` or a station of klang's chose, its first one included; not songs lined up by hand meanwhile, not the alike songs after a list, not internet radio), else `song` (one). klang's log and Navidrome's plays (`GET /api/scrobble`, from 0.64, its own sign-in as for rules) are merged in memory only. A `resumed` entry and the last one of its song before it, with other songs between or not, are one play if both fit into the song (5 s to spare): their seconds add up, and it stands where the later part was heard. Entries without `resumed` are never joined. The same song with the server's time at most 120 s from the end klang logged is one play; per song they are paired one for one in the order of both, as many as fit, and of those the nearest in sum. klang's is kept. A song klang alone knows and of which less was heard than counts for a scrobble (half, or 4 minutes) is left out, as is one the server no longer has. `onlyKlang` is null, or says why the server's plays are missing: `{why: "tooOld"}` (before 0.64), `{why: "plain", detail: address}` (http without the yes of `navidrome.plain-login`), `{why: "failed", detail: reason}`. A server with scrobble history switched off cannot be told apart: it gives nothing or what it kept before. Without a server to name the songs the load fails. One request per album klang logged and per other song, 8 at a time; what came is shown, and it fails only if nothing came or three asks in a row failed. A diary asked anew, or a window gone, ends the asking for the one before. `empty` without a day (the property is still set); kind `diary`, only the last one asked fills it. The page: `Diary.qml`, from "Looking back"; albums and radio open and close, a tap on a song plays its day from there (only that song with `tap-plays-one`), the button of an album or radio always does. The demo makes up 90 days up to the clock's now (`demo/diary.yaml`). Tests: `tst_diary.qml`, `diary/tests.rs`. |
+| `loadDiary(spans)` | "Listening history": `spans` is JSON `[[from, to]]`, the days newest first, in Unix seconds (`diary.js`: the last 90 local days). `diary` holds `{days: [{from, runs: [{kind, songs}]}], missing, unread, gone}`: days and runs newest first, a day without a play left out; `songs` as in `catalog`, each with `at`, in the order heard. The plays are Navidrome's, every one of them and no other (`GET /api/scrobble`, from 0.64, its own sign-in as for rules); one whose song the server does not give (gone, or in a library not shared with the person) is left out and counted (`gone`, distinct songs); songs that could not be fetched are counted too (`unread`, also logged). The page says both above the list, with "Try again" for `unread`. `at` is the server's time: what the app that played the song said (often its start), else when it told (klang: its end). `kind`: `album` (three or more songs of one album in a row), `radio` (songs a `radio` or a station of klang's chose), else `song` (one). `radio` is a label from klang's log and changes nothing else: an entry there with `radio`, of the same song, ending at most 120 s from the server's time. `missing` is null, or why the server cannot tell: `{why: "tooOld"}` (the sign-in worked, `/api/scrobble` is not there and `ping` names a version before 0.64), `{why: "plain", detail: address}` (http without the yes of `navidrome.plain-login`); both come with `empty`. A server that does not answer fails the load, as do a sign-in that answers 404 and a newer server without `/api/scrobble` or `/api/song` (a proxy that closes `/api`). The page loads anew when it is shown again, keeping the first row in sight where it stands (at the top it stays at the top); if that fails, the list stays and the reason is above it. So it does after the server is checked anew (`connection`). A server with scrobble history switched off cannot be told apart from one with nothing to tell. Songs come from the list of names where it has them, the rest 100 in one request (`GET /api/song?id=…`), 8 requests at a time; a request that fails leaves out only its songs, the load fails only if there is no song at all, and after three failures in a row nothing more is asked. A diary asked anew, or a window gone, ends the asking for the one before. `empty` without a day (the property is still set); kind `diary`, only the last one asked fills it. The page: `Diary.qml`, from "Looking back"; albums and radio open and close, a tap on a song plays its day from there (only that song with `tap-plays-one`), the button of an album or radio always does. The demo makes up 90 days up to the clock's now (`demo/diary.yaml`). Tests: `tst_diary.qml`, `diary/tests.rs`, `library/stream_tests/diary.rs`. |
 | (`LookBack.qml`) | "Rückblick": the way in is the row under the start's lists (one sentence on the last 30 days; hidden without listening in them; read when the start is shown, not after each song) or "Rückblick" in the palette; Escape and back lead out. Chips: 30 days, this year, last year, all. Numbers (time heard against the span before, songs, days with music), a calendar (`KanteCalendarHeatmap`, in rows as wide as the page), a ring of the hours of day (`ClockRing.qml`; arrows pick an hour), the 10 most played songs (a tap plays them from there with `playFrom`, a button all), 5 artists and 5 albums. Maths in `lookback.js`. Test: `tst_lookback.qml`. |
 | `describe(text, n)` | `described`: songs matching a sentence (AudioMuse CLAP). |
 | `loadWay(fromWhat, from, toWhat, to, count)` | `way`: `{songs, same}`, up to `count` songs from one end to the other, both among them. An end is `"song"`, `"album"` or `"artist"` and its id; an album or artist stands there with its most played song (of an artist: of the 24 most played albums). The way is AudioMuse-AI's `find_path` (an instance without it gets klang's own greedy walk) and may be shorter than `count`; the first and last song are the ends asked for, also where AudioMuse-AI keeps their copies under one id, and no title of an artist comes twice in a row between them. `songs` empty: there is no way (AudioMuse does not know a song), or, with `same`, both ends are one song (also two copies of one recording). Kind `way`, only the last one asked fills it. |
@@ -330,6 +334,40 @@ mode has nothing to show though the load was ok (empty state); `museText` words 
 AudioMuse-AI.
 `nearest`, `nearestMany`, `byTempo` and `bridgePath` answer at once, from the catalog.
 
+### Its own search
+
+klang keeps the names of all artists, albums and songs and searches them itself
+(`crates/player/src/find.rs`, `namelist.rs`). Every typed word must fit a word of the title,
+artist or album (albums: name, artist; artists: name), in any order: exact before start of a
+word before part of it (from 3 letters) before a typo (up to 3 letters none, 4 to 7 one, from 8
+two; a swap is one). Umlauts and accents count as typed or not (`fuer`, `fur`, `für`);
+apostrophes do not count. A whole name typed stands first. At most 8 words.
+
+- The server's search is asked too; what it finds beyond the list (new songs) comes along,
+  ranked the same way, none twice. What it found by other means than a name stands behind the
+  fitting names and before klang's guesses at a typo. One answer holds both: with own hits it
+  waits for the server 1.5 s at most. Without a list the server's search alone.
+- Server known to be away (its check failed): it is not asked, the own hits come at once.
+  Without any the search fails with the reason `trouble` gave, waits, and reports a second time
+  once a server is there, as every load does; a newer search takes its place.
+- The list is fetched from the server in the background (`search3` for nothing, 500 at a
+  time, one after the other), 10 s after the player opened at the earliest, and anew when it is
+  a day old or the server holds another number of songs (`count` of `getScanStatus`, not while
+  it scans), looked at every hour. A page that fails is asked three more times (after 2, 10 and
+  30 s); then the next look is 5 minutes away, doubled with each further failure up to an
+  hour. A refused sign-in is not tried again: nothing more is asked until the next hourly look.
+  The list is kept as `names-1.yaml` in the cache (at most 256 MB; a damaged or larger file is
+  dropped) and used at once at the next start. It belongs to server and user; another one never
+  sees it.
+- Hearts are asked for at every look (`getStarred2`) and lie over the list, so those given or
+  taken elsewhere count. Stars and play counts heard since the list was fetched lie over it only
+  while `klangd` runs: after a restart they are the list's until it is fetched again. A song
+  deleted at the server stays findable until then too.
+- `Library::search_own` searches the list alone.
+- 200 000 songs: about 110 MB on disk and 125 MB in `klangd`; a letter typed takes about 10 ms.
+  Test: `find/tests.rs`, `library/find_tests.rs`, `keep/formats.rs` (the file); measuring:
+  `namelist/tests.rs` (`--ignored`).
+
 ## In Rust (`klang-player`)
 
 `Player::start(song, chooser, Start::Cut|Fade(s))`,
@@ -347,7 +385,7 @@ A **chooser** decides what follows the queue (`Chooser::next(&Context) -> Option
 `Radio` (AudioMuse neighbours), `Seeded` (neighbours of a set of seed songs in turn: radio from an album or artist), `Tuned` (a station: `Library::stations`, `station_pool`; `Player::tune(station, pool)` puts it on), `Path` (towards a goal), `Shuffle`, `Silence` (nothing).
 A new one goes in `crates/player/src/chooser.rs`.
 
-The **library** (`Player::library()`): `song`, `search`, `random`, `albums`, `album`, `artist`, `picks`,
+The **library** (`Player::library()`): `song`, `search` ("Its own search" above), `random`, `albums`, `album`, `artist`, `picks`,
 `shelf`, `mark`, `similar`, `describe`, `path`, `scores`, `catalog`, `history`, `look_back`, `fetch`, `cover`, `cover_on_disk`,
 `internet_radios` (the stations the server keeps, see below). A station's address can carry a password: it
 stays in the player, never in a log, the status or on the socket.
@@ -399,15 +437,41 @@ asking fails or brings less than half as many, and asking waits a day then. Noth
 **Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202; a station of the list:
 `tune_listed(station, place)`, `status.on_air.origin` says `Listed`): the station plays without end and the queue waits at its second. `status.on_air`
 (`onAir` in QML) is `{id, name, cover, home_page, state, title, song, why}` (and `station`,
-`placeId`); `song`, `next`
-and `station` are empty (`airWaits`, shaped like `onAir`, is the station waiting under a mode), `position` counts the seconds heard of the connection, `length` is
-empty. `state`: `Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and
+`placeId`, and `tape`; in QML `held`, `behind`, `marks`); `song`, `next`
+and `station` are empty (`airWaits`, shaped like `onAir`, is the station waiting under a mode), `position` counts the seconds heard of the connection (anew from each
+`seek`), `length` is empty. `state`: `Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and
 asked again), `Paused`, `Failed` (in QML in lower case). `title` is what the station names; `song` the library's song of the same
 title and artist ("Artist - Title"), for the heart and the queue; one search at a time, then
-for the newest title. `Event::Title` for each new
-title, not for the same one after a reconnect.
-- Pause (also the sleep timer's) disconnects; play connects anew: the current broadcast. A
+for the newest title. `title`, `song` and `Event::Title` are those of the place heard, not of
+what arrives; `Event::Title` for each new title, not for the same one after a reconnect.
+- **The tape** (`tape.rs`). What the station sends goes into the cache folder (`radio-tape/`:
+  files for the owner alone and without a name, so nothing is left, also after a crash), and a
+  reader of it fills the engine. It holds the last 2 h, at most 1 GiB; older is dropped. It
+  ends as the station is left or changed, a mode's sound takes its place, it fails, or
+  `klangd` ends. Its seconds are those of arrival: what a connection sends at once is one
+  instant, and the time without a connection is not on it.
+- `status.on_air.tape` is `{from_s, held_s, behind_s, marks: [{at_s, title}]}`: the tape's
+  second the oldest held is, seconds on tape,
+  seconds behind live (0 while heard live), and where each title began, counted from the
+  oldest held. In QML `held` (0 without a tape), `behind`, `marks: [{at, title}]` (not
+  `from_s`).
+- `seek(s)` goes to `s` seconds after the oldest held; within 2 s of the end, or past it, is
+  live. It does not end a pause. A place chosen in a pause holds, however long the pause;
+  what short pauses miss adds to `behind`.
+- Pause (also the sleep timer's) keeps receiving; play goes on where it was. After 2 h of
+  pause the reception ends; play then goes on from the oldest held, or from the place
+  chosen meanwhile (live: what comes now), and receives anew. A
   pause while the station still loads brings it paused.
+- A lost connection: the tape plays on as far as it reaches. A station that says no while the
+  person is behind, or has tape left to hear, plays to the end of its tape, then fails; a
+  decoder's error before that end reads the place anew (3 times at most, as below).
+- `state` of a taped or untaped station: `Paused` goes first; then, while it is heard,
+  `Playing`; else what the reception says (`Retrying` with its reason, `Failed` with the
+  reason of a station gone and nothing left of its tape, `Buffering` while some is left or
+  it sends; `Connecting`).
+- Without a tape (no cache folder, or the disk takes no more: then only the newest 1 MiB is
+  kept, in memory) nothing is held: `tape` is none, pause disconnects (also a pause during
+  which the disk fills), play connects anew.
 - A connection that is lost or never stands is asked again without end (`Retrying`);
   `status.on_air.why` says why (no connection, no answer in time, the HTTP status, ended),
   empty while all is well. After 3 tries in a row without 30 s of sound at a stretch,
@@ -418,9 +482,9 @@ title, not for the same one after a reconnect.
 - `leave_live` (`leaveLive()`) leaves it: the queue plays on if it played before the station, is back paused if
   it was paused, else waits. `stop` leaves it waiting. Other music replaces the station, and a
   queue put on lays the waiting one aside.
-- A mode's scene or ambience disconnects it once it sounds; its end (`to_queue`, also as
-  the window closes) connects anew.
-- `seek`, `skip`, `back` and "sleep after the song" do nothing; `follow` and queue edits change
+- A mode's scene or ambience disconnects it once it sounds, and the tape ends; its end
+  (`to_queue`, also as the window closes) connects anew.
+- `skip`, `back` and "sleep after the song" do nothing; `follow` and queue edits change
   the waiting queue. While `status.onAir` is set there is no song to sleep after.
 - No history, scrobble, mix or analysis. A station does not survive a quit.
 - Without a window it plays on. It keeps `klangd` alive only while it sounds or buffers:
@@ -433,13 +497,16 @@ title, not for the same one after a reconnect.
   such a choice; back and the media keys' next do nothing there.
 - MPRIS, the panel and the media keys name a station that waits under an ambience, and one
   press of play brings it.
-The demo's two stations play a made-up sound without a network.
+The demo's two stations play a made-up sound without a network, and are taped like any.
 
 **In the window.** "Jetzt" and the miniplayer show the station's cover, the title (else its
 name, two lines) and the name, the radio sign where it has no picture; a line says how it is, translated (`radio.js`; the player's reasons are
 English), with "Try again" after a failure; "Live" and the time heard stand for the seek
-line, without a knob; back, next, shuffle, repeat and seek are off; heart and "Add to the queue" come once the
-library has the song; "Back to the queue" (`leaveLive`), "Stop the station" with none waiting,
+line, without a knob, while nothing is held; back, next, shuffle and repeat are off; heart and "Add to the queue" come once the
+library has the song. Held on tape, the line reaches from the oldest held to live instead
+(`Seek.qml`): a mark with the title as tooltip where one began, arrows 5 s, the time behind
+("−12:30", nothing while live) and "Live", which goes to the end and ends a pause.
+"Back to the queue" (`leaveLive`), "Stop the station" with none waiting,
 on "Jetzt" right under the state line, where the cover gives way so that it and the transport
 are in sight without scrolling. Where Milkdrop is the chosen visualizer it runs on a station
 too: the miniplayer shows it in the cover's place. "Jetzt" turns between cover and the chosen
@@ -461,9 +528,57 @@ below, as their scenes take its place. Wetter, Klangkarte, Lauschen, Funkpeilung
 Dirigent and Geiger sing as they open; the others there may stay silent until something is
 chosen. Without a station one list; so is the list in the modes' bar. Under the pointer the
 rows do not move, and a heading that may no longer hold is hidden until they do.
-Tests: `tst_onair.qml`, `tst_ambience.qml`, `tst_modestab.qml`.
+Tests: `tst_onair.qml`, `tst_rewind.qml`, `tst_ambience.qml`, `tst_modestab.qml`.
 
-**Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change), a hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
+**Equalizer per output device** (setting `eq-per-device`, default true; `core/device.rs`):
+`dsp.eq` and `dsp.preamp-db` are what is heard, `eq-device` says which device that belongs to,
+`device-eqs` keeps them for each device: `{<key>: {preamp-db, eq}}`, never removed. Another
+device open (chosen, unplugged, plugged in again) brings its own; one never heard takes what is
+there. A change is kept under `eq-device` by the save that writes it; one made without a player
+stays with that device. While it is not known what is open, `eq-device` is absent and `eq-left`
+names the last one: a change then is kept where that one returns and dropped where another does.
+With the setting off both are absent. Off: one sound for all, what was kept stays. The key is
+the open device's cpal id (`status.output.id`, e.g. `alsa:front:CARD=…,DEV=0`: by the card's
+name, so the same after a restart or replug; two cards of one name may swap). Behind
+`alsa:default`, `alsa:pipewire` and `alsa:pulse` the sound server is asked with `pactl`
+(`engine/src/output/sinks.rs`): `sink:<name>` or `sink:<name>:<active port>`, so speakers and a
+headphone jack differ; `pactl subscribe` tells of changes, gathered for 300 ms. It runs only
+while such a device is open and the setting is on. A question that fails or takes over 3 s
+leaves the device unknown and is asked again after 1 s, 2 s … 30 s; so is a `subscribe` that
+does not start. Without `pactl`, or with none of the first three answered, the device goes by
+its own id (asking goes on if `pactl` is there). A card chosen by itself and the same card
+behind the server are two entries. The window has `status.eqFor` (`{id, name}` or null) for the
+line under the switch (`EqDeviceRow.qml`, `tst_eq_device.qml`), which also says when the device
+is not known, or was never. A profile chosen for a device no longer there is said to be dropped.
+Where `eq-device` changes, the player tells `Event::DeviceSound` and the service saves. In the
+window another device (not an unknown one) ends a drag, a held key, an open list and "Undo".
+Every change the window makes to the equalizer or preamp goes as `Command::SetSound {device,
+changes}` (`setSound`): the device the action began on (press, click, chosen file) and what
+belongs together in one piece. The service takes all or nothing, and nothing where `eq-device`
+(else `eq-left`) is another; its answer shows what holds. `SetSetting` (command line) is for the
+device there now.
+
+**Headphone profiles** (OPRA, #292; `klang-opra`, `library/headphones.rs`). Only with `opra:
+true` (off): then `https://opra.roonlabs.net/database_v1.jsonl` (the mirror OPRA's readers are
+asked to use; 12.6 MB, 1.2 MB as sent) is loaded at the first search and kept as
+`headphones-1.yaml` in the cache; renewed when a search finds it over 30 days old; an old one
+stands when that fails or brings under half as many, and asking waits a day then. More than
+64 MiB unpacked is refused. The User-Agent is `klang/<version>`; what is typed stays here (the
+search is klang's own, `find.rs`: typos, half words, any order, "hd70" for "HD 70"). Taking
+the yes back removes the list from disk and memory; so does a start without it. A profile has
+its author, `details` (who measured, target curve), preamp and bands; peaks and shelves are
+taken (as from a profile file), the first 10 (OPRA lists them by weight), and the rest is said.
+Applying one is a `setSound` with `dsp.eq.bands`, `dsp.preamp-db`, `dsp.eq.enabled` and
+`eq-profile`, the name ("Vendor Model · Author (details)"), kept per device and dropped by any
+change of bands or preamp that does not name one; "Undo" brings it back, and is gone once bands
+or preamp are changed by hand. Searches that wait while the list is fetched share that one
+request and its failure; after a failure typing asks no more, only "Try again", Enter or opening
+the search. The window shows
+OPRA, its licence (CC BY-SA 4.0) and the author beside the list and under the equalizer, each with a button to OPRA on GitHub. The
+demo answers with the client's invented headphones. Tests: `klang-opra`, `headphones/tests.rs`,
+`core/tests/headphones.rs`, `tst_eq_opra.qml`.
+
+**Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change of bands or preamp), "Profile from file …" takes a headphone profile (`ParametricEQ.txt`, `dsp/src/eq/file.rs`: `Preamp:` and `Filter n: ON PK|LSC|LS|HSC|HS Fc … Hz Gain … dB Q …`, a shelf also without Q, `OFF` passed over): it replaces bands and preamp, switches the EQ on, and "Undo" brings all three back. Refused with a reason: unreadable, over 64 KiB, no filter on, more than 10, another kind, a broken line. Values beyond the editor's limits (and a preamp outside −30 to +6 dB, the range of the preamp slider, which shows the value beside it) are limited and said; where that would make the curve plus preamp peak higher than the profile's, the preamp is lowered by as much, down to −30 dB, and said, also where that is not enough (also for OPRA's profiles). The window reads the file itself (`eqFile(path)`); nothing is fetched. "Find a profile …" (`HeadphoneSearch.qml`, `HeadphoneHit.qml`, `OpraCredit.qml`) asks the yes, then searches as one types; "Preview" draws a profile's curve, "Apply" takes it for the device there when it was chosen ("Headphone profiles" above), and a switch there takes the yes back. A hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 
 **Sound** (all modes share it, settings page): ReplayGain (`loudness`: `off`, `track`,
 `album` or `smart` (default); a missing value of one kind is stood in for by the other.
@@ -486,7 +601,8 @@ where it can be changed, else 1 with the same ends. It tells title, artist, albu
 song heard, or of the one the silent queue waits at (then `Stopped`, and nothing to seek in). While a mode's scene
 sings, its loudest voice is named and only play, pause, stop and volume work. An internet
 radio is named by its title (without one by its name), the artist is its name, with its
-cover; no next, previous or seek; pause disconnects, play connects anew. Runs of
+cover; no next or previous. Held on tape, its position is the second of the tape, with no
+length, and it can be sought (a step past the end is live); else no seek. Runs of
 `tools/headless.sh` stay off the owner's bus; `KLANG_BUS=<address>` puts them on another.
 
 ### Notification
@@ -525,17 +641,29 @@ also after the big window was closed beside it. With both open the big window co
 - **No key store** (no `org.freedesktop.secrets`, or it stays locked): the settings file
   holds, the secrets are missing, and the person reads that the password needs KWallet, GNOME
   Keyring or the like; the password and token fields say a typed one may hold only until
-  klang ends. It is kept in memory, never in a file; once the store opens, the next change
-  stores it. File and key store are read only when `klangd` starts: unlock, quit klang
-  (Ctrl+Q), start it again and enter a typed password anew. A field left unchanged sends
-  nothing.
+  klang ends. It is kept in memory, never in a file; once the store opens, the next change or
+  "Connect" stores it, and until then `trouble` says so. A field left unchanged sends nothing.
+- **"Connect" (`reconnect()`) reads the settings file and the key store anew** and tells
+  `settings`. What was changed in the window and is not saved wins and is saved then; all else
+  is as the file and the store have it. Address, user and password (AudioMuse-AI: address and
+  token) go together, as an account: where the window's is another than the file's, all of it
+  is as the window showed it, an empty password too; one typed where no address was shown (file
+  not read) is dropped. A typed field emptied again counts as not typed and deletes nothing.
+  With the store shut the secret known for the same account holds. An address or user changed
+  leaves the stored secret with the earlier account until one is stored for the new: the file says
+  whose it is (`password-of`, `token-of`), and it is neither shown nor sent until that account
+  is set again or a new one is typed. The store may ask the person first: `connection` says
+  `checking` meanwhile, and what is set is saved once it answers (`klangd` ended before that: lost). `settings.read` counts the
+  readings; the fields then show what was read, except one being typed in (`SentField.qml`). A file that is not readable now changes no
+  setting. Test: `core/tests/reread.rs`.
 - **The settings file** is `read`, `held` (a secret in it and no key store: its settings hold,
-  nothing is written) or `unread` (a mistake in it: the defaults stand, nothing is written);
+  nothing is written) or `unread` (a mistake in it: the defaults stand, after a "Connect" the
+  settings of before; nothing is written);
   `connection.file` carries the last two with their path. Only `unread` turns a missing
   address into the problem `unread`; else it is a first start, greeted.
 - **Why nothing loads** is in `trouble`: the server's reason or the key store's, or that the
   file is not read; told after every check, and a saved change leaves it there. A save that
-  failed is taken back by the next that works. A later message takes its place until then,
+  failed is said before the server's reason and taken back by the next that works. A later message takes its place until then,
   also the engine's, such as "no sound device" at a start without one. `troubles.js` words it
   for the banner, `LoadState`, Theke and Haut.
 - **The banner** shows `trouble`, and beside it always the file's sentence while the file is
@@ -707,6 +835,20 @@ seen (the desktop's card is a sheer film of the text's colour).
 Kante moves an accent in lightness where it would not read. Modes with colours of their own and
 the visualizers keep them. Test: `tst_own_theme.qml`.
 
+## Frame rate
+
+Settings → Look → "Frames per second": 30, 60 (default), 120 or "Screen", the setting
+`frame-rate` (`"30"`, `"60"`, `"120"`, `"screen"`; missing or unknown: 60), at once. It holds
+for what draws in 3D (Linie's ride, the globe) and for Milkdrop, not for the other modes.
+Never more pictures than that; on a screen whose rate the value does not divide (60 on
+144 Hz) they fall on the nearest refresh, and a rate within 3 % of the screen's takes every
+one (60 on 59.94 Hz). Between two pictures the scene is neither stepped nor drawn. Motion
+goes by the time that passed, so it is as fast at 30 as at 120; Milkdrop presets that move a
+step each picture (`zoom`, `decay`, …) without reading `fps` move with the rate, as in
+MilkDrop. Presets read the rate as `fps`; a change of the setting begins Milkdrop's picture
+anew, as does a screen with another rate; in a pause only once it plays again. A 3D scene's quality is chosen by what a picture may take: 60 % of the time to the next
+one, at most 80 % of a refresh, so the window keeps its rate. Rule: `stage/pace.rs`.
+
 ## Test it
 
 - **Decisions:** the player's core takes inputs (a command, an engine event, a download
@@ -782,7 +924,10 @@ it, plain AAC-LC or not.
 
 A track may instead be a **stream** (`Track::stream`, `klang_engine::Stream`), a source
 without end that someone fills: `connect(content type)` per connection, `push(bytes)`,
-`ended()`, `failed(why)`. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
+`ended()`, `failed(why)`; `unread()` says what no deck has read, and `keep_order()`, for a
+filler that reads from a store and may be connections ahead, makes a deck begin with the
+oldest connection not given up, not with the newest. A connection is complete once the next
+is told, also with no byte yet (`connect("")`); one that does not open is given up. It keeps the newest 1 MiB in memory (a full buffer drops the oldest
 and never holds up the filler). It opens with 32 KiB (4 s at 64 kbit/s, 0.8 s at 320); it
 goes silent only once all it had is played, and on again with 3 s of audio (at least 32 KiB,
 at most 256 KiB), so that a station too slow pauses seldom; meanwhile `status.waiting` is
@@ -931,6 +1076,37 @@ longitude). Later it is the last view (kept by the window). The mode shows no no
 radio has no song. Without the yes to Radio Browser it asks first (`RadioConsent`). Silent, it sounds the hiss of a receiver. The
 reduced-motion setting of the desktop stops glide, flight and breathing rings. Tests: `tst_globus.qml`,
 `tst_globus_list.qml`, `tst_globus_wish.qml`, `tst_kept.qml`, `atlas/tests.rs`, `globe_test.rs` (a real window).
+
+## Signal path
+
+While something is heard and decoded, `status.path` is `{origin: "song" | "radio" | "mode",
+file: {codec, samples: "int" | "float" | "lossy" | "unknown", bits, channels, rate},
+transfer: {format: "original" | "opus" | "mp3", kbps}, volume, levelDb, changes: [name]}`,
+else null. `file` is what arrived and was decoded, `transfer` what the server was asked for.
+`changes` empty: the file's values reach the output (lossy: the decoder's). Decided in
+`crates/player/src/path.rs` from what the engine reports (`Status::signal`), the settings and
+the output. Names: `transcoded` (asked converted, or another codec, rate, depth or channels
+than listed), `unknown`, `mode`, `channels` (mono, or folded to stereo), `precision` (above 24
+bit integer or 32 bit float), `resampled`, `interpolated` (after a mix at another speed or a
+change of output rate), `tempo`, `mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
+bands), `width`, `crossfeed`, `compressor`, `upmix`, `limiter` (it turned peaks of this song
+down, also while still recovering from the song before; held until another song or a jump, or
+until it is switched off; a peak in the few milliseconds of a change of song is not counted), `volume`, `sleep`, `shared` (a sound server: what it
+does, klang does not know), `dither` (16-bit output), `rounded` (float file to a whole-number
+output). So "unchanged" needs exclusive output at the file's rate, full volume and a neutral
+chain; the limiter may be on. Not seen: a card's own mixer; the short glide after a setting
+changes, and up to about 2 s of a compressor switched off.
+
+In `NowTab` a badge beside the stars (`PathBadge.qml`, words in `signalpath.js`; on a station
+its icon among the keys beside the name) says
+"Unchanged", "Unchanged from decoder", "Changed" or, under a mode, "Mixed"; a tap, Enter or
+Space opens a card with file, transfer, klang and output, a "≠" line per change. Test:
+`tst_signalpath.qml`.
+While `path` is null for a moment (a jump, a skip) the badge keeps the last one as long as a
+song or station is named, at most 3 s.
+
+Under a mode's voices the badge shows only where "Jetzt" shows the waiting song, and says
+"Mixed"; without a song there is none.
 
 ## Booklet
 

@@ -8,6 +8,7 @@
 
 use std::path::Path;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
@@ -33,6 +34,23 @@ fn am(error: klang_audiomuse::Error) -> Error {
     Error::AudioMuse(error.to_string())
 }
 
+/// Why the calls for the names brought nothing.
+#[derive(Debug)]
+pub(crate) enum NoNames {
+    /// The sign-in was refused: asking again could lock the account.
+    Refused,
+    Failed(String),
+}
+
+impl From<klang_navidrome::Error> for NoNames {
+    fn from(error: klang_navidrome::Error) -> NoNames {
+        match error {
+            klang_navidrome::Error::Auth => NoNames::Refused,
+            other => NoNames::Failed(other.to_string()),
+        }
+    }
+}
+
 /// The hours per year and album in klang's own history file.
 pub(crate) fn own_history(log: &Path) -> Result<Vec<YearShare>, String> {
     history::read(log).map(|log| history::shares(&log))
@@ -46,7 +64,47 @@ pub(crate) trait Source: Send + Sync {
 
     fn song(&self, id: &str) -> Result<Song, Error>;
 
+    /// The songs of many ids, in any order; an id without a song is left out. A server
+    /// that can takes them in one request.
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        let mut songs = Vec::new();
+        for id in ids {
+            match self.song(id) {
+                Ok(song) => songs.push(song),
+                Err(Error::NotFound) => {}
+                Err(why) => return Err(why),
+            }
+        }
+        Ok(songs)
+    }
+
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error>;
+
+    /// As `search`, given up after `wait` at the latest.
+    fn search_within(&self, query: &str, limit: usize, _wait: Duration) -> Result<Hits, Error> {
+        self.search(query, limit)
+    }
+
+    /// Whose names `listing` gives (server and user); none: there is nothing to list.
+    fn owner(&self) -> Option<String> {
+        None
+    }
+
+    /// Everything there is, up to `size` each of songs, albums and artists from the places
+    /// `from` on.
+    fn listing(&self, _size: usize, _from: [usize; 3]) -> Result<Hits, NoNames> {
+        Ok(Hits::default())
+    }
+
+    /// Everything with a heart, if the source keeps hearts beyond its records.
+    fn stars(&self) -> Result<Option<Hits>, NoNames> {
+        Ok(None)
+    }
+
+    /// How many songs there are, if the server can say it now.
+    fn song_count(&self) -> Result<Option<u64>, NoNames> {
+        Ok(None)
+    }
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error>;
 
@@ -104,6 +162,11 @@ pub(crate) trait Source: Send + Sync {
     /// not tell them (Navidrome before 0.64).
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error>;
 
+    /// The version the server names; none if it names none.
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
+
     /// Fails if smart playlists cannot be written (no sign-in).
     fn check_rules_access(&self) -> Result<(), Error>;
 
@@ -154,7 +217,8 @@ pub(crate) trait Source: Send + Sync {
         None
     }
 
-    /// A log to tell day by day in place of klang's own: only the demo has one.
+    /// The log that goes with made-up plays, in place of klang's own, to say which a radio
+    /// chose: only the demo has one.
     fn made_diary(&self) -> Option<Vec<Listen>> {
         None
     }
@@ -190,6 +254,8 @@ pub(crate) trait Source: Send + Sync {
 pub(crate) struct Servers {
     navidrome: klang_navidrome::Client,
     audiomuse: Option<klang_audiomuse::Client>,
+    /// Address and user.
+    owner: String,
     /// Whether Navidrome takes playback reports, once it said so or not.
     reports: OnceLock<bool>,
 }
@@ -198,9 +264,11 @@ impl Servers {
     pub(crate) fn open(settings: &Settings) -> Result<Servers, Error> {
         let navidrome = connect::navidrome_client(settings).map_err(nd)?;
         let audiomuse = connect::audiomuse_client(settings).map_err(am)?;
+        let url = settings.navidrome.url.trim().trim_end_matches('/');
         Ok(Servers {
             navidrome,
             audiomuse,
+            owner: format!("{url}\n{}", settings.navidrome.user),
             reports: OnceLock::new(),
         })
     }
@@ -224,8 +292,33 @@ impl Source for Servers {
         self.navidrome.song(id).map_err(nd)
     }
 
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        self.navidrome.songs_by_id(ids).map_err(nd)
+    }
+
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         self.navidrome.search(query, limit).map_err(nd)
+    }
+
+    fn search_within(&self, query: &str, limit: usize, wait: Duration) -> Result<Hits, Error> {
+        let navidrome = self.navidrome.within(wait);
+        navidrome.search(query, limit).map_err(nd)
+    }
+
+    fn owner(&self) -> Option<String> {
+        Some(self.owner.clone())
+    }
+
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, NoNames> {
+        Ok(self.navidrome.listing(size, from)?)
+    }
+
+    fn stars(&self) -> Result<Option<Hits>, NoNames> {
+        Ok(Some(self.navidrome.stars()?))
+    }
+
+    fn song_count(&self) -> Result<Option<u64>, NoNames> {
+        Ok(self.navidrome.song_count()?)
     }
 
     fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
@@ -316,6 +409,10 @@ impl Source for Servers {
 
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
         self.navidrome.scrobbled(from, to).map_err(nd)
+    }
+
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        self.navidrome.server_version().map_err(nd)
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {

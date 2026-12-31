@@ -3,13 +3,13 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    AirState, Denied, Device, Format, HaptikStatus, Held, NotAlone, Opened, OutputDevice, Sharing,
-    Tempo,
+    AirState, Denied, Device, Format, HaptikStatus, Headphone, HeadphoneProfile, Held, NotAlone,
+    Opened, OutputDevice, Sharing, Tempo,
 };
 use klang_player::{
-    Album, Artist, ArtistInfo, Begun, Genre, Guest, Hits, InternetRadio, Listed, Made, OnAir,
-    Person, Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status, Undo,
-    What, days_from_civil, today,
+    Album, Artist, ArtistInfo, Begun, Genre, Guest, Handover, Hits, InternetRadio, Listed, Made,
+    OnAir, Person, Playlist, Queue, Reason, Release, Rest, RulesPage, Song, Sound, Station, Status,
+    Undo, What, days_from_civil, today,
 };
 use klang_player::{
     KeptStation, RadioDirectory, RadioFound, RadioKind, RadioOrigin, RadioPlace, RadioStation,
@@ -21,11 +21,12 @@ use crate::lang::Lang;
 
 mod diary;
 mod lookback;
+mod path;
 mod song_pages;
 
 pub(crate) use diary::diary;
 pub(crate) use lookback::look_back;
-pub(crate) use song_pages::{grid, lyrics, wave};
+pub(crate) use song_pages::{fine_wave, grid, lyrics, wave};
 
 fn people(people: &[Person]) -> Vec<Value> {
     let named = |p: &Person| json!({"id": p.id, "name": p.name});
@@ -351,6 +352,14 @@ fn made(made: &Made) -> Value {
     }
 }
 
+/// {from: {id, title}, to: {id, title}, path: [[t, from, to]]}: the second of each song
+/// heard `t` seconds into the mix; see `klang_player::Handover`.
+fn mix(mix: &Handover) -> Value {
+    let named = |song: &Song| json!({"id": song.id, "title": song.title});
+    let path: Vec<[f64; 3]> = mix.path.iter().map(|p| [p.t, p.from_s, p.to_s]).collect();
+    json!({"from": named(&mix.from), "to": named(&mix.to), "path": path})
+}
+
 /// {kind: "off" | "after" | "song", left: seconds until the fade or null}.
 fn sleep(rest: Rest) -> Value {
     match rest {
@@ -363,7 +372,10 @@ fn sleep(rest: Rest) -> Value {
 pub(crate) fn status(status: &Status) -> Value {
     json!({
         "song": status.song.as_ref().map(song),
-        "next": status.next.as_ref().map(|(next, how)| json!({"song": song(next), "made": made(how)})),
+        "next": status.next.as_ref().map(|(next, how)| {
+            json!({"song": song(next), "made": made(how), "mix": status.coming.as_ref().map(mix)})
+        }),
+        "mixed": status.mixed.as_ref().map(mix),
         "position": status.position_s,
         "length": status.length_s,
         "paused": status.paused,
@@ -382,7 +394,9 @@ pub(crate) fn status(status: &Status) -> Value {
         "layout": serde_json::to_value(status.layout).unwrap_or(Value::Null),
         "binaural": status.binaural,
         "output": status.output.as_ref().map(opened),
+        "path": status.path.as_ref().map(path::path),
         "notExclusive": status.not_alone.map(not_alone),
+        "eqFor": status.eq_device.as_ref().map(|device| json!({"id": device.id, "name": device.name})),
         "haptik": status.haptik.as_ref().map(haptik),
         "voices": status.voices.iter().map(|(id, level, heard)| json!({"id": id, "level": level, "heard": heard})).collect::<Vec<_>>(),
     })
@@ -485,6 +499,31 @@ pub(crate) fn place_hits(directory: &RadioDirectory, text: &str, found: &RadioFo
     json!({"text": text, "places": places.collect::<Vec<_>>(), "stations": stations})
 }
 
+/// {text, hits: [{id, vendor, model, profiles: [{author, details, preamp, bands, cut,
+/// unknown}]}]}: `cut` bands had no room, `unknown` kinds klang's equalizer lacks.
+pub(crate) fn headphones(text: &str, hits: &[Headphone]) -> Value {
+    let profile = |profile: &HeadphoneProfile| {
+        json!({
+            "author": profile.author,
+            "details": profile.details,
+            "preamp": profile.preamp_db,
+            "bands": profile.bands,
+            "cut": profile.cut,
+            "unknown": profile.unknown,
+        })
+    };
+    let hit = |one: &Headphone| {
+        json!({
+            "id": one.id,
+            "vendor": one.vendor,
+            "model": one.model,
+            "profiles": one.profiles.iter().map(profile).collect::<Vec<_>>(),
+        })
+    };
+
+    json!({"text": text, "hits": hits.iter().map(hit).collect::<Vec<_>>()})
+}
+
 /// [{id, kept, ids, name, placeId, place, country, gone}] as `kept` has them. Against `list`
 /// an entry is the station `Directory::first_of` says: it takes its names and ids, `kept`
 /// stays the id it is dropped by, and two entries of one station are one row. One the list
@@ -548,7 +587,9 @@ fn also(rows: &mut [Value], folded: Vec<(String, &str)>) {
     }
 }
 
-/// {id, name, cover, homePage, state, title, song, why, station, placeId}; `why` is "" while all is well.
+/// {id, name, cover, homePage, state, title, song, why, station, placeId, held, behind,
+/// marks}; `why` is "" while all is well. `held`: seconds on tape, 0 without one; `behind`:
+/// seconds behind live; `marks`: [{at, title}], `at` seconds after the oldest held.
 fn on_air(air: &OnAir) -> Value {
     let state = match air.state {
         AirState::Connecting => "connecting",
@@ -562,7 +603,16 @@ fn on_air(air: &OnAir) -> Value {
         RadioOrigin::Server => (None, None),
         RadioOrigin::Listed { place } => (Some(&air.id), Some(place)),
     };
+    let tape = air.tape.as_ref();
+    let marks: Vec<Value> = tape
+        .iter()
+        .flat_map(|tape| &tape.marks)
+        .map(|mark| json!({ "at": mark.at_s, "title": mark.title }))
+        .collect();
     json!({
+        "held": tape.map_or(0.0, |tape| tape.held_s),
+        "behind": tape.map_or(0.0, |tape| tape.behind_s),
+        "marks": marks,
         "id": air.id,
         "name": air.name,
         "cover": air.cover,

@@ -16,6 +16,9 @@
 //!
 //! One deck reads: the newest. An older one ends with what it has decoded.
 //!
+//! A connection is complete once the next one is told, also one without a byte yet: what is
+//! left of it opens, however little. One that does not open is given up for good.
+//!
 //! Only the filler and the decode side take the lock, never the render thread.
 
 use std::collections::VecDeque;
@@ -63,6 +66,11 @@ const HOPELESS: u64 = 512 * 1024;
 /// largest Ogg pages, more than the tags or junk a station puts between two packets (32 s
 /// at 128 kbit/s).
 const LOST: u64 = HOPELESS;
+/// The unread bytes a filler from a store keeps in the stream: past [`HOPELESS`], so that a
+/// connection that is no audio is given up, and well within [`CAPACITY`], so that nothing
+/// unread is dropped.
+pub const FILL_AHEAD: u64 = HOPELESS + HOPELESS / 8;
+const _: () = assert!(FILL_AHEAD < CAPACITY as u64 / 4 * 3);
 /// How often a read waiting for bytes looks whether its deck is gone.
 const NAP: Duration = Duration::from_millis(50);
 
@@ -132,6 +140,8 @@ struct Shared {
     more: Condvar,
     /// Something of it was played: a deck opened from now on goes on, not back.
     heard: AtomicBool,
+    /// See [`Stream::keep_order`].
+    ordered: AtomicBool,
     /// The newest deck's claim: only it reads.
     claims: AtomicU64,
 }
@@ -160,6 +170,7 @@ impl Default for Stream {
             inner: Mutex::new(inner),
             more: Condvar::new(),
             heard: AtomicBool::new(false),
+            ordered: AtomicBool::new(false),
             claims: AtomicU64::new(0),
         }))
     }
@@ -168,7 +179,8 @@ impl Default for Stream {
 /// Where a deck's decoder begins to read.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum From {
-    /// A new deck: at the newest connection's first byte, while nothing was heard.
+    /// A new deck, while nothing was heard: at the newest connection's first byte, kept in
+    /// order at the oldest one not given up.
     Start,
     /// The same deck after a connection or a broken one: where the one before stopped.
     Here,
@@ -358,6 +370,12 @@ impl Stream {
         Stream::default()
     }
 
+    /// For a filler that reads from a store and may be connections ahead: a deck begins
+    /// with the oldest one kept, not with the newest as for a station in real time.
+    pub fn keep_order(&self) {
+        self.0.ordered.store(true, Ordering::Release);
+    }
+
     /// A new connection: the bytes pushed from now on begin a stream of their own, of the
     /// MIME type `content_type` (empty: unknown).
     pub fn connect(&self, content_type: &str) {
@@ -385,6 +403,13 @@ impl Stream {
         inner.base += excess as u64;
         drop(inner);
         self.0.more.notify_all();
+    }
+
+    /// The bytes pushed and not read yet: who reads from a store, not a station in real
+    /// time, keeps them well below what the buffer holds.
+    pub fn unread(&self) -> u64 {
+        let inner = self.lock();
+        inner.written() - inner.cursor.max(inner.base)
     }
 
     /// Nothing follows: what is there plays out.
@@ -432,8 +457,12 @@ impl Stream {
             return Opening::Failed(why.clone());
         }
         if from == From::Start && !self.0.heard.load(Ordering::Acquire) {
-            let newest = inner.connections.back().map_or(0, |newest| newest.start);
-            inner.cursor = newest;
+            let begin = match self.0.ordered.load(Ordering::Acquire) {
+                true => inner.connections.front(),
+                false => inner.connections.back(),
+            };
+            let begin = begin.map_or(0, |connection| connection.start);
+            inner.cursor = begin;
         }
         inner.move_on();
 
@@ -460,7 +489,9 @@ impl Stream {
     pub(crate) fn missed(&self, start: u64, at: u64, why: String) -> Opening {
         let mut inner = self.lock();
         if let Some(next) = inner.end_of(start) {
+            // Forgotten, so that no deck begins with it again.
             inner.cursor = next;
+            inner.move_on();
             return Opening::Wait;
         }
         // In the middle of a connection (also: its start was dropped), e.g. an Ogg title
@@ -685,6 +716,21 @@ mod tests {
         let next = stream.missed(reader.start, reader.at, "no header".into());
 
         assert!(matches!(next, Opening::Failed(why) if why == STREAM_LOST));
+    }
+
+    #[test]
+    fn unread_counts_what_no_deck_has_read() {
+        let stream = Stream::new();
+        assert_eq!(stream.unread(), 0);
+        stream.push(&[1; CAPACITY]);
+        stream.push(&[2; 100]);
+        assert_eq!(stream.unread(), CAPACITY as u64);
+
+        open(&stream, From::Start)
+            .read_exact(&mut [0; 100])
+            .unwrap();
+
+        assert_eq!(stream.unread(), CAPACITY as u64 - 100);
     }
 
     /// A read waiting for bytes ends once its deck is dropped.

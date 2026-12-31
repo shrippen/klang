@@ -1,14 +1,14 @@
 //! Navidrome's own API, for what Subsonic cannot: the rules of smart playlists, and when each
-//! song was heard (`native/listens.rs`).
+//! song was heard (`native/listens.rs`); and many songs at once (`native/songs.rs`).
 //!
 //! ```text
 //!  GET  /auth/login                               only over http, without a secret:
 //!                                                 ◀── maybe 301 to https, used from then on
 //!  POST /auth/login {username, password}          ──▶ {token}
-//!  GET|POST|PUT /api/playlist…, GET /api/scrobble    x-nd-authorization: Bearer <token>
+//!  GET|POST|PUT /api/playlist…, GET /api/scrobble|song    x-nd-authorization: Bearer <token>
 //!                                                 ◀── maybe a newer token in the same header
 //! ```
-//! Signing in waits until rules are asked for; a token that no longer counts is renewed
+//! Signing in waits until rules or the history are asked for; a token that no longer counts is renewed
 //! once. Password and token stay in memory: no log, no error text, no `Debug`, no file.
 
 use std::io::Read;
@@ -24,6 +24,7 @@ use crate::error::Error;
 use crate::rules::Rules;
 
 mod listens;
+mod songs;
 
 pub use listens::Scrobbled;
 
@@ -36,6 +37,8 @@ const HTTP_UNAUTHORIZED: u16 = 401;
 const HTTP_NOT_FOUND: u16 = 404;
 const HTTP_OK: std::ops::RangeInclusive<u16> = 200..=299;
 const MAX_ANSWER: u64 = 1024 * 1024;
+/// Of a bundle of songs, which come with their lyrics and tags.
+const MAX_SONGS: u64 = 16 * 1024 * 1024;
 
 /// A playlist as the rules editor sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,6 +75,8 @@ enum Way<'a> {
     Get,
     Post(&'a str),
     Put(&'a str),
+    /// A `Get` with a query, whose answer may be large.
+    Find(&'a [(String, String)]),
 }
 
 impl Client {
@@ -169,7 +174,13 @@ impl Client {
         let inner = &self.inner;
         let base = self.safest_base()?;
         let login = json!({"username": inner.user, "password": inner.password}).to_string();
-        let (body, _) = self.request(&base, LOGIN_PATH, &Way::Post(&login), None)?;
+        let (body, _) = self
+            .request(&base, LOGIN_PATH, &Way::Post(&login), None)
+            // Apart from a missing address behind the sign-in, which an older server has.
+            .map_err(|why| match why {
+                Error::NotFound => Error::NoLogin,
+                other => other,
+            })?;
         let answer: Value = serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
         let token = answer["token"]
             .as_str()
@@ -239,13 +250,17 @@ impl Client {
         let url = format!("{base}{path}");
         let bearer = token.map(|token| format!("Bearer {token}"));
         let body = match way {
-            Way::Get => Body::None,
+            Way::Get | Way::Find(_) => Body::None,
             Way::Post(json) => Body::Json(json),
             Way::Put(json) => Body::Put(json),
         };
+        let (query, most) = match way {
+            Way::Find(query) => (*query, MAX_SONGS),
+            _ => (&[][..], MAX_ANSWER),
+        };
         let reply = self.inner.agent.send(&Call {
             url: &url,
-            query: &[],
+            query,
             body,
             bearer: "",
             header: bearer.as_deref().map(|value| (TOKEN_HEADER, value)),
@@ -264,7 +279,7 @@ impl Client {
             .and_then(|value| value.to_str().ok())
             .map(str::to_string);
         let mut body = Vec::new();
-        let mut reader = reply.into_body().into_reader().take(MAX_ANSWER);
+        let mut reader = reply.into_body().into_reader().take(most);
         reader
             .read_to_end(&mut body)
             .map_err(|_| Error::Unreachable)?;

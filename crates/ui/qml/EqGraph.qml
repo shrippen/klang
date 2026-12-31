@@ -23,6 +23,8 @@ Item {
     property bool dimmed: false
     /** A handle is held by the pointer. */
     property bool dragging: false
+    /** What was held or repeating moves nothing until pressed anew: see `stop`. */
+    property bool stopped: false
 
     signal picked(int index)
     /** A band with new values, `at` its index. */
@@ -61,6 +63,29 @@ Item {
         default: return null
         }
         return Eq.tidy(next)
+    }
+
+    /** The bands became others: the drag and a held key end here. */
+    function stop() {
+        stopped = true
+        dragging = false
+    }
+
+    /** A key pressed on the handle of band `index`; true if it was one of the graph's. */
+    function key(index, event) {
+        if (stopped && event.isAutoRepeat) {
+            return true
+        }
+        stopped = false
+        if (event.key === Qt.Key_Delete) {
+            graph.removed(index)
+            return true
+        }
+        var next = graph.keyed(graph.bands[index], event)
+        if (next) {
+            graph.moved(index, next)
+        }
+        return !!next
     }
 
     implicitHeight: KanteStyle.unit(240)
@@ -177,18 +202,7 @@ Item {
             Accessible.description: words
             onActiveFocusChanged: if (activeFocus) graph.picked(index)
 
-            Keys.onPressed: function (event) {
-                if (event.key === Qt.Key_Delete) {
-                    graph.removed(dot.index)
-                    event.accepted = true
-                    return
-                }
-                var next = graph.keyed(dot.band, event)
-                if (next) {
-                    graph.moved(dot.index, next)
-                    event.accepted = true
-                }
-            }
+            Keys.onPressed: function (event) { event.accepted = graph.key(dot.index, event) }
 
             KanteHoverTip { text: dot.words }
 
@@ -198,10 +212,14 @@ Item {
                 anchors.margins: -KanteStyle.unit(6)
                 preventStealing: true
                 onPressed: {
+                    graph.stopped = false
                     dot.forceActiveFocus()
                     graph.picked(dot.index)
                 }
                 onPositionChanged: function (mouse) {
+                    if (graph.stopped) {
+                        return
+                    }
                     var at = mapToItem(graph, mouse.x, mouse.y)
                     var next = Eq.tidy(dot.band)
                     next.hz = graph.hzOf(at.x)

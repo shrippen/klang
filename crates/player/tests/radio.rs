@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use klang_player::{
-    AirState, Event, InternetRadio, Library, OnAir, Player, RadioStation, RadioWire, Settings,
-    SettingsCell, Status,
+    AirState, Change, Event, InternetRadio, Library, OnAir, Origin, Player, RadioStation,
+    RadioWire, Settings, SettingsCell, Status,
 };
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
@@ -147,6 +147,11 @@ fn shows(player: &Player, done: impl Fn(&Status, &OnAir) -> bool) -> bool {
     status.on_air.as_ref().is_some_and(|on| done(&status, on))
 }
 
+/// Seconds behind the live sound, held on tape.
+fn behind(on: &OnAir) -> f64 {
+    on.tape.as_ref().map_or(0.0, |tape| tape.behind_s)
+}
+
 fn heard(player: &Player, title: &str) {
     until(title, || {
         shows(player, |status, on| {
@@ -176,19 +181,27 @@ fn a_station_plays_reconnects_pauses_and_stops() {
     player.tune_live(radio(url));
     heard(&player, "Vane - Road 1");
     assert_eq!(player.status().length_s, None);
+    until("the station's sound path", || {
+        player.status().path.is_some_and(|path| {
+            path.origin == Origin::Radio && !path.changes.contains(&Change::Transcoded)
+        })
+    });
 
     station.cut.store(1, Ordering::SeqCst);
     heard(&player, "Vane - Road 2");
 
+    // Held on tape: the reception goes on through a pause.
     player.pause();
-    until("paused", || {
-        shows(&player, |_, on| on.state == AirState::Paused)
+    until("paused and behind", || {
+        shows(&player, |_, on| {
+            on.state == AirState::Paused && behind(on) > 1.0
+        })
     });
-    until("disconnected", || station.open.load(Ordering::SeqCst) == 0);
-    assert_eq!(station.connections.load(Ordering::SeqCst), 2);
+    assert_eq!(station.open.load(Ordering::SeqCst), 1);
 
     player.resume();
-    heard(&player, "Vane - Road 3");
+    heard(&player, "Vane - Road 2");
+    assert_eq!(station.connections.load(Ordering::SeqCst), 2);
 
     player.stop();
     until("stopped", || player.status().on_air.is_none());
@@ -203,7 +216,7 @@ fn a_station_plays_reconnects_pauses_and_stops() {
             _ => None,
         })
         .collect();
-    assert_eq!(told, ["Vane - Road 1", "Vane - Road 2", "Vane - Road 3"]);
+    assert_eq!(told, ["Vane - Road 1", "Vane - Road 2"]);
     let logged = LOGGED.lock().unwrap();
     assert!(!logged.contains(SECRET), "{logged}");
 }
@@ -250,6 +263,58 @@ fn a_demo_station_plays_and_names_a_song_of_the_library() {
             on.state == AirState::Playing && on.song.is_some() && status.position_s > 2.0
         })
     });
+}
+
+/// The whole way on the demo's station: heard, paused, on at the same place, back, live.
+#[test]
+fn a_demo_station_is_paused_wound_back_and_brought_live() {
+    let dir = tempfile::tempdir().unwrap();
+    let player = player(dir.path());
+    let stations = player.library().internet_radios().unwrap();
+    let held = || {
+        let on = player.status().on_air?;
+        Some(on.tape?.held_s)
+    };
+    let playing = |done: fn(f64, f64) -> bool| {
+        shows(&player, move |status, on| {
+            on.state == AirState::Playing && done(status.position_s, behind(on))
+        })
+    };
+
+    player.tune_live(stations[0].clone());
+    until("heard live", || {
+        playing(|at, behind| at > 3.0 && behind == 0.0)
+    });
+
+    player.pause();
+    until("paused", || {
+        shows(&player, |_, on| {
+            on.state == AirState::Paused && behind(on) > 2.0
+        })
+    });
+    let left = player.status().position_s;
+    player.resume();
+    until("on again", || playing(|_, behind| behind > 2.0));
+    until("from the same place", || player.status().position_s > left);
+    assert!(player.status().position_s < left + 2.0, "a jump");
+
+    player.seek(0.0);
+    let back = held().unwrap();
+    until("from the start", || {
+        shows(&player, |status, on| {
+            on.state == AirState::Playing && status.position_s > 1.0 && behind(on) > back - 3.0
+        })
+    });
+
+    player.seek(held().unwrap());
+    until("live again", || {
+        playing(|at, behind| at > 1.0 && behind == 0.0)
+    });
+    let marks = player.status().on_air.unwrap().tape.unwrap().marks;
+    assert_eq!(marks.len(), 1, "{marks:?}");
+
+    player.stop();
+    until("stopped", || player.status().on_air.is_none());
 }
 
 /// Anyone can enter a station in the list, also one that leads home; the same address played

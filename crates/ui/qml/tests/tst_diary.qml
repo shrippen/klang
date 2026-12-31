@@ -4,7 +4,7 @@ import "../lang.js" as Lang
 import "../diary.js" as Days
 
 // "Listening history": the days asked for, the rows of the answer, opening a run, playing from a
-// song, why only klang's log shows, and the ways there.
+// song, each state in which the server cannot tell, and the ways there.
 Item {
     id: root
     width: 1100
@@ -25,9 +25,9 @@ Item {
                      duration: 100, at: today[0] + at }
         }
         // Newest first: a song, a radio of two, an album of three.
-        function answer(onlyKlang) {
+        function answer() {
             return JSON.stringify({
-                onlyKlang: onlyKlang || null,
+                missing: null,
                 days: [{ from: today[0], runs: [
                     { kind: "song", songs: [song("f", 6000)] },
                     { kind: "radio", songs: [song("d", 4000), song("e", 4100)] },
@@ -136,27 +136,164 @@ Item {
             compare(part(t, "diaryList").count, 5)
         }
 
-        function test_the_line_says_why_only_the_own_log() {
-            var t = opened(answer({ why: "tooOld", detail: "" }))
-            verify(part(t, "onlyKlang").visible)
-            verify(part(t, "onlyKlangText").text.indexOf("0.64") > 0)
+        function without(why, detail) {
+            return opened(JSON.stringify({ days: [], missing: { why: why, detail: detail } }), "empty")
+        }
+
+        function test_an_old_server_is_named() {
+            var t = without("tooOld", "")
+            verify(part(t, "missing").visible)
+            verify(part(t, "missing").text.indexOf("0.64") > 0)
             verify(!part(t, "signInAnyway").visible)
-            verify(!part(opened(), "onlyKlang").visible)
+            verify(!part(t, "load").visible)
+            verify(!part(t, "diaryList").visible)
+            verify(!part(opened(), "missing").visible)
         }
 
         function test_http_asks_as_the_rules_do() {
-            var t = opened(answer({ why: "plain", detail: "http://navi.lan" }))
-            verify(part(t, "onlyKlangText").text.indexOf("http://navi.lan") > 0)
+            var t = without("plain", "http://navi.lan")
+            verify(part(t, "missing").text.indexOf("http://navi.lan") > 0)
             mouseClick(part(t, "signInAnyway"))
             var set = t.app.calls.filter(function (c) { return c.kind === "setSetting" })
             compare(set[0].args, ["navidrome.plain-login", JSON.stringify("http://navi.lan")])
             compare(t.app.count("diary"), 2)
+            verify(!part(t, "missing").visible, "while it loads anew")
         }
 
-        function test_empty_says_so() {
-            var t = opened('{"days":[],"onlyKlang":null}', "empty")
-            compare(part(t, "load").shown, "empty")
+        function test_a_server_not_reached_says_why_and_asks_again() {
+            var t = opened(answer(), "failed")
+            compare(part(t, "load").shown, "failed")
+            verify(part(t, "load").visible)
             verify(!part(t, "diaryList").visible)
+            mouseClick(part(t, "retry"))
+            compare(t.app.count("diary"), 2)
+        }
+
+        function test_empty_says_that_it_may_be_switched_off() {
+            var t = opened('{"days":[],"missing":null}', "empty")
+            compare(part(t, "load").shown, "empty")
+            verify(part(t, "load").visible)
+            verify(part(t, "load").emptyText !== "")
+            verify(!part(t, "retry").visible)
+            verify(!part(t, "missing").visible)
+            verify(!part(t, "diaryList").visible)
+        }
+
+        // Thirty days of forty songs, far more than the page holds; `fresh` plays on top.
+        function long(fresh) {
+            var days = []
+            for (var d = 0; d < 30; d++) {
+                var runs = []
+                for (var n = d === 0 ? -(fresh || 0) : 0; n < 40; n++) {
+                    var one = song("s" + d + "." + n, 4000 - n * 10)
+                    one.at -= d * 86400
+                    runs.push({ kind: "song", songs: [one] })
+                }
+                days.push({ from: today[0] - d * 86400, runs: runs })
+            }
+            return JSON.stringify({ missing: null, days: days })
+        }
+
+        // The first row from the top edge on: its song, and how far down it stands.
+        function topRow(list) {
+            for (var down = 0; down < 200; down += 2) {
+                var at = list.indexAt(list.width / 2, list.contentY + down)
+                if (at >= 0) {
+                    var row = list.itemAtIndex(at)
+                    return { text: row.text, y: Math.round(row.y - list.contentY) }
+                }
+            }
+            return null
+        }
+
+        // Leaves the page and comes back to `fresh` plays more.
+        function comeBack(t, fresh) {
+            t.view.visible = false
+            t.view.visible = true
+            compare(t.app.count("diary"), 2)
+            var list = part(t, "diaryList")
+            verify(list.visible, "the old list stays while it loads")
+            verify(!part(t, "load").visible)
+            t.app.diary = long(fresh)
+            t.app.end("diary", "ok")
+            wait(50)
+            return list
+        }
+
+        function test_coming_back_keeps_the_row_in_sight_data() {
+            return [{ tag: "middle", row: 700 }, { tag: "end", row: 1199 }]
+        }
+        function test_coming_back_keeps_the_row_in_sight(data) {
+            var t = opened(long())
+            var list = part(t, "diaryList")
+            list.positionViewAtIndex(data.row, data.row > 1000 ? ListView.End : ListView.Beginning)
+            list.returnToBounds()
+            wait(50)
+            var before = topRow(list)
+            comeBack(t, 5)
+            compare(topRow(list), before)
+        }
+
+        function test_coming_back_at_the_top_shows_what_is_new() {
+            var t = opened(long())
+            var list = comeBack(t, 5)
+            verify(list.atYBeginning)
+            compare(topRow(list).text, "Title s0.-5")
+        }
+
+        function test_a_failed_reload_keeps_the_list() {
+            var t = opened()
+            t.view.visible = false
+            t.view.visible = true
+            t.app.end("diary", "failed", "Navidrome: away")
+            verify(part(t, "diaryList").visible)
+            verify(!part(t, "load").visible)
+            verify(part(t, "stale").visible)
+            verify(part(t, "stale").text.indexOf("Navidrome: away") >= 0)
+            mouseClick(part(t, "retryStale"))
+            compare(t.app.count("diary"), 3)
+            verify(!part(t, "stale").visible)
+        }
+
+        function test_another_server_loads_anew() {
+            var t = opened()
+            t.app.connection = '{"navidrome":{"state":"checking"}}'
+            verify(!part(t, "diaryList").visible, "not the old server's list")
+            compare(part(t, "diaryList").count, 0)
+            verify(part(t, "load").visible, "says that it waits")
+            compare(part(t, "load").shown, "loading")
+            t.app.connection = '{"navidrome":{"state":"ok"}}'
+            compare(t.app.count("diary"), 2)
+        }
+
+        function test_songs_that_did_not_come_are_told() {
+            var data = JSON.parse(answer())
+            data.unread = 2
+            data.gone = 1
+            var t = opened(JSON.stringify(data))
+            verify(part(t, "diaryList").visible)
+            verify(part(t, "unread").visible)
+            verify(part(t, "unread").text.indexOf("2") === 0)
+            verify(part(t, "gone").visible)
+            verify(part(t, "gone").text.indexOf("1") === 0)
+            mouseClick(part(t, "retryUnread"))
+            compare(t.app.count("diary"), 2)
+
+            var whole = opened()
+            verify(!part(whole, "unread").visible)
+            verify(!part(whole, "gone").visible)
+        }
+
+        function test_only_gone_songs_are_not_nothing_heard() {
+            var t = opened('{"days":[],"missing":null,"unread":0,"gone":3}', "empty")
+            verify(part(t, "gone").visible)
+            compare(part(t, "load").emptyText, "")
+            verify(part(t, "load").emptyTitle.indexOf(Lang.t("gehört", "heard")) < 0)
+        }
+
+        function test_a_failure_is_not_called_out_of_reach() {
+            var t = opened(answer(), "failed")
+            verify(part(t, "load").failedTitle.indexOf(Lang.t("erreichbar", "reached")) < 0)
         }
 
         function test_looking_back_leads_there() {

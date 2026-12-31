@@ -116,8 +116,9 @@ Item {
             verify(banner.text.indexOf(path) >= 0, banner.text)
             verify(data.reason.test(banner.text), banner.text)
             verify(/[Nn]othing is saved|[Nn]ichts wird gespeichert/.test(banner.text), banner.text)
-            verify(/\((Strg|Ctrl)\+Q\)/.test(banner.text), banner.text)
-            verify(!/Verbinden|Connect/.test(banner.text), banner.text)
+            // "Connect" reads it anew: no new start.
+            verify(/Verbinden|Connect/.test(banner.text), banner.text)
+            verify(!/\+Q/.test(banner.text), banner.text)
 
             // Closed, it comes back where a change is not saved.
             banner.visible = false
@@ -153,7 +154,7 @@ Item {
             token.forceActiveFocus()
             keyClick(Qt.Key_Tab)
             compare(app.count("setSetting"), 0)
-            verify(/at the start|beim Start/.test(said_by(settings.contentItem, "hint")), said_by(settings.contentItem, "hint"))
+            verify(/No key store answers|Kein Schlüsselspeicher antwortet/.test(said_by(settings.contentItem, "hint")), said_by(settings.contentItem, "hint"))
             verify(/until klang ends|bis klang beendet/.test(said_by(settings.contentItem, "hint")),
                    said_by(settings.contentItem, "hint"))
         }
@@ -243,6 +244,86 @@ Item {
             keyClick(Qt.Key_Tab)
             var sets = app.calls.filter(function (c) { return c.kind === "setSetting" })
             compare(sets.map(function (c) { return c.args[1] }).join(" "), '"x" ""')
+        }
+
+        function fieldRows() {
+            return [{ tag: "address", group: "navidrome", key: "url" }, { tag: "user", group: "navidrome", key: "user" },
+                    { tag: "password", group: "navidrome", key: "password" }, { tag: "muse", group: "audiomuse", key: "url" },
+                    { tag: "token", group: "audiomuse", key: "token" }]
+        }
+        function reported(data, value, read) {
+            var settings = { read: read }
+            settings[data.group] = {}
+            settings[data.group][data.key] = value
+            return JSON.stringify(settings)
+        }
+        function sent(app) {
+            return app.calls.filter(function (c) { return c.kind === "setSetting" }).map(function (c) { return c.args[1] }).join(" ")
+        }
+
+        // "Connect" read file and key store: what is typed meanwhile is neither replaced nor
+        // glued to what was read.
+        function test_what_is_typed_is_not_replaced_data() { return fieldRows() }
+        function test_what_is_typed_is_not_replaced(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.tag)
+            field.forceActiveFocus()
+            keyClick(Qt.Key_A)
+            app.settings = reported(data, "kept", 1)
+            compare(field.text, "a")
+            keyClick(Qt.Key_B)
+            keyClick(Qt.Key_Tab)
+            compare(sent(app), '"ab"')
+        }
+
+        // Read into a field with the focus: what is typed next takes its place.
+        function test_typing_replaces_what_was_read_data() { return fieldRows() }
+        function test_typing_replaces_what_was_read(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.tag)
+            field.forceActiveFocus()
+            app.settings = reported(data, "kept", 1)
+            compare(field.text, "kept")
+            keyClick(Qt.Key_B)
+            keyClick(Qt.Key_Tab)
+            compare(sent(app), '"b"')
+        }
+
+        // Two texts sent, both reported late, one after the other: typing goes on at the end.
+        function test_a_late_report_selects_nothing_data() { return fieldRows() }
+        function test_a_late_report_selects_nothing(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.tag)
+            field.forceActiveFocus()
+            keyClick(Qt.Key_A)
+            keyClick(Qt.Key_Return)
+            keyClick(Qt.Key_B)
+            keyClick(Qt.Key_Return)
+            app.settings = reported(data, "a", 0)
+            app.settings = reported(data, "ab", 0)
+            keyClick(Qt.Key_C)
+            compare(field.text, "abc")
+        }
+
+        // Typed, sent and dropped by the service: the field shows it, and the same text goes
+        // again.
+        function test_a_dropped_text_leaves_the_field_data() { return fieldRows() }
+        function test_a_dropped_text_leaves_the_field(data) {
+            var app = createTemporaryObject(fakeMaker, host)
+            var settings = createTemporaryObject(settingsMaker, host, { app: app, width: 600, height: 600 })
+            var field = findChild(settings, data.tag)
+            field.forceActiveFocus()
+            keyClick(Qt.Key_X)
+            keyClick(Qt.Key_Tab)
+            app.settings = reported(data, "", 1)
+            compare(field.text, "")
+            field.forceActiveFocus()
+            keyClick(Qt.Key_X)
+            keyClick(Qt.Key_Tab)
+            compare(sent(app), '"x" "x"')
         }
 
         function test_the_settings_fields_have_their_names() {
@@ -372,10 +453,9 @@ Item {
 
         function test_the_services_sentences() {
             var store = "The password needs a key store, such as KWallet or GNOME Keyring; none answers. "
-                + "Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must then be entered again."
+                + "Unlock it, then press Connect in the settings."
             compare(Troubles.told(store, "{}", false), store)
-            verify(Troubles.told(store, "{}", true).indexOf("Entsperre ihn, beende klang (Strg+Q)") >= 0, Troubles.told(store, "{}", true))
-            verify(/noch einmal eingeben/.test(Troubles.told(store, "{}", true)), Troubles.told(store, "{}", true))
+            verify(Troubles.told(store, "{}", true).indexOf("Entsperre ihn und drücke dann in den Einstellungen „Verbinden“") >= 0, Troubles.told(store, "{}", true))
 
             verify(/antwortet nicht/.test(Troubles.told("Navidrome does not answer; see the settings", "{}", true)))
             verify(/lehnt/.test(Troubles.told("Navidrome refuses the user or password; see the settings", "{}", true)))

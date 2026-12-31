@@ -11,10 +11,33 @@ use super::{Core, Origin, live};
 /// The keys of the own look begin so.
 const THEME: &str = "theme";
 
+/// The name of the profile the equalizer is; it goes when bands or preamp change.
+const EQ_PROFILE: &str = "eq-profile";
+
+/// Which output device a change was made for.
+#[derive(Clone, Copy)]
+enum MadeFor<'a> {
+    /// Whatever is there, as from the command line.
+    Now,
+    /// The one the window shows; none while it shows none.
+    Device(Option<&'a str>),
+}
+
+/// What became of a change.
+enum Done {
+    Set,
+    /// It was for another device.
+    Dropped,
+}
+
+/// Whether `key` is of what each output device has its own.
+fn is_sound(key: &str) -> bool {
+    key == "dsp.preamp-db" || key == EQ_PROFILE || key.starts_with("dsp.eq.")
+}
+
 /// Said when no key store answers; `troubles.js` words it in German.
 pub(super) const NO_KEY_STORE: &str = "The password needs a key store, such as KWallet or \
-    GNOME Keyring; none answers. Unlock it, quit klang (Ctrl+Q) and start it again. A typed \
-    password must then be entered again.";
+    GNOME Keyring; none answers. Unlock it, then press Connect in the settings.";
 /// How the player begins a key store's reasons (`secrets.rs`).
 const KEY_STORE_SAYS: &str = "key store: ";
 
@@ -32,7 +55,16 @@ pub(super) fn settings_unread(why: &str) -> String {
     format!("Settings file not read: {why}")
 }
 
-/// How the settings file stands since the start.
+/// What stands before a server is asked; empty: nothing.
+pub(super) fn standing(found: &Found) -> String {
+    match &found.file {
+        SettingsFile::Unread(why) => settings_unread(why),
+        SettingsFile::Read if found.keyless => NO_KEY_STORE.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// How the settings file stands since it was last read.
 #[derive(Default, PartialEq)]
 pub(super) enum SettingsFile {
     #[default]
@@ -105,22 +137,45 @@ impl Core {
         let mut tree = serde_json::to_value(&settings).unwrap_or(Value::Null);
         tree["navidrome"]["password"] = json!(settings.navidrome.password);
         tree["audiomuse"]["token"] = json!(settings.audiomuse.token);
+        tree["read"] = json!(self.reads);
         tree.to_string()
     }
 
-    /// Sets one value; what the window is then told of trouble. A change not saved is told
-    /// with what stands (maybe nothing), and so is the next one saved: the failure is over.
-    /// Any other saved change takes no standing reason away.
+    /// Sets one value; what the window is then told of trouble.
     pub(crate) fn change(&mut self, key: &str, value: &str) -> Option<Update> {
-        match self.set_setting(key, value) {
+        let done = self.set_setting(key, value);
+        self.told(done)
+    }
+
+    /// Changes to the sound of the output `device` (none: of no device in particular),
+    /// taken whole, or not at all where another device is there by now.
+    pub(crate) fn change_sound(
+        &mut self,
+        device: Option<&str>,
+        changes: &[(String, String)],
+    ) -> Option<Update> {
+        let changes: Vec<(&str, &str)> = changes
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        if !changes.iter().all(|(key, _)| is_sound(key)) {
+            log::warn!("a change to a device's sound names another setting");
+            return None;
+        }
+        match self.set_all(&changes, MadeFor::Device(device)) {
+            Ok(Done::Dropped) => None,
+            done => self.told(done.map(drop)),
+        }
+    }
+
+    fn told(&mut self, done: Result<(), String>) -> Option<Update> {
+        match done {
             Err(why) => {
-                self.failed_save = true;
+                self.unsaved.clone_from(&why);
                 Some(Update::Trouble(why))
             }
-            Ok(()) => {
-                let over = std::mem::take(&mut self.failed_save);
-                (over || self.standing.is_empty()).then(|| Update::Trouble(self.standing.clone()))
-            }
+            Ok(()) if self.reading => None,
+            Ok(()) => self.heard_saved(),
         }
     }
 
@@ -128,30 +183,152 @@ impl Core {
     /// The player applies what changed at once; servers on the next start.
     /// Without a player the value is set in the cell alone.
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
-        let settings = self.silenced(apply(&self.settings.get(), key, value)?);
-        let consent = settings.radio_browser;
-        let secret = key == PASSWORD || key == TOKEN;
-        match &self.player {
-            Some(player) => player.set(settings),
-            None => self.settings.set(settings),
+        self.set_all(&[(key, value)], MadeFor::Now).map(drop)
+    }
+
+    /// [`Core::set_setting`] for `changes` (key, value) that belong together.
+    fn set_all(&mut self, changes: &[(&str, &str)], made: MadeFor) -> Result<Done, String> {
+        // In one step: the player switches the sound of a device in the same value.
+        let set = self
+            .settings
+            .change(|held| self.changed(held, changes, made))?;
+        let Some(taken_along) = set else {
+            return Ok(Done::Dropped);
+        };
+        let secret = changes
+            .iter()
+            .any(|(key, _)| [PASSWORD, TOKEN].contains(key));
+        if let Some(player) = &self.player {
+            player.take_settings();
         }
-        // After the setting is set: a load that ends now sees the no, see `Atlas::keep`.
-        if !consent {
-            self.book.withdraw();
-            self.atlas.forget();
+        self.heed_consent();
+        if self.origin == Origin::Servers {
+            for (key, value) in changes {
+                self.edits.note(key, value);
+            }
+            for (key, secret) in &taken_along {
+                self.edits.note(key, &json!(secret).to_string());
+            }
+        }
+        if self.reading {
+            // Saved with what is read, see `read_anew`.
+            return Ok(Done::Set);
         }
         if self.file != SettingsFile::Read {
             return Err(self.standing.clone());
         }
+        let quiet = self.keyless && !secret && taken_along.is_empty();
         match self.origin {
-            Origin::Servers => match self.settings.save(&self.settings_file, self.key_store) {
+            Origin::Servers => match self.save() {
                 // The file is written before the store is asked: said once, at the secret.
-                Err(why) if why.starts_with(KEY_STORE_SAYS) && self.keyless && !secret => Ok(()),
-                saved => saved.map_err(worded),
+                Err(why) if why == NO_KEY_STORE && quiet => Ok(Done::Set),
+                saved => saved.map(|()| Done::Set),
             },
             #[cfg(feature = "demo")]
-            Origin::Demo => Ok(()),
+            Origin::Demo => Ok(Done::Set),
         }
+    }
+
+    /// Makes `changes` in `held`: the secrets then to store for another account; none
+    /// where nothing is set, the changes being for a device no longer there.
+    fn changed(
+        &self,
+        held: &mut Settings,
+        changes: &[(&str, &str)],
+        made: MadeFor,
+    ) -> Result<Option<Vec<(&'static str, String)>>, String> {
+        // While it is not known what is open, the window shows the last one known.
+        let there = held.eq_device.as_deref().or(held.eq_left.as_deref());
+        if matches!(made, MadeFor::Device(device) if device != there) {
+            return Ok(None);
+        }
+
+        let mut settings = held.clone();
+        let mut changes = changes.to_vec();
+        // Named last: the bands that come with a name would take it away again.
+        changes.sort_by_key(|(key, _)| *key == EQ_PROFILE);
+        for (key, value) in changes {
+            settings = apply(&settings, key, value)?;
+        }
+        let mut settings = self.silenced(settings);
+        if !settings.eq_per_device {
+            settings.eq_device = None;
+            settings.eq_left = None;
+        }
+        let taken_along = mark_others(&mut settings, held);
+        *held = settings;
+        Ok(Some(taken_along))
+    }
+
+    /// The player changed a device's sound: saved, and the window told.
+    pub(super) fn keep_sound(&mut self) -> Vec<Update> {
+        let mut told = vec![live(Live::Settings, self.settings_json())];
+        // While the file is read, what is read stands.
+        let writes = !self.reading && self.file == SettingsFile::Read;
+        if !writes || self.origin != Origin::Servers {
+            return told;
+        }
+        match self.save() {
+            // Said at the secret, not over a change of device.
+            Err(why) if why != NO_KEY_STORE => {
+                self.unsaved.clone_from(&why);
+                told.push(Update::Trouble(why));
+            }
+            _ => {}
+        }
+        told
+    }
+
+    /// Writes the settings and keeps the secrets that changed.
+    pub(super) fn save(&mut self) -> Result<(), String> {
+        let saved = self.settings.save(&self.settings_file, self.key_store);
+        match &saved {
+            Ok(()) => self.edits.saved(),
+            Err(why) if why.starts_with(KEY_STORE_SAYS) => self.edits.written(),
+            Err(_) => {}
+        }
+        saved.map_err(worded)
+    }
+
+    /// After the settings are set: a load that ends now sees the no, see `Atlas::keep`.
+    pub(super) fn heed_consent(&mut self) {
+        if !self.settings.get().radio_browser {
+            self.book.withdraw();
+            self.atlas.forget();
+        }
+        self.heed_headphones();
+    }
+}
+
+/// Where `settings` name another account than `before`, the stored secret is marked as the
+/// earlier one's; a save that stores a secret takes the mark off. Whether the key store
+/// answers shows only then. Returned: the secrets to store for the new account, by key.
+fn mark_others(settings: &mut Settings, before: &Settings) -> Vec<(&'static str, String)> {
+    let mut taken_along = Vec::new();
+    let (server, was) = (&mut settings.navidrome, before.navidrome.account());
+    let now = server.account();
+    if now != was {
+        mark(&mut server.password_of, was, &now, &server.password);
+        taken_along.push((PASSWORD, server.password.clone()));
+    }
+    let (server, was) = (&mut settings.audiomuse, before.audiomuse.account());
+    let now = server.account();
+    if now != was {
+        mark(&mut server.token_of, was, &now, &server.token);
+        taken_along.push((TOKEN, server.token.clone()));
+    }
+    taken_along.retain(|(_, secret)| !secret.is_empty());
+    taken_along
+}
+
+/// The first account stays marked: only a stored secret changes whose it is. Back at it
+/// (`now`) with its secret known no mark is needed. An empty field may hide a stored one:
+/// there the mark keeps a save from removing it.
+fn mark(of: &mut String, was: String, now: &str, secret: &str) {
+    if of.is_empty() {
+        *of = was;
+    } else if of == now && !secret.is_empty() {
+        of.clear();
     }
 }
 
@@ -170,6 +347,11 @@ pub(super) fn apply(settings: &Settings, key: &str, value: &str) -> Result<Setti
     match key {
         PASSWORD => changed.navidrome.password = text()?,
         TOKEN => changed.audiomuse.token = text()?,
+        // Not in the settings' JSON while there is none.
+        EQ_PROFILE => {
+            changed.eq_profile =
+                serde_json::from_value(value).map_err(|e| format!("{key}: {e}"))?;
+        }
         _ => {
             let mut tree = serde_json::to_value(settings).map_err(|e| e.to_string())?;
             let pointer = format!("/{}", key.replace('.', "/"));
@@ -186,6 +368,7 @@ pub(super) fn apply(settings: &Settings, key: &str, value: &str) -> Result<Setti
             changed = made.with_secrets_of(settings);
         }
     }
+    drop_name(settings, &mut changed);
     changed.output.heard = heard(settings, &changed);
     Ok(changed)
 }
@@ -209,6 +392,13 @@ fn same_words(asked: &Value, made: &Value) -> bool {
             asked.len() == made.len() && asked.iter().zip(made).all(|(a, m)| same_words(a, m))
         }
         _ => true,
+    }
+}
+
+/// Changed bands or preamp are no longer the profile named.
+fn drop_name(was: &Settings, is: &mut Settings) {
+    if was.dsp.eq.bands != is.dsp.eq.bands || was.dsp.preamp_db != is.dsp.preamp_db {
+        is.eq_profile = None;
     }
 }
 

@@ -104,6 +104,7 @@ fn values(out: &Path, part: &Path, textures: &Path, folders: &[PathBuf]) -> Resu
             height: HEIGHT as u32,
             textures: textures.clone(),
             seed: u64::from(seed),
+            fps: 60,
         };
         let value = card.measure(setup, preset.path(), seed, offset)?;
         let value = value.map_or(NONE.into(), |v| format!("{v:.6}"));

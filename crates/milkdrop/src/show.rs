@@ -32,7 +32,8 @@ const BLEND: f64 = 2.0;
 const DAMPED: f32 = 0.6;
 /// The mesh the presets' per-point code runs on.
 const MESH: [u32; 2] = [48, 36];
-const FPS: u32 = 60;
+/// Of the engine that only warms the driver.
+pub(crate) const WARM_FPS: u32 = 60;
 /// Of the sound before the first `sound`.
 const RATE: u32 = 48_000;
 
@@ -45,6 +46,8 @@ pub struct Setup {
     /// Where the collection keeps its textures.
     pub textures: Vec<PathBuf>,
     pub seed: u64,
+    /// Pictures a second the presets are told as `fps`: how often `draw` will be called.
+    pub fps: u32,
 }
 
 /// How the next preset comes: blended in, or all at once, as onto a picture at rest, which
@@ -168,6 +171,7 @@ pub(crate) fn config(
     format: wgpu::TextureFormat,
     (width, height): (u32, u32),
     seed: u64,
+    fps: u32,
 ) -> EngineConfig {
     EngineConfig {
         width,
@@ -175,7 +179,7 @@ pub(crate) fn config(
         mesh: MESH,
         output_format: format,
         sample_rate: RATE,
-        fps: FPS,
+        fps,
         seed,
         auto_compat: true,
         keep_feedback_on_resize: true,
@@ -195,7 +199,8 @@ impl Show {
     }
 
     fn build(device: &wgpu::Device, queue: &wgpu::Queue, setup: Setup) -> Result<Show, String> {
-        let config = config(setup.format, (setup.width, setup.height), setup.seed);
+        let size = (setup.width, setup.height);
+        let config = config(setup.format, size, setup.seed, setup.fps);
         let engine = Engine::new(device, queue, config).map_err(|e| e.to_string())?;
 
         // wgpu also gives a device up while the driver answers, as out of memory

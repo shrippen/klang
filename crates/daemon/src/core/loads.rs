@@ -38,6 +38,16 @@ impl Core {
         })
     }
 
+    /// Several may be on their way: of the song playing and the one that follows.
+    pub(crate) fn load_fine_wave(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::WaveFine, move |library| {
+            let wave = library.song(&id).and_then(|song| library.fine_wave(&song));
+            wave.map(|fine| Brought::fine_wave((id, fine)))
+                .map_err(|e| e.to_string())
+        })
+    }
+
     pub(crate) fn load_wave(&mut self, id: &str) -> i32 {
         let id = id.to_string();
         self.spawn(Kind::Wave, move |library| {
@@ -229,6 +239,29 @@ impl Book {
         same.into_iter().map(|(old, _)| old).collect()
     }
 
+    pub(super) fn waiting_of(&self, kind: Kind) -> Vec<Ticket> {
+        let tickets = self.waiting.iter().map(|(ticket, _)| *ticket);
+        tickets.filter(|ticket| ticket.kind == kind).collect()
+    }
+
+    pub(super) fn waits(&self, ticket: Ticket) -> bool {
+        self.waiting.iter().any(|(waiting, _)| *waiting == ticket)
+    }
+
+    /// The load of `ticket` was answered otherwise: it waits no longer.
+    pub(super) fn answered(&mut self, ticket: Ticket) {
+        self.waiting.retain(|(waiting, _)| *waiting != ticket);
+    }
+
+    /// The waiting loads of `kind`, which wait no longer.
+    pub(super) fn take_waiting_of(&mut self, kind: Kind) -> Vec<(Ticket, Waiting)> {
+        let (of, rest) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition(|(ticket, _)| ticket.kind == kind);
+        self.waiting = rest;
+        of
+    }
+
     pub(super) fn take_waiting(&mut self) -> Vec<(Ticket, Waiting)> {
         std::mem::take(&mut self.waiting)
     }
@@ -243,11 +276,13 @@ impl Book {
     }
 
     /// No player opens, for `why`: every waiting load fails with it, and keeps waiting.
-    pub(super) fn give_up(&mut self, why: &str) -> Vec<Update> {
+    /// Those of the kind `spared` are answered otherwise and not told here.
+    pub(super) fn give_up(&mut self, why: &str, spared: Option<Kind>) -> Vec<Update> {
         self.no_player = Some(why.to_string());
         let failed = self
             .waiting
             .iter()
+            .filter(|(ticket, _)| Some(ticket.kind) != spared)
             .map(|(ticket, _)| tell::loaded(*ticket, Outcome::Failed(why.to_string())))
             .collect();
         self.drop_wish();

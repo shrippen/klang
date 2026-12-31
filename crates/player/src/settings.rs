@@ -11,15 +11,18 @@
 //! notify: true
 //! theme: { brightness: light, accent: violet, tone: cool, from: cover }
 //! transcode: { format: opus, kbps: 128 }   # default: { format: original }
+//! frame-rate: 30                            # 30, 60 (default), 120 or screen
 //! ```
 //! The Navidrome password and the AudioMuse-AI token live in the system's key store
 //! (`secrets.rs`), never in the file. One typed into the file moves there on load.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use klang_dsp::settings::EqSettings;
 use klang_dsp::{DspSettings, Layout, Loose, known};
 use klang_navidrome::{Codec, Delivery};
 use serde::{Deserialize, Serialize};
@@ -66,9 +69,29 @@ pub struct Settings {
     pub time_left: bool,
     /// A song tapped in a list is played alone, not the list from there; the window's too.
     pub tap_plays_one: bool,
+    /// How many pictures a second 3D scenes and Milkdrop draw at most; the window's, too.
+    pub frame_rate: FrameRate,
     /// The yes to asking Radio Browser for the internet radios of the world; without it
     /// nothing is asked.
     pub radio_browser: bool,
+    /// The yes to loading the headphone profiles of OPRA; without it nothing is asked.
+    pub opra: bool,
+    /// The profile of OPRA that `dsp.eq` and the preamp are, as "Model · Author"; a change
+    /// of either by hand takes it away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eq_profile: Option<String>,
+    /// The equalizer and preamp follow the output device; off, one for all.
+    pub eq_per_device: bool,
+    /// What each output device heard so far sounds like, by its id or `sink:…`; `dsp`
+    /// holds that of the one open.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub device_eqs: BTreeMap<String, DeviceEq>,
+    /// The device `dsp.eq` and the preamp belong to; none while they belong to none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eq_device: Option<String>,
+    /// The last device `dsp.eq` belonged to, while it is not known what is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eq_left: Option<String>,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
     kept: Kept,
@@ -97,11 +120,29 @@ impl Default for Settings {
             tempo_button: false,
             time_left: false,
             tap_plays_one: false,
+            frame_rate: FrameRate::default(),
             radio_browser: false,
+            opra: false,
+            eq_profile: None,
+            eq_per_device: true,
+            device_eqs: BTreeMap::new(),
+            eq_device: None,
+            eq_left: None,
             kept: Kept::default(),
             seen: merge::Seen::default(),
         }
     }
+}
+
+/// The sound one output device is heard with.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct DeviceEq {
+    pub preamp_db: f32,
+    pub eq: EqSettings,
+    /// As `Settings::eq_profile`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
 }
 
 /// How often the DJ brings a guest: every sixth, fourth or second song.
@@ -160,9 +201,30 @@ pub struct Navidrome {
     /// network can read (rules of smart playlists, the listening history); another address
     /// asks anew.
     pub plain_login: String,
+    /// Whose password the key store holds, as [`Navidrome::account`] says it, from a change
+    /// of `url` or `user` until one is stored for them. Else empty.
+    pub password_of: String,
     /// From the key store; read from the file only to move it there.
     #[serde(skip_serializing)]
     pub password: String,
+}
+
+/// Who signs in where: a secret is for one account.
+fn account(user: &str, url: &str) -> String {
+    format!("{user}@{url}")
+}
+
+impl Navidrome {
+    pub fn account(&self) -> String {
+        account(&self.user, &self.url)
+    }
+}
+
+impl AudioMuse {
+    /// It has no users.
+    pub fn account(&self) -> String {
+        account("", &self.url)
+    }
 }
 
 /// How `{:?}` shows a secret: whether there is one.
@@ -185,6 +247,7 @@ impl fmt::Debug for Navidrome {
             .field("url", &self.url)
             .field("user", &self.user)
             .field("plain_login", &self.plain_login)
+            .field("password_of", &self.password_of)
             .field("password", &hidden(&self.password))
             .finish()
     }
@@ -194,6 +257,7 @@ impl fmt::Debug for AudioMuse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AudioMuse")
             .field("url", &self.url)
+            .field("token_of", &self.token_of)
             .field("token", &hidden(&self.token))
             .finish()
     }
@@ -204,6 +268,9 @@ impl fmt::Debug for AudioMuse {
 #[serde(default)]
 pub struct AudioMuse {
     pub url: String,
+    /// As [`Navidrome::password_of`], for the token.
+    #[serde(rename = "token-of")]
+    pub token_of: String,
     /// From the key store; read from the file only to move it there.
     #[serde(skip_serializing)]
     pub token: String,
@@ -398,6 +465,39 @@ impl Transcode {
     }
 }
 
+/// Pictures a second of what draws in 3D, and of Milkdrop.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Loose")]
+pub enum FrameRate {
+    #[serde(rename = "30")]
+    Thirty,
+    #[default]
+    #[serde(rename = "60")]
+    Sixty,
+    #[serde(rename = "120")]
+    HundredTwenty,
+    /// As many as the screen shows.
+    #[serde(rename = "screen")]
+    Screen,
+}
+
+/// `frame-rate` as written: a number or a word; anything else is the default.
+impl From<Loose> for FrameRate {
+    fn from(written: Loose) -> FrameRate {
+        let word = match written {
+            Loose::Text(word) => word,
+            Loose::Whole(number) => number.to_string(),
+            _ => return FrameRate::default(),
+        };
+        match word.as_str() {
+            "30" => FrameRate::Thirty,
+            "120" => FrameRate::HundredTwenty,
+            "screen" => FrameRate::Screen,
+            _ => FrameRate::Sixty,
+        }
+    }
+}
+
 /// The window's look: its style and the colours of the style "own".
 /// Style, accent and tone are the window's words (`theme.js`, Kante's names); one it does
 /// not know shows as Kante's own and stays as written. Anything
@@ -529,9 +629,24 @@ impl SettingsCell {
         }
     }
 
+    /// Reads and writes in one step: nothing changes the value in between. `make` must not
+    /// wait for anything. With a player, [`crate::Player::take_settings`] applies it.
+    pub fn change<T>(&self, make: impl FnOnce(&mut Settings) -> T) -> T {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        make(&mut held)
+    }
+
     /// Changes the value in place.
     pub(crate) fn edit(&self, change: impl FnOnce(&mut Settings)) {
         if let Ok(mut held) = self.0.lock() {
+            change(&mut held);
+        }
+    }
+
+    /// As [`SettingsCell::edit`], but leaves it where the value is taken, e.g. by a save
+    /// that waits for the key store.
+    pub(crate) fn try_edit(&self, change: impl FnOnce(&mut Settings)) {
+        if let Ok(mut held) = self.0.try_lock() {
             change(&mut held);
         }
     }
@@ -554,6 +669,29 @@ impl Settings {
             dsp: self.dsp.clone(),
             volume: self.output.volume,
         }
+    }
+
+    /// The equalizer and preamp heard now.
+    pub(crate) fn device_eq(&self) -> DeviceEq {
+        DeviceEq {
+            preamp_db: self.dsp.preamp_db,
+            eq: self.dsp.eq.clone(),
+            profile: self.eq_profile.clone(),
+        }
+    }
+
+    /// What is heard, kept under the device it belongs to.
+    pub(crate) fn keep_device_eq(&mut self) {
+        if let Some(device) = self.eq_device.clone().filter(|_| self.eq_per_device) {
+            let heard = self.device_eq();
+            self.device_eqs.insert(device, heard);
+        }
+    }
+
+    pub(crate) fn hear(&mut self, sound: DeviceEq) {
+        self.dsp.preamp_db = sound.preamp_db;
+        self.eq_profile = sound.profile;
+        self.dsp.eq = sound.eq;
     }
 
     /// These settings with the secrets of `other`, and what it knows of the key store and

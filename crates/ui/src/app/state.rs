@@ -15,17 +15,20 @@ const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
 const NO_HEARD: &str =
     r#"{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}"#;
 /// No day of the history loaded yet.
-const NO_DIARY: &str = r#"{"days":[],"onlyKlang":null}"#;
+const NO_DIARY: &str = r#"{"days":[],"missing":null}"#;
 /// No notes on an album loaded yet.
 const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 /// No waveform loaded yet.
 const NO_WAVE: &str = r#"{"id":"","points":[]}"#;
+/// No waveform in bands loaded yet.
+const NO_FINE: &str = r#"{"id":"","rate":0,"low":"","mid":"","high":""}"#;
 /// No bar grid loaded yet.
 const NO_GRID: &str = r#"{"id":"","bpm":0,"bars":[],"loudness":[]}"#;
 /// No stations of a place loaded yet.
 const NO_PLACE: &str = r#"{"id":"","stations":[]}"#;
 /// Nothing searched yet.
 const NO_HITS: &str = r#"{"text":"","places":[],"stations":[]}"#;
+const NO_HEADPHONES: &str = r#"{"text":"","hits":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
@@ -65,6 +68,7 @@ pub struct KlangAppRust {
     pub(super) diary: QString,
     pub(super) lyrics: QString,
     pub(super) wave: QString,
+    pub(super) wave_fine: QString,
     pub(super) grid: QString,
     pub(super) album_notes: QString,
     pub(super) stations: QString,
@@ -72,6 +76,7 @@ pub struct KlangAppRust {
     pub(super) places: QString,
     pub(super) place: QString,
     pub(super) place_hits: QString,
+    pub(super) headphones: QString,
     pub(super) kept: QString,
     pub(super) marks: QString,
     pub(super) trouble: QString,
@@ -125,6 +130,7 @@ impl Default for KlangAppRust {
             diary: QString::from(NO_DIARY),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
+            wave_fine: QString::from(NO_FINE),
             grid: QString::from(NO_GRID),
             album_notes: QString::from(NO_NOTES),
             stations: QString::from("[]"),
@@ -132,6 +138,7 @@ impl Default for KlangAppRust {
             places: QString::from("[]"),
             place: QString::from(NO_PLACE),
             place_hits: QString::from(NO_HITS),
+            headphones: QString::from(NO_HEADPHONES),
             kept: QString::from("[]"),
             marks: QString::from("{}"),
             trouble: QString::default(),

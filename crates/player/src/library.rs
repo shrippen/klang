@@ -8,21 +8,27 @@
 
 mod cuts;
 mod diary;
+mod headphones;
+mod playlists;
 mod playqueue;
 mod radios;
+mod renewed;
 mod smart;
+mod waves;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use klang_audiomuse::{Neighbour, Score};
+use klang_dsp::waveform::BANDS;
 use klang_engine::Growing;
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, Playback, Playlist, Scrobble, Song,
+    Markable, Playback, Scrobble, Song,
 };
+pub use klang_opra::{Headphone, Profile as HeadphoneProfile};
 use klang_radiobrowser::{Directory as RadioDirectory, Station as RadioStation};
 use klang_smartmix::SongBeats;
 
@@ -37,6 +43,7 @@ use crate::kept;
 use crate::later::{Later, Noted};
 use crate::lookback::{self, LookBack};
 use crate::mixer::may_join;
+use crate::namelist::{self, Names};
 use crate::names::safe;
 use crate::radio_order::{self, RadioOrder, Shelf};
 use crate::settings::Settings;
@@ -45,6 +52,7 @@ use crate::source::{Servers, Source, own_history};
 use crate::waveform;
 
 use crate::SettingsCell;
+use headphones::Headphones;
 pub use radios::RadioAge;
 use radios::Radios;
 pub use smart::RulesPage;
@@ -52,6 +60,15 @@ pub use smart::RulesPage;
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
 const COVER_SUFFIX: &str = "cover";
+/// Fine waveforms kept, some 45 KB for five minutes.
+const BAND_CACHE_BYTES: u64 = 100 * 1024 * 1024;
+
+/// Bands by song id, the newest last.
+type Spare = VecDeque<(String, [Vec<f32>; BANDS])>;
+/// The longest a search waits for the server when klang has hits of its own.
+const OWN_HITS_WAIT: Duration = Duration::from_millis(1500);
+/// The names are not asked for while the first music starts.
+const NAMES_WAIT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
@@ -70,6 +87,10 @@ pub enum Error {
     RadioNotAllowed,
     /// The internet radios of the world cannot be had, neither new nor kept.
     Radio(String),
+    /// The person has not said yes to loading OPRA's headphone profiles.
+    HeadphonesNotAllowed,
+    /// The headphone profiles cannot be had, neither new nor kept.
+    Headphones(String),
 }
 
 impl std::fmt::Display for Error {
@@ -84,6 +105,8 @@ impl std::fmt::Display for Error {
             Error::PlaylistChanged => write!(f, "the playlist changed; reloaded"),
             Error::RadioNotAllowed => write!(f, "asking Radio Browser is not allowed"),
             Error::Radio(why) => write!(f, "internet radios: {why}"),
+            Error::HeadphonesNotAllowed => write!(f, "loading OPRA's profiles is not allowed"),
+            Error::Headphones(why) => write!(f, "headphone profiles: {why}"),
         }
     }
 }
@@ -98,12 +121,23 @@ pub struct Library {
     audio: AudioCache,
     covers: AudioCache,
     waves: Arc<PathBuf>,
+    /// The fine waveforms.
+    bands: Arc<PathBuf>,
+    /// Both folders as caches: who decodes for a song has its turn, so two asks at once
+    /// decode once and other songs do not wait; the fine ones are trimmed, oldest first.
+    wave_files: AudioCache,
+    band_files: AudioCache,
+    /// Bands measured along with a waveform, kept in memory until they are asked for.
+    spare: Arc<Mutex<Spare>>,
     grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
     later: Arc<Later>,
     favourites: Arc<Favourites>,
     radio_order: Arc<RadioOrder>,
     radios: Arc<Radios>,
+    headphones: Arc<Headphones>,
+    /// The names of everything, to search in (`namelist.rs`).
+    names: Arc<Names>,
     /// How files are fetched from now on; shared by every clone.
     delivery: Arc<Mutex<Delivery>>,
     /// The delivery each song was last fetched with: its file is looked up under that key
@@ -139,6 +173,13 @@ impl Library {
             Box::new(|_| Ok(crate::demo::radios())),
             radios::file(cache),
         ));
+        library.headphones = Arc::new(Headphones::new(
+            Box::new(|_| Ok(crate::demo::headphones())),
+            headphones::file(cache),
+        ));
+        // The demo's names are here, and its world may have changed since a kept list.
+        library.names.forget();
+        library.names.renew(library.source()?, &|| true);
 
         Ok(library)
     }
@@ -154,18 +195,26 @@ impl Library {
         let cover_dir = cache.join("covers");
         std::fs::create_dir_all(&cover_dir).map_err(|e| Error::Cache(e.to_string()))?;
         let wave_dir = kept::folder(cache, "waves", waveform::VERSION);
+        let band_dir = kept::folder(cache, "bands", waveform::FINE_VERSION);
         let grid_dir = kept::folder(cache, "grids", grid::VERSION);
+        let owner = source.as_ref().ok().and_then(|source| source.owner());
         Ok(Library {
+            names: Arc::new(Names::new(cache, owner)),
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
+            wave_files: AudioCache::new(wave_dir.clone(), u64::MAX),
+            band_files: AudioCache::new(band_dir.clone(), BAND_CACHE_BYTES),
+            spare: Arc::default(),
             waves: Arc::new(wave_dir),
+            bands: Arc::new(band_dir),
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             favourites: Arc::new(Favourites::open(history.with_file_name(favourites::FILE))),
             radio_order: Arc::new(RadioOrder::open(history.with_file_name(radio_order::FILE))),
             history: Arc::new(history),
             radios: Arc::new(Radios::browser(radios::file(cache))),
+            headphones: Arc::new(Headphones::opra(headphones::file(cache))),
             delivery: Arc::default(),
             fetched: Arc::default(),
         })
@@ -174,6 +223,13 @@ impl Library {
     /// The source, or why there is none.
     fn source(&self) -> Result<&dyn Source, Error> {
         self.source.as_deref().map_err(Error::clone)
+    }
+
+    /// Fetches the names of everything in the background and keeps them up to date.
+    pub(crate) fn keep_names(&self) {
+        if let Ok(source) = &self.source {
+            Names::keep(&self.names, source.clone(), NAMES_WAIT);
+        }
     }
 
     /// How songs fetched from now on come from the server; files already kept stay.
@@ -196,6 +252,11 @@ impl Library {
         delivery
     }
 
+    /// How song `id` came from the server.
+    pub(crate) fn delivered(&self, id: &str) -> Delivery {
+        self.delivery_of(id)
+    }
+
     /// What song `id` was fetched with; the delivery now if it never was.
     fn delivery_of(&self, id: &str) -> Delivery {
         let fetched = self.fetched.lock().unwrap_or_else(PoisonError::into_inner);
@@ -208,16 +269,52 @@ impl Library {
     }
 
     pub fn song(&self, id: &str) -> Result<Song, Error> {
-        self.source()?.song(id)
+        let song = self.source()?.song(id)?;
+        self.names.saw_songs(std::slice::from_ref(&song));
+
+        Ok(song)
     }
 
-    /// Songs, albums and artists, up to `limit` of each.
+    /// Songs, albums and artists, up to `limit` of each, best first: klang's own search over
+    /// the names it keeps (typos, half words, any order), with what the server finds beyond
+    /// that. Without the names, the server's search alone. Blocking.
     pub fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
-        self.source()?.search(query, limit)
+        let source = self.source()?;
+        let Some(own) = self.names.find(query, limit) else {
+            return source.search(query, limit);
+        };
+
+        let found = !own.songs.is_empty() || !own.albums.is_empty() || !own.artists.is_empty();
+        let answer = match found {
+            true => source.search_within(query, limit, OWN_HITS_WAIT),
+            false => source.search(query, limit),
+        };
+        match answer {
+            Ok(server) => {
+                self.names.saw_songs(&server.songs);
+                self.names.saw_albums(&server.albums);
+                self.names.saw_artists(&server.artists);
+                Ok(namelist::merge(query, own, server, limit))
+            }
+            Err(why) if found => {
+                log::debug!("search without the server: {why}");
+                Ok(own)
+            }
+            Err(why) => Err(why),
+        }
+    }
+
+    /// What klang finds in the names it keeps, without asking any server: nothing without
+    /// them. Blocking while the kept file is read.
+    pub fn search_own(&self, query: &str, limit: usize) -> Hits {
+        self.names.find(query, limit).unwrap_or_default()
     }
 
     pub fn random(&self, count: usize) -> Result<Vec<Song>, Error> {
-        self.source()?.random(count)
+        let songs = self.source()?.random(count)?;
+        self.names.saw_songs(&songs);
+
+        Ok(songs)
     }
 
     pub fn albums(
@@ -226,7 +323,10 @@ impl Library {
         count: usize,
         offset: usize,
     ) -> Result<Vec<Album>, Error> {
-        self.source()?.albums(order, count, offset)
+        let albums = self.source()?.albums(order, count, offset)?;
+        self.names.saw_albums(&albums);
+
+        Ok(albums)
     }
 
     /// The genres with their album counts, for filtering `albums`.
@@ -235,11 +335,19 @@ impl Library {
     }
 
     pub fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
-        self.source()?.album(id)
+        let (album, songs) = self.source()?.album(id)?;
+        self.names.saw_albums(std::slice::from_ref(&album));
+        self.names.saw_songs(&songs);
+
+        Ok((album, songs))
     }
 
     pub fn artist(&self, id: &str) -> Result<(Artist, Vec<Album>), Error> {
-        self.source()?.artist(id)
+        let (artist, albums) = self.source()?.artist(id)?;
+        self.names.saw_artists(std::slice::from_ref(&artist));
+        self.names.saw_albums(&albums);
+
+        Ok((artist, albums))
     }
 
     /// The notes on an album as plain text, "" if there are none.
@@ -254,7 +362,10 @@ impl Library {
 
     /// The songs of the artist called `name` heard most, up to `count`.
     pub fn top_songs(&self, name: &str, count: usize) -> Result<Vec<Song>, Error> {
-        self.source()?.top_songs(name, count)
+        let songs = self.source()?.top_songs(name, count)?;
+        self.names.saw_songs(&songs);
+
+        Ok(songs)
     }
 
     /// The internet radios of the world, put into places (Radio Browser). Only with the
@@ -273,6 +384,27 @@ impl Library {
 
         let records = self.radios.records(age, &allowed)?;
         Ok(RadioDirectory::arrange(records))
+    }
+
+    /// The headphones of OPRA whose name fits `text` (typos too), best first, up to `most`,
+    /// each with its profiles; none for an empty text, which still loads the list. Only with
+    /// the yes in `settings`; loads the list once and renews it at most monthly, when it is
+    /// used. Takes long the first time: call it from a background thread. Nothing about
+    /// `text` leaves this computer.
+    pub fn find_headphones(
+        &self,
+        settings: &SettingsCell,
+        text: &str,
+        most: usize,
+    ) -> Result<Vec<Headphone>, Error> {
+        let allowed = || settings.get().opra;
+
+        self.headphones.find(text, most, &allowed)
+    }
+
+    /// The kept list of OPRA is gone: the yes was taken back.
+    pub fn forget_headphones(&self) {
+        self.headphones.forget();
     }
 
     /// The stations of the world's radios the person keeps: in their order, else newest
@@ -317,74 +449,6 @@ impl Library {
         Ok(radios)
     }
 
-    /// The person's playlists, smart ones too.
-    pub fn playlists(&self) -> Result<Vec<Playlist>, Error> {
-        self.source()?.playlists()
-    }
-
-    /// A playlist with its songs in order.
-    pub fn playlist(&self, id: &str) -> Result<(Playlist, Vec<Song>), Error> {
-        self.source()?.playlist(id)
-    }
-
-    /// Makes a playlist of `song_ids`. The library keeps no playlist cache, so the next
-    /// `playlists` call sees it.
-    pub fn create_playlist(&self, name: &str, song_ids: &[String]) -> Result<Playlist, Error> {
-        self.source()?.create_playlist(name, song_ids)
-    }
-
-    /// Appends `song_ids` to a playlist.
-    pub fn add_to_playlist(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
-        self.source()?.add_to_playlist(id, song_ids)
-    }
-
-    pub fn rename_playlist(&self, id: &str, name: &str) -> Result<(), Error> {
-        self.source()?.rename_playlist(id, name)
-    }
-
-    pub fn delete_playlist(&self, id: &str) -> Result<(), Error> {
-        self.source()?.delete_playlist(id)
-    }
-
-    /// Takes the song `song_id` at place `index` (from 0) out of a playlist. Refused with
-    /// `PlaylistChanged` if the list no longer has that song there.
-    pub fn remove_from_playlist(&self, id: &str, index: usize, song_id: &str) -> Result<(), Error> {
-        self.ids_with(id, index, song_id)?;
-
-        self.source()?.remove_from_playlist(id, index)
-    }
-
-    /// Moves the song `song_id` at place `from` to place `to` of a playlist (as the list
-    /// stands after the move). Reads the list first: the server has no move. Refused as
-    /// `remove_from_playlist` is.
-    pub fn move_in_playlist(
-        &self,
-        id: &str,
-        from: usize,
-        to: usize,
-        song_id: &str,
-    ) -> Result<(), Error> {
-        let mut ids = self.ids_with(id, from, song_id)?;
-        if to >= ids.len() {
-            return Err(Error::NotFound);
-        }
-        let moved = ids.remove(from);
-        ids.insert(to, moved);
-
-        self.source()?.set_playlist_songs(id, &ids)
-    }
-
-    /// The song ids of a playlist, if `song_id` is at place `at`.
-    fn ids_with(&self, id: &str, at: usize, song_id: &str) -> Result<Vec<String>, Error> {
-        let (_, songs) = self.source()?.playlist(id)?;
-        let ids: Vec<String> = songs.into_iter().map(|song| song.id).collect();
-        if ids.get(at).map(String::as_str) != Some(song_id) {
-            return Err(Error::PlaylistChanged);
-        }
-
-        Ok(ids)
-    }
-
     /// Albums with their songs, e.g. for a shelf, a garden or a street. Blocking: one
     /// request per album.
     pub fn shelf(&self, order: AlbumOrder, count: usize) -> Result<Vec<(Album, Vec<Song>)>, Error> {
@@ -415,7 +479,10 @@ impl Library {
 
     /// A heart or stars on a song or an album, as the person set them.
     pub fn mark(&self, what: Markable, id: &str, mark: Mark) -> Result<(), Error> {
-        self.source()?.mark(what, id, mark)
+        self.source()?.mark(what, id, mark)?;
+        self.names.marked(what, id, mark);
+
+        Ok(())
     }
 
     /// The words of a song; no lines if the server has none.
@@ -602,20 +669,6 @@ impl Library {
         })
     }
 
-    /// The loudness of `song` over its length, `waveform::POINTS` values from 0 to 1. Kept
-    /// on disk; else the whole file is fetched (a download that runs is joined, not made
-    /// twice) and analysed. Blocking.
-    pub fn waveform(&self, song: &Song) -> Result<Vec<f32>, Error> {
-        if let Some(points) = waveform::read(&self.waves, &song.id) {
-            return Ok(points);
-        }
-
-        let path = self.fetch(song)?;
-        let points = klang_engine::envelope(&path, waveform::POINTS)
-            .map_err(|why| Error::Cache(why.to_string()))?;
-        Ok(waveform::write(&self.waves, &song.id, &points))
-    }
-
     /// The bar grid of `song`, `None` when there is none worth trusting. That verdict and a
     /// grid are kept on disk; else the whole file is fetched as for `waveform` and analysed.
     /// Blocking.
@@ -724,6 +777,9 @@ mod stream_tests;
 
 #[cfg(test)]
 mod no_server_tests;
+
+#[cfg(test)]
+mod find_tests;
 
 #[cfg(test)]
 mod report_tests;

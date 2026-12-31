@@ -11,11 +11,11 @@
 
 use klang_dsp::{DeckFilter, Hearing};
 
-use crate::Event;
 use crate::deck::Opener;
 use crate::rates::Offered;
 use crate::scene::{Begin, Ending, Ramp, Scene, Side, Source};
 use crate::spatial::Spatial;
+use crate::{Event, Signal};
 
 mod live;
 mod retune;
@@ -302,6 +302,7 @@ impl Stage {
         // Every ramp that runs on this source's clock starts now.
         let mut from = None;
         for other in &mut self.lives {
+            let at_s = other.position();
             for (ramp, run) in other.source.ramps.iter().zip(&mut other.runs) {
                 if ramp.clock != id {
                     continue;
@@ -309,14 +310,15 @@ impl Stage {
                 run.start = Some(clock);
                 run.filter = Some(DeckFilter::new(rate, ramp.plan.bands));
                 if ramp.side == Side::Outgoing {
-                    from = Some(other.source.id.clone());
+                    from = Some((other.source.id.clone(), at_s));
                 }
             }
         }
 
-        if let Some(from) = from {
+        if let Some((from, from_s)) = from {
             self.outbox.push(Event::Mixing {
                 from,
+                from_s,
                 to: id.clone(),
             });
         }
@@ -496,6 +498,19 @@ impl Stage {
             .map(|live| (live.position(), live.length()))
     }
 
+    /// What becomes of the source the player follows; `joined` while another sounds too.
+    pub(crate) fn signal(&self) -> Option<Signal> {
+        let signal = self.lead_live()?.signal(self.clock, self.opener.rate)?;
+        let sounding = self
+            .lives
+            .iter()
+            .filter(|live| live.state != State::Waiting);
+        Some(Signal {
+            joined: signal.joined || sounding.count() > 1,
+            ..signal
+        })
+    }
+
     /// The source the player follows: the newest single track still sounding, or else the
     /// loudest source.
     fn lead_live(&self) -> Option<&Live> {
@@ -508,6 +523,13 @@ impl Stage {
             .filter(|live| live.source.ending == Ending::Once)
             .max_by_key(|live| live.began);
         newest.or_else(|| sounding().max_by(|a, b| a.now.total_cmp(&b.now)))
+    }
+
+    /// The frame of the last `block` rendered on which the lead began, if it did.
+    pub(crate) fn onset(&self, block: usize) -> Option<usize> {
+        let start = self.clock.checked_sub(block as u64)?;
+        let at = self.lead_live()?.began?.checked_sub(start)? as usize;
+        (at < block).then_some(at)
     }
 
     pub(crate) fn lead_id(&self) -> Option<&str> {

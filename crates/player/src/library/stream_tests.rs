@@ -58,16 +58,21 @@ struct Held {
     past: Past,
 }
 
-/// What a held source says of the plays it counted, and of the songs asked one by one.
+/// What a held source says of the plays it counted, and of their songs.
 #[derive(Default)]
 struct Past {
+    plays: Vec<Scrobbled>,
     /// Why it does not tell its plays.
     silent: Option<Error>,
     /// The address a sign-in would need a yes for.
     plain: Option<String>,
     /// Songs it fails to give.
     lost: Vec<String>,
-    /// How many songs or albums were asked.
+    /// What its ping names as its version.
+    version: Option<String>,
+    /// Whose names it lists; none: it lists none.
+    owner: Option<String>,
+    /// How many asks for songs or albums there were.
     asked: Arc<AtomicUsize>,
 }
 
@@ -115,6 +120,31 @@ impl Source for Held {
         Source::song(&self.demo, id)
     }
 
+    fn owner(&self) -> Option<String> {
+        self.past.owner.clone()
+    }
+
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, crate::source::NoNames> {
+        Source::listing(&self.demo, size, from)
+    }
+
+    /// One ask for them all, failing if one of them is lost.
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        self.past.asked.fetch_add(1, Ordering::SeqCst);
+        if self
+            .past
+            .lost
+            .iter()
+            .any(|lost| ids.contains(&lost.as_str()))
+        {
+            return Err(Error::Navidrome("away".into()));
+        }
+        let songs = ids
+            .iter()
+            .filter_map(|id| Source::song(&self.demo, id).ok());
+        Ok(songs.collect())
+    }
+
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
         Source::search(&self.demo, query, limit)
     }
@@ -140,7 +170,6 @@ impl Source for Held {
     }
 
     fn album(&self, id: &str) -> Result<(Album, Vec<Song>), Error> {
-        self.past.asked.fetch_add(1, Ordering::SeqCst);
         Source::album(&self.demo, id)
     }
 
@@ -203,8 +232,15 @@ impl Source for Held {
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
         match &self.past.silent {
             Some(why) => Err(why.clone()),
-            None => Source::scrobbled(&self.demo, from, to),
+            None => {
+                let inside = |play: &&Scrobbled| (from..to).contains(&play.at);
+                Ok(self.past.plays.iter().filter(inside).cloned().collect())
+            }
         }
+    }
+
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        Ok(self.past.version.clone())
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {

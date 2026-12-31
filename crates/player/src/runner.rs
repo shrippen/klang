@@ -22,29 +22,30 @@ use klang_navidrome::{Scrobble, Song};
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{
-    Began, Core, Effect, Heard, Input, Outlet, Piece, Tuning, Wish, find_song, heard_on,
-};
+use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
 use crate::library::Library;
 use crate::mixer::Mixer;
-use crate::on_air;
 use crate::pool::{Lane, Pool};
 use crate::serverqueue::Sound;
 use crate::settings::{Settings, SettingsCell};
 use crate::station::Station;
 use crate::{Command, Event, Haptics, Status, Transport};
 
+mod device;
+mod heard;
 mod next;
 mod openings;
 mod origin;
+mod radio;
 mod refusal;
 mod reopen;
 mod report;
 mod sync;
 
+use device::Devices;
 use next::NextJob;
 use openings::Openings;
 use origin::{Choice, Origin};
@@ -90,12 +91,13 @@ struct Runner {
     /// Why the card asked for alone is not open so.
     refusal: Refusal,
     openings: Openings,
+    devices: Devices,
     wires: Wires,
     core: Core,
     /// The share of the volume the sleep timer leaves.
     hush: f32,
     /// The station being received; dropping it stops, without waiting for the network.
-    tuner: Option<on_air::Reception>,
+    tuner: Option<crate::on_air::Reception>,
     /// Writes the queue for the next run, if the app wants it kept.
     keeper: Option<Keeper>,
     /// The queue on the server; only for a queue that is kept.
@@ -158,6 +160,7 @@ impl Runner {
             outlet: Outlet::Chosen,
             refusal: Refusal::default(),
             openings: Openings::default(),
+            devices: Devices::default(),
             wires,
             core: Core::new(tuning),
             hush: 1.0,
@@ -389,9 +392,12 @@ impl Runner {
             } => self.ask(ask, queued, current, history),
             Effect::Company { ask, wish } => self.look_for_company(ask, wish),
             Effect::Output(outlet) => self.output(outlet),
-            station @ (Effect::Tune { .. } | Effect::Untune | Effect::Search { .. }) => {
-                self.station_effect(station)
-            }
+            station @ (Effect::Tune { .. }
+            | Effect::Untune
+            | Effect::Replay { .. }
+            | Effect::Hangup(_)
+            | Effect::Redial { .. }
+            | Effect::Search { .. }) => self.station_effect(station),
             Effect::Resume => self.awake(),
             Effect::Pause => self.pause(),
             Effect::Hush(share) => {
@@ -404,11 +410,10 @@ impl Runner {
                 let _ = self.wires.events.send(event);
             }
             Effect::Scrobble(song, kind) => self.scrobble(song, kind),
-            Effect::Listen(song, seconds, began) => {
+            Effect::Listen(song, seconds) => {
                 self.parts.library.heard_later(&song.album_id, seconds);
                 let listen = Listen {
                     radio: self.origin.radio(&song.id),
-                    resumed: began == Began::Resumed,
                     ..Listen::of(&song, seconds, history::this_year(), clock_now())
                 };
                 history::append(self.parts.library.history_file(), listen);
@@ -439,24 +444,6 @@ impl Runner {
             Effect::Scene(scene) => self.parts.engine.set(scene),
             Effect::Seek(seconds) => self.parts.engine.seek(seconds),
             Effect::Tempo(tempo) => self.parts.engine.set_tempo(tempo.ratio()),
-            _ => {}
-        }
-    }
-
-    fn station_effect(&mut self, effect: Effect) {
-        match effect {
-            Effect::Tune {
-                take,
-                radio,
-                origin,
-                stream,
-            } => {
-                let facts = self.facts.0.clone();
-                let tuner = on_air::tune(&self.parts.library, &radio, &origin, take, stream, facts);
-                self.tuner = Some(tuner);
-            }
-            Effect::Untune => self.tuner = None,
-            Effect::Search { radio, title } => self.search(radio, title),
             _ => {}
         }
     }
@@ -649,6 +636,21 @@ impl Runner {
         }
     }
 
+    /// How long the song playing turned out to be, and where it is.
+    fn heard_at(&mut self, engine: &klang_engine::Status) {
+        let Some(id) = engine.playing.clone() else {
+            return;
+        };
+        if let Some(length_s) = engine.length_s {
+            let id = id.clone();
+            self.step(Input::Measured { id, length_s });
+        }
+        self.step(Input::Position {
+            id,
+            seconds: engine.position_s,
+        });
+    }
+
     /// The engine's position to the core, then the status for the mode.
     fn tick(&mut self) {
         self.step(Input::Tick);
@@ -656,12 +658,7 @@ impl Runner {
         if self.openings.new_in(&engine) {
             self.step(Input::OutputOpened);
         }
-        if let Some(id) = engine.playing.clone() {
-            self.step(Input::Position {
-                id,
-                seconds: engine.position_s,
-            });
-        }
+        self.heard_at(&engine);
         let due = |keeper: &Keeper| keeper.due(&self.core.queue(), self.core.kept_s());
         if self.keeper.as_ref().is_some_and(due) {
             self.keep();
@@ -674,13 +671,7 @@ impl Runner {
             false => Sound::On,
         });
 
-        // Against what was asked: in a test run `KLANG_DEVICE` stands for the choice.
-        let chosen = crate::output_device(self.applied.output.device.clone());
-        let output = engine
-            .output
-            .map(|open| heard_on(open, chosen.as_deref(), self.outlet));
-        let wanted = self.applied.output.asked();
-        let not_alone = self.refusal.now(output.as_ref(), wanted);
+        let (output, not_alone, eq_device) = self.output_now(engine.output.clone());
 
         // A song not begun yet has no position in the engine.
         let (position_s, length_s) = self
@@ -688,12 +679,9 @@ impl Runner {
             .unheard(engine.playing.as_deref())
             .unwrap_or((engine.position_s, engine.length_s));
 
-        let sounds = self.core.air_source() == engine.playing.as_deref() && !engine.waiting;
-        let heard = match sounds {
-            true => Heard::Sound,
-            false => Heard::Nothing,
-        };
-        let on_air = self.core.on_air(heard);
+        let on_air = self.on_air(engine.playing.as_deref(), engine.waiting);
+        let song = self.core.named(engine.playing.as_deref());
+        let path = self.sound_path(&engine, output.as_ref(), song.as_ref(), on_air.is_some());
 
         // A mode's scene and an internet radio play other music; back from them the
         // station goes on.
@@ -703,7 +691,7 @@ impl Runner {
             return;
         };
         *status = Status {
-            song: self.core.named(engine.playing.as_deref()),
+            song,
             scene: self.core.in_scene(),
             ambience: self.core.ambient().map(str::to_string),
             rests: self.core.rests(),
@@ -711,6 +699,8 @@ impl Runner {
             on_air,
             air_waits: self.core.air_waits(),
             next: self.core.next(),
+            coming: self.core.upcoming(),
+            mixed: self.core.mixed(),
             queue: self.core.queue(),
             takes_guests: self.core.takes_guests(),
             begun: self.core.begun(),
@@ -724,7 +714,9 @@ impl Runner {
             layout: engine.layout,
             binaural: engine.binaural,
             output,
+            path,
             not_alone,
+            eq_device,
             haptik: self.haptik().map(|haptik| haptik.status()),
             voices: self.core.voices(engine.voices),
         };

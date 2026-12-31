@@ -197,6 +197,14 @@ fn song_rows(world: &World) -> Vec<Row> {
                 }
             }),
         ),
+    ]
+}
+
+/// What is shown of the song itself: its words and its drawings.
+fn drawn_rows(world: &World) -> Vec<Row> {
+    let song = world.songs[0].clone();
+
+    vec![
         (
             json!({"Lyrics": {"id": song}}),
             "lyrics",
@@ -206,6 +214,11 @@ fn song_rows(world: &World) -> Vec<Row> {
             json!({"Wave": {"id": song}}),
             "wave",
             sets(page(Page::Wave), of(&song)),
+        ),
+        (
+            json!({"WaveFine": {"id": song}}),
+            "waveFine",
+            sets(page(Page::WaveFine), of(&song)),
         ),
         (
             json!({"Grid": {"id": song}}),
@@ -283,7 +296,7 @@ fn list_rows(world: &World) -> Vec<Row> {
             json!({"Diary": {"spans": [[0, 4_000_000_000_i64]]}}),
             "diary",
             sets(page(Page::Diary), |value| {
-                value["days"][0]["runs"].is_array() && value["onlyKlang"].is_null()
+                value["days"][0]["runs"].is_array() && value["missing"].is_null()
             }),
         ),
         (
@@ -295,6 +308,11 @@ fn list_rows(world: &World) -> Vec<Row> {
             json!("Outputs"),
             "outputs",
             sets(page(Page::Outputs), Value::is_array),
+        ),
+        (
+            json!({"FindHeadphones": {"text": "hd"}}),
+            "findHeadphones",
+            sets(page(Page::Headphones), Value::is_object),
         ),
         (
             json!("Playlists"),
@@ -442,7 +460,13 @@ fn every_load_brings_what_its_line_asks_for() {
     let dir = tempfile::tempdir().unwrap();
     let (mut stream, theirs) = UnixStream::pair().unwrap();
     let scratch = dir.path().to_path_buf();
-    let service = serve(move || Core::scratch(&scratch, Scratch::Demo), |_| {}).unwrap();
+    // With the person's yes to OPRA, whose list the demo has made up.
+    let core = move || {
+        let mut core = Core::scratch(&scratch, Scratch::Demo);
+        core.set_setting("opra", "true").unwrap();
+        core
+    };
+    let service = serve(core, |_| {}).unwrap();
     service.attach(theirs).unwrap();
     let service = service.close();
     stream.set_read_timeout(Some(TIMEOUT)).unwrap();
@@ -462,6 +486,7 @@ fn every_load_brings_what_its_line_asks_for() {
     };
     send(&mut window.stream, &ToService::Do(note)).unwrap();
     check_rows(&mut window, song_rows(&world));
+    check_rows(&mut window, drawn_rows(&world));
     check_rows(&mut window, album_rows(&world));
     check_rows(&mut window, list_rows(&world));
     check_writes(&mut window, &world.songs);

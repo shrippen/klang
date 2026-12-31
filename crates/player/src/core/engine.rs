@@ -6,7 +6,9 @@ use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
-use super::{Began, Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, Pick, Piece, Want, plays};
+use super::{
+    Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Piece, Want,
+};
 use crate::Event;
 use crate::fetches::Unplayable;
 
@@ -54,7 +56,8 @@ impl Core {
     pub(super) fn engine(&mut self, event: EngineEvent, now: Instant) {
         match event {
             EngineEvent::Started { id } => self.started(&id),
-            EngineEvent::Mixing { from, to } => {
+            EngineEvent::Mixing { from, to, from_s } => {
+                self.mix_began = Some((to.clone(), from_s));
                 if let (Some(from), Some(to)) = (self.song(&from), self.song(&to)) {
                     self.emit(Event::Mixing { from, to });
                 }
@@ -125,6 +128,7 @@ impl Core {
 
     /// What follows is the lead from now on, not begun yet.
     fn take_over(&mut self) {
+        self.note_mixed();
         let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
             return;
         };
@@ -138,6 +142,7 @@ impl Core {
             song: next.song,
             key: self.queue.playing(),
             position_s: 0.0,
+            length_s: None,
             onset: Onset::Follows,
         });
     }
@@ -163,6 +168,10 @@ impl Core {
     }
 
     fn ended(&mut self, id: &str) {
+        // A station gone for good has played its tape.
+        if self.air_over(id) {
+            return;
+        }
         self.leave(id);
         self.part_ended(id);
         match self.song(id) {
@@ -181,7 +190,13 @@ impl Core {
         let queued = matches!(&self.pick, Pick::Ready(next)
             if self.scene.iter().any(|source| source.id == next.id));
         match (queued, self.ends_here()) {
-            (true, _) => self.take_over(),
+            (true, _) => {
+                // It ran out with no mix begun: what follows meets it at its end.
+                if let Pick::Ready(next) = &self.pick {
+                    self.mix_began = Some((next.id.clone(), self.lead_length()));
+                }
+                self.take_over();
+            }
             (false, true) => self.rest_here(),
             (false, false) => self.move_on(),
         }
@@ -339,7 +354,7 @@ impl Core {
             true => heard,
             false => furthest,
         };
-        plays(reached, song.duration_s)
+        reached >= (f64::from(song.duration_s) * PLAYED_SHARE).min(PLAYED_MAX_S)
     }
 
     pub(super) fn listen(&mut self, id: &str, song: Song) {
@@ -348,10 +363,6 @@ impl Core {
         self.heard.remove(id);
         self.begun.remove(id);
         let before = self.recounted.remove(id);
-        let began = match self.resumed.remove(id) {
-            true => Began::Resumed,
-            false => Began::Anew,
-        };
         if counts || before {
             let waiting = self.queue.waits().and(self.queue.playing());
             let at = waiting.and_then(|key| self.queue.song(key));
@@ -367,7 +378,7 @@ impl Core {
         }
         // Cut before a moment of it was heard: nobody listened to it.
         if heard > 0.0 {
-            self.effects.push(Effect::Listen(song, heard, began));
+            self.effects.push(Effect::Listen(song, heard));
         }
     }
 }

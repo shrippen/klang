@@ -39,7 +39,7 @@ fn a_song_that_came_by_a_mix_is_logged_when_cut() {
     assert!(
         effects
             .iter()
-            .any(|e| matches!(e, Effect::Listen(song, ..) if song.id == "b"))
+            .any(|e| matches!(e, Effect::Listen(song, _) if song.id == "b"))
     );
 }
 
@@ -166,7 +166,7 @@ fn a_stopped_song_is_logged() {
     assert!(
         effects
             .iter()
-            .any(|e| matches!(e, Effect::Listen(song, ..) if song.id == "a"))
+            .any(|e| matches!(e, Effect::Listen(song, _) if song.id == "a"))
     );
 }
 

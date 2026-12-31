@@ -40,15 +40,17 @@ QtObject {
     property string unheard: "[]"
     property string heard: '{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}'
     property string onDay: "[]"
-    property string diary: '{"days":[],"onlyKlang":null}'
+    property string diary: '{"days":[],"missing":null}'
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'
+    property string waveFine: '{"id":"","rate":0,"low":"","mid":"","high":""}'
     property string grid: '{"id":"","bpm":0,"bars":[],"loudness":[]}'
     property string albumNotes: '{"id":"","notes":""}'
     property string stations: "[]"
     property string radios: "[]"
     property string places: "[]"
     property string placeHits: '{"text":"","places":[],"stations":[]}'
+    property string headphones: '{"text":"","hits":[]}'
     property string kept: "[]"
     property string place: '{"id":"","stations":[]}'
     property string marks: "{}"
@@ -66,11 +68,15 @@ QtObject {
     signal quitAsked()
 
     // test-only begin
+    // What the next profile file read says.
+    property var profile: ({ error: "read" })
     // Ids of songs a page does not know, put in front of every nearest-song answer: the
     // player's catalog may hold songs a page left out.
     property var foreign: []
     // Every command the mode sent: {kind, args}.
     property var calls: []
+    // What the service does of a `setSound` before it answers: (device, changes).
+    property var serve: null
     // The id each kind of load was last given.
     property var pending: ({})
     property int lastId: 0
@@ -132,6 +138,10 @@ QtObject {
     function loadAlbums(order, n, offset) { return begin("albums", [order, n, offset]) }
     function loadGenres() { return begin("genres", []) }
     function loadOutputs() { return begin("outputs", []) }
+    function eqFile(path) {
+        record("eqFile", [path])
+        return JSON.stringify(profile)
+    }
     function eqCurve(eq, hz) { return JSON.stringify(fakeCurve(JSON.parse(eq), JSON.parse(hz))) }
     function loadArtist(id) { return begin("artist", [id]) }
     function loadWay(fromWhat, from, toWhat, to, count) { return begin("way", [fromWhat, from, toWhat, to, count]) }
@@ -139,6 +149,7 @@ QtObject {
     function loadUnheard(n) { return begin("unheard", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }
     function loadWave(id) { return begin("wave", [id]) }
+    function loadWaveFine(id) { return begin("waveFine", [id]) }
     function loadGrid(id) { return begin("grid", [id]) }
     function loadStations() { return begin("stations", []) }
     function tune(id) { return begin("tune", [id]) }
@@ -148,6 +159,7 @@ QtObject {
     function findPlaces(text) { return begin("findPlaces", [text]) }
     function loadPlace(id) { return begin("place", [id]) }
     function tuneStation(id) { return begin("tuneStation", [id]) }
+    function findHeadphones(text) { return begin("findHeadphones", [text]) }
     function loadKept() { return begin("kept", []) }
     function keepStation(id) { record("keepStation", [id]) }
     function dropStation(id) { record("dropStation", [id]) }
@@ -231,6 +243,12 @@ QtObject {
     function stop() { record("stop", []) }
     function reopenOutput() { record("reopenOutput", []) }
     function setSetting(key, value) { record("setSetting", [key, value]) }
+    function setSound(device, changes) {
+        record("setSound", [device, changes])
+        if (serve) {
+            serve(device, changes)
+        }
+    }
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function start() { record("start", []) }
     function reconnect() { record("reconnect", []) }

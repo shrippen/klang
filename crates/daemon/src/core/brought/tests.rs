@@ -4,10 +4,9 @@ use std::collections::BTreeSet;
 
 use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
-    Album, Artist, ArtistInfo, Diary, DiaryDay, DiarySong, Genre, HeardHour, HeardSong, Hits,
-    InternetRadio, KeyStore, Line, Listed, LookBack, Lyrics, OnlyKlang, OutputDevice, Playlist,
-    RadioDirectory, RadioFound, RadioKind, RadioPlace, RadioStation, RadioWire, Reason, RulesPage,
-    Run, RunKind, Song, Sound, Station,
+    Album, Artist, ArtistInfo, Genre, Headphone, HeardHour, HeardSong, Hits, InternetRadio,
+    KeyStore, Line, Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioFound,
+    RadioKind, RadioPlace, RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
 use serde_json::Value;
@@ -17,6 +16,9 @@ use super::super::{Arrived, Core, Kind, Outcome, Update};
 use super::{Brought, Loaded};
 use crate::lang::Lang;
 use crate::views::{self, ArtistPage};
+
+mod diary;
+use diary::diary_case;
 
 const WHY: &str = "no such luck";
 const SONGS: [&str; 2] = ["s1", "s2"];
@@ -192,34 +194,6 @@ fn on_day_case() -> Case {
     let empty = Ok(Brought::on_day(Vec::new()));
     let told = told("onday", json, Value::Array(Vec::new()));
     case(Kind::OnDay, full, empty, told)
-}
-
-fn diary_case() -> Case {
-    let day = DiaryDay {
-        from: 3600,
-        runs: vec![Run {
-            kind: RunKind::Radio,
-            songs: vec![DiarySong {
-                song: song("s1"),
-                at: 3700,
-            }],
-        }],
-    };
-    let diary = Diary {
-        days: vec![day],
-        only_klang: Some(OnlyKlang::TooOld),
-    };
-    let nothing = Diary::default();
-    let told = told(
-        "diary",
-        views::diary(&diary),
-        views::diary(&Diary::default()),
-    );
-    let full = Ok(Brought::diary(diary));
-    let mut case = case(Kind::Diary, full, Ok(Brought::diary(nothing)), told);
-    case.songs = &["s1"];
-    case.hearts = &["s1"];
-    case
 }
 
 fn described_case() -> Case {
@@ -426,6 +400,20 @@ fn wave_case() -> Case {
     case(Kind::Wave, full, empty, told)
 }
 
+fn fine_wave_case() -> Case {
+    let fine = klang_player::FineWave {
+        rate: 50,
+        low: "A/".into(),
+        mid: "AA".into(),
+        high: "AA".into(),
+    };
+    let json = views::fine_wave("s1", Some(&fine));
+    let full = Ok(Brought::fine_wave(("s1".into(), Some(fine))));
+    let empty = Ok(Brought::fine_wave(("s1".into(), None)));
+    let told = told("wavefine", json, views::fine_wave("s1", None));
+    case(Kind::WaveFine, full, empty, told)
+}
+
 fn grid_case() -> Case {
     let beats = klang_player::SongBeats {
         bpm: 120.0,
@@ -574,6 +562,21 @@ fn hits_case() -> Case {
     case(Kind::FindPlaces, full, empty, told)
 }
 
+fn headphones_case() -> Case {
+    let hit = Headphone {
+        id: "example::one".into(),
+        vendor: "Example".into(),
+        model: "One".into(),
+        profiles: Vec::new(),
+    };
+    let hits = std::slice::from_ref(&hit);
+    let (full_json, empty_json) = (views::headphones("o", hits), views::headphones("o", &[]));
+    let full = Ok(Brought::headphones("o", hits));
+    let empty = Ok(Brought::headphones("o", &[]));
+    let told = told("headphones", full_json, empty_json);
+    case(Kind::FindHeadphones, full, empty, told)
+}
+
 /// Told by the core, as the list stands when it arrives.
 fn kept_case() -> Case {
     let (full, empty) = (Ok(Brought::kept(1)), Ok(Brought::kept(0)));
@@ -630,6 +633,7 @@ fn cases() -> Vec<Case> {
         lyrics_case(),
         notes_case(),
         wave_case(),
+        fine_wave_case(),
         grid_case(),
         radio_case(),
         smooth_case(),
@@ -640,6 +644,7 @@ fn cases() -> Vec<Case> {
         places_case(),
         place_case(),
         hits_case(),
+        headphones_case(),
         kept_case(),
     ];
     cases.extend(albums_cases());
@@ -660,6 +665,7 @@ fn core() -> (tempfile::TempDir, Core) {
     }
     core.marks.take_update();
     core.set_setting("radio-browser", "true").unwrap();
+    core.set_setting("opra", "true").unwrap();
     core.pending.clear();
     (dir, core)
 }

@@ -1,16 +1,19 @@
 //! What "Listening history" gets: days, within them runs of songs.
 
-use klang_player::{Diary, DiaryDay, DiarySong, OnlyKlang, Run, RunKind};
+use klang_player::{Diary, DiaryDay, DiarySong, NoHistory, Run, RunKind};
 use serde_json::{Value, json};
 
-/// {days: [{from, runs: [{kind: "song"|"album"|"radio", songs: [song + at]}]}], onlyKlang}.
+/// {days: [{from, runs: [{kind: "song"|"album"|"radio", songs: [song + at]}]}], missing,
+/// unread, gone}.
 /// Days and runs come newest first, a run's songs as heard; times are Unix seconds.
-/// `onlyKlang` is null, or {why: "tooOld"|"plain"|"failed", detail}: the address for `plain`,
-/// the reason for `failed`.
+/// `missing` is null, or why there are no days: {why: "tooOld"|"plain", detail}, the address
+/// for `plain`. `unread` songs did not come, `gone` ones the server does not give.
 pub(crate) fn diary(diary: &Diary) -> Value {
     json!({
         "days": diary.days.iter().map(day).collect::<Vec<_>>(),
-        "onlyKlang": diary.only_klang.as_ref().map(only_klang),
+        "missing": diary.missing.as_ref().map(missing),
+        "unread": diary.unread,
+        "gone": diary.gone,
     })
 }
 
@@ -33,11 +36,26 @@ fn heard(heard: &DiarySong) -> Value {
     song
 }
 
-fn only_klang(why: &OnlyKlang) -> Value {
+fn missing(why: &NoHistory) -> Value {
     let (why, detail) = match why {
-        OnlyKlang::TooOld => ("tooOld", ""),
-        OnlyKlang::Plain(address) => ("plain", address.as_str()),
-        OnlyKlang::Failed(reason) => ("failed", reason.as_str()),
+        NoHistory::TooOld => ("tooOld", ""),
+        NoHistory::Plain(address) => ("plain", address.as_str()),
     };
     json!({"why": why, "detail": detail})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn songs_that_are_not_in_the_list_are_counted() {
+        let short = Diary {
+            unread: 2,
+            gone: 1,
+            ..Diary::default()
+        };
+        let told = diary(&short);
+        assert_eq!((&told["unread"], &told["gone"]), (&json!(2), &json!(1)));
+    }
 }

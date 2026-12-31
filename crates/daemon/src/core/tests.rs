@@ -8,12 +8,15 @@ use klang_wire::{Found, Property};
 
 #[cfg(feature = "demo")]
 mod ambience;
+mod device_sound;
 #[cfg(feature = "demo")]
 mod dj;
 #[cfg(feature = "demo")]
 mod extras;
 mod find;
 mod first_run;
+#[cfg(feature = "demo")]
+mod headphones;
 #[cfg(feature = "demo")]
 mod lyrics;
 #[cfg(feature = "demo")]
@@ -25,6 +28,7 @@ mod parting;
 mod places;
 #[cfg(feature = "demo")]
 mod radio;
+mod reread;
 #[cfg(feature = "demo")]
 mod rules;
 mod told;

@@ -17,6 +17,8 @@
 //! A new format costs a test here: its values, its defaults' shape, how it is read and
 //! written. `window.conf` is held in `klang-ui`, klangd's note in `klang-daemon`.
 
+mod names;
+
 use std::fmt::Debug;
 
 use klang_dsp::settings::{
@@ -24,7 +26,9 @@ use klang_dsp::settings::{
     UpmixSettings,
 };
 use klang_dsp::{DspSettings, Hearing, Layout};
-use klang_navidrome::{Contributor, Movement, Person, ReplayGain, Song};
+use klang_navidrome::{
+    Album, Artist, Contributor, DiscTitle, Movement, Person, Release, ReplayGain, Song,
+};
 use klang_radiobrowser::{Directory, Kind, Place, Station, Wire};
 use serde_json::json;
 use serde_norway::Value;
@@ -37,9 +41,9 @@ use crate::radio_order::{RadioOrder, Shelf};
 use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
 use crate::settings::{
-    AccentFrom, AskServer, AudioMuse, Brightness, Cache, Dj, DjMode, Haptik, Loudness, Mix,
-    MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme, Transcode,
-    TransferFormat,
+    AccentFrom, AskServer, AudioMuse, Brightness, Cache, DeviceEq, Dj, DjMode, FrameRate, Haptik,
+    Loudness, Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme,
+    Transcode, TransferFormat,
 };
 
 /// The version whose files klang writes now.
@@ -130,10 +134,12 @@ fn settings() -> Settings {
         url: "http://music.example:4533".into(),
         user: "mira".into(),
         plain_login: "http://music.example:4533".into(),
+        password_of: "mira@http://old.example:4533".into(),
         password: String::new(),
     };
     settings.audiomuse = AudioMuse {
         url: "http://muse.example:8000".into(),
+        token_of: "@http://old.example:8000".into(),
         token: String::new(),
     };
     settings.output = Output {
@@ -184,8 +190,25 @@ fn settings() -> Settings {
     settings.tempo_button = true;
     settings.time_left = true;
     settings.tap_plays_one = true;
+    settings.frame_rate = FrameRate::Screen;
     settings.radio_browser = true;
+    settings.opra = true;
+    settings.eq_profile = Some("Example Audio Studio 400 · Anna Muster".into());
+    settings.eq_per_device = false;
+    settings.device_eqs = [(HEADSET.to_string(), headset())].into();
+    settings.eq_device = Some(HEADSET.into());
+    settings.eq_left = Some(HEADSET.into());
     settings
+}
+
+const HEADSET: &str = "sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output";
+
+fn headset() -> DeviceEq {
+    DeviceEq {
+        preamp_db: -6.0,
+        eq: dsp().eq,
+        profile: Some("Example Audio Buds · Ben Beispiel".into()),
+    }
 }
 
 /// What 0.1 did not say reads as the default.
@@ -194,7 +217,16 @@ fn settings_file_of_0_1() {
     let mut expected = settings();
     expected.time_left = false;
     expected.tap_plays_one = false;
+    expected.opra = false;
+    expected.eq_profile = None;
+    expected.frame_rate = FrameRate::Sixty;
     expected.theme.scheme.clear();
+    expected.navidrome.password_of.clear();
+    expected.audiomuse.token_of.clear();
+    expected.eq_per_device = true;
+    expected.device_eqs.clear();
+    expected.eq_device = None;
+    expected.eq_left = None;
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
 }
@@ -250,6 +282,10 @@ fn plain_settings() -> Settings {
         q: 0.0,
     }];
     settings.haptik.prefs = serde_json::from_value(json!({"devices": {"Demo Toy": {}}})).unwrap();
+    let band = settings.dsp.eq.bands.clone();
+    let mut plain = DeviceEq::default();
+    plain.eq.bands = band;
+    settings.device_eqs.insert(HEADSET.into(), plain);
     settings
 }
 
@@ -414,7 +450,6 @@ fn history_file() {
         artist: Some("Die Laternen".into()),
         at: Some(1_793_650_000),
         radio: true,
-        resumed: true,
     };
     let plain = Listen {
         year: 0,
@@ -424,7 +459,6 @@ fn history_file() {
         artist: Some(String::new()),
         at: Some(0),
         radio: false,
-        resumed: false,
     };
     holds(
         SETTINGS_WRITTEN,
@@ -458,7 +492,6 @@ fn history_file_of_0_1() {
         artist: Some("Die Laternen".into()),
         at: Some(1_793_650_000),
         radio: false,
-        resumed: false,
     };
     let name = name_of(&crate::history::path());
     reads(

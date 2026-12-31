@@ -23,8 +23,8 @@ use std::time::Duration;
 use klang_player::{Edit, Mark, Tempo};
 use klang_wire as wire;
 use klang_wire::{
-    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Outbox, PROTOCOL, Past,
-    Play, Query, Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
+    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Local, Outbox, PROTOCOL,
+    Past, Play, Query, Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
 };
 use serde_json::json;
 
@@ -439,15 +439,10 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Start => core.start(),
         // As "Quit" on the session bus.
         Command::Quit => return vec![wire::Update::Quit],
-        Command::Reconnect => core.connect(),
+        Command::Reconnect => core.reconnect(),
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::Presets(wish) => core.collection(wish),
-        Command::SetSetting { key, value } => {
-            let said = core.change(&key, &value);
-            let mut updates = vec![live(Live::Settings, core.settings_json())];
-            updates.extend(said);
-            return updates;
-        }
+        Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
         Command::SetWindow(window) => core.set_window(window),
         Command::Wave(feed) => core.send_wave(feed),
         Command::Cover { id, size } => return cover(core, id, size),
@@ -467,6 +462,18 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Queue(change) => queue(core, change),
     }
     Vec::new()
+}
+
+/// A change of settings: told at once as they then are.
+fn set(core: &mut Core, command: Command) -> Vec<wire::Update> {
+    let said = match command {
+        Command::SetSetting { key, value } => core.change(&key, &value),
+        Command::SetSound { device, changes } => core.change_sound(device.as_deref(), &changes),
+        _ => return Vec::new(),
+    };
+    let mut updates = vec![live(Live::Settings, core.settings_json())];
+    updates.extend(said);
+    updates
 }
 
 /// What the person put aside or kept. Told at once: an older list may still wait in the window.
@@ -604,7 +611,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::AlbumNotes { id } => core.load_album_notes(&id),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),
-        Load::Outputs => core.load_outputs(),
+        Load::Local(wanted) => local(core, wanted),
         Load::BySound(wanted) => by_sound(core, wanted),
         Load::Past(wanted) => from_log(core, wanted),
         Load::Lists(wanted) => lists(core, wanted),
@@ -633,7 +640,15 @@ fn from_log(core: &mut Core, wanted: Past) -> i32 {
 fn worked_out(core: &mut Core, wanted: WorkedOut) -> i32 {
     match wanted {
         WorkedOut::Wave { id } => core.load_wave(&id),
+        WorkedOut::WaveFine { id } => core.load_fine_wave(&id),
         WorkedOut::Grid { id } => core.load_grid(&id),
+    }
+}
+
+fn local(core: &mut Core, wanted: Local) -> i32 {
+    match wanted {
+        Local::Outputs => core.load_outputs(),
+        Local::FindHeadphones { text } => core.find_headphones(&text),
     }
 }
 

@@ -83,6 +83,7 @@ impl Card {
             height: HEIGHT,
             textures: Vec::new(),
             seed: 1,
+            fps: 60,
         };
         let mut show = Show::new(&self.device, &self.queue, setup).unwrap();
         show.set_blend(0.0);
@@ -361,6 +362,7 @@ fn a_preset_comes_with_its_textures_on(card: &Card) {
         height: HEIGHT,
         textures: vec![folder.path().into()],
         seed: 1,
+        fps: 60,
     };
     let mut show = Show::new(&card.device, &card.queue, setup).unwrap();
     show.load(&preset(&folder, "blue.milk", text));
@@ -424,6 +426,7 @@ fn only_the_newest_prepared_preset_is_kept_on(card: &Card) {
         height: HEIGHT,
         textures: vec![folder.path().into()],
         seed: 1,
+        fps: 60,
     };
     let mut show = Show::new(&card.device, &card.queue, setup).unwrap();
     // 16 MB a preset once decoded
@@ -509,6 +512,7 @@ fn dropping_does_not_wait_for_the_textures_on(card: &Card) {
         // one folder many times over: a long search with few files made
         textures: vec![textures.path().into(); FOLDERS],
         seed: 1,
+        fps: 60,
     };
     let show = Show::new(&card.device, &card.queue, setup).unwrap();
     std::thread::sleep(Duration::from_millis(20));

@@ -28,10 +28,6 @@ pub struct Listen {
     /// Chosen by a radio or a station of klang's, which go on without end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub radio: bool,
-    /// The song did not begin at its start: it went on where it was left, by a restart or
-    /// from a queue laid aside. It belongs to the entry that heard what came before.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub resumed: bool,
 }
 
 impl Listen {
@@ -46,7 +42,6 @@ impl Listen {
             artist: Some(song.artist.clone()),
             at: Some(now - seconds.round() as i64),
             radio: false,
-            resumed: false,
         }
     }
 }
@@ -222,7 +217,6 @@ mod tests {
             artist: None,
             at: None,
             radio: false,
-            resumed: false,
         };
         let log = [
             listen(2025, "a", 1800.0),
@@ -319,7 +313,6 @@ mod tests {
                 artist: None,
                 at: None,
                 radio: false,
-                resumed: false,
             },
         );
         append(
@@ -332,7 +325,6 @@ mod tests {
                 artist: None,
                 at: None,
                 radio: false,
-                resumed: false,
             },
         );
         assert_eq!(read(&file).unwrap().len(), 2);
@@ -353,7 +345,6 @@ mod tests {
             artist: None,
             at: None,
             radio: false,
-            resumed: false,
         }
     }
 

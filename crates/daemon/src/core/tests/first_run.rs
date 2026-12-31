@@ -7,8 +7,7 @@ use super::*;
 #[test]
 fn without_a_key_store_the_file_still_holds() {
     const SAID: &str = "The password needs a key store, such as KWallet or GNOME Keyring; \
-        none answers. Unlock it, quit klang (Ctrl+Q) and start it again. A typed password must \
-        then be entered again.";
+        none answers. Unlock it, then press Connect in the settings.";
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("settings.yaml");
     std::fs::write(
@@ -184,7 +183,7 @@ fn every_start_names_why_nothing_loads() {
 
         // "Connect" clears the window's trouble before it asks.
         trouble.clear();
-        core.connect();
+        core.reconnect();
         found.extend(
             check(&mut core, &start, &mut trouble, 1)
                 .into_iter()
@@ -280,7 +279,7 @@ fn a_password_typed_and_emptied_leaves_the_kept_one() {
     core.set_setting(PASSWORD, "\"\"").unwrap();
 
     core.key_store = KeyStore::Memory;
-    core.connect();
+    core.reconnect();
     core.set_setting("output.volume", "0.5").unwrap();
 
     assert_eq!(next_start(&dir), ["", "kept", "ticket"]);
@@ -306,30 +305,13 @@ fn what_was_typed_is_stored_once_the_store_opens() {
     assert!(core.set_setting(TOKEN, "\"tok\"").is_err());
 
     core.key_store = KeyStore::Memory;
-    core.connect();
+    core.reconnect();
     core.set_setting("output.volume", "0.5").unwrap();
 
     assert_eq!(next_start(&dir), ["http://127.0.0.1:10", "new", "tok"]);
 }
 
-/// "Connect" reads neither: two servers' address and password are not mixed.
-#[test]
-fn connect_keeps_what_was_entered_beside_a_password_in_the_file() {
-    const TEXT: &str = "navidrome: {url: \"http://127.0.0.1:9\", password: old}\n";
-    let (dir, mut core) = opened_late(TEXT);
-    assert!(core.set_setting(URL, "\"http://127.0.0.1:10\"").is_err());
-    assert!(core.set_setting(PASSWORD, "\"new\"").is_err());
-
-    core.connect();
-
-    let navidrome = core.settings.get().navidrome;
-    assert_eq!(navidrome.url, "http://127.0.0.1:10");
-    assert_eq!(navidrome.password, "new");
-    let file = std::fs::read_to_string(dir.path().join("settings.yaml")).unwrap();
-    assert_eq!(file, TEXT);
-}
-
-/// A file not read at the start is written by nothing, also once it is repaired.
+/// A file not read is written by nothing, also once it is repaired, until "Connect" reads it.
 #[test]
 fn nothing_entered_beside_an_unread_file_is_kept() {
     const REPAIRED: &str = "navidrome: {url: \"http://127.0.0.1:9\"}\n";

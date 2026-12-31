@@ -6,6 +6,7 @@
 
 mod broadcast;
 mod cover;
+mod headphones;
 mod past;
 mod radios;
 mod smart;
@@ -26,6 +27,7 @@ use klang_navidrome::{
 use crate::catalog::{self, Sound};
 use crate::history::{Listen, YearShare};
 pub(crate) use broadcast::{Broadcast, is_station};
+pub(crate) use headphones::headphones;
 pub(crate) use radios::radios;
 use world::{Loaded, Track};
 
@@ -160,6 +162,23 @@ impl Demo {
 
     pub(crate) fn song(&self, id: &str) -> Option<Song> {
         self.track(id).map(|track| self.song_now(&track.song))
+    }
+
+    /// Everything, up to `size` of each kind from the places `from` on.
+    pub(crate) fn listing(&self, size: usize, from: [usize; 3]) -> Hits {
+        let [songs, albums, artists] = from;
+        let tracks = self.tracks.iter().skip(songs).take(size);
+        Hits {
+            songs: tracks.map(|track| self.song_now(&track.song)).collect(),
+            albums: self
+                .albums
+                .iter()
+                .skip(albums)
+                .take(size)
+                .map(|album| self.album_now(album))
+                .collect(),
+            artists: self.artists().skip(artists).take(size).collect(),
+        }
     }
 
     /// Songs by title, artist or album, albums by name or artist, artists by name.

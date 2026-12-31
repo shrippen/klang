@@ -13,7 +13,7 @@ const CALLS: [&str; 3] = ["page.set(\"", "page.get(\"", "setSetting(\""];
 
 /// Where a file reads the settings it parsed: the file, its name for them, and the part of
 /// the settings that name stands for.
-const READS: [(&str, &str, &str); 18] = [
+const READS: [(&str, &str, &str); 19] = [
     ("Booklet.qml", "settings", ""),
     ("ModePage.qml", "settings", ""),
     ("modes/Haut.qml", "settings", ""),
@@ -22,6 +22,7 @@ const READS: [(&str, &str, &str); 18] = [
     ("soundpath.js", "settings", ""),
     ("soundpath.js", "dsp", "dsp"),
     ("soundpath.js", "out", "output"),
+    ("signalpath.js", "dsp", "dsp"),
     ("NavidromeRows.qml", "rows.settings", "navidrome"),
     ("playlists.js", "navidrome", "navidrome"),
     ("OwnTheme.qml", "theme", "theme"),

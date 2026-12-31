@@ -9,6 +9,8 @@ use super::*;
 use crate::client::Config;
 use crate::rules::{Condition, Field, Op, Value};
 
+mod songs;
+
 const PASSWORD: &str = "hunter2-secret";
 const LOGIN: &str = r#"{"token":"first-token"}"#;
 const SMART: &str =
@@ -351,4 +353,16 @@ fn over_http_nothing_is_asked_without_a_yes() {
     assert_eq!(client.scrobbled(0, 9), Err(Error::PlainLogin));
 
     assert!(seen.try_iter().all(|sent| !sent.body.contains(PASSWORD)));
+}
+
+/// A proxy that lets only `/rest` through: that is no old server.
+#[test]
+fn a_sign_in_that_is_not_there_is_no_old_server() {
+    let gone = status("404 Not Found", "404 page not found");
+    let (client, _seen) = client(vec![gone]);
+
+    let why = client.scrobbled(0, 9).unwrap_err();
+
+    assert_ne!(why, Error::NotFound);
+    assert!(why.to_string().contains("/auth"), "{why}");
 }
