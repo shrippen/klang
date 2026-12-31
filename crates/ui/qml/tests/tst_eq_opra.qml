@@ -1,5 +1,7 @@
 import QtQuick
 import QtTest
+import org.kde.kirigami as Kirigami
+import Kante
 import "../eq.js" as Eq
 
 // "Find a profile": the yes to OPRA, the search, the preview and applying a profile.
@@ -107,6 +109,23 @@ Item {
         }
 
         /** Found, the load state leaves no gap over the headphones. */
+        // Kante's own headings: letters apart by a share of the size, which must be given.
+        function test_the_name_of_the_headphones_is_one_word_after_another() {
+            var before = KanteStyle.kind
+            KanteStyle.kind = KanteStyle.Kind.Kante
+            var t = make({ opra: true })
+            open(t)
+            search(t, "studio")
+            tryVerify(function () { return findChild(t.page, "hit-0") })
+            var name = child(t, "hit-0")
+            var apart = name.font.letterSpacing, size = name.font.pointSize, wide = name.contentWidth
+            KanteStyle.kind = before
+
+            verify(size > Kirigami.Theme.defaultFont.pointSize, "size " + size)
+            verify(apart >= 0 && apart < size / 4, "apart " + apart)
+            verify(wide < name.text.length * size * 2, "width " + wide)
+        }
+
         function test_the_hits_follow_the_field_without_a_gap() {
             var t = make()
             open(t)
