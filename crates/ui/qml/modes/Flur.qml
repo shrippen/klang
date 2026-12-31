@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import ".."
+import "../lookback.js" as Back
 import "../range.js" as Range
 
 // Flur der Jahre: a long hall, one room per year, each holding the album heard most that
@@ -150,7 +151,8 @@ ModePage {
         if (outcome === "failed") {
             return
         }
-        rooms = build(app.history ? JSON.parse(app.history) : [])
+        told = app.history ? JSON.parse(app.history) : {}
+        rooms = build(told.rows || [])
         at = act === "back" ? Math.max(oldest, today - actBackYears) : today
     }
 
@@ -175,7 +177,15 @@ ModePage {
         }
     }
 
-    Component.onCompleted: historyLoad.request = app.loadHistory()
+    /** The last `history`, for what it lacks ({by, unread}). */
+    property var told: ({})
+
+    function loadHistory() {
+        told = {}
+        historyLoad.request = app.loadHistory(JSON.stringify(Back.years(new Date())))
+    }
+
+    Component.onCompleted: loadHistory()
 
     LoadState {
         id: historyLoad
@@ -184,9 +194,30 @@ ModePage {
         blank: page.rooms.length === 0
         failedTitle: page.t("Hörverlauf nicht geladen", "Listening history not loaded")
         emptyTitle: page.t("Noch kein Flur", "No hall yet")
-        emptyText: page.t("Noch ist kein Hören gezählt. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
-                          "No listening is counted yet. Listen for a few months and every year gets its room.")
+        emptyText: emptyNote.words
+            || page.t("Noch ist kein Hören gezählt. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
+                      "No listening is counted yet. Listen for a few months and every year gets its room.")
         onFinished: function (kind, outcome) { page.onHistory(outcome) }
+
+        HistoryNote {
+            id: emptyNote
+            Layout.fillWidth: true
+            visible: historyLoad.shown === "empty"
+            app: page.app
+            told: page.told
+            worded: false
+            onAgreed: page.loadHistory()
+        }
+    }
+
+    HistoryNote {
+        anchors { left: parent.left; top: parent.top; margins: page.margin; topMargin: page.headRoom }
+        width: Math.min(KanteStyle.unit(320), parent.width / 3)
+        z: 1
+        visible: historyLoad.shown === "ok" && words !== ""
+        app: page.app
+        told: page.told
+        onAgreed: page.loadHistory()
     }
 
     Timer {

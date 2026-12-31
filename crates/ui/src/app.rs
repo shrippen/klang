@@ -226,7 +226,7 @@ pub mod qobject {
 
         #[qinvokable]
         #[cxx_name = "loadHistory"]
-        fn load_history(self: Pin<&mut KlangApp>) -> i32;
+        fn load_history(self: Pin<&mut KlangApp>, years: &QString) -> i32;
 
         /// What was heard from `from` up to `to` (Unix seconds), into `heard`, with
         /// the `named` best songs, artists and albums; `empty` without any listening in that span.

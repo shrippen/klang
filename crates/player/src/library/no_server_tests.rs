@@ -96,7 +96,7 @@ fn audiomuse_is_not_there_without_navidrome() {
 fn the_history_needs_no_server() {
     let dir = tempfile::tempdir().unwrap();
     let library = open(dir.path());
-    let empty = library.history(&|| true);
+    let empty = library.history(&[], &|| true).map(|history| history.rows);
     history::append(
         library.history_file(),
         Listen {
@@ -109,10 +109,13 @@ fn the_history_needs_no_server() {
             radio: false,
         },
     );
-    let shares = library.history(&|| true).unwrap();
-    let heard = library.heard(&|| true).unwrap();
+    let shares = library
+        .history(&[], &|| true)
+        .map(|history| history.rows)
+        .unwrap();
+    let heard = library.heard(&[], &|| true).unwrap().rows;
     std::fs::write(library.history_file(), "{").unwrap();
-    let broken = library.history(&|| true);
+    let broken = library.history(&[], &|| true).map(|history| history.rows);
 
     assert_eq!(empty, Ok(Vec::new()));
     assert_eq!(shares.len(), 1);

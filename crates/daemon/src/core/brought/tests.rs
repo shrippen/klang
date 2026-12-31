@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use klang_player::history::{Found, Heard, Missing, YearShare};
 use klang_player::{
     Album, Artist, ArtistInfo, Genre, Headphone, HeardHour, HeardSong, Hits, InternetRadio,
     KeyStore, Line, Listed, LookBack, Lyrics, OutputDevice, Playlist, RadioDirectory, RadioFound,
@@ -18,7 +17,9 @@ use crate::lang::Lang;
 use crate::views::{self, ArtistPage};
 
 mod diary;
+mod history;
 use diary::diary_case;
+use history::history_case;
 
 const WHY: &str = "no such luck";
 const SONGS: [&str; 2] = ["s1", "s2"];
@@ -126,31 +127,6 @@ fn shelf_case(kind: Kind) -> Case {
         songs: &["s1"],
         hearts: &["al1", "s1"],
         ..case(kind, full, empty, told)
-    }
-}
-
-fn history_case() -> Case {
-    let row = |album| Heard {
-        share: YearShare {
-            year: 2025,
-            album_id: "al1".into(),
-            hours: 1.0,
-        },
-        album,
-    };
-    let found = Found {
-        album: album("al1"),
-        best: vec![song("s1")],
-        tracks: vec![song("s1"), song("s2")],
-    };
-    let rows = vec![row(Ok(found)), row(Err(Missing::Gone))];
-    let json = views::history(&rows);
-    let full = Ok(Brought::history(rows));
-    let empty = Ok(Brought::history(Vec::new()));
-    let told = told("history", json, views::history(&[]));
-    Case {
-        songs: &SONGS,
-        ..case(Kind::History, full, empty, told)
     }
 }
 

@@ -2,10 +2,11 @@
 
 use super::lookback::{DAY, NOON, counted, library_of, logged, play};
 use super::*;
+use crate::HeardBy;
 use crate::history::{Heard, Listen};
 
 fn heard(library: &Library) -> Vec<Heard> {
-    library.heard(&|| true).unwrap()
+    library.heard(&[], &|| true).unwrap().rows
 }
 
 /// (album id, seconds), by id.
@@ -121,6 +122,70 @@ fn what_nobody_waits_for_is_not_loaded() {
     let asked = past.pages.clone();
     let (_dir, library) = library_of(past, &[]);
 
-    assert!(library.heard(&|| false).is_err());
+    assert!(library.heard(&[], &|| false).is_err());
     assert!(asked.lock().unwrap().is_empty());
+}
+
+/// With an empty log and no list from the server, the modes must be able to say why.
+#[test]
+fn the_reason_comes_with_the_history() {
+    let [a, _] = two_albums();
+    use klang_navidrome::Error as Nd;
+    let silent = |why: Nd| Past {
+        silent: Some(Error::Navidrome(why.to_string())),
+        ..counted(vec![play(&a, NOON)])
+    };
+    let plain = Past {
+        plain: Some("http://navi.lan".into()),
+        ..counted(vec![play(&a, NOON)])
+    };
+
+    for (past, by) in [
+        (plain, HeardBy::Plain),
+        (silent(Nd::TimedOut), HeardBy::Away),
+        (silent(Nd::Auth), HeardBy::Refused),
+        (counted(vec![play(&a, NOON)]), HeardBy::Navidrome),
+    ] {
+        let (_dir, library) = library_of(past, &[]);
+        assert_eq!(library.heard(&[], &|| true).unwrap().by, by);
+    }
+}
+
+#[test]
+fn plays_without_their_songs_are_counted_as_missing() {
+    let [a, _] = two_albums();
+    // The second bundle of a hundred ids fails.
+    let mut plays = vec![play(&a, NOON)];
+    plays.extend((0..149).map(|n| Scrobbled {
+        song_id: format!("song-{n:03}"),
+        at: NOON + n,
+    }));
+    let past = Past {
+        lost: vec!["song-147".into()],
+        ..counted(plays)
+    };
+    let (_dir, library) = library_of(past, &[]);
+
+    assert_eq!(library.heard(&[], &|| true).unwrap().unread, 50);
+}
+
+/// New Year's night in Berlin, half past twelve: the window's year, as in "Looking back".
+#[test]
+fn a_year_is_the_windows() {
+    const NEW_YEAR_UTC: i64 = 1_735_689_600; // 2025-01-01 00:00 UTC
+    const HOUR: i64 = 3600;
+    const YEAR: i64 = 365 * 24 * HOUR;
+    let [a, b] = two_albums();
+    let at = NEW_YEAR_UTC - HOUR / 2;
+    let years = [(NEW_YEAR_UTC - HOUR, NEW_YEAR_UTC - HOUR + YEAR)];
+    let log = [Listen {
+        year: 2024,
+        ..logged(&b, at, 60.0)
+    }];
+    let (_dir, library) = library_of(counted(vec![play(&a, at)]), &log);
+
+    let rows = library.heard(&years, &|| true).unwrap().rows;
+
+    let found: Vec<i32> = rows.iter().map(|row| row.share.year).collect();
+    assert_eq!(found, [2025, 2025]);
 }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
+import ".."
 
 // Echolot while it has nothing to show: loading, or why there is nothing. `host` is the page.
 ColumnLayout {
@@ -39,5 +40,13 @@ ColumnLayout {
         color: KanteStyle.warningColor
         font: KanteStyle.smallFont
         wrapMode: Text.WordWrap
+    }
+    HistoryNote {
+        Layout.fillWidth: true
+        visible: !loading
+        app: host.app
+        told: host.told
+        worded: false
+        onAgreed: host.begin()
     }
 }

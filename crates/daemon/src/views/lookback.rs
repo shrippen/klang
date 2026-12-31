@@ -27,7 +27,7 @@ pub(crate) fn look_back(back: &LookBack) -> Value {
     })
 }
 
-fn by(by: HeardBy) -> &'static str {
+pub(super) fn by(by: HeardBy) -> &'static str {
     match by {
         HeardBy::Navidrome => "navidrome",
         HeardBy::TooOld => "tooOld",

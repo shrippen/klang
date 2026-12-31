@@ -150,6 +150,19 @@ fn append_item(path: &Path, item: &str) -> std::io::Result<()> {
     file.write_all(text.as_bytes())
 }
 
+/// Each entry with a time counts in the year of `years` that holds it. The window names them,
+/// `[from, to)` per calendar year of its zone; the year's number is that of their middle.
+pub(crate) fn dated(log: &mut [Listen], years: &[(i64, i64)]) {
+    for listen in log {
+        let Some(at) = listen.at else {
+            continue;
+        };
+        if let Some((from, to)) = years.iter().find(|(from, to)| (*from..*to).contains(&at)) {
+            listen.year = year_of((from + to) / 2);
+        }
+    }
+}
+
 /// The log summed per year and album.
 pub fn shares(log: &[Listen]) -> Vec<YearShare> {
     let mut shares: Vec<YearShare> = Vec::new();

@@ -6,6 +6,8 @@ import ".."
 import "../range.js" as Range
 import "../colors.js" as Colors
 import "../songs.js" as Songs
+import "../lang.js" as Lang
+import "../lookback.js" as Back
 
 // Echolot: sonar in four dimensions. Songs hang in the dark around the listener (three
 // dimensions of space) and in a year (the fourth). A ping is a ring that grows through space
@@ -102,6 +104,8 @@ ModePage {
     property string pickId: ""
     // What went differently, in words: shown under the view.
     property var notes: []
+    /** The last `history`, for what it lacks ({by, unread}). */
+    property var told: ({})
     property bool built: false
 
     // Loading, one after the other: phase history, sounds or catalog.
@@ -176,7 +180,9 @@ ModePage {
 
     function begin() {
         phase = "history"
-        load.request = app.loadHistory()
+        notes = []
+        told = {}
+        load.request = app.loadHistory(JSON.stringify(Back.years(new Date())))
     }
 
     function viaCatalog(why) {
@@ -209,8 +215,9 @@ ModePage {
     // The songs of the top albums of the log, `perAlbum` of each, dated by the year the album
     // was heard most; then their sounds.
     function onHistory(failed) {
-        var rows = failed || !app.history ? [] : JSON.parse(app.history)
-        var queue = topAlbums(rows)
+        told = failed || !app.history ? {} : JSON.parse(app.history)
+        var queue = topAlbums(told.rows || [])
+        var missing = Back.missing(told, app.connection, Lang.de)
         historyFailed = failed
         var failedAlbums = queue.filter(function (a) { return a.state === "failed" }).length
         var goneAlbums = queue.filter(function (a) { return a.state === "gone" }).length
@@ -218,6 +225,13 @@ ModePage {
         queue.forEach(function (a) {
             a.songs.slice(0, perAlbum).forEach(function (s) { pool.push({ song: s, year: a.year, dated: true }) })
         })
+        if (queue.length === 0 && missing !== "") {
+            viaCatalog(missing + " " + t("Das Jahr ist das des Liedes.", "A song's year is its own."))
+            return
+        }
+        if (missing !== "") {
+            notes = notes.concat([missing])
+        }
         if (queue.length === 0) {
             viaCatalog(failed
                 ? t("Der Hörverlauf ließ sich nicht laden: das Jahr ist das des Liedes.", "The listening history could not be loaded: a song's year is its own.")
@@ -708,6 +722,13 @@ ModePage {
             color: KanteStyle.warningColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap
+        }
+        HistoryNote {
+            Layout.fillWidth: true
+            app: page.app
+            told: page.told
+            worded: false
+            onAgreed: page.begin()
         }
         EarsHint {
             page: page

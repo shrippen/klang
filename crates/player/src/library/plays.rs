@@ -16,7 +16,7 @@ use super::diary::{CLOSED, Counted, UNKNOWN, at_once, counted, fetch_songs};
 use super::{Error, Library};
 use crate::diary::{NoHistory, SAME_PLAY_S, unlogged};
 use crate::history::{self, Heard, Listen, YearShare};
-use crate::lookback::{self, HeardBy, LookBack};
+use crate::lookback::{self, HeardBy, History, LookBack};
 use crate::source::Source;
 
 /// The upper end of a part that is open: the year 9999.
@@ -151,29 +151,46 @@ impl Library {
     }
 
     /// Hours heard per year and album: the server's plays and klang's log, or the demo's
-    /// past. Once `wanted` says no, no further.
-    pub fn history(&self, wanted: Wanted) -> Result<Vec<YearShare>, String> {
+    /// past. A time counts in its year of `years` (`history::dated`). Once `wanted` says no,
+    /// no further.
+    pub fn history(
+        &self,
+        years: &[(i64, i64)],
+        wanted: Wanted,
+    ) -> Result<History<YearShare>, String> {
         let made = self.source().ok().and_then(|source| source.made_history());
-        if let Some(shares) = made {
-            return Ok(shares);
+        if let Some(rows) = made {
+            return Ok(History {
+                rows,
+                by: HeardBy::Navidrome,
+                unread: 0,
+            });
         }
 
         let log = history::read(&self.history)?;
         let own = log.len();
         let heard = self.with_plays(log, |source, _, _| self.kept_plays(source, 0, wanted));
-        let mut log = self.add_plays(heard, wanted).log;
+        let heard = self.add_plays(heard, wanted);
+        let (by, unread) = (heard.by, heard.lacking.len());
+        let mut log = heard.log;
+        history::dated(&mut log, years);
         let server = log.split_off(own);
         let new = history::untaken(&log, server);
         log.extend(new);
 
-        Ok(history::shares(&log))
+        Ok(History {
+            rows: history::shares(&log),
+            by,
+            unread,
+        })
     }
 
     /// The history with each album and its songs, best first, for the modes: of a year only
     /// the albums they can show (`history::bounded`). Blocking: the server's plays it has
     /// not told yet, one request per album named; once `wanted` says no, it fails.
-    pub fn heard(&self, wanted: Wanted) -> Result<Vec<Heard>, String> {
-        let shares = history::bounded(self.history(wanted)?);
+    pub fn heard(&self, years: &[(i64, i64)], wanted: Wanted) -> Result<History<Heard>, String> {
+        let history = self.history(years, wanted)?;
+        let shares = history::bounded(history.rows);
         let (albums, lost) = self.albums_of(&shares, wanted);
         if !wanted() {
             return Err(GIVEN_UP.into());
@@ -181,9 +198,14 @@ impl Library {
         // Without an answer only after a failure, and after `at_once` gave up.
         let lost = lost.unwrap_or_else(|| Error::Navidrome(GIVEN_UP.into()));
 
-        Ok(history::heard(shares, |id| {
+        let rows = history::heard(shares, |id| {
             albums.get(id).cloned().unwrap_or_else(|| Err(lost.clone()))
-        }))
+        });
+        Ok(History {
+            rows,
+            by: history.by,
+            unread: history.unread,
+        })
     }
 
     /// The albums of `shares`, several asked at once; those without an answer are left out,

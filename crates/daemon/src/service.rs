@@ -641,7 +641,7 @@ fn by_sound(core: &mut Core, wanted: BySound) -> i32 {
 
 fn from_log(core: &mut Core, wanted: Past) -> i32 {
     match wanted {
-        Past::History => core.load_history(),
+        Past::History { years } => core.load_history(years),
         Past::Heard { from, to, named } => core.load_heard(from, to, named),
         Past::OnDay { spans, named } => core.load_on_day(spans, named),
         Past::Diary { spans } => core.load_diary(spans),

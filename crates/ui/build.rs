@@ -166,6 +166,7 @@ const SHELL: &[&str] = &[
     "qml/ShellWindow.qml",
     "qml/MiniPlayer.qml",
     "qml/AirLine.qml",
+    "qml/HistoryNote.qml",
     "qml/LeaveLiveButton.qml",
     "qml/RadioList.qml",
     "qml/KeptList.qml",

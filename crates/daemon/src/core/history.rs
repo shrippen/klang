@@ -5,13 +5,11 @@ use std::sync::atomic::Ordering;
 use super::{Brought, Core, Kind};
 
 impl Core {
-    pub(crate) fn load_history(&mut self) -> i32 {
-        let yes = self.settings.get().navidrome.plain_yes();
+    pub(crate) fn load_history(&mut self, years: Vec<(i64, i64)>) -> i32 {
         let waited = self.book.waiting_for(Kind::History);
         self.spawn(Kind::History, move |library| {
-            library.allow_plain_login(&yes);
             let wanted = || waited.load(Ordering::Relaxed);
-            library.heard(&wanted).map(Brought::history)
+            library.heard(&years, &wanted).map(Brought::history)
         })
     }
 

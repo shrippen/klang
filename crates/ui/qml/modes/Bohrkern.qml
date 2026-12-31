@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Particles
 import Kante
 import "../scroll.js" as Scroll
+import "../lookback.js" as Back
 import ".."
 
 // Bohrkern: the listening history as a core sample. One layer per year, newest on top;
@@ -27,6 +28,11 @@ ModePage {
 
     // Albums below this share of a year melt into one grey band that cannot be played.
     readonly property real minShare: 0.04
+    /** So many of a year's most heard albums are bands of their own, however small: heard
+     *  broadly, no album may reach `minShare`. */
+    readonly property int ownBands: 6
+    /** The last `history`, for what it lacks ({by, unread}). */
+    property var told: ({})
     readonly property int minLayer: KanteStyle.unit(30)
     readonly property int extraLayer: KanteStyle.unit(110)
     readonly property int yearColumn: KanteStyle.unit(52)
@@ -88,13 +94,15 @@ ModePage {
     function bandsOf(year, ranked) {
         var bands = []
         var restHours = 0
+        var albums = 0
         year.all.sort(function (a, b) { return b.hours - a.hours }).forEach(function (row) {
             var share = row.hours / year.total
             // Without an album: a year's albums too small to be named.
-            if (row.albumId === "" || share < minShare) {
+            if (row.albumId === "" || (share < minShare && albums >= ownBands)) {
                 restHours += row.hours
                 return
             }
+            albums++
             var color = KanteStyle.labelColor(KanteStyle.labels[ranked.indexOf(row.albumId) % KanteStyle.labels.length])
             bands.push({ albumId: row.albumId, name: row.album, artist: row.artist, hours: row.hours, share: share, color: color, rest: false, state: row.state, trackIds: row.trackIds })
         })
@@ -141,7 +149,12 @@ ModePage {
         }
     }
 
-    Component.onCompleted: historyLoad.request = app.loadHistory()
+    function loadHistory() {
+        told = {}
+        historyLoad.request = app.loadHistory(JSON.stringify(Back.years(new Date())))
+    }
+
+    Component.onCompleted: loadHistory()
 
     // The history brings every album with its tracks. A failed load says why at the top of
     // the page; the mode then claims nothing.
@@ -150,18 +163,41 @@ ModePage {
         app: page.app
         history: true
         emptyTitle: page.t("Noch kein Kern", "No core yet")
-        emptyText: page.t(
+        emptyText: emptyNote.words || page.t(
             "Noch ist kein Hören gezählt. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
             "No listening is counted yet. Listen for a few weeks and the first layer grows here.")
         onFinished: function (kind, outcome) { page.onHistory(outcome) }
+
+        HistoryNote {
+            id: emptyNote
+            Layout.fillWidth: true
+            visible: historyLoad.shown === "empty"
+            app: page.app
+            told: page.told
+            worded: false
+            onAgreed: page.loadHistory()
+        }
+    }
+
+    HistoryNote {
+        id: filledNote
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: page.margin; topMargin: page.headRoom }
+        z: 1
+        visible: historyLoad.shown === "ok" && words !== ""
+        app: page.app
+        told: page.told
+        onAgreed: page.loadHistory()
     }
 
     function onHistory(outcome) {
         if (outcome === "failed") {
             return
         }
-        var rows = app.history ? JSON.parse(app.history) : []
-        layers = build(rows)
+        told = app.history ? JSON.parse(app.history) : {}
+        pick = null
+        current = null
+        coming = null
+        layers = build(told.rows || [])
         maxTotal = Math.max.apply(null, [1].concat(layers.map(function (l) { return l.total })))
         if (layers.length > 0 && window.arg("--act", "") === "dig") {
             actDig()
@@ -454,7 +490,11 @@ ModePage {
     GridLayout {
         id: grid
         objectName: "content"
-        anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
+        anchors {
+            fill: parent
+            margins: page.margin
+            topMargin: page.headRoom + (filledNote.visible ? filledNote.height + KanteStyle.unit(8) : 0)
+        }
         columns: width >= page.wideAt ? 2 : 1
         columnSpacing: KanteStyle.unit(24)
         rowSpacing: KanteStyle.unit(12)

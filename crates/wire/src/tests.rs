@@ -151,7 +151,7 @@ fn loads() -> Vec<Load> {
             id: "a".into(),
         }),
         Load::BySound(BySound::Sounds { ids: ids() }),
-        Load::Past(Past::History),
+        Load::Past(Past::History { years: Vec::new() }),
         Load::Past(Past::OnDay {
             spans: vec![(1, 2)],
             named: 3,
@@ -323,7 +323,7 @@ fn every_load_keeps_its_line_and_kind() {
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
-        (r#""History""#, "history"),
+        (r#"{"History":{"years":[[1,2]]}}"#, "history"),
         (r#"{"OnDay":{"spans":[[1,2]],"named":3}}"#, "onDay"),
         (r#"{"Diary":{"spans":[[1,2]]}}"#, "diary"),
         (r#"{"Heard":{"from":1,"to":2,"named":3}}"#, "heard"),

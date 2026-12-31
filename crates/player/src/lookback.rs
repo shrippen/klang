@@ -50,6 +50,15 @@ pub enum HeardBy {
     Unread,
 }
 
+/// Hours per year and album for the modes, and whose plays they are.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct History<Row> {
+    pub rows: Vec<Row>,
+    pub by: HeardBy,
+    /// Plays left out because their songs did not come: asking again may bring them.
+    pub unread: usize,
+}
+
 /// What was heard from `from` up to `to`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LookBack {
