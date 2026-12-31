@@ -848,6 +848,20 @@ seen (the desktop's card is a sheer film of the text's colour).
 Kante moves an accent in lightness where it would not read. Modes with colours of their own and
 the visualizers keep them. Test: `tst_own_theme.qml`.
 
+## Frame rate
+
+Settings → Look → "Frames per second": 30, 60 (default), 120 or "Screen", the setting
+`frame-rate` (`"30"`, `"60"`, `"120"`, `"screen"`; missing or unknown: 60), at once. It holds
+for what draws in 3D (Linie's ride, the globe) and for Milkdrop, not for the other modes.
+Never more pictures than that; on a screen whose rate the value does not divide (60 on
+144 Hz) they fall on the nearest refresh, and a rate within 3 % of the screen's takes every
+one (60 on 59.94 Hz). Between two pictures the scene is neither stepped nor drawn. Motion
+goes by the time that passed, so it is as fast at 30 as at 120; Milkdrop presets that move a
+step each picture (`zoom`, `decay`, …) without reading `fps` move with the rate, as in
+MilkDrop. Presets read the rate as `fps`; a change of the setting begins Milkdrop's picture
+anew, as does a screen with another rate; in a pause only once it plays again. A 3D scene's quality is chosen by what a picture may take: 60 % of the time to the next
+one, at most 80 % of a refresh, so the window keeps its rate. Rule: `stage/pace.rs`.
+
 ## Test it
 
 - **Decisions:** the player's core takes inputs (a command, an engine event, a download

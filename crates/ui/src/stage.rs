@@ -22,9 +22,12 @@ mod folder;
 mod globe;
 mod made;
 mod milk;
+mod pace;
 mod target;
 mod theatre;
 mod train;
+
+pub(crate) use pace::Pacer;
 
 #[cfg(test)]
 pub(crate) use milk::measure;

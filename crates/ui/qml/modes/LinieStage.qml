@@ -7,6 +7,7 @@ TrainRide {
     required property var view
     readonly property var app: view.host.app
 
+    rate: view.rate
     stops: view.stops
     line: view.line
     running: view.running

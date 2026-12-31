@@ -107,8 +107,10 @@ impl Camera {
             return;
         }
         let [vx, vy] = self.glide;
-        self.turn(vx * seconds, vy * seconds);
         let keep = (-FRICTION * seconds).exp();
+        // The way of a speed that falls all the while: the same however often one steps.
+        let way = (1.0 - keep) / FRICTION;
+        self.turn(vx * way, vy * way);
         self.glide = [vx * keep, vy * keep];
         if (vx * keep).hypot(vy * keep) <= STILL {
             self.glide = [0.0; 2];
@@ -211,6 +213,21 @@ mod tests {
         assert!(camera.moving());
         settle(&mut camera);
         assert!(camera.eye().lon > 5.0, "{}", camera.eye().lon);
+    }
+
+    /// Pictures a second are a setting: the eye must not care.
+    #[test]
+    fn a_glide_goes_as_far_at_thirty_pictures_as_at_a_hundred_and_twenty() {
+        let after_a_second = |pictures: u16| {
+            let mut camera = over(0.0, 0.0, 1.0);
+            camera.glide(-1.0, 0.0);
+            for _ in 0..pictures {
+                camera.step(f32::from(pictures).recip());
+            }
+            camera.eye().lon
+        };
+        let (slow, fast) = (after_a_second(30), after_a_second(120));
+        assert!((slow - fast).abs() < fast * 0.005, "{slow} {fast}");
     }
 
     #[test]

@@ -29,7 +29,7 @@ Order *klang_journey_sign(Journey *, Utf8 *title);
 Order *klang_journey_cover(Journey *);
 int32_t klang_journey_world(const Journey *);
 void klang_order_fill(Order *, uint32_t width, uint32_t height, const uint8_t *);
-Drawn klang_journey_draw(Journey *, const Device *, uint32_t width, uint32_t height, float refresh);
+Drawn klang_journey_draw(Journey *, const Device *, uint32_t width, uint32_t height, float refresh, uint32_t limit);
 void klang_ride_claim();
 void klang_ride_release(uint64_t device, uint64_t item);
 }
@@ -45,7 +45,7 @@ void fill(Order *order, const QImage &picture)
 TrainRide::TrainRide(QQuickItem *parent)
     : VulkanItem({ &klang_ride_claim, &klang_ride_release }, parent), m_journey(klang_journey_new())
 {
-    connect(this, &TrainRide::changed, this, &QQuickItem::update);
+    connect(this, &TrainRide::changed, this, &TrainRide::wake);
     connect(this, &TrainRide::sounded, this, &TrainRide::hear);
 }
 
@@ -67,7 +67,7 @@ Drawn TrainRide::draw(const Device &device, const QSize &size, float refresh)
 {
     tell();
     paint();
-    const Drawn drawn = klang_journey_draw(m_journey, &device, size.width(), size.height(), refresh);
+    const Drawn drawn = klang_journey_draw(m_journey, &device, size.width(), size.height(), refresh, rate());
     // Without a picture there is no world to speak of.
     turn(drawn.image ? klang_journey_world(m_journey) : -1);
     return drawn;
@@ -91,7 +91,7 @@ void TrainRide::hear()
                              float(m_mid), float(m_high) };
         klang_journey_sound(m_journey, &sound);
     }
-    update();
+    wake();
 }
 
 // The pictures the scene lacks: platform signs and the song's cover. Loading and preparing
