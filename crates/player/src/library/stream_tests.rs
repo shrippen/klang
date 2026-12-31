@@ -17,7 +17,7 @@ use crossbeam_channel::{Receiver, Sender};
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark, Markable,
-    PlayQueue, Playlist, Rules, Scrobble, SmartList, Song,
+    PlayQueue, Playlist, Rules, Scrobble, Scrobbled, SmartList, Song,
 };
 
 use super::Library;
@@ -28,6 +28,9 @@ use crate::library::Error;
 use crate::source::Search;
 use crate::source::Source;
 use crate::{Dj, Event, Guests, Player, Settings, SettingsCell, Silence, Start};
+
+/// What the history day by day makes of a held source.
+mod diary;
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 const SILENT: &str = "alsa:null";
@@ -51,6 +54,26 @@ struct Held {
     /// Songs whose score the server fails to give, and how many scores were asked.
     broken: Vec<String>,
     scored: Arc<AtomicUsize>,
+    /// What it says of its history.
+    past: Past,
+}
+
+/// What a held source says of the plays it counted, and of their songs.
+#[derive(Default)]
+struct Past {
+    plays: Vec<Scrobbled>,
+    /// Why it does not tell its plays.
+    silent: Option<Error>,
+    /// The address a sign-in would need a yes for.
+    plain: Option<String>,
+    /// Songs it fails to give.
+    lost: Vec<String>,
+    /// What its ping names as its version.
+    version: Option<String>,
+    /// Whose names it lists; none: it lists none.
+    owner: Option<String>,
+    /// How many asks for songs or albums there were.
+    asked: Arc<AtomicUsize>,
 }
 
 impl Source for Held {
@@ -90,7 +113,36 @@ impl Source for Held {
     }
 
     fn song(&self, id: &str) -> Result<Song, Error> {
+        self.past.asked.fetch_add(1, Ordering::SeqCst);
+        if self.past.lost.iter().any(|lost| lost == id) {
+            return Err(Error::Navidrome("away".into()));
+        }
         Source::song(&self.demo, id)
+    }
+
+    fn owner(&self) -> Option<String> {
+        self.past.owner.clone()
+    }
+
+    fn listing(&self, size: usize, from: [usize; 3]) -> Result<Hits, crate::source::NoNames> {
+        Source::listing(&self.demo, size, from)
+    }
+
+    /// One ask for them all, failing if one of them is lost.
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        self.past.asked.fetch_add(1, Ordering::SeqCst);
+        if self
+            .past
+            .lost
+            .iter()
+            .any(|lost| ids.contains(&lost.as_str()))
+        {
+            return Err(Error::Navidrome("away".into()));
+        }
+        let songs = ids
+            .iter()
+            .filter_map(|id| Source::song(&self.demo, id).ok());
+        Ok(songs.collect())
     }
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
@@ -171,6 +223,24 @@ impl Source for Held {
 
     fn set_playlist_songs(&self, id: &str, song_ids: &[String]) -> Result<(), Error> {
         Source::set_playlist_songs(&self.demo, id, song_ids)
+    }
+
+    fn login_needs_yes(&self) -> Result<Option<String>, Error> {
+        Ok(self.past.plain.clone())
+    }
+
+    fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
+        match &self.past.silent {
+            Some(why) => Err(why.clone()),
+            None => {
+                let inside = |play: &&Scrobbled| (from..to).contains(&play.at);
+                Ok(self.past.plays.iter().filter(inside).cloned().collect())
+            }
+        }
+    }
+
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        Ok(self.past.version.clone())
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {
@@ -295,6 +365,7 @@ fn stage(aborts: bool) -> Stage {
         asked: Arc::default(),
         broken: Vec::new(),
         scored: Arc::default(),
+        past: Past::default(),
     };
     let library = Library::with(
         Ok(Arc::new(held)),
@@ -443,6 +514,7 @@ fn a_server_slow_about_guests_holds_nothing_up() {
         asked: asked.clone(),
         broken: Vec::new(),
         scored: Arc::default(),
+        past: Past::default(),
     };
     let history = dir.path().join("history.yaml");
     let library = Library::with(Ok(Arc::new(slow)), dir.path(), u64::MAX, history).unwrap();
@@ -491,6 +563,7 @@ fn no_question_for_a_guest_between_two_songs_of_an_album() {
         asked: asked.clone(),
         broken: Vec::new(),
         scored: Arc::default(),
+        past: Past::default(),
     };
     let history = dir.path().join("history.yaml");
     let library = Library::with(Ok(Arc::new(held)), dir.path(), u64::MAX, history).unwrap();
@@ -533,6 +606,7 @@ fn slow_dj(dir: &Path, takes: Duration) -> (Player, Vec<Song>, Arc<AtomicUsize>)
         asked: asked.clone(),
         broken: Vec::new(),
         scored: Arc::default(),
+        past: Past::default(),
     };
     let history = dir.join("history.yaml");
     let library = Library::with(Ok(Arc::new(slow)), dir, u64::MAX, history).unwrap();
@@ -616,6 +690,7 @@ fn scoring(
         asked: Arc::default(),
         broken: broken.iter().map(|&at| songs[at].id.clone()).collect(),
         scored: scored.clone(),
+        past: Past::default(),
     };
     let history = dir.path().join("history.yaml");
     let library = Library::with(Ok(Arc::new(held)), dir.path(), u64::MAX, history).unwrap();

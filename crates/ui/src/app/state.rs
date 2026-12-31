@@ -14,6 +14,8 @@ const NO_LYRICS: &str = r#"{"id":"","lines":[]}"#;
 /// Nothing looked back on yet.
 const NO_HEARD: &str =
     r#"{"first":null,"before":null,"songCount":0,"songs":[],"artists":[],"hours":[]}"#;
+/// No day of the history loaded yet.
+const NO_DIARY: &str = r#"{"days":[],"missing":null}"#;
 /// No notes on an album loaded yet.
 const NO_NOTES: &str = r#"{"id":"","notes":""}"#;
 /// No waveform loaded yet.
@@ -63,6 +65,7 @@ pub struct KlangAppRust {
     pub(super) unheard: QString,
     pub(super) heard: QString,
     pub(super) on_day: QString,
+    pub(super) diary: QString,
     pub(super) lyrics: QString,
     pub(super) wave: QString,
     pub(super) wave_fine: QString,
@@ -124,6 +127,7 @@ impl Default for KlangAppRust {
             unheard: QString::from("[]"),
             heard: QString::from(NO_HEARD),
             on_day: QString::from("[]"),
+            diary: QString::from(NO_DIARY),
             lyrics: QString::from(NO_LYRICS),
             wave: QString::from(NO_WAVE),
             wave_fine: QString::from(NO_FINE),

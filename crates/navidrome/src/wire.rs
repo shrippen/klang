@@ -6,10 +6,12 @@ use serde_json::Value;
 
 mod classic;
 mod lyrics;
+mod native;
 mod release;
 
 use classic::{RawMovement, movements};
 pub(crate) use lyrics::{RawLyrics, best_lyrics};
+pub(crate) use native::RawNativeSong;
 pub(crate) use release::RawAlbumInfo;
 use release::{RawName, RawRelease, each, names};
 

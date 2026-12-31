@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender, select};
 use klang_dsp::Levels;
 use klang_engine::{Engine, Event as EngineEvent};
-use klang_navidrome::Song;
+use klang_navidrome::{Scrobble, Song};
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
@@ -38,6 +38,7 @@ mod device;
 mod heard;
 mod next;
 mod openings;
+mod origin;
 mod radio;
 mod refusal;
 mod reopen;
@@ -47,6 +48,7 @@ mod sync;
 use device::Devices;
 use next::NextJob;
 use openings::Openings;
+use origin::{Choice, Origin};
 use refusal::Refusal;
 use reopen::Change;
 use report::Reports;
@@ -112,6 +114,8 @@ struct Runner {
     chooser: Arc<Mutex<Box<dyn Chooser>>>,
     /// The chooser's station; kept apart, its lock is held while the chooser asks.
     station: Option<Station>,
+    /// Which songs heard came from a radio, for the history.
+    origin: Origin,
     /// The chooser's latest ask, so stale plans stop early.
     latest: Arc<AtomicU64>,
     /// Results of background jobs, as inputs for the core.
@@ -171,6 +175,7 @@ impl Runner {
             mixer,
             chooser: Arc::new(Mutex::new(shuffle)),
             station: None,
+            origin: Origin::default(),
             latest: Arc::new(AtomicU64::new(0)),
             facts: crossbeam_channel::unbounded(),
         }
@@ -404,20 +409,33 @@ impl Runner {
             Effect::Emit(event) => {
                 let _ = self.wires.events.send(event);
             }
-            Effect::Scrobble(song, kind) => {
-                let library = self.parts.library.clone();
-                self.pool.run(move || {
-                    if let Err(why) = library.scrobble(&song.id, kind) {
-                        log::warn!("scrobble: {why}");
-                    }
-                });
-            }
+            Effect::Scrobble(song, kind) => self.scrobble(song, kind),
             Effect::Listen(song, seconds) => {
                 self.parts.library.heard_later(&song.album_id, seconds);
-                let listen = Listen::of(&song, seconds, history::this_year(), clock_now());
+                let listen = Listen {
+                    radio: self.origin.radio(&song.id),
+                    ..Listen::of(&song, seconds, history::this_year(), clock_now())
+                };
                 history::append(self.parts.library.history_file(), listen);
             }
         }
+    }
+
+    /// Tells the server; a song that begins is also noted for the history.
+    fn scrobble(&mut self, song: Song, kind: Scrobble) {
+        if kind == Scrobble::NowPlaying {
+            let choice = match self.core.brought() {
+                true => Choice::Brought,
+                false => Choice::Person,
+            };
+            self.origin.started(&song.id, choice);
+        }
+        let library = self.parts.library.clone();
+        self.pool.run(move || {
+            if let Err(why) = library.scrobble(&song.id, kind) {
+                log::warn!("scrobble: {why}");
+            }
+        });
     }
 
     /// What the engine takes as it is.
@@ -551,6 +569,7 @@ impl Runner {
             return;
         };
         self.station = chooser.station();
+        self.origin.choose(chooser.radio());
         if let Ok(mut current) = self.chooser.lock() {
             *current = chooser;
         }

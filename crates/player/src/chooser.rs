@@ -37,6 +37,12 @@ pub trait Chooser: Send {
     fn station(&self) -> Option<Station> {
         None
     }
+
+    /// A radio or a station the person put on, which goes on without end: the history
+    /// tells its songs apart from what the person chose.
+    fn radio(&self) -> bool {
+        false
+    }
 }
 
 /// Nothing: the music ends with the queue.
@@ -84,6 +90,10 @@ impl Seeded {
 }
 
 impl Chooser for Seeded {
+    fn radio(&self) -> bool {
+        true
+    }
+
     /// Each seed in turn gives its nearest song not played; one with none gives way to the next.
     fn next(&mut self, context: &Context) -> Option<Song> {
         for step in 0..self.seeds.len() {
@@ -204,6 +214,10 @@ impl Tuned {
 }
 
 impl Chooser for Tuned {
+    fn radio(&self) -> bool {
+        true
+    }
+
     fn next(&mut self, context: &Context) -> Option<Song> {
         if self.given >= self.pool.len() {
             self.reload(context.library);

@@ -1,0 +1,12 @@
+# What "Listening history" of the demo shows, day by day. Only klang tells a history this
+# way, so these numbers are its own; the songs are the world's.
+days: 90
+# Every so many days nothing was heard.
+quiet-every: 5
+# The sittings of a day: the hour each begins (UTC), what it is and of how many songs. Each
+# begins up to `late-s` seconds later.
+late-s: 3600
+sittings:
+  - { hour: 7, what: songs, songs: 2 }
+  - { hour: 12, what: radio, songs: 4 }
+  - { hour: 17, what: album, songs: 4 }
