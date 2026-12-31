@@ -226,10 +226,34 @@ Item {
 
         function test_a_failure_of_opra_is_not_blamed_on_navidrome() {
             var t = make({ opra: true })
-            t.app.connection = JSON.stringify({ navidrome: { state: "off" } })
+            t.app.connection = JSON.stringify({ navidrome: { state: "failed", problem: "missing" } })
             open(t)
             t.app.end("findHeadphones", "failed", "OPRA did not answer")
             verify(!child(t, "opraLoad").noServer)
+        }
+
+        /** A search that waited for the player is answered after the field moved on. */
+        function test_late_hits_of_another_text_are_not_shown_and_the_field_is_asked() {
+            var t = make({ opra: true })
+            open(t)
+            var field = child(t, "headphoneQuery")
+            field.text = "hd"
+            field.textEdited()
+            wait(400)
+            var old = t.app.pending.findHeadphones
+            t.app.end("findHeadphones", "failed", "no player")
+            field.text = "momentum"
+            field.textEdited()
+            wait(400)
+            t.app.calls = []
+            t.app.headphones = hits("hd", [profile()])
+            t.app.loaded(old, "findHeadphones", "ok", "")
+            wait(100)
+            verify(!findChild(t.page, "hit-0"), "hits of another text")
+            compare(made(t, "findHeadphones").map(function (c) { return c.args[0] }), ["momentum"])
+            t.app.headphones = hits("momentum", [profile()])
+            t.app.end("findHeadphones", "ok")
+            tryVerify(function () { return findChild(t.page, "hit-0") })
         }
 
         function test_opra_under_the_equalizer_is_a_button_the_keys_reach() {

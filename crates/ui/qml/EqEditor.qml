@@ -166,7 +166,7 @@ ColumnLayout {
         replaced = Object.assign({ bands: bands, on: on, profile: profileName, preamp: preampDb }, replaced)
         said = profile.limited ? [t("Werte außerhalb der Grenzen wurden begrenzt.",
                                     "Values beyond the limits were limited."),
-                                  Eq.loweredSaid(profile.lowered, Lang.de)].join(" ").trim() : ""
+                                  Eq.loweredSaid(profile, Lang.de)].join(" ").trim() : ""
         replace(profile.bands, { "dsp.preamp-db": profile.preamp })
     }
 

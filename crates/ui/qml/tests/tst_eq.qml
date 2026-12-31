@@ -199,6 +199,21 @@ Item {
             verify(said.indexOf("um 8 dB gesenkt") >= 0 || said.indexOf("by 8 dB") >= 0, said)
         }
 
+        function test_a_preamp_that_cannot_go_low_enough_is_said() {
+            var boost = { kind: "peak", hz: 1000, "gain-db": 10, q: 1 }
+            var bands = [boost, boost, { kind: "peak", hz: 1000, "gain-db": -20, q: 1 }]
+            var t = make({ enabled: true, bands: one })
+            var said = findChild(t.page, "eqFileSaid")
+            var enough = /damit nichts lauter|so nothing gets louder/
+            var short_ = /trotzdem lauter|still louder/
+            ;[-28, -30].forEach(function (preamp) {
+                t.app.profile = { preamp: preamp, bands: bands }
+                t.editor.read("file:///x")
+                compare(sets(t.app, "dsp.preamp-db").pop(), -30)
+                verify(!enough.test(said.text) && short_.test(said.text), preamp + ": " + said.text)
+            })
+        }
+
         function test_a_file_that_is_none_changes_nothing_and_says_why() {
             var t = make({ enabled: true, bands: one })
             var said = findChild(t.page, "eqFileSaid")

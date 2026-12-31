@@ -22,18 +22,21 @@ ColumnLayout {
 
     // How long after the last key the list is asked.
     readonly property int typedMs: 250
-    readonly property var found: app && app.headphones ? JSON.parse(app.headphones) : ({ text: "", hits: [] })
+    /** The headphones shown, and the text of the request on its way. */
+    property var hits: []
+    property string asked: ""
 
     function t(de, en) { return Lang.t(de, en) }
 
     function run() {
         if (agreed && app) {
+            asked = field.text
             load.request = app.findHeadphones(field.text)
         }
     }
 
     spacing: KanteStyle.unit(12)
-    onFoundChanged: chosen = ""
+    onHitsChanged: chosen = ""
     onAgreedChanged: run()
     Component.onCompleted: {
         run()
@@ -89,6 +92,19 @@ ColumnLayout {
             objectName: "opraLoad"
             app: search.app
             needsServer: false
+            // An answer may come late, to a search that waited for the player: its hits are
+            // not those of what stands here now.
+            onFinished: function (kind, outcome) {
+                if (outcome !== "ok" && outcome !== "empty") {
+                    return
+                }
+                if (field.text === search.asked) {
+                    search.hits = JSON.parse(search.app.headphones || "{}").hits || []
+                } else if (!typing.running) {
+                    search.hits = []
+                    search.run()
+                }
+            }
             loadingTitle: search.t("Profile werden geladen …", "Loading the profiles …")
             emptyTitle: field.text.trim() === "" ? search.t("Welche Kopfhörer?", "Which headphones?")
                 : search.t("Nichts gefunden", "Nothing found")
@@ -107,7 +123,7 @@ ColumnLayout {
     }
 
     Repeater {
-        model: search.agreed ? search.found.hits : []
+        model: search.agreed ? search.hits : []
         delegate: HeadphoneHit {
             required property var modelData
             required property int index

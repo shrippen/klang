@@ -100,7 +100,7 @@ ColumnLayout {
                     readonly property var fitted: Eq.fitted(row.modelData, found.app)
                     readonly property var frequencies: Eq.frequencies(fitted.bands)
                     readonly property string note: [Eq.leftOut(row.modelData, fitted.limited, Lang.de),
-                                                   Eq.loweredSaid(fitted.lowered, Lang.de)]
+                                                   Eq.loweredSaid(fitted, Lang.de)]
                         .filter(function (said) { return said !== "" }).join(" ")
 
                     spacing: KanteStyle.unit(8)

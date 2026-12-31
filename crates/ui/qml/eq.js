@@ -147,9 +147,9 @@ function peak(app, bands, preamp, hz) {
     return Math.max.apply(null, curve) + preamp
 }
 
-/** What a profile read by `eqFile` holds within the limits: {bands, preamp, limited, lowered}.
+/** What a profile read by `eqFile` holds within the limits: {bands, preamp, limited, lowered, louder}.
     A cut limited to 12 dB may leave the sum louder than the profile: the preamp goes down by
-    as much (`lowered`, in dB). `app` gives the curve. */
+    as much (`lowered`, in dB); `louder`: it cannot go that far down. `app` gives the curve. */
 function fitted(profile, app) {
     var bands = copy(profile.bands)
     var preamp = round(clamp(profile.preamp, MIN_PREAMP, MAX_PREAMP), 1)
@@ -159,25 +159,34 @@ function fitted(profile, app) {
     })
     var limited = moved || Math.abs(profile.preamp - preamp) > 0.1
     var lowered = 0
+    var louder = false
     if (limited && app) {
         var hz = frequencies(profile.bands.concat(bands))
         var over = peak(app, bands, preamp, hz) - peak(app, profile.bands, profile.preamp, hz)
         if (over > DB_SLACK) {
-            var down = Math.max(MIN_PREAMP, Math.floor((preamp - over + DB_SLACK) * 10) / 10)
+            var wanted = Math.floor((preamp - over + DB_SLACK) * 10) / 10
+            louder = wanted < MIN_PREAMP
+            var down = Math.max(MIN_PREAMP, wanted)
             lowered = round(preamp - down, 1)
             preamp = down
         }
     }
-    return { bands: bands, preamp: preamp, limited: limited, lowered: lowered }
+    return { bands: bands, preamp: preamp, limited: limited, lowered: lowered, louder: louder }
 }
 
-/** What to say of a preamp lowered by `db`; "" for none. */
-function loweredSaid(db, de) {
-    if (!(db > 0)) {
+/** What to say of the preamp of a `fitted` profile; "" where it was not to be lowered. */
+function loweredSaid(fit, de) {
+    var by = written(fit.lowered, de) + " dB"
+    if (fit.louder) {
+        return de ? "Die Vorverstärkung lässt sich nicht weit genug senken (tiefstens " + MIN_PREAMP
+                    + " dB): Es bleibt trotzdem lauter als im Profil."
+                  : "The preamp cannot go low enough (" + MIN_PREAMP + " dB at least): it is still louder than in the profile."
+    }
+    if (!(fit.lowered > 0)) {
         return ""
     }
-    return de ? "Die Vorverstärkung wurde um " + written(db, de) + " dB gesenkt, damit nichts lauter wird als im Profil."
-              : "The preamp was lowered by " + written(db, de) + " dB, so nothing gets louder than in the profile."
+    return de ? "Die Vorverstärkung wurde um " + by + " gesenkt, damit nichts lauter wird als im Profil."
+              : "The preamp was lowered by " + by + ", so nothing gets louder than in the profile."
 }
 
 /** The name of a found profile as the settings keep it, who made it among it. */
