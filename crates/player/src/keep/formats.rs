@@ -189,6 +189,8 @@ fn settings() -> Settings {
     settings.time_left = true;
     settings.tap_plays_one = true;
     settings.radio_browser = true;
+    settings.opra = true;
+    settings.eq_profile = Some("Example Audio Studio 400 · Anna Muster".into());
     settings.eq_per_device = false;
     settings.device_eqs = [(HEADSET.to_string(), headset())].into();
     settings.eq_device = Some(HEADSET.into());
@@ -202,6 +204,7 @@ fn headset() -> DeviceEq {
     DeviceEq {
         preamp_db: -6.0,
         eq: dsp().eq,
+        profile: Some("Example Audio Buds · Ben Beispiel".into()),
     }
 }
 
@@ -211,6 +214,8 @@ fn settings_file_of_0_1() {
     let mut expected = settings();
     expected.time_left = false;
     expected.tap_plays_one = false;
+    expected.opra = false;
+    expected.eq_profile = None;
     expected.theme.scheme.clear();
     expected.navidrome.password_of.clear();
     expected.audiomuse.token_of.clear();

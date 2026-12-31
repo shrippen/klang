@@ -16,6 +16,8 @@ mod extras;
 mod find;
 mod first_run;
 #[cfg(feature = "demo")]
+mod headphones;
+#[cfg(feature = "demo")]
 mod lyrics;
 #[cfg(feature = "demo")]
 mod marks;

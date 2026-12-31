@@ -97,6 +97,19 @@ mod tests {
     }
 
     #[test]
+    fn a_profile_s_name_stays_with_its_device() {
+        let mut settings = Settings::default();
+        follow(&mut settings, DAC);
+        settings.eq_profile = Some("Example · Anna".into());
+        follow(&mut settings, PHONES);
+        settings.eq_profile = None;
+        follow(&mut settings, DAC);
+        assert_eq!(settings.eq_profile.as_deref(), Some("Example · Anna"));
+        follow(&mut settings, PHONES);
+        assert_eq!(settings.eq_profile, None);
+    }
+
+    #[test]
     fn a_change_just_before_the_switch_stays_with_the_device_left() {
         let mut settings = Settings::default();
         follow(&mut settings, DAC);

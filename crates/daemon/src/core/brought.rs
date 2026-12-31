@@ -3,9 +3,9 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, FineWave, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice, Playlist,
-    RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason, RulesPage, Song, SongBeats,
-    Sound, Station,
+    Album, FineWave, Genre, Headphone, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice,
+    Playlist, RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason, RulesPage, Song,
+    SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;
@@ -397,6 +397,18 @@ impl Brought {
         Brought {
             told: told(Property::Page(Page::PlaceHits), json),
             outcome: filled(found.places.len() + found.stations.len()),
+            ..Brought::added()
+        }
+    }
+
+    /// The headphones found for `text`, with their profiles.
+    pub(super) fn headphones(text: &str, hits: &[Headphone]) -> Brought {
+        Brought {
+            told: told(
+                Property::Page(Page::Headphones),
+                views::headphones(text, hits),
+            ),
+            outcome: filled(hits.len()),
             ..Brought::added()
         }
     }

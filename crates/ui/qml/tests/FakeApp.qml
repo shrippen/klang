@@ -49,6 +49,7 @@ QtObject {
     property string radios: "[]"
     property string places: "[]"
     property string placeHits: '{"text":"","places":[],"stations":[]}'
+    property string headphones: '{"text":"","hits":[]}'
     property string kept: "[]"
     property string place: '{"id":"","stations":[]}'
     property string marks: "{}"
@@ -156,6 +157,7 @@ QtObject {
     function findPlaces(text) { return begin("findPlaces", [text]) }
     function loadPlace(id) { return begin("place", [id]) }
     function tuneStation(id) { return begin("tuneStation", [id]) }
+    function findHeadphones(text) { return begin("findHeadphones", [text]) }
     function loadKept() { return begin("kept", []) }
     function keepStation(id) { record("keepStation", [id]) }
     function dropStation(id) { record("dropStation", [id]) }

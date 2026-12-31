@@ -41,6 +41,7 @@ fn last_counts(kind: Kind) -> bool {
         | Kind::Places
         | Kind::Place
         | Kind::FindPlaces
+        | Kind::FindHeadphones
         | Kind::Kept
         | Kind::Smooth
         | Kind::Suggestions
@@ -285,6 +286,15 @@ impl Book {
         self.waiting.retain(|(waiting, _)| *waiting != ticket);
     }
 
+    /// The waiting loads of `kind`, which wait no longer.
+    pub(super) fn take_waiting_of(&mut self, kind: Kind) -> Vec<(Ticket, Waiting)> {
+        let (of, rest) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition(|(ticket, _)| ticket.kind == kind);
+        self.waiting = rest;
+        of
+    }
+
     pub(super) fn take_waiting(&mut self) -> Vec<(Ticket, Waiting)> {
         std::mem::take(&mut self.waiting)
     }
@@ -313,11 +323,10 @@ impl Book {
     }
 }
 
-/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
-/// `NAMES` in the wire.
+/// Each kind, as itself: the match that a new kind breaks.
 #[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 36] {
-    let listed = |kind: Kind| match kind {
+fn listed(kind: Kind) -> Kind {
+    match kind {
         Kind::Catalog
         | Kind::Shelf
         | Kind::Album
@@ -350,11 +359,18 @@ pub(super) fn every_kind() -> [Kind; 36] {
         | Kind::Places
         | Kind::Place
         | Kind::FindPlaces
+        | Kind::FindHeadphones
         | Kind::Kept
         | Kind::Smooth
         | Kind::Suggestions
         | Kind::Way => kind,
-    };
+    }
+}
+
+/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
+/// `NAMES` in the wire.
+#[cfg(test)]
+pub(super) fn every_kind() -> [Kind; 37] {
     [
         Kind::Catalog,
         Kind::Shelf,
@@ -389,6 +405,7 @@ pub(super) fn every_kind() -> [Kind; 36] {
         Kind::Places,
         Kind::Place,
         Kind::FindPlaces,
+        Kind::FindHeadphones,
         Kind::Kept,
         Kind::Smooth,
         Kind::Suggestions,

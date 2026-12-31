@@ -85,7 +85,9 @@ pub use klang_radiobrowser::{
 };
 pub use klang_smartmix::SongBeats;
 pub use later::Noted;
-pub use library::{Error as LibraryError, Library, RadioAge, RulesPage};
+pub use library::{
+    Error as LibraryError, Headphone, HeadphoneProfile, Library, RadioAge, RulesPage,
+};
 pub use lookback::{HeardAlbum, HeardArtist, HeardHour, HeardSong, LookBack};
 pub use mixer::Made;
 pub use path::{Change, Origin, SoundPath};

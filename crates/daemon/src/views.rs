@@ -3,8 +3,8 @@
 use klang_player::connect::{Check, Checks, Problem};
 use klang_player::history::{Heard, Missing};
 use klang_player::{
-    AirState, Denied, Device, Format, HaptikStatus, Held, NotAlone, Opened, OutputDevice, Sharing,
-    Tempo,
+    AirState, Denied, Device, Format, HaptikStatus, Headphone, HeadphoneProfile, Held, NotAlone,
+    Opened, OutputDevice, Sharing, Tempo,
 };
 use klang_player::{
     Album, Artist, ArtistInfo, Begun, Genre, Guest, Handover, Hits, InternetRadio, Listed, Made,
@@ -495,6 +495,31 @@ pub(crate) fn place_hits(directory: &RadioDirectory, text: &str, found: &RadioFo
     };
     let stations: Vec<Value> = found.stations.iter().map(station).collect();
     json!({"text": text, "places": places.collect::<Vec<_>>(), "stations": stations})
+}
+
+/// {text, hits: [{id, vendor, model, profiles: [{author, details, preamp, bands, cut,
+/// unknown}]}]}: `cut` bands had no room, `unknown` kinds klang's equalizer lacks.
+pub(crate) fn headphones(text: &str, hits: &[Headphone]) -> Value {
+    let profile = |profile: &HeadphoneProfile| {
+        json!({
+            "author": profile.author,
+            "details": profile.details,
+            "preamp": profile.preamp_db,
+            "bands": profile.bands,
+            "cut": profile.cut,
+            "unknown": profile.unknown,
+        })
+    };
+    let hit = |one: &Headphone| {
+        json!({
+            "id": one.id,
+            "vendor": one.vendor,
+            "model": one.model,
+            "profiles": one.profiles.iter().map(profile).collect::<Vec<_>>(),
+        })
+    };
+
+    json!({"text": text, "hits": hits.iter().map(hit).collect::<Vec<_>>()})
 }
 
 /// [{id, kept, ids, name, placeId, place, country, gone}] as `kept` has them. Against `list`

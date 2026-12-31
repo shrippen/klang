@@ -23,8 +23,8 @@ use std::time::Duration;
 use klang_player::{Edit, Mark, Tempo};
 use klang_wire as wire;
 use klang_wire::{
-    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Outbox, PROTOCOL, Past,
-    Play, Query, Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
+    BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Local, Outbox, PROTOCOL,
+    Past, Play, Query, Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
 };
 use serde_json::json;
 
@@ -611,7 +611,7 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::AlbumNotes { id } => core.load_album_notes(&id),
         Load::Albums(wanted) => albums(core, wanted),
         Load::Write(wanted) => write(core, wanted),
-        Load::Outputs => core.load_outputs(),
+        Load::Local(wanted) => local(core, wanted),
         Load::BySound(wanted) => by_sound(core, wanted),
         Load::Past(wanted) => from_log(core, wanted),
         Load::Lists(wanted) => lists(core, wanted),
@@ -641,6 +641,13 @@ fn worked_out(core: &mut Core, wanted: WorkedOut) -> i32 {
         WorkedOut::Wave { id } => core.load_wave(&id),
         WorkedOut::WaveFine { id } => core.load_fine_wave(&id),
         WorkedOut::Grid { id } => core.load_grid(&id),
+    }
+}
+
+fn local(core: &mut Core, wanted: Local) -> i32 {
+    match wanted {
+        Local::Outputs => core.load_outputs(),
+        Local::FindHeadphones { text } => core.find_headphones(&text),
     }
 }
 

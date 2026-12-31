@@ -299,6 +299,11 @@ fn list_rows(world: &World) -> Vec<Row> {
             sets(page(Page::Outputs), Value::is_array),
         ),
         (
+            json!({"FindHeadphones": {"text": "hd"}}),
+            "findHeadphones",
+            sets(page(Page::Headphones), Value::is_object),
+        ),
+        (
             json!("Playlists"),
             "playlists",
             sets(page(Page::Playlists), Value::is_array),
@@ -414,7 +419,13 @@ fn every_load_brings_what_its_line_asks_for() {
     let dir = tempfile::tempdir().unwrap();
     let (mut stream, theirs) = UnixStream::pair().unwrap();
     let scratch = dir.path().to_path_buf();
-    let service = serve(move || Core::scratch(&scratch, Scratch::Demo), |_| {}).unwrap();
+    // With the person's yes to OPRA, whose list the demo has made up.
+    let core = move || {
+        let mut core = Core::scratch(&scratch, Scratch::Demo);
+        core.set_setting("opra", "true").unwrap();
+        core
+    };
+    let service = serve(core, |_| {}).unwrap();
     service.attach(theirs).unwrap();
     let service = service.close();
     stream.set_read_timeout(Some(TIMEOUT)).unwrap();
