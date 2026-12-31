@@ -71,6 +71,12 @@ pub struct Settings {
     /// The yes to asking Radio Browser for the internet radios of the world; without it
     /// nothing is asked.
     pub radio_browser: bool,
+    /// The yes to loading the headphone profiles of OPRA; without it nothing is asked.
+    pub opra: bool,
+    /// The profile of OPRA that `dsp.eq` and the preamp are, as "Model · Author"; a change
+    /// of either by hand takes it away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eq_profile: Option<String>,
     /// The equalizer and preamp follow the output device; off, one for all.
     pub eq_per_device: bool,
     /// What each output device heard so far sounds like, by its id or `sink:…`; `dsp`
@@ -112,6 +118,8 @@ impl Default for Settings {
             time_left: false,
             tap_plays_one: false,
             radio_browser: false,
+            opra: false,
+            eq_profile: None,
             eq_per_device: true,
             device_eqs: BTreeMap::new(),
             eq_device: None,
@@ -128,6 +136,9 @@ impl Default for Settings {
 pub struct DeviceEq {
     pub preamp_db: f32,
     pub eq: EqSettings,
+    /// As `Settings::eq_profile`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
 }
 
 /// How often the DJ brings a guest: every sixth, fourth or second song.
@@ -628,6 +639,7 @@ impl Settings {
         DeviceEq {
             preamp_db: self.dsp.preamp_db,
             eq: self.dsp.eq.clone(),
+            profile: self.eq_profile.clone(),
         }
     }
 
@@ -641,6 +653,7 @@ impl Settings {
 
     pub(crate) fn hear(&mut self, sound: DeviceEq) {
         self.dsp.preamp_db = sound.preamp_db;
+        self.eq_profile = sound.profile;
         self.dsp.eq = sound.eq;
     }
 

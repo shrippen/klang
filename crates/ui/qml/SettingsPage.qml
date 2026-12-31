@@ -513,6 +513,8 @@ Kirigami.ScrollablePage {
                 preampDb: page.get("dsp.preamp-db", 0)
                 limited: page.get("dsp.limiter.enabled", true)
                 device: page.soundDevice
+                agreed: page.get("opra", false)
+                profileName: page.get("eq-profile", "")
                 onSoundSet: function (device, changes) { page.setSound(device, changes) }
             }
         }

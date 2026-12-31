@@ -3,7 +3,7 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Diary, FineWave, Genre, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice,
+    Album, Diary, FineWave, Genre, Headphone, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice,
     Playlist, RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason, RulesPage, Song,
     SongBeats, Sound, Station,
 };
@@ -415,6 +415,18 @@ impl Brought {
         Brought {
             told: told(Property::Page(Page::PlaceHits), json),
             outcome: filled(found.places.len() + found.stations.len()),
+            ..Brought::added()
+        }
+    }
+
+    /// The headphones found for `text`, with their profiles.
+    pub(super) fn headphones(text: &str, hits: &[Headphone]) -> Brought {
+        Brought {
+            told: told(
+                Property::Page(Page::Headphones),
+                views::headphones(text, hits),
+            ),
+            outcome: filled(hits.len()),
             ..Brought::added()
         }
     }

@@ -6,6 +6,7 @@
 
 mod broadcast;
 mod cover;
+mod headphones;
 mod past;
 mod radios;
 mod smart;
@@ -26,6 +27,7 @@ use klang_navidrome::{
 use crate::catalog::{self, Sound};
 use crate::history::{Listen, YearShare};
 pub(crate) use broadcast::{Broadcast, is_station};
+pub(crate) use headphones::headphones;
 pub(crate) use radios::radios;
 use world::{Loaded, Track};
 

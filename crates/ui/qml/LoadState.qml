@@ -49,8 +49,11 @@ ColumnLayout {
     readonly property string shown: phase === "ok" && blank ? "empty" : phase
     readonly property bool museMissing: needsMuse && shown === "empty" && app && app.ready && !app.muse
 
+    /** false: the load asks no Navidrome, so its failure is its own. */
+    property bool needsServer: true
     // Nothing failed where there is no server to ask yet.
-    readonly property bool noServer: shown === "failed" && !!app && Connection.noServer(app.connection)
+    readonly property bool noServer: needsServer && shown === "failed" && !!app
+        && Connection.noServer(app.connection)
 
     // Above the mode's stage, wherever the mode declares it: a stage drawn later would hide it.
     z: 1

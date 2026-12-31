@@ -60,6 +60,14 @@ impl From<ureq::Error> for Failure {
     }
 }
 
+/// Whether reading an answer's body failed as its time ran out: not every such error has
+/// the kind `TimedOut`, ureq wraps its own in `Other`.
+pub fn timed_out(why: &std::io::Error) -> bool {
+    let inner = why.get_ref().and_then(|inner| inner.downcast_ref());
+
+    why.kind() == std::io::ErrorKind::TimedOut || matches!(inner, Some(ureq::Error::Timeout(_)))
+}
+
 /// What a public stream is asked for besides its bytes. Nothing here can hold a secret.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {

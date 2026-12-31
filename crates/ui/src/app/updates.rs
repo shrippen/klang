@@ -98,9 +98,7 @@ impl qobject::KlangApp {
             Page::Unheard => self.set_unheard(json),
             Page::Heard | Page::OnDay | Page::Diary => self.put_heard(property, json),
             Page::Lyrics => self.set_lyrics(json),
-            Page::Wave => self.set_wave(json),
-            Page::WaveFine => self.set_wave_fine(json),
-            Page::Grid => self.set_grid(json),
+            Page::Wave | Page::WaveFine | Page::Grid => self.put_shape(property, json),
             Page::AlbumNotes => self.set_album_notes(json),
             Page::Stations
             | Page::Radios
@@ -111,6 +109,7 @@ impl qobject::KlangApp {
                 self.put_dial(property, json);
             }
             Page::Outputs => self.set_outputs(json),
+            Page::Headphones => self.set_headphones(json),
         }
     }
 
@@ -128,6 +127,16 @@ impl qobject::KlangApp {
             Page::Playlists => self.set_playlists(json),
             Page::Playlist => self.set_playlist(json),
             Page::Suggestions => self.set_suggestions(json),
+            _ => {}
+        }
+    }
+
+    /// What a song's file says of its loudness and bars.
+    fn put_shape(self: Pin<&mut Self>, property: Page, json: QString) {
+        match property {
+            Page::Wave => self.set_wave(json),
+            Page::WaveFine => self.set_wave_fine(json),
+            Page::Grid => self.set_grid(json),
             _ => {}
         }
     }

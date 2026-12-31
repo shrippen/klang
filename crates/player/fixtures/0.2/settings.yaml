@@ -88,6 +88,8 @@ tempo-button: true
 time-left: true
 tap-plays-one: true
 radio-browser: true
+opra: true
+eq-profile: Example Audio Studio 400 · Anna Muster
 eq-per-device: false
 device-eqs:
   sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output:
@@ -99,5 +101,6 @@ device-eqs:
         hz: 120.0
         gain-db: 3.5
         q: 0.7
+    profile: Example Audio Buds · Ben Beispiel
 eq-device: sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output
 eq-left: sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output

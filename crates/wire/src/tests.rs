@@ -167,7 +167,8 @@ fn loads() -> Vec<Load> {
             count: 2,
         },
         Load::Genres,
-        Load::Outputs,
+        Load::Local(Local::Outputs),
+        Load::Local(Local::FindHeadphones { text: id() }),
         Load::Artist { id: id() },
         Load::Lists(Lists::Playlists),
         Load::Lists(Lists::Playlist { id: id() }),
@@ -310,7 +311,7 @@ fn every_request_comes_through() {
 /// pinned: the groups of the enum do not show on the wire.
 #[test]
 fn every_load_keeps_its_line_and_kind() {
-    const TABLE: [(&str, &str); 33] = [
+    const TABLE: [(&str, &str); 34] = [
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
@@ -348,6 +349,7 @@ fn every_load_keeps_its_line_and_kind() {
         (r#"{"Albums":{"Unheard":{"count":1}}}"#, "unheard"),
         (r#"{"Albums":{"Lately":{"count":1}}}"#, "lately"),
         (r#"{"Albums":"Later"}"#, "later"),
+        (r#"{"FindHeadphones":{"text":"a"}}"#, "findHeadphones"),
         (r#"{"Write":{"Delete":{"id":"a"}}}"#, "toPlaylist"),
         (r#"{"Write":{"New":{"name":"a","ids":[]}}}"#, "toPlaylist"),
     ];

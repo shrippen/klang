@@ -28,6 +28,7 @@ const NO_GRID: &str = r#"{"id":"","bpm":0,"bars":[],"loudness":[]}"#;
 const NO_PLACE: &str = r#"{"id":"","stations":[]}"#;
 /// Nothing searched yet.
 const NO_HITS: &str = r#"{"text":"","places":[],"stations":[]}"#;
+const NO_HEADPHONES: &str = r#"{"text":"","hits":[]}"#;
 /// The queue before the player is open.
 const NO_QUEUE: &str = r#"{"playing":null,"waits":null,"entries":[]}"#;
 
@@ -75,6 +76,7 @@ pub struct KlangAppRust {
     pub(super) places: QString,
     pub(super) place: QString,
     pub(super) place_hits: QString,
+    pub(super) headphones: QString,
     pub(super) kept: QString,
     pub(super) marks: QString,
     pub(super) trouble: QString,
@@ -136,6 +138,7 @@ impl Default for KlangAppRust {
             places: QString::from("[]"),
             place: QString::from(NO_PLACE),
             place_hits: QString::from(NO_HITS),
+            headphones: QString::from(NO_HEADPHONES),
             kept: QString::from("[]"),
             marks: QString::from("{}"),
             trouble: QString::default(),
