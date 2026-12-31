@@ -461,8 +461,8 @@ what arrives; `Event::Title` for each new title, not for the same one after a re
   decoder's error before that end reads the place anew (3 times at most, as below).
 - `state` of a taped or untaped station: `Paused` goes first; then, while it is heard,
   `Playing`; else what the reception says (`Retrying` with its reason, `Failed` with the
-  reason of a station gone, though its tape may be opening still; `Buffering` while it
-  sends; `Connecting`).
+  reason of a station gone and nothing left of its tape, `Buffering` while some is left or
+  it sends; `Connecting`).
 - Without a tape (no cache folder, or the disk takes no more: then only the newest 1 MiB is
   kept, in memory) nothing is held: `tape` is none, pause disconnects (also a pause during
   which the disk fills), play connects anew.

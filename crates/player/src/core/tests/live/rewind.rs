@@ -429,6 +429,10 @@ fn what_is_shown_of_a_taped_station() {
                 let expected = match (listens, sound) {
                     (Listens::Paused, _) => (AirState::Paused, kept),
                     (_, Sound::Plays) => (AirState::Playing, ""),
+                    // Wound back, there is tape left, and it opens in a moment.
+                    (Listens::Behind, _) if reception == Reception::Gone => {
+                        (AirState::Buffering, "")
+                    }
                     _ => (state, why),
                 };
 

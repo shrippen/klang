@@ -347,8 +347,12 @@ impl Core {
         if heard == super::Heard::Sound {
             return (AirState::Playing, String::new());
         }
+        // Of a station gone what is left of the tape may be opening still.
         if let Some(why) = &air.rewind.gone {
-            return (AirState::Failed, why.clone());
+            return match self.air_at_end() {
+                true => (AirState::Failed, why.clone()),
+                false => (AirState::Buffering, String::new()),
+            };
         }
         match air.state {
             AirState::Playing => (AirState::Buffering, kept()),
