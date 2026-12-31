@@ -778,6 +778,7 @@ fn a_volume_change_glides_without_a_jump() {
 
 mod glide;
 mod handover;
+mod heard;
 mod level;
 mod magic;
 mod output;

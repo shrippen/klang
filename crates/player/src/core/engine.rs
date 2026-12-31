@@ -2,15 +2,17 @@
 
 use std::time::Instant;
 
-use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Ramp, Side};
+use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Ramp, Side, Source};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
-use super::{
-    Core, Effect, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Piece, Want,
-};
+use super::{Core, Effect, Input, LOST_AGAIN, Lead, Onset, Outlet, Pick, Piece, TICK, Tempo, Want};
 use crate::Event;
 use crate::fetches::Unplayable;
+
+/// A song counts as played after this much of it (Last.fm's rule: half, or 4 minutes).
+const PLAYED_SHARE: f64 = 0.5;
+const PLAYED_MAX_S: f64 = 240.0;
 
 /// Losses of the output, and what may be asked for after the next.
 #[derive(Default)]
@@ -63,6 +65,8 @@ impl Core {
             EngineEvent::Started { id } => self.started(&id),
             EngineEvent::Mixing { from, to, from_s } => {
                 self.mix_began = Some((to.clone(), from_s));
+                // The one going out is heard up to here, told that far or not yet.
+                self.heard_to(&from, from_s);
                 if let (Some(from), Some(to)) = (self.song(&from), self.song(&to)) {
                     self.emit(Event::Mixing { from, to });
                 }
@@ -181,24 +185,55 @@ impl Core {
     /// engine. At once, so that no scene sent before the engine says so brings it back;
     /// it is logged when the engine does.
     pub(super) fn leave_behind(&mut self, lead: &str) {
-        // A curve runs from when the source it counts by has begun.
-        let runs = |ramp: &Ramp| {
-            let clock = self.scene.iter().find(|source| source.id == ramp.clock);
-            clock.is_none_or(|source| !waiting(source))
-        };
         let out: Vec<String> = self
             .scene
             .iter()
-            .filter(|source| source.id != lead)
-            .filter(|source| {
-                let mut ramps = source.ramps.iter();
-                ramps.any(|ramp| ramp.side == Side::Outgoing && runs(ramp))
-            })
+            .filter(|source| source.id != lead && self.leads_out(source))
             .map(|source| source.id.clone())
             .collect();
         for id in out {
             self.leave(&id);
         }
+    }
+
+    /// Whether a mix out of `source` runs.
+    fn leads_out(&self, source: &Source) -> bool {
+        // A curve runs from when the source it counts by has begun.
+        let runs = |ramp: &Ramp| {
+            let clock = self.scene.iter().find(|source| source.id == ramp.clock);
+            clock.is_none_or(|source| !waiting(source))
+        };
+        let mut ramps = source.ramps.iter();
+        ramps.any(|ramp| ramp.side == Side::Outgoing && runs(ramp))
+    }
+
+    /// Heard to `second`; nothing of a source gone from the scene, logged already.
+    fn heard_to(&mut self, id: &str, second: f64) {
+        if self.scene.iter().all(|source| source.id != id) {
+            return;
+        }
+        let heard = self.heard.entry(id.to_string()).or_insert(0.0);
+        *heard = heard.max(second);
+    }
+
+    /// `id` ended. By itself, neither cut nor mixed out, all that was rendered of it is
+    /// heard: the place told lags behind. No further than the last look saw it and a tick:
+    /// a file cut short ends long before its length. Only of a source the engine followed.
+    fn heard_out(&mut self, id: &str) {
+        let source = self.scene.iter().find(|source| source.id == id);
+        if source.is_none_or(|source| self.leads_out(source)) {
+            return;
+        }
+        let Some(rendered_s) = self.rendered.get(id) else {
+            return;
+        };
+        let ratio = self.tempo().map_or(1.0, Tempo::ratio);
+        let end_s = rendered_s + TICK.as_secs_f64() * ratio;
+        let lead = self.lead.as_ref().filter(|lead| lead.id == id);
+        let measured = lead.and_then(|lead| lead.length_s);
+        let told = || self.song(id).map(|song| f64::from(song.duration_s));
+        let length_s = measured.or_else(told).filter(|length| *length > 0.0);
+        self.heard_to(id, length_s.map_or(end_s, |length| end_s.min(length)));
     }
 
     fn ended(&mut self, id: &str) {
@@ -209,12 +244,16 @@ impl Core {
         // A scene sent before this was heard here may have started it again: told anew. The
         // engine says nothing of a source left out, so no further end follows.
         self.dirty |= self.scene.iter().any(|source| source.id == id);
+        self.heard_out(id);
         self.leave(id);
         self.part_ended(id);
         match self.song(id) {
             Some(song) => self.listen(id, song),
             // A sound counts for nothing: what was heard of it goes.
-            None => drop(self.heard.remove(id)),
+            None => {
+                self.heard.remove(id);
+                self.rendered.remove(id);
+            }
         }
         if self.own_lead().is_some_and(|lead| lead.id == id) {
             self.queue_mut().end();
@@ -346,13 +385,24 @@ impl Core {
         self.lead.is_none() && !fetching && !voices && !asking && !self.airing()
     }
 
-    pub(super) fn position(&mut self, id: String, seconds: f64) {
-        if !self.names.contains_key(&id) {
+    /// Where the engine stands in what it plays.
+    pub(super) fn place_fact(&mut self, fact: Input) {
+        match fact {
+            Input::Position { id, seconds } => self.position(id, seconds),
+            Input::Ahead(seconds) => self.ahead_s = seconds.max(0.0),
+            _ => {}
+        }
+    }
+
+    fn position(&mut self, id: String, seconds: f64) {
+        // Gone from the scene it is logged already: a place still unread adds nothing.
+        if self.scene.iter().all(|source| source.id != id) {
             return;
         }
         if let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) {
             lead.position_s = seconds;
         }
+        self.rendered.insert(id.clone(), seconds + self.ahead_s);
         // Gone back before where it began: from there on it is heard.
         if let Some(begun) = self.begun.get_mut(&id) {
             *begun = begun.min(seconds);
@@ -400,6 +450,7 @@ impl Core {
         let (_, heard) = self.heard(id);
         let counts = self.counts(id, &song);
         self.heard.remove(id);
+        self.rendered.remove(id);
         self.begun.remove(id);
         let before = self.recounted.remove(id);
         if counts || before {

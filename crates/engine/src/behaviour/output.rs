@@ -85,7 +85,7 @@ fn another_layout_fills_its_channels() {
     let from = frames(0.5) * channels;
     let loudest = out[from..].iter().fold(0.0, |a: f32, b| a.max(b.abs()));
     assert!(loudest > THERE, "silence");
-    let position = engine.status().position_s;
+    let position = engine.status().rendered_s;
     assert!((position - 2.0).abs() < 0.03, "at {position} s");
 }
 
@@ -252,7 +252,7 @@ fn nothing_is_skipped_while_the_decks_open() {
     let mut status = crate::Status::default();
     while status.position_s < 1.0 {
         let _ = mixer.render(|_| ());
-        mixer.publish(&mut status);
+        mixer.publish(&mut status, 0);
         std::thread::sleep(Duration::from_millis(2));
     }
 
@@ -265,7 +265,7 @@ fn nothing_is_skipped_while_the_decks_open() {
         assert!(silent < 1000, "never heard again");
         std::thread::sleep(Duration::from_millis(1));
     }
-    mixer.publish(&mut status);
+    mixer.publish(&mut status, 0);
 
     let skipped = status.position_s - before;
     // The filters find in unheard.

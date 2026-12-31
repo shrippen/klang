@@ -160,6 +160,7 @@ fn only_changes_and_jumps_are_signalled() {
     let before = Heard {
         now: playing("/a", 10.0),
         at: Instant::now() - Duration::from_secs(3),
+        ..Heard::default()
     };
     assert!(!before.jumped(&playing("/a", 13.0)), "playing on");
     assert!(before.jumped(&playing("/a", 60.0)), "a seek");
@@ -168,6 +169,34 @@ fn only_changes_and_jumps_are_signalled() {
         before.jumped(&playing("/b", 63.0)),
         "taken up in its middle"
     );
+}
+
+/// After a jump the place stands until it is heard: a client that works it out by itself
+/// is told once more where it is when it runs again.
+#[test]
+fn a_place_that_stood_is_told_once_it_runs() {
+    let mut heard = Heard {
+        now: playing("/a", 10.0),
+        ..Heard::default()
+    };
+    let mut tell = |now: Now| heard.replace(now.clone()).seeked(&now);
+    assert!(!tell(playing("/a", 10.1)), "playing on");
+    assert!(tell(playing("/a", 60.0)), "a seek");
+    assert!(!tell(playing("/a", 60.0)), "it stands");
+    assert!(tell(playing("/a", 60.1)), "it runs");
+    assert!(!tell(playing("/a", 60.2)), "once");
+
+    assert!(!tell(playing("/b", 0.0)), "the next song");
+    assert!(!tell(playing("/b", 0.0)));
+    assert!(tell(playing("/b", 0.1)), "it runs");
+
+    let paused = Now {
+        playing: Playing::Paused,
+        ..playing("/b", 0.4)
+    };
+    assert!(!tell(paused.clone()));
+    assert!(!tell(playing("/b", 0.4)), "on again, standing");
+    assert!(tell(playing("/b", 0.5)), "it runs");
 }
 
 #[test]

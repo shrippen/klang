@@ -82,14 +82,13 @@ pub use undo::Undo;
 
 /// A plan must start at least this far ahead of the lead's position to be taken.
 const PLAN_MARGIN_S: f64 = 2.0;
-/// A song counts as played after this much of it (Last.fm's rule: half, or 4 minutes).
-const PLAYED_SHARE: f64 = 0.5;
-const PLAYED_MAX_S: f64 = 240.0;
 /// Picks in a row that could not be fetched before the player gives up asking while
 /// nothing plays (the server may be gone).
 const PICK_TRIES: u32 = 3;
 /// A single song after the voices, gapless, still fades this long: the voices do not end.
 const GAPLESS_FADE_S: f64 = 0.05;
+/// How often the runner looks at the engine.
+pub(crate) const TICK: Duration = Duration::from_millis(100);
 
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -128,7 +127,9 @@ pub(crate) enum Input {
     Skip,
     /// The bars asked for, for a skip on the beat.
     Beats(Found),
-    /// `position_s`: where the song playing is.
+    /// How far the engine has rendered past the second heard, in seconds of the song.
+    Ahead(f64),
+    /// `position_s`: where the song playing is heard.
     Back {
         position_s: f64,
     },
@@ -353,6 +354,8 @@ pub(crate) struct Core {
     /// How the wanted lead comes in, used when it is placed.
     how: Start,
     lead: Option<Lead>,
+    /// See [`Input::Ahead`].
+    ahead_s: f64,
     pick: Pick,
     /// How the lead came in by a transition, under its source id.
     mixed: Option<(String, Handover)>,
@@ -400,6 +403,8 @@ pub(crate) struct Core {
     pairs: HashSet<(String, String)>,
     /// The furthest position heard per source.
     heard: HashMap<String, f64>,
+    /// The second each source the engine followed was rendered to, when last looked.
+    rendered: HashMap<String, f64>,
     /// The second each lead placed began at: what lies before it was not heard.
     begun: HashMap<String, f64>,
     /// The entry last cut off that had counted as played, and the sources that go on with
@@ -431,6 +436,7 @@ impl Core {
             want: Want::Nothing,
             how: Start::Cut,
             lead: None,
+            ahead_s: 0.0,
             pick: Pick::None,
             mixed: None,
             mix_began: None,
@@ -460,6 +466,7 @@ impl Core {
             history: Vec::new(),
             pairs: HashSet::new(),
             heard: HashMap::new(),
+            rendered: HashMap::new(),
             begun: HashMap::new(),
             counted: None,
             recounted: HashSet::new(),
@@ -550,7 +557,7 @@ impl Core {
             | Input::NothingMore { .. }
             | Input::AlbumPair { .. }
             | Input::Beats(_)) => self.pick_fact(pick),
-            Input::Position { id, seconds } => self.position(id, seconds),
+            place @ (Input::Position { .. } | Input::Ahead(_)) => self.place_fact(place),
             station @ (Input::OnAir { .. } | Input::Found { .. } | Input::Tape { .. }) => {
                 self.air_fact(station)
             }

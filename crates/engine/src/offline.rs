@@ -16,6 +16,9 @@ pub(crate) struct Offline {
     pub(crate) commands: Receiver<Command>,
     pub(crate) levels: Sender<Levels>,
     pub(crate) status: Arc<Mutex<Status>>,
+    /// Frames from the mixer to the ear, as a ring and a device would hold them.
+    #[cfg(test)]
+    pub(crate) latency: usize,
     #[cfg(test)]
     pub(crate) card: Option<Card>,
 }
@@ -45,6 +48,7 @@ impl Offline {
             self.tune(out.len() / channels);
             if self.mixer.silent() {
                 out.resize(out.len() + BLOCK * channels, 0.0);
+                self.mixer.stand(BLOCK);
                 continue;
             }
             let levels = &self.levels;
@@ -54,8 +58,12 @@ impl Offline {
             out.extend_from_slice(block);
         }
 
+        #[cfg(test)]
+        let unheard = self.latency;
+        #[cfg(not(test))]
+        let unheard = 0;
         if let Ok(mut status) = self.status.lock() {
-            self.mixer.publish(&mut status);
+            self.mixer.publish(&mut status, unheard);
         }
         out
     }

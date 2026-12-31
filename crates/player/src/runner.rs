@@ -22,7 +22,7 @@ use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
-use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song};
+use crate::core::{Core, Effect, Input, Outlet, Piece, TICK, Tuning, Wish, find_song};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
@@ -57,8 +57,6 @@ use reopen::Change;
 use report::Reports;
 use sync::Sync;
 
-/// How often positions and the status refresh without anything else happening.
-const TICK: Duration = Duration::from_millis(100);
 /// Songs looked through for a station's title.
 const TITLE_HITS: usize = 20;
 /// Told once when HE-AAC plays without its SBR; `TroubleMessage.qml` words it in German.
@@ -643,6 +641,7 @@ impl Runner {
             let id = id.clone();
             self.step(Input::Measured { id, length_s });
         }
+        self.step(Input::Ahead(engine.rendered_s - engine.position_s));
         self.step(Input::Position {
             id,
             seconds: engine.position_s,
@@ -705,6 +704,7 @@ impl Runner {
             begun: self.core.begun(),
             undo: self.core.undoable(Instant::now()),
             position_s,
+            ahead_s: (engine.rendered_s - engine.position_s).max(0.0),
             length_s,
             paused: engine.paused,
             sleep: self.core.rest(Instant::now()),

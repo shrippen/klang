@@ -216,3 +216,17 @@ fn an_album_put_on_over_its_first_song_is_levelled_as_one() {
 
     assert_eq!(gain_of(&run, "a"), ALBUM_DB);
 }
+
+/// The new source begins where the engine has rendered to: what is under way is heard out,
+/// and nothing of it twice.
+#[test]
+fn an_undo_goes_on_where_the_song_is_rendered_to() {
+    let mut run = replaced_mid_song();
+    run.step(Input::Ahead(0.4));
+
+    run.step(Input::Undo);
+
+    let scene = run.scene.as_ref().expect("a scene");
+    assert_eq!(scene.sources[0].start_s, 40.4);
+    assert_eq!(gain_of(&run, "a"), ALBUM_DB, "as it sounds");
+}

@@ -305,6 +305,7 @@ impl Stage {
         let live = &mut self.lives[index];
         live.state = State::Sounding;
         live.began = Some(clock);
+        live.from_s = live.position();
         if live.glide >= 1.0 {
             live.now = live.source.gain;
         }
@@ -520,9 +521,12 @@ impl Stage {
     }
 
     /// Where the source the player follows is, and how long its track is.
-    pub(crate) fn lead(&self) -> Option<(f64, Option<f64>)> {
-        self.lead_live()
-            .map(|live| (live.position(), live.length()))
+    pub(crate) fn lead(&self) -> Option<Lead> {
+        self.lead_live().map(|live| Lead {
+            position_s: live.position(),
+            from_s: live.from_s,
+            length_s: live.length(),
+        })
     }
 
     /// What becomes of the source the player follows; `joined` while another sounds too.
@@ -638,6 +642,7 @@ impl Stage {
             return;
         };
         live.reopen(opener, seconds);
+        live.from_s = seconds.max(0.0);
         // The music jumps: from here it is at its own tempo.
         live.source.way_back = None;
         let running: Vec<usize> = live.running(clock, rate).map(|(at, ..)| at).collect();
@@ -652,6 +657,15 @@ impl Stage {
     pub(crate) fn cut(&mut self) {
         self.lives.clear();
     }
+}
+
+/// The source the player follows, in seconds of its track.
+#[derive(Clone, Copy)]
+pub(crate) struct Lead {
+    pub(crate) position_s: f64,
+    /// Where it began, or was last sought to.
+    pub(crate) from_s: f64,
+    pub(crate) length_s: Option<f64>,
 }
 
 /// A stream has no start point, no length and no second round.
