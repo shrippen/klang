@@ -102,6 +102,8 @@ GridLayout {
         display: QQC2.AbstractButton.IconOnly
         icon.name: "camera-web"
         text: Lang.t("Vorn ist hier", "Front is here")
+        // Its name says what it does; this, that the camera is on.
+        Accessible.description: Tracking.said(keys.head)
         // The camera's trouble is the system's own words: never read as markup.
         QQC2.ToolTip.text: KanteStyle.tipText(Tracking.said(keys.head) + "\n" + Lang.t(
             "Klick: Vorn ist, wohin du gerade schaust.", "Click: the front is where you look now."))

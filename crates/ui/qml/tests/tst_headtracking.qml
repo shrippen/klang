@@ -116,6 +116,8 @@ Item {
             ;["opens", "seen", "lost"].forEach(function (state) {
                 keys.status = { head: { state: state, yaw: 3 } }
                 verify(mark.visible, state)
+                // A screen reader hears it too.
+                compare(mark.Accessible.description, Tracking.said(keys.head))
             })
             waitForRendering(keys)
             mouseClick(mark)

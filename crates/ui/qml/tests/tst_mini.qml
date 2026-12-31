@@ -306,6 +306,27 @@ Item {
             }
         }
 
+        function test_the_mini_says_that_the_camera_is_on() {
+            var status = JSON.parse(paced(200))
+            status.sleep = { kind: "after", left: 750 }
+            status.head = { state: "seen", yaw: 0 }
+            var t = open({ status: JSON.stringify(status) })
+            var mark = find(t.mini, "cameraMark")
+            verify(mark.visible)
+            verify(mark.Accessible.name !== "")
+            verify(mark.Accessible.description !== "")
+            var box = mark.mapToItem(t.mini, 0, 0, mark.width, mark.height)
+            verify(box.x >= 0 && box.x + box.width <= t.mini.width && box.y + box.height <= t.mini.height)
+            for (var name of ["skip", "volume", "open", "tempo"]) {
+                var other = find(t.mini, name)
+                var its = other.mapToItem(t.mini, 0, 0, other.width, other.height)
+                verify(box.x >= its.x + its.width || box.x + box.width <= its.x
+                       || box.y >= its.y + its.height || box.y + box.height <= its.y, name)
+            }
+            t.app.status = paced(100)
+            verify(!mark.visible)
+        }
+
         function test_the_mini_marks_another_tempo_and_a_tap_resets_it() {
             var t = open({ status: paced(100) })
             var mark = find(t.mini, "tempo")

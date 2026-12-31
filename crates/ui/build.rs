@@ -171,6 +171,7 @@ const SHELL: &[&str] = &[
     "qml/HeadKeys.qml",
     "qml/headtracking.js",
     "qml/HeadRow.qml",
+    "qml/HeadMark.qml",
     "qml/PathBadge.qml",
     "qml/signalpath.js",
     "qml/LyricsView.qml",

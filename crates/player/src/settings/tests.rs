@@ -438,6 +438,21 @@ fn an_unknown_dj_or_mode_reads_as_the_default() {
     }
 }
 
+/// A later klang may know another source; this one has no yes to its camera.
+#[test]
+fn an_unknown_head_source_switches_following_off() {
+    let read = |yaml: &str| serde_norway::from_str::<Settings>(yaml).expect("readable");
+
+    for odd in ["airpods", "7", "~", "[1]", "{ a: 1 }"] {
+        let yaml = format!("head: {{ follow: true, source: {odd}, camera: A }}\n");
+        let head = read(&yaml).head;
+        assert!(!head.follow, "followed with the source {odd}");
+        assert_eq!(head.camera.as_deref(), Some("A"));
+    }
+    assert!(read("head: { follow: true }\n").head.follow);
+    assert!(read("head: { follow: true, source: webcam }\n").head.follow);
+}
+
 /// What is written is read by every later klang: none of these may change.
 #[test]
 fn the_dj_and_its_modes_are_written_by_these_names() {

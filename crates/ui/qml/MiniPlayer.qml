@@ -233,10 +233,16 @@ Item {
             wrapMode: Text.WordWrap
         }
         // The tempo's mark stands at the end of this row, the only one with room for it: beside
-        // the sleep timer's button it left none for the time left.
+        // the sleep timer's button it left none for the time left. The camera's sign stands at
+        // its start.
         Item {
             Layout.fillWidth: true
             implicitHeight: open.implicitHeight
+            HeadMark {
+                objectName: "cameraMark"
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                status: mini.status
+            }
             KanteButton {
                 id: open
                 objectName: "open"

@@ -610,7 +610,9 @@ first)}`, the row "Keep the music in the room" (`HeadRow.qml`, words in `headtra
 headphones (`dsp.hearing`), in stereo at 44.1 or 48 kHz, the flat mix then comes from two
 speakers at ±30° that stand still while the head turns, points keep their place, and
 crossfeed is off. The camera is on only while music plays and 10 s after, never otherwise; its
-pictures stay in memory for the moment they are looked at.
+pictures stay in memory for the moment they are looked at. Without an output, or while a
+stream has nothing to play, no music plays. A `source` klang does not know reads as
+`follow` false.
 
 The front is the first way the head looks calmly for 0.7 s, or on `centreHead()` ("Front is
 here": the row, the camera mark in `HeadKeys`, the palette). It holds until following is
@@ -619,8 +621,10 @@ goes to the front over 1.5 s.
 `status.head` is `{state, yaw, trouble, detail, cameras}`: `state` `off`, `unheard` (speakers,
 surround or the rate), `rests` (no music: camera off), `opens`, `seen` (`yaw` in degrees to the
 right), `lost`, `failed` (`trouble`: `no-camera`, `gone` (the chosen one; no other stands in), `busy`, `denied`, `unfit`, `failed`; tried
-again every 3 s). While the camera is on, the symbol in the panel says so too. Try it without
+again every 3 s). While the camera is on, the symbol in the panel says so too, and a sign
+(`HeadMark.qml`, no button) stands in the bar over a mode and in the miniplayer. Try it without
 klang: `cargo run --release -p klang-head --example head`. Tests: `tst_headtracking.qml`,
+`tst_bar.qml`, `tst_mini.qml`,
 `crates/engine/src/behaviour/head.rs`.
 
 ### Notification

@@ -228,7 +228,8 @@ Item {
         readonly property real margin: KanteStyle.unit(8)
         readonly property real gap: KanteStyle.unit(4)
         readonly property real button: KanteStyle.heightMedium
-        readonly property real slider: KanteStyle.unit(150)
+        // While the camera's sign stands in the row, the volume gives it the room.
+        readonly property real slider: KanteStyle.unit(150) - (camera.visible ? camera.implicitWidth + gap : 0)
         readonly property real leastSlider: KanteStyle.unit(100)
         readonly property real leastTitle: KanteStyle.unit(80)
         readonly property real wordRoom: KanteStyle.unit(20)
@@ -333,6 +334,11 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     color: KanteStyle.mutedTextColor
                 }
+            }
+            HeadMark {
+                id: camera
+                objectName: "cameraMark"
+                status: bar.page.status
             }
             Part {
                 objectName: "barPlay"

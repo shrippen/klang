@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use klang_dsp::settings::EqSettings;
-use klang_dsp::{DspSettings, Layout, Loose, known};
+use klang_dsp::{DspSettings, Layout, Loose, known, known_some};
 use klang_navidrome::{Codec, Delivery};
 use serde::{Deserialize, Serialize};
 
@@ -408,14 +408,45 @@ pub struct Haptik {
 
 /// On headphones the music stays where it is while the head turns.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "HeadWritten")]
 pub struct HeadTracking {
     /// Off until the person says yes: it may switch a camera on.
     pub follow: bool,
-    #[serde(deserialize_with = "known")]
     pub source: klang_head::Source,
     /// The name of the camera to look through; none is the first there is.
     pub camera: Option<String>,
+}
+
+/// [`HeadTracking`] as the file has it; `source` is none for one klang does not know.
+#[derive(Deserialize)]
+#[serde(default)]
+struct HeadWritten {
+    follow: bool,
+    #[serde(deserialize_with = "known_some")]
+    source: Option<klang_head::Source>,
+    camera: Option<String>,
+}
+
+impl Default for HeadWritten {
+    fn default() -> Self {
+        HeadWritten {
+            follow: false,
+            source: Some(klang_head::Source::default()),
+            camera: None,
+        }
+    }
+}
+
+impl From<HeadWritten> for HeadTracking {
+    /// The yes was to a source: for one klang does not know it follows nothing, rather
+    /// than switch on a camera nobody agreed to.
+    fn from(written: HeadWritten) -> Self {
+        HeadTracking {
+            follow: written.follow && written.source.is_some(),
+            source: written.source.unwrap_or_default(),
+            camera: written.camera,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
