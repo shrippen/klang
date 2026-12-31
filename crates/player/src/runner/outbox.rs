@@ -131,7 +131,7 @@ impl Mail {
                 return;
             }
             library.allow_plain_login(&yes);
-            let _ = news.send(News::Tried(library.tell(&play)));
+            report(&news, || library.tell(&play));
         });
     }
 }
@@ -140,6 +140,28 @@ impl Drop for Mail {
     fn drop(&mut self) {
         self.open.store(false, Ordering::Release);
     }
+}
+
+/// Tells of a try whatever becomes of its job, a panic included: without an answer the
+/// outbox would send nothing more.
+struct Answer<'a> {
+    news: &'a Sender<News>,
+    outcome: Outcome,
+}
+
+impl Drop for Answer<'_> {
+    fn drop(&mut self) {
+        let _ = self.news.send(News::Tried(self.outcome));
+    }
+}
+
+/// Tries, and tells what came of it.
+fn report(news: &Sender<News>, attempt: impl FnOnce() -> Outcome) {
+    let mut answer = Answer {
+        news,
+        outcome: Outcome::Away,
+    };
+    answer.outcome = attempt();
 }
 
 /// Whether the file holds the list as it is now.

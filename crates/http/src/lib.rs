@@ -17,7 +17,7 @@ use ureq::config::Config;
 use ureq::http::Uri;
 use ureq::http::uri::Scheme;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+use ureq::unversioned::transport::{ConnectionDetails, Connector, DefaultConnector, NextTimeout};
 
 mod reach;
 #[cfg(feature = "testing")]
@@ -57,6 +57,9 @@ impl From<ureq::Error> for Failure {
         match error {
             ureq::Error::Timeout(_) => Failure::TimedOut,
             ureq::Error::BadUri(_) => Failure::BadUrl,
+            ureq::Error::Other(why) => why
+                .downcast::<Unconnected>()
+                .map_or(Failure::Unreachable, |why| why.0.into()),
             _ => Failure::Unreachable,
         }
     }
@@ -71,21 +74,34 @@ pub enum Arrival {
     Maybe,
 }
 
-/// `Never` only for what happens before anything is sent.
-fn arrival(error: &ureq::Error) -> Arrival {
-    use std::io::ErrorKind::ConnectionRefused;
-    use ureq::{Error, Timeout};
+/// A failure before a connection stood: no request can have left. The same words later
+/// ("host unreachable", a time limit) say nothing of what already went out, so the step
+/// that failed is marked, not the kind of error read.
+#[derive(Debug)]
+struct Unconnected(ureq::Error);
 
+impl Unconnected {
+    fn mark(why: ureq::Error) -> ureq::Error {
+        ureq::Error::Other(Box::new(Unconnected(why)))
+    }
+}
+
+impl std::fmt::Display for Unconnected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for Unconnected {}
+
+fn arrival(error: &ureq::Error) -> Arrival {
     match error {
-        Error::HostNotFound | Error::Timeout(Timeout::Resolve | Timeout::Connect) => Arrival::Never,
-        // Only a connect is refused; an open connection is reset.
-        Error::Io(why) if why.kind() == ConnectionRefused => Arrival::Never,
+        ureq::Error::Other(why) if why.is::<Unconnected>() => Arrival::Never,
         _ => Arrival::Maybe,
     }
 }
 
-/// Says of a name that will not resolve that it was not found: ureq alone calls that an IO
-/// error like one in the middle of a request.
+/// Marks what fails as a name is looked up.
 #[derive(Debug)]
 struct Named<R>(R);
 
@@ -98,10 +114,26 @@ impl<R: Resolver> Resolver for Named<R> {
     ) -> Result<ResolvedSocketAddrs, ureq::Error> {
         let found = self.0.resolve(uri, config, timeout);
 
-        found.map_err(|why| match why {
-            ureq::Error::Io(_) => ureq::Error::HostNotFound,
-            other => other,
-        })
+        found.map_err(Unconnected::mark)
+    }
+}
+
+/// Marks what fails as a connection is made: TCP to each address, a proxy, the handshake of
+/// TLS. A connection kept from before does not pass here.
+#[derive(Debug)]
+struct Connecting<C>(C);
+
+impl<C: Connector> Connector for Connecting<C> {
+    type Out = C::Out;
+
+    fn connect(
+        &self,
+        details: &ConnectionDetails,
+        chained: Option<()>,
+    ) -> Result<Option<C::Out>, ureq::Error> {
+        let made = self.0.connect(details, chained);
+
+        made.map_err(Unconnected::mark)
     }
 }
 
@@ -185,21 +217,24 @@ impl Agent {
     }
 
     fn resolving(reach: Reach, resolver: impl Resolver) -> Agent {
-        let resolver = Named(resolver);
+        Agent::connecting(reach, resolver, DefaultConnector::default())
+    }
+
+    fn connecting(reach: Reach, resolver: impl Resolver, connector: impl Connector) -> Agent {
+        let connector = Connecting(connector);
         let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_connect(Some(CONNECT_TIMEOUT))
             // Followed here: ureq would turn a redirected POST into a GET without body and
             // leave the token out.
             .max_redirects(0);
-        let connector = DefaultConnector::default();
         let agent = match reach {
-            Reach::Anywhere => ureq::Agent::with_parts(config.build(), connector, resolver),
+            Reach::Anywhere => ureq::Agent::with_parts(config.build(), connector, Named(resolver)),
             // No proxy: it would resolve the name itself, unseen.
             Reach::Outside => ureq::Agent::with_parts(
                 config.proxy(None).build(),
                 connector,
-                reach::Outside::new(resolver),
+                Named(reach::Outside::new(resolver)),
             ),
         };
 

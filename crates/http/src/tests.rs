@@ -1,7 +1,13 @@
+use std::io::ErrorKind;
+
+use ureq::unversioned::transport::{Buffers, ConnectionDetails, LazyBuffers, Transport};
+
 use super::testing::{Answer, ok, redirect, server};
 use super::*;
 
 const NO_WAIT: Duration = Duration::ZERO;
+/// Room for the request of a fake connection.
+const BUFFER: usize = 4096;
 
 fn form() -> Vec<(String, String)> {
     vec![("t".to_string(), "token&salt".to_string())]
@@ -347,30 +353,111 @@ fn after_a_redirect_nothing_counts_as_never_arrived() {
     assert_eq!(lost(&url, None), (Failure::Unreachable, Arrival::Maybe));
 }
 
-/// Only what ureq says without doubt.
-#[test]
-fn which_errors_prove_that_nothing_was_sent() {
-    use std::io::{Error as Io, ErrorKind};
-    use ureq::{Error, Timeout};
-    let io = |kind| Error::Io(Io::from(kind));
+/// Stands for the network: fails while connecting, or once the connection stands.
+#[derive(Debug, Clone, Copy)]
+enum Fails {
+    Connecting(Cause),
+    Standing(Cause),
+}
 
-    for error in [
-        Error::HostNotFound,
-        Error::Timeout(Timeout::Resolve),
-        Error::Timeout(Timeout::Connect),
-        io(ErrorKind::ConnectionRefused),
-    ] {
-        assert_eq!(arrival(&error), Arrival::Never, "{error}");
+#[derive(Debug, Clone, Copy)]
+enum Cause {
+    Io(ErrorKind),
+    Late,
+}
+
+impl From<Cause> for ureq::Error {
+    fn from(cause: Cause) -> ureq::Error {
+        match cause {
+            Cause::Io(kind) => ureq::Error::Io(kind.into()),
+            Cause::Late => ureq::Error::Timeout(ureq::Timeout::Global),
+        }
     }
-    // These can also strike a connection that already carried the request.
-    for error in [
-        Error::Timeout(Timeout::Global),
-        Error::Timeout(Timeout::RecvResponse),
-        Error::ConnectionFailed,
-        io(ErrorKind::ConnectionReset),
-        io(ErrorKind::HostUnreachable),
-        io(ErrorKind::NetworkUnreachable),
-    ] {
-        assert_eq!(arrival(&error), Arrival::Maybe, "{error}");
+}
+
+#[derive(Debug)]
+struct Broken {
+    cause: Cause,
+    buffers: LazyBuffers,
+}
+
+impl Connector for Fails {
+    type Out = Broken;
+
+    fn connect(&self, _: &ConnectionDetails, _: Option<()>) -> Result<Option<Broken>, ureq::Error> {
+        match *self {
+            Fails::Connecting(cause) => Err(cause.into()),
+            Fails::Standing(cause) => Ok(Some(Broken {
+                cause,
+                buffers: LazyBuffers::new(BUFFER, BUFFER),
+            })),
+        }
     }
+}
+
+impl Transport for Broken {
+    fn buffers(&mut self) -> &mut dyn Buffers {
+        &mut self.buffers
+    }
+
+    fn transmit_output(&mut self, _: usize, _: NextTimeout) -> Result<(), ureq::Error> {
+        Err(self.cause.into())
+    }
+
+    fn await_input(&mut self, _: NextTimeout) -> Result<bool, ureq::Error> {
+        Err(self.cause.into())
+    }
+
+    fn is_open(&mut self) -> bool {
+        false
+    }
+}
+
+/// What a POST over `network` says.
+fn over(network: Fails) -> (Failure, Arrival) {
+    let call = Call {
+        url: "http://127.0.0.1:1/x",
+        query: &[],
+        body: Body::Form(&form()),
+        bearer: "",
+        header: None,
+        timeout: None,
+    };
+    let agent = Agent::connecting(Reach::Anywhere, DefaultResolver::default(), network);
+
+    agent.deliver(&call).map(drop).unwrap_err()
+}
+
+/// A computer that is off answers no connect with "host unreachable"; the same words on a
+/// connection that stood say nothing of what already went out.
+#[test]
+fn only_what_fails_before_a_connection_stands_never_arrived() {
+    for kind in [
+        ErrorKind::HostUnreachable,
+        ErrorKind::NetworkUnreachable,
+        ErrorKind::ConnectionRefused,
+        ErrorKind::ConnectionReset,
+    ] {
+        let cause = Cause::Io(kind);
+        let never = (Failure::Unreachable, Arrival::Never);
+        let maybe = (Failure::Unreachable, Arrival::Maybe);
+        assert_eq!(over(Fails::Connecting(cause)), never, "{kind}");
+        assert_eq!(over(Fails::Standing(cause)), maybe, "{kind}");
+    }
+
+    let late = over(Fails::Connecting(Cause::Late));
+    assert_eq!(late, (Failure::TimedOut, Arrival::Never));
+    let late = over(Fails::Standing(Cause::Late));
+    assert_eq!(late, (Failure::TimedOut, Arrival::Maybe));
+}
+
+/// The handshake of TLS is part of connecting: no request left.
+#[test]
+fn a_failed_handshake_never_arrived() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("https://{}/x", listener.local_addr().unwrap());
+    // Hangs up without a word.
+    std::thread::spawn(move || drop(listener.accept()));
+
+    assert_eq!(lost(&url, None), (Failure::Unreachable, Arrival::Never));
 }

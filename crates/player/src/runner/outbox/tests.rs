@@ -124,3 +124,15 @@ fn what_cannot_be_written_down_is_not_sent_again() {
 
     assert_eq!((of_old, all), (0, 1));
 }
+
+/// Without an answer the outbox would wait for this try for good.
+#[test]
+fn a_try_that_panics_is_reported_all_the_same() {
+    let pool = Pool::new(Lane::Downloads);
+    let (news, heard) = crossbeam_channel::unbounded();
+
+    pool.run(move || report(&news, || panic!("in the middle of sending")));
+
+    let told = heard.recv_timeout(SLOW);
+    assert!(matches!(told, Ok(News::Tried(Outcome::Away))));
+}

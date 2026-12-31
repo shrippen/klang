@@ -19,8 +19,9 @@ something else or another song counts. A refused sign-in keeps the list and wait
 sign. Only code 70 ("no such song") drops a play. A list that cannot be written is not sent
 from; the song just heard is then told once and not kept.
 
-A try that surely did nothing (name not resolved, connection refused or not made in time,
-HTTP 404; `klang_http::Arrival`) is simply sent again. One that may have arrived
+A try that surely did nothing (it failed before a connection stood: name, TCP refused,
+unreachable or too late, proxy, TLS; or HTTP 404; `klang_http::Arrival`) is simply sent
+again. One that may have arrived
 (`sent: maybe`) is first looked up in Navidrome's list (`/api/scrobble`, from 0.64; over http
 only with the yes of `navidrome.plain-login`):
 
