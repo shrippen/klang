@@ -481,3 +481,62 @@ fn a_change_of_folder_does_not_hold_the_window() {
         assert!(longest < HELD, "held {longest:?}");
     });
 }
+
+/// Drawn again and again within a second, as under a screen of 144 refreshes: the picture
+/// moves on at the rate set only, and an item that copies it still gets each.
+#[test]
+#[ignore = "needs a card"]
+fn the_picture_moves_no_more_often_than_asked_for() {
+    on_a_big_stack(|mut milk| {
+        const REFRESHES: u32 = 72;
+        let folder = tempfile::tempdir().unwrap();
+        let mut leader = dancer(&presets(folder.path(), 3), true);
+        // before the show is made: another rate would make it anew while it is counted
+        leader.screen = Screen {
+            refresh: 144.0,
+            limit: 30,
+        };
+        play_until_shown(&mut milk, &mut leader);
+        let mut copy = dancer(&leader.told.folder, true);
+        copy.told.mute = true;
+        copy.screen = leader.screen;
+        let small = [SIZE[0] / 2, SIZE[1] / 2];
+        draw_item(&mut milk, &mut copy, ITEM + 1, small);
+        let (before, copied) = (leader.frames, copy.frames);
+
+        let began = Instant::now();
+        for i in 1..=REFRESHES {
+            let at = Duration::from_secs_f64(f64::from(i) / 144.0);
+            sleep(at.saturating_sub(began.elapsed()));
+            draw(&mut milk, &mut leader);
+            draw_item(&mut milk, &mut copy, ITEM + 1, small);
+        }
+
+        // half a second at 30 a second
+        let drawn = leader.frames - before;
+        assert!((13..=17).contains(&drawn), "{drawn} pictures");
+        let taken = copy.frames - copied;
+        assert!(
+            taken + 1 >= drawn && taken <= drawn + 1,
+            "{taken} of {drawn}"
+        );
+    });
+}
+
+#[test]
+#[ignore = "needs a card"]
+fn a_preset_is_told_the_rate_set() {
+    on_a_big_stack(|mut milk| {
+        let folder = tempfile::tempdir().unwrap();
+        let mut dancer = dancer(&presets(folder.path(), 3), true);
+        for limit in [30, 0] {
+            dancer.screen = Screen {
+                refresh: 144.0,
+                limit,
+            };
+            play_until_shown(&mut milk, &mut dancer);
+            draw(&mut milk, &mut dancer);
+            assert_eq!(milk.painter.as_ref().map(|p| p.limit), Some(limit));
+        }
+    });
+}

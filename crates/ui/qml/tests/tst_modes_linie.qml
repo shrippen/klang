@@ -381,6 +381,14 @@ Item {
             compare(loader.item.objectName, "")
         }
 
+        function test_the_ride_is_told_the_frame_rate() {
+            var m = ride()
+            var view = find(m, "ride")
+            compare(view.rate, 60)
+            m.app.settings = JSON.stringify({ "frame-rate": "screen" })
+            compare(view.rate, 0)
+        }
+
         function test_the_ride_is_told_the_queue() {
             var m = ride()
             m.app.catalog = catalog(2)

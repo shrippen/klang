@@ -21,6 +21,7 @@ use klang_milkdrop::{Change, Damping, Setup, Show, State};
 
 use super::dance::{Command, Dance, Status, Told, heard};
 use super::made::{Engine, Slot};
+use super::pace::{Pacer, fps};
 use super::target::Target;
 use super::{Device, Drawn, Utf8};
 
@@ -45,6 +46,15 @@ struct Dancer {
     wishes: Vec<Command>,
     report: Report,
     frames: u32,
+    /// The item's screen and the rate set for it.
+    screen: Screen,
+}
+
+/// Pictures a second: what the screen shows, and the most asked for (0: as the screen).
+#[derive(Clone, Copy, Default)]
+struct Screen {
+    refresh: f32,
+    limit: u32,
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -95,6 +105,8 @@ struct Painter {
     folder: String,
     size: [u32; 2],
     damped: bool,
+    /// The rate set when the show was made: its `fps` holds for good.
+    limit: u32,
     /// The preset of the last load.
     asked: PathBuf,
 }
@@ -108,6 +120,8 @@ struct Milk {
     copier: wgpu::util::TextureBlitter,
     pictures: HashMap<u64, Picture>,
     stepped: Option<Instant>,
+    /// Holds the one picture to the rate set, however many items show it.
+    pacer: Pacer,
     draws: u64,
     /// What all items were last told to say.
     said: Report,
@@ -150,6 +164,7 @@ impl Engine for Milk {
             copier,
             pictures: HashMap::new(),
             stepped: None,
+            pacer: Pacer::default(),
             draws: 0,
             said: Report::default(),
             filled: false,
@@ -188,13 +203,8 @@ impl Milk {
         for wish in dancer.wishes.drain(..) {
             self.dance.wish(wish);
         }
-        if !self.playing() {
-            self.paused(dancer);
-        } else if self.leader() == Some(key) {
-            self.lead(dancer, key, size);
-        } else if self.follow(key) == Copied::Yes {
-            dancer.frames += 1;
-        }
+        let held = self.advance(dancer, key, size);
+        let screen = dancer.screen;
         let looking = self.look();
         let wake = self.tell(dancer);
 
@@ -203,19 +213,45 @@ impl Milk {
         };
         picture.target.age();
         let waits = self.dance.scanning() || looking;
+        let paced = self.pacer.wait(Instant::now(), screen.refresh);
+        let paced = paced.map_or(0, |wait| (wait.as_secs_f32() * 1000.0).ceil() as u32);
+        let wait_ms = if waits { LOOK_MS.max(paced) } else { paced };
         Drawn {
             image: if picture.drawn {
                 picture.target.image()
             } else {
                 0
             },
-            wait_ms: if waits { LOOK_MS } else { 0 },
+            wait_ms,
             frames: dancer.frames,
             // the item comes back only while something moves: for a resting look too
-            moving: self.dance.busy() || looking,
+            moving: held || self.dance.busy() || looking,
             failed: self.broken.is_some(),
             wake,
         }
+    }
+
+    /// Moves the picture on, or copies it for an item that follows. True while it is too
+    /// early for the next one: only the picture itself waits, and not where the item has
+    /// none to show meanwhile.
+    fn advance(&mut self, dancer: &mut Dancer, key: u64, size: [u32; 2]) -> bool {
+        self.pacer.limit(dancer.screen.limit);
+        let shown = self.pictures.get(&key).is_some_and(|p| p.drawn);
+        let wait = self.pacer.wait(Instant::now(), dancer.screen.refresh);
+        let playing = self.playing();
+        let leads = self.leader() == Some(key);
+        if shown && wait.is_some() && (!playing || leads) {
+            return true;
+        }
+
+        if !playing {
+            self.paused(dancer);
+        } else if leads {
+            self.lead(dancer, key, size);
+        } else if self.follow(key) == Copied::Yes {
+            dancer.frames += 1;
+        }
+        false
     }
 
     /// Looks at the newest picture drawn; true while a resting picture waits for that. A
@@ -331,7 +367,8 @@ impl Milk {
     /// Hears what the leader is told, at rest too; chooses, loads and draws into its target.
     fn lead(&mut self, dancer: &mut Dancer, key: u64, size: [u32; 2]) {
         self.dance.tell(&dancer.told);
-        let since = self.stepped.replace(Instant::now());
+        let began = Instant::now();
+        let since = self.stepped.replace(began);
         let seconds = since.map_or(0.0, |at| at.elapsed().as_secs_f64());
 
         let none = State::Empty;
@@ -349,7 +386,7 @@ impl Milk {
             }
             // every picture left and they came back: the show draws what it holds
         }
-        self.stock(size);
+        self.stock(size, dancer.screen);
         let Some(painter) = &mut self.painter else {
             self.still(key);
             return;
@@ -399,18 +436,21 @@ impl Milk {
         self.gpu.queue.submit([orders.finish()]);
         picture.drawn = true;
         dancer.frames += 1;
+        self.pacer.drew(began, dancer.screen.refresh);
         self.unseen = Some(key);
         self.draws += 1;
         picture.shows = self.draws;
     }
 
     /// Makes the show for the folder told, at the first preset to load.
-    fn stock(&mut self, size: [u32; 2]) {
+    fn stock(&mut self, size: [u32; 2], screen: Screen) {
         let told = self.dance.told();
         let (folder, damped) = (told.folder.clone(), told.damped);
         let Some(path) = self.dance.path().map(PathBuf::from) else {
             return;
         };
+        // presets are told `fps` once: another rate set needs another show
+        self.painter.take_if(|p| p.limit != screen.limit);
         // another collection has other textures; a new `Show` would have to wait for the
         // old one's thread
         if let Some(painter) = self.painter.as_mut().filter(|p| p.folder != folder) {
@@ -427,6 +467,7 @@ impl Milk {
             height: size[1],
             textures: textures(&folder),
             seed: 0,
+            fps: fps(screen.limit, screen.refresh),
         };
         match Show::new(&self.gpu.device, &self.gpu.queue, setup) {
             Ok(mut show) => {
@@ -437,6 +478,7 @@ impl Milk {
                     folder,
                     size,
                     damped,
+                    limit: screen.limit,
                     asked: path,
                 });
             }
@@ -457,6 +499,10 @@ impl Milk {
         };
         let from = from.view.clone();
         let shows = leader.shows;
+        let own = self.pictures.get(&key);
+        if own.is_some_and(|p| p.drawn && p.shows == shows) {
+            return Copied::No;
+        }
         self.copy(&from, key);
         self.pictures.entry(key).and_modify(|p| p.shows = shows);
         Copied::Yes
@@ -696,8 +742,10 @@ unsafe extern "C" fn klang_dancer_draw(
     width: u32,
     height: u32,
     refresh: f32,
+    limit: u32,
 ) -> Drawn {
     let dancer = unsafe { &mut *dancer };
+    dancer.screen = Screen { refresh, limit };
     SLOT.with(|slot| {
         // SAFETY: see above.
         unsafe {

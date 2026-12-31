@@ -6,6 +6,7 @@ import org.shrippen.klang.stage
 GlobeView {
     required property var view
 
+    rate: view.rate
     places: view.stagePlaces
     chosen: view.chosen
     playing: view.sounding
