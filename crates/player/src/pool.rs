@@ -15,6 +15,8 @@ pub(crate) enum Lane {
     Plans,
     /// The DJ's questions: nobody waits for them.
     Guests,
+    /// The bars for skips on the beat: nobody waits for them either.
+    Bars,
 }
 
 impl Lane {
@@ -23,7 +25,7 @@ impl Lane {
         match self {
             Lane::Downloads => 4,
             Lane::Plans => 2,
-            Lane::Guests => 1,
+            Lane::Guests | Lane::Bars => 1,
         }
     }
 
@@ -32,6 +34,7 @@ impl Lane {
             Lane::Downloads => "klang-job",
             Lane::Plans => "klang-plan",
             Lane::Guests => "klang-dj",
+            Lane::Bars => "klang-bars",
         }
     }
 }

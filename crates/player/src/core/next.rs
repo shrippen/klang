@@ -2,6 +2,7 @@
 
 use std::time::Instant;
 
+use klang_dsp::Plan;
 use klang_engine::{Begin, Ramp, Side, Source};
 
 use super::{
@@ -111,8 +112,15 @@ impl Core {
         if !current {
             return;
         }
+        // Planned while the skip waits for its bar: how the song would have come.
+        let waiting = matches!(&self.pick, Pick::Ready(ready)
+            if self.beats.set_aside(&ready.id, &next.transition, &next.made));
+        if waiting {
+            return;
+        }
+        let back_s = self.lead.as_ref().and_then(|lead| self.back_at(&lead.id));
         let lead = self.lead.as_ref();
-        settle(&mut next, lead, self.tuning.crossfade_s);
+        settle(&mut next, lead, back_s, self.tuning.crossfade_s);
         self.failed_picks = 0;
         next.id = match &self.pick {
             Pick::Ready(ready) => ready.id.clone(),
@@ -137,6 +145,7 @@ impl Core {
     pub(super) fn pick_fact(&mut self, fact: Input) {
         match fact {
             Input::PickFailed { ask, song, why } => self.pick_failed(ask, song, why),
+            Input::Beats(found) => self.found(found),
             Input::NothingMore { ask } => self.nothing_more(ask),
             Input::AlbumPair { first, then } => {
                 self.pairs.insert((first, then));
@@ -162,7 +171,9 @@ impl Core {
         self.how = match (&next.transition, voices) {
             (_, false) => Start::Cut,
             (Transition::Crossfade(seconds), true) => Start::Fade(*seconds),
-            (Transition::Plan(plan), true) => Start::Fade(plan.length),
+            (Transition::Plan(plan) | Transition::OnBeat(plan, _), true) => {
+                Start::Fade(plan.length)
+            }
             (Transition::Gapless, true) => Start::Fade(GAPLESS_FADE_S),
         };
         self.advance(&next);
@@ -178,16 +189,29 @@ impl Core {
         if self.ends_here() || self.making_way() {
             return;
         }
+        let back_s = self.lead.as_ref().and_then(|lead| self.back_at(&lead.id));
         let (Some(lead), Pick::Ready(next)) = (self.lead.as_ref(), &mut self.pick) else {
             return;
         };
-        settle(next, Some(lead), self.tuning.crossfade_s);
+        // A mix onto the next bar starts sooner than a planned one may.
+        if !self.beats.holds(&next.id) {
+            settle(next, Some(lead), back_s, self.tuning.crossfade_s);
+        }
         let (lead_id, next_id) = (lead.id.clone(), next.id.clone());
         let (begin, plan, start_s) = next.transition.follow(&lead_id);
+        let back = match next.transition {
+            Transition::OnBeat(_, back) => back,
+            _ => None,
+        };
         let (song, path) = (next.song.clone(), next.path.clone());
-        let mut source = self.source(&next_id, &Piece::Song(song), &path);
+        let mut source = self.source(&next_id, &Piece::Song(song.clone()), &path);
         source.begin = begin;
         source.start_s = start_s;
+        source.way_back = back;
+        if self.comes_otherwise(&source, plan.as_ref()) {
+            source.id = self.renew_next(&song);
+        }
+        let next_id = source.id.clone();
 
         self.scene.retain(|source| source.id != next_id);
         let mut lead = self.scene.iter_mut().find(|source| source.id == lead_id);
@@ -210,6 +234,34 @@ impl Core {
         self.dirty = true;
     }
 
+    /// Whether the scene has `source` coming in another way: its begin, its start, its
+    /// way back or the plan along which it comes in.
+    fn comes_otherwise(&self, source: &Source, plan: Option<&Plan>) -> bool {
+        let queued = self.scene.iter().find(|queued| queued.id == source.id);
+        queued.is_some_and(|queued| {
+            let mut ramps = queued.ramps.iter();
+            let had = ramps.find(|ramp| ramp.side == Side::Incoming);
+            queued.begin != source.begin
+                || queued.start_s != source.start_s
+                || queued.way_back != source.way_back
+                || had.map(|ramp| &ramp.plan) != plan
+        })
+    }
+
+    /// One id stands for one way in: what follows gets a new one, under its `song`. The
+    /// engine may have begun the old source without the core knowing yet, and curves
+    /// changed under a sounding source never run: both songs at full level. A source with
+    /// another id is another one; the engine drops the old.
+    fn renew_next(&mut self, song: &Song) -> String {
+        let id = self.name(song);
+        if let Pick::Ready(next) = &mut self.pick {
+            let old = std::mem::replace(&mut next.id, id.clone());
+            self.scene.retain(|source| source.id != old);
+            self.beats.renamed(&old, &id);
+        }
+        id
+    }
+
     /// Takes what follows out of the scene; the pick itself is dropped too.
     pub(super) fn drop_next(&mut self) {
         if let Pick::Ready(next) = &self.pick {
@@ -221,23 +273,27 @@ impl Core {
             self.dirty = true;
         }
         self.pick = Pick::None;
+        self.beats.settle();
     }
 }
 
 /// A plan starting before the lead's position plus a margin becomes a crossfade of
-/// `crossfade_s`.
-fn settle(next: &mut Next, lead: Option<&Lead>, crossfade_s: f64) {
+/// `crossfade_s`; so does one starting before `back_s`, where the lead's tempo is its own
+/// again: planned for that tempo, it would lie off the beat.
+fn settle(next: &mut Next, lead: Option<&Lead>, back_s: Option<f64>, crossfade_s: f64) {
     let Transition::Plan(plan) = &next.transition else {
         return;
     };
     let position = lead.map_or(0.0, |lead| lead.position_s);
-    if plan.start >= position + PLAN_MARGIN_S {
+    let why = if plan.start < position + PLAN_MARGIN_S {
+        "the mix point had passed"
+    } else if back_s.is_some_and(|back| plan.start < back) {
+        "the tempo was still gliding back"
+    } else {
         return;
-    }
-    next.transition = Transition::Crossfade(crossfade_s);
-    next.made = Made::Crossfade {
-        why: "the mix point had passed".into(),
     };
+    next.transition = Transition::Crossfade(crossfade_s);
+    next.made = Made::Crossfade { why: why.into() };
 }
 
 /// Whether `source` has not begun yet when placed: it waits for another.

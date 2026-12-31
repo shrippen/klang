@@ -31,7 +31,6 @@ use klang_navidrome::{
 };
 pub use klang_opra::{Headphone, Profile as HeadphoneProfile};
 use klang_radiobrowser::{Directory as RadioDirectory, Station as RadioStation};
-use klang_smartmix::SongBeats;
 
 use crate::cache::AudioCache;
 use crate::catalog::{self, Sound, flow};
@@ -139,6 +138,8 @@ pub struct Library {
     /// Bands measured along with a waveform, kept in memory until they are asked for.
     spare: Arc<Mutex<Spare>>,
     grids: Arc<PathBuf>,
+    /// Who analyses a song's grid has its turn, as for the waveforms.
+    grid_files: AudioCache,
     history: Arc<PathBuf>,
     later: Arc<Later>,
     favourites: Arc<Favourites>,
@@ -217,6 +218,7 @@ impl Library {
             spare: Arc::default(),
             waves: Arc::new(wave_dir),
             bands: Arc::new(band_dir),
+            grid_files: AudioCache::new(grid_dir.clone(), u64::MAX),
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             favourites: Arc::new(Favourites::open(history.with_file_name(favourites::FILE))),
@@ -682,23 +684,6 @@ impl Library {
         self.audio.get(&key, &suffix, |path| {
             self.source()?.download(song, delivery, path, &mut |_| {})
         })
-    }
-
-    /// The bar grid of `song`, `None` when there is none worth trusting. That verdict and a
-    /// grid are kept on disk; else the whole file is fetched as for `waveform` and analysed.
-    /// Blocking.
-    pub fn grid(&self, song: &Song) -> Result<Option<SongBeats>, Error> {
-        if grid::too_long(song) {
-            return Ok(None);
-        }
-        if let Some(kept) = grid::read(&self.grids, &song.id) {
-            return Ok(kept.result().ok());
-        }
-
-        let path = self.fetch(song)?;
-        let kept = grid::analyse(song, &path).map_err(Error::Cache)?;
-        grid::write(&self.grids, &song.id, &kept);
-        Ok(kept.result().ok())
     }
 
     /// As `fetch`, for a song to play now. `ready` is called once: right after the download

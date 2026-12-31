@@ -5,7 +5,7 @@
 //!  B        └─ bent ━━━━┷━━━ 1 ━━━  (plays on as it is once its curve is 1)
 //! ```
 
-use klang_dsp::{DeckCurves, Plan};
+use klang_dsp::{DeckCurves, Plan, WayBack};
 
 use std::time::Duration;
 
@@ -631,4 +631,33 @@ fn any_commands_in_a_transition_tell_each_event_once() {
             "{run}: {done:?} {told:?}"
         );
     }
+}
+
+/// The way back after a mix is longer than the mix: the song coming in holds its pitch over
+/// all of it, and at its end.
+#[test]
+fn a_song_keeps_its_pitch_all_the_way_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 8, A_HZ);
+    let b = tone_at(dir.path(), "b", 20, B_HZ);
+    let back = WayBack {
+        from: 1.06,
+        begin_s: 1.0,
+        length_s: 8.0,
+        ease_s: 1.0,
+    };
+    let mixed = plan((1.0, 0.0, 1.0), |_| 1.0, |_| 1.0);
+
+    let engine = engine();
+    let mut lineup = mixing(&engine, &a, &b, mixed);
+    lineup.last_mut().expect("b").way_back = Some(back);
+    sing(&engine, lineup, 0.0);
+    let out = render(&engine, 12.0);
+
+    // A is gone at 2 s, B is back at its own tempo at 10 s.
+    for from in (2..11).map(f64::from) {
+        let cents = off_cents(&out, B_HZ, from + 0.1, from + 1.1);
+        assert!(cents.abs() < CENTS, "at {from} s: {cents} cents off");
+    }
+    assert!(!engine.status().signal.expect("a signal").stretched);
 }

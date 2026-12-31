@@ -1,0 +1,169 @@
+//! A short mix that starts on a bar of the song playing, wherever it is. That song keeps its
+//! tempo; the next comes in at it and glides back to its own after the mix.
+//!
+//! ```text
+//! A's bars   |    |    |    |    |    |
+//!               ^ from  |- mix -|
+//! B's bars            |    |    |    |   |   |  its tempo, after: back to its own
+//! ```
+
+use klang_dsp::{Plan, WayBack};
+
+use crate::Refusal;
+use crate::analysis::SongBeats;
+use crate::grid;
+use crate::plan;
+use crate::record::EndBeats;
+use crate::style::Style;
+use crate::way_back::way_back;
+
+/// Bars the mix lasts: the person asked to move on.
+const MIX_BARS: usize = 2;
+/// The bar line it starts on lies at most this many bar lengths ahead; further, a break
+/// without bars lies between.
+const WAIT_BARS: f64 = 1.25;
+/// Bars on either side that steady the ones mixed over.
+const AROUND: usize = 4;
+
+/// The bars `from..=from + MIX_BARS` of `song`, steadied by those around them.
+fn steadied(song: &SongBeats, from: usize) -> Option<EndBeats> {
+    let low = from.saturating_sub(AROUND);
+    let high = (from + MIX_BARS + 1 + AROUND).min(song.downbeats.len());
+    let around = EndBeats {
+        bpm: song.bpm,
+        confidence: song.confidence,
+        residual_ms: 0.,
+        downbeat_confidence: 1.,
+        key: None,
+        downbeats: song.downbeats.get(low..high)?.to_vec(),
+        loudness_db: song.loudness_db.get(low..high.checked_sub(1)?)?.to_vec(),
+    };
+    let bars = from - low..=from - low + MIX_BARS;
+
+    Some(EndBeats {
+        downbeats: grid::steady(&around).get(bars.clone())?.to_vec(),
+        loudness_db: around.loudness_db.get(*bars.start()..*bars.end())?.to_vec(),
+        ..around
+    })
+}
+
+/// The plan for mixing out of `song` into `head_b`, starting on the first bar of `song` at or
+/// after `from_s`. `heard_at` gives the time a second of `song` is heard: the second itself,
+/// or what a glide of its own makes of it. A song's grid carries no key, none is compared.
+pub fn plan_from(
+    song: &SongBeats,
+    from_s: f64,
+    head_b: &EndBeats,
+    style: &Style,
+    heard_at: impl Fn(f64) -> f64,
+) -> Result<(Plan, Option<WayBack>), Refusal> {
+    let first = song.downbeats.partition_point(|&at| at < from_s);
+    let tail = steadied(song, first).ok_or(Refusal::NoFit)?;
+    let bar = tail.downbeats[1] - tail.downbeats[0];
+    if tail.downbeats[0] - from_s > bar * WAIT_BARS {
+        return Err(Refusal::NoFit);
+    }
+
+    let a: Vec<f64> = tail.downbeats.iter().map(|&at| heard_at(at)).collect();
+    let b = grid::steady(head_b);
+    let b = b.get(..a.len()).ok_or(Refusal::NoFit)?;
+    let (plan, speed) = plan::onto(&a, b, tail.downbeats[0], style).ok_or(Refusal::NoFit)?;
+    let back = way_back(speed, plan.length, a[MIX_BARS] - a[MIX_BARS - 1]);
+    Ok((plan, back))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BAR_S: f64 = 2.;
+
+    fn song(bars: usize) -> SongBeats {
+        SongBeats {
+            bpm: 120.,
+            confidence: 1.,
+            downbeats: (0..bars).map(|k| k as f64 * BAR_S).collect(),
+            loudness_db: vec![-12.; bars],
+        }
+    }
+
+    fn head() -> EndBeats {
+        EndBeats {
+            downbeats: (0..9).map(|k| 0.5 + k as f64 * BAR_S).collect(),
+            loudness_db: vec![-12.; 8],
+            ..EndBeats::fixture()
+        }
+    }
+
+    #[test]
+    fn the_mix_starts_on_the_next_bar_and_b_on_its_first() {
+        let (plan, _) =
+            plan_from(&song(40), 10.3, &head(), &Style::default(), |at| at).expect("a plan");
+
+        assert!((plan.start - 12.).abs() < 1e-9, "{}", plan.start);
+        assert!((plan.entry - 0.5).abs() < 1e-9, "{}", plan.entry);
+        assert!((plan.length - 2. * BAR_S).abs() < 1e-9);
+    }
+
+    /// The owner: the song playing keeps its tempo; the next one comes in at it.
+    #[test]
+    fn a_keeps_its_tempo_and_b_comes_in_at_it() {
+        let faster = EndBeats {
+            downbeats: (0..9).map(|k| 0.5 + k as f64 * 1.9).collect(),
+            ..head()
+        };
+
+        let (plan, back) =
+            plan_from(&song(40), 10.3, &faster, &Style::default(), |at| at).expect("a plan");
+
+        assert!(plan.outgoing.speed.iter().all(|&speed| speed == 1.));
+        // 1.9 s bars played as long as 2 s ones.
+        assert!(plan.incoming.speed.iter().all(|&speed| speed == 1.));
+        assert!((back.expect("a way back").from - 0.95).abs() < 1e-5);
+        assert!((plan.length - 2. * BAR_S).abs() < 1e-9);
+    }
+
+    /// A itself still gliding, 5 % fast: B comes in at what is heard.
+    #[test]
+    fn b_comes_in_at_the_tempo_a_is_heard_at() {
+        let (plan, back) =
+            plan_from(&song(40), 10.3, &head(), &Style::default(), |at| at / 1.05).expect("a plan");
+
+        assert!((back.expect("a way back").from - 1.05).abs() < 1e-5);
+        assert!((plan.length - 2. * BAR_S / 1.05).abs() < 1e-9);
+    }
+
+    #[test]
+    fn jittery_bars_are_steadied() {
+        let mut jittery = song(40);
+        for (i, at) in jittery.downbeats.iter_mut().enumerate() {
+            *at += 0.03 * (i as f64 * 1.7).sin();
+        }
+
+        let (plan, _) =
+            plan_from(&jittery, 10.3, &head(), &Style::default(), |at| at).expect("a plan");
+
+        assert!((plan.start - 12.).abs() < 0.02, "{}", plan.start);
+    }
+
+    #[test]
+    fn a_break_or_too_few_bars_left_are_refused() {
+        let mut broken = song(40);
+        broken.downbeats.drain(6..12);
+        broken.loudness_db.truncate(34);
+        let refused = Err(Refusal::NoFit);
+
+        assert_eq!(
+            plan_from(&broken, 10.3, &head(), &Style::default(), |at| at),
+            refused
+        );
+        assert_eq!(
+            plan_from(&song(8), 10.3, &head(), &Style::default(), |at| at),
+            refused
+        );
+        assert_eq!(
+            plan_from(&song(0), 0., &head(), &Style::default(), |at| at),
+            refused
+        );
+    }
+}
