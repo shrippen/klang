@@ -66,3 +66,16 @@ fn made_files_are_as_old_as_their_sources() {
         );
     }
 }
+
+/// Cargo watches this crate's folder too. What cxx-qt writes there at the first build of a
+/// checkout must not count as a change at the second.
+#[test]
+fn the_note_for_qmlls_is_no_change() {
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let time = |file: &str| crate_dir.join(file).metadata().unwrap().modified().unwrap();
+
+    assert!(
+        time(".qmlls.ini") <= time("build.rs"),
+        ".qmlls.ini is younger than build.rs"
+    );
+}

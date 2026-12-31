@@ -134,6 +134,19 @@ Item {
             compare(last(t.app), "resume ")
         }
 
+        // With smart mix "next" may wait for the bar line: the button says so until then.
+        function test_a_waiting_skip_shows_on_its_button() {
+            var t = open({ status: playing("a", 5), queue: queueOf(["a", "b"], 1) })
+            verify(!find(t.page, "skip").checked)
+            var waits = JSON.parse(playing("a", 5))
+            waits.skipWaits = true
+            t.app.status = JSON.stringify(waits)
+            verify(find(t.page, "skip").checked)
+            mouseClick(find(t.page, "skip"))
+            compare(last(t.app), "skip ")
+            verify(find(t.page, "skip").checked, "the click keeps the binding")
+        }
+
         function test_the_buttons() {
             var t = open({ status: playing("a", 5), queue: queueOf(["a", "b"], 1) })
             mouseClick(find(t.page, "play"))

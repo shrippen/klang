@@ -130,6 +130,7 @@ fn switched_off_nothing_happens() {
         dj: Dj::Off,
         dj_mode: Default::default(),
         tempo_button: false,
+        skip: None,
     }));
     run.playing("a");
     let effects = run.ambience();
@@ -460,6 +461,7 @@ fn switched_off_a_sounding_ambience_ends() {
         dj: Dj::Off,
         dj_mode: Default::default(),
         tempo_button: false,
+        skip: None,
     }));
 
     assert_eq!(run.core.ambient(), None);

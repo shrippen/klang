@@ -659,6 +659,8 @@ impl Stage {
             return;
         };
         live.reopen(opener, seconds);
+        // The music jumps: from here it is at its own tempo.
+        live.source.way_back = None;
         let running: Vec<usize> = live.running(clock, rate).map(|(at, ..)| at).collect();
         for at in running.into_iter().rev() {
             live.source.ramps.remove(at);

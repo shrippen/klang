@@ -182,6 +182,8 @@ pub struct Status {
     pub tempo: Option<Tempo>,
     /// 0 to 1 while a mix runs.
     pub mixing: Option<f32>,
+    /// A skip waits for the next bar of the song playing.
+    pub skip_waits: bool,
     pub layout: Layout,
     /// Points can be heard binaurally on this device; without it (above 48 kHz)
     /// headphones are heard on speakers.
