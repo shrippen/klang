@@ -326,6 +326,7 @@ const SHELL: &[&str] = &[
     "qml/rules.js",
     "qml/soundpath.js",
     "qml/mini.js",
+    "qml/framerate.js",
     "qml/modes/labels.js",
 ];
 

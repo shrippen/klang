@@ -19,7 +19,7 @@ void klang_dancer_hear(Dancer *, const Utf8 *);
 void klang_dancer_wish(Dancer *, int32_t);
 void klang_dancer_rest(Dancer *);
 void klang_dancer_said(const Dancer *, Said *);
-Drawn klang_dancer_draw(Dancer *, uint64_t key, const Device *, uint32_t width, uint32_t height, float refresh);
+Drawn klang_dancer_draw(Dancer *, uint64_t key, const Device *, uint32_t width, uint32_t height, float refresh, uint32_t limit);
 void klang_milk_claim();
 void klang_milk_release(uint64_t device, uint64_t key);
 }
@@ -28,7 +28,7 @@ MilkdropItem::MilkdropItem(QQuickItem *parent)
     : VulkanItem({ &klang_milk_claim, &klang_milk_release }, parent), m_dancer(klang_dancer_new())
 {
     connect(this, &QQuickItem::windowChanged, this, &MilkdropItem::meetWindow);
-    connect(this, &MilkdropItem::changed, this, &QQuickItem::update);
+    connect(this, &MilkdropItem::changed, this, &MilkdropItem::wake);
     connect(this, &MilkdropItem::sampled, this, &MilkdropItem::hear);
     items().append(this);
 }
@@ -51,7 +51,7 @@ void MilkdropItem::wakeOthers()
 {
     for (MilkdropItem *other : std::as_const(items())) {
         if (other != this && other->window() == window()) {
-            QMetaObject::invokeMethod(other, &QQuickItem::update, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(other, &MilkdropItem::wake, Qt::QueuedConnection);
         }
     }
 }
@@ -65,7 +65,7 @@ void MilkdropItem::previous() { wish(Previous); }
 void MilkdropItem::wish(int which)
 {
     klang_dancer_wish(m_dancer, which);
-    update();
+    wake();
 }
 
 // The engine is made only once the window has shown a picture: opening it must not wait.
@@ -87,7 +87,7 @@ Drawn MilkdropItem::draw(const Device &device, const QSize &size, float refresh)
     }
     tell();
     const auto key = reinterpret_cast<uint64_t>(this);
-    const Drawn drawn = klang_dancer_draw(m_dancer, key, &device, size.width(), size.height(), refresh);
+    const Drawn drawn = klang_dancer_draw(m_dancer, key, &device, size.width(), size.height(), refresh, rate());
     take();
     setDrawing(drawn.moving);
     if (drawn.wake) {
@@ -114,7 +114,7 @@ void MilkdropItem::hear()
     const QByteArray samples = m_samples.toUtf8();
     const Utf8 heard{ samples.constData(), size_t(samples.size()) };
     klang_dancer_hear(m_dancer, &heard);
-    update();
+    wake();
 }
 
 // From the render thread, while the GUI waits: what has changed is told.

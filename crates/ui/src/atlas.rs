@@ -30,6 +30,7 @@ const _: fn() = || {
 };
 
 use crate::pictures::{Order, Pictures};
+use crate::stage::Pacer;
 
 /// Seconds the picture goes on after the last change: names fade, rings settle.
 const SETTLE: f32 = 1.0;
@@ -192,6 +193,7 @@ pub(crate) struct Atlas {
     settle: f32,
     dirty: bool,
     pub(crate) drawn: Option<(Instant, f32)>,
+    pub(crate) pacer: Pacer,
     pub(crate) frames: u32,
     time: f32,
 }
@@ -219,6 +221,7 @@ impl Default for Atlas {
             settle: SETTLE,
             dirty: true,
             drawn: None,
+            pacer: Pacer::default(),
             frames: 0,
             time: 0.0,
         }

@@ -39,9 +39,9 @@ use crate::radio_order::{RadioOrder, Shelf};
 use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
 use crate::settings::{
-    AccentFrom, AskServer, AudioMuse, Brightness, Cache, DeviceEq, Dj, DjMode, Haptik, Loudness,
-    Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme, Transcode,
-    TransferFormat,
+    AccentFrom, AskServer, AudioMuse, Brightness, Cache, DeviceEq, Dj, DjMode, FrameRate, Haptik,
+    Loudness, Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme,
+    Transcode, TransferFormat,
 };
 
 /// The version whose files klang writes now.
@@ -188,6 +188,7 @@ fn settings() -> Settings {
     settings.tempo_button = true;
     settings.time_left = true;
     settings.tap_plays_one = true;
+    settings.frame_rate = FrameRate::Screen;
     settings.radio_browser = true;
     settings.opra = true;
     settings.eq_profile = Some("Example Audio Studio 400 · Anna Muster".into());
@@ -216,6 +217,7 @@ fn settings_file_of_0_1() {
     expected.tap_plays_one = false;
     expected.opra = false;
     expected.eq_profile = None;
+    expected.frame_rate = FrameRate::Sixty;
     expected.theme.scheme.clear();
     expected.navidrome.password_of.clear();
     expected.audiomuse.token_of.clear();

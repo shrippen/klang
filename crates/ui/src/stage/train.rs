@@ -12,6 +12,7 @@ use klang_buehne::sound::Sound;
 use klang_buehne::view::View;
 
 use super::made::Slot;
+use super::pace::Pacer;
 use super::theatre::{Show, Theatre};
 use super::{Device, Drawn, Utf8};
 use crate::journey::{Journey, Levels, Text};
@@ -62,9 +63,13 @@ impl Show for Journey {
         self.drawn
     }
 
-    fn drew(&mut self, took: f32) {
-        self.drawn = Some((Instant::now(), took));
+    fn drew(&mut self, begun: Instant, took: f32) {
+        self.drawn = Some((begun, took));
         self.frames += 1;
+    }
+
+    fn pacer(&mut self) -> &mut Pacer {
+        &mut self.pacer
     }
 
     fn frames(&self) -> u32 {
@@ -240,8 +245,10 @@ unsafe extern "C" fn klang_journey_draw(
     width: u32,
     height: u32,
     refresh: f32,
+    limit: u32,
 ) -> Drawn {
     let journey = unsafe { &mut *journey };
+    journey.pacer.limit(limit);
     SLOT.with(|slot| {
         // SAFETY: see above.
         unsafe {
