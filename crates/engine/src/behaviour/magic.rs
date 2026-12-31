@@ -5,6 +5,7 @@ use klang_dsp::magic::Variant;
 use klang_dsp::{DspSettings, MagicSettings};
 
 use super::*;
+use crate::mix::BLOCK;
 use crate::testwav::tone_rated;
 
 /// What counts as heard of a tail (-60 dB) and as silence (-80 dB).
@@ -185,24 +186,65 @@ fn switching_it_in_play_and_seeking_do_not_click() {
     assert!(step(&sought) <= before.max(own * 2.0), "{}", step(&sought));
 }
 
-#[test]
-fn a_card_changes_its_rate_after_the_tail() {
+/// The most a tail may hold a card back: its fade, and a block on either side.
+const FADE_S: f64 = 0.3;
+
+/// What leads from a song at the card's rate to one at another.
+#[derive(Debug, Clone, Copy)]
+enum Way {
+    End,
+    Skip,
+    Stop,
+}
+
+/// When the card switched, in seconds from the start of `way`, and what was heard from there.
+fn switched(settings: &DspSettings, way: Way) -> (f64, Vec<f32>) {
     let dir = tempfile::tempdir().unwrap();
     let a = tone_rated(dir.path(), "a", RATE, RATE, A_HZ);
     let b = tone_rated(dir.path(), "b", 44_100, 44_100, A_HZ);
-    let switched = |settings: DspSettings| {
-        let engine = engine();
-        engine.card(&[44_100, RATE], |_| true);
-        engine.set_dsp(&settings);
-        let mut lineup = solo(&engine, track(&a, "a"));
+    let engine = engine();
+    engine.card(&[44_100, RATE], |_| true);
+    engine.set_dsp(settings);
+    let mut lineup = solo(&engine, track(&a, "a"));
+    if let Way::End = way {
         follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
-        let _ = take(&engine, 8.0);
-        engine.switched()[0].0
-    };
+    } else {
+        let _ = take(&engine, 1.0);
+        assert!(engine.switched().is_empty());
+    }
+    match way {
+        Way::End => {}
+        Way::Skip => {
+            solo(&engine, track(&b, "b"));
+        }
+        Way::Stop => {
+            engine.stop();
+            let _ = take(&engine, 0.05);
+            solo(&engine, track(&b, "b"));
+        }
+    }
+    let out = take(&engine, 8.0);
+    let at = engine.switched()[0].0;
+    (at as f64 / f64::from(RATE), out)
+}
 
-    let plain = switched(DspSettings::default());
-    let ringing = switched(magic(Some(Variant::Hall), 1.0));
+#[test]
+fn a_tail_holds_a_card_back_by_a_short_fade_at_most() {
+    for way in [Way::End, Way::Skip, Way::Stop] {
+        for variant in Variant::ALL {
+            let (plain, _) = switched(&DspSettings::default(), way);
+            let (ringing, out) = switched(&magic(Some(variant), 1.0), way);
 
-    let held = (ringing - plain) as f32 / RATE as f32;
-    assert!(held > 1.0 && held < 4.0, "held back {held} s");
+            let held = ringing - plain;
+            let slack = 2.0 * BLOCK as f64 / f64::from(RATE);
+            assert!(
+                held <= FADE_S + slack,
+                "{way:?} {variant:?}: held back {held} s"
+            );
+            // Down to nothing before the card changes: no click.
+            let last = &out[..frames(ringing) * 2];
+            let last = loudest(&last[last.len() - frames(0.002) * 2..]);
+            assert!(last < TAIL / 10.0, "{way:?} {variant:?}: cut at {last}");
+        }
+    }
 }

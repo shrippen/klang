@@ -535,7 +535,8 @@ limiter): four fixed sounds over all klang plays. Settings `dsp.magic.variant` (
 device. Off or at 0 no bit changes. The loudness stays about the same (a follower, settling
 within seconds), no latency. Pause, stop and a song's end: the tail rings out (below -80 dB
 the engine rests again); a seek or another song only cuts what goes in; a card following
-rates changes after the tail. A change of the output's rate or layout cuts it. The page
+rates fades a tail out in 0.3 s and changes, so no song waits longer for it. A change of the
+output's rate or layout cuts it. The page
 `MagicPage.qml` (words in `magic.js`): a card per variant, "Off", one slider; reached by the
 button beside the song (`HeadKeys.qml`, marked while on), the equalizer card of the settings
 and the palette. Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs`,

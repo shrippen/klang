@@ -8,7 +8,7 @@
 //!        ─▶ Analyzer (levels) ─▶ Chain ─▶ volume, pause ramp ─▶ the block
 //! ```
 //! Where the chain rings (Klangzauber), a pause fades what goes into it instead, so the tail
-//! sounds on; meanwhile the stage stands.
+//! sounds on; meanwhile the stage stands. A card that waits to change its rate fades a tail out.
 //! A segment ends where something changes (a source begins, a track ends), so a mix
 //! starts on the exact frame its plan names.
 
@@ -29,6 +29,8 @@ const EVENTS: usize = 64;
 pub(crate) const BLOCK: usize = 512;
 /// Seconds a pause or resume fades.
 const PAUSE_FADE_S: f32 = 0.02;
+/// Seconds a tail fades when a card waits to change its rate: it must not hold up the next song.
+const TAIL_CUT_S: f32 = 0.3;
 /// Seconds filters begun anew sound wrong: they start from silence.
 const FILTERS_S: f32 = 0.02;
 /// Seconds a full-scale volume change takes: long enough that a jump (0.04 to 1.0 is
@@ -61,6 +63,8 @@ pub(crate) struct Mixer {
     pause_target: f32,
     /// The pause ramp fades what goes into the chain, not what comes out: its tail rings.
     rings_out: bool,
+    /// Gain over a tail that stands in a card's way: down to 0 before the card changes.
+    tail_gain: f32,
     /// Frames still kept silent while the filters find in.
     muted: usize,
     /// Frames of silence rendered since the stage wished for another rate.
@@ -103,6 +107,7 @@ impl Mixer {
             pause_gain: 1.0,
             pause_target: 1.0,
             rings_out: false,
+            tail_gain: 1.0,
             muted: 0,
             quiet: 0,
             mix: vec![0.0; BLOCK * 2],
@@ -224,6 +229,8 @@ impl Mixer {
         }
         self.layout = layout;
         self.chain = Chain::new(rate, layout, &self.dsp);
+        // The new chain has no tail.
+        self.tail_gain = 1.0;
         self.muted = self.chain.latency() + (FILTERS_S * rate as f32) as usize;
         self.rendered = vec![0.0; BLOCK * layout.channels()];
     }
@@ -241,14 +248,24 @@ impl Mixer {
     }
 
     /// The rate the card should change to now: nothing sounds, what the chain held back
-    /// is rendered. None while paused.
+    /// is rendered, a tail is faded out. None while paused.
     pub(crate) fn wish(&self) -> Option<u32> {
+        let tail_heard = self.chain.rings() && self.tail_gain > 0.0;
+        let ready = self.flushed() && !tail_heard && self.pause_target > 0.0;
+        self.stage.wish().filter(|_| ready)
+    }
+
+    /// Whether the song's last frames are out of the chain since the stage wished.
+    fn flushed(&self) -> bool {
         // The block the wish came in may still hold the last frames.
         let held = self.tempo.output_frames(self.tempo.held());
-        let flushed = self.quiet >= self.chain.latency() + held + BLOCK;
-        // Not before the tail has rung out: the card's new rate would cut it off.
-        let ready = flushed && !self.chain.rings() && self.pause_target > 0.0;
-        self.stage.wish().filter(|_| ready)
+        self.quiet >= self.chain.latency() + held + BLOCK
+    }
+
+    /// Whether only a tail stands between the stage and the rate it wishes for.
+    fn tail_in_the_way(&self) -> bool {
+        let playing = self.pause_target > 0.0;
+        playing && self.chain.rings() && self.flushed() && self.stage.wish().is_some()
     }
 
     /// The card changed its rate from silence: no fade, the next song's first frame is
@@ -384,6 +401,10 @@ impl Mixer {
         let rate = self.opener.rate as f32;
         let step = 1.0 / (PAUSE_FADE_S * rate);
         let volume_step = 1.0 / (VOLUME_GLIDE_S * rate);
+        let (tail_target, tail_step) = match self.tail_in_the_way() {
+            true => (0.0, 1.0 / (TAIL_CUT_S * rate)),
+            false => (1.0, step),
+        };
 
         let muted = self.muted.min(BLOCK);
         self.muted -= muted;
@@ -402,7 +423,8 @@ impl Mixer {
                 true => (self.volume + volume_step).min(self.volume_target),
                 false => (self.volume - volume_step).max(self.volume_target),
             };
-            let gain = self.volume * pause;
+            self.tail_gain = toward(self.tail_gain, tail_target, tail_step);
+            let gain = self.volume * pause * self.tail_gain;
             frame.iter_mut().for_each(|sample| *sample *= gain);
         }
     }
