@@ -1,5 +1,7 @@
 //! "Looking back" over a held source: the server's plays beside klang's own log.
 
+use std::sync::atomic::AtomicBool;
+
 use super::*;
 use crate::history::{self, Listen};
 use crate::lookback::{HeardBy, LookBack};
@@ -185,7 +187,7 @@ fn without_the_servers_list_klangs_log_counts() {
 
     let why = [
         HeardBy::TooOld,
-        HeardBy::Unread,
+        HeardBy::Closed,
         HeardBy::Unread,
         HeardBy::Plain,
         HeardBy::Empty,
@@ -208,7 +210,8 @@ fn on_this_day_names_what_other_apps_played() {
 
     let days = library
         .on_days(&[(DAY, DAY + DAY_S), (DAY - DAY_S, DAY)], 3, &|| true)
-        .unwrap();
+        .unwrap()
+        .0;
 
     assert_eq!(days.len(), 1);
     assert_eq!(days[0].albums[0].album.id, a.album_id);
@@ -284,4 +287,122 @@ fn what_nobody_waits_for_is_not_read() {
     );
     let from = asked.lock().unwrap()[0];
     assert_eq!(from.1, 0, "read from the start");
+}
+
+/// Navidrome counts since lately, klang's log from long before: the span before would hold
+/// klang's plays against every program's.
+#[test]
+fn a_server_counting_since_lately_is_not_compared() {
+    let [a, b] = two_songs();
+    let past = counted(vec![play(&b, DAY - 5 * DAY_S)]);
+    let log = [
+        logged(&a, DAY - 90 * DAY_S, 100.0),
+        logged(&a, DAY - 40 * DAY_S, 100.0),
+    ];
+    let (_dir, library) = library_of(past, &log);
+
+    let month = back(&library, DAY - 30 * DAY_S, DAY);
+
+    assert_eq!(month.before, None);
+    assert_eq!(month.first, Some(DAY - 90 * DAY_S));
+}
+
+/// Songs that did not come take their plays with them: the page is told how many, and the
+/// next look asks for them again.
+#[test]
+fn plays_without_their_songs_are_told_and_asked_again() {
+    let [a, _] = two_songs();
+    // The second bundle of a hundred ids fails.
+    let mut plays = vec![play(&a, NOON)];
+    plays.extend((0..149).map(|n| Scrobbled {
+        song_id: format!("song-{n:03}"),
+        at: NOON + n,
+    }));
+    let healed = Arc::new(AtomicBool::new(false));
+    let past = Past {
+        lost: vec!["song-147".into()],
+        healed: healed.clone(),
+        ..counted(plays)
+    };
+    let asked = past.asked.clone();
+    let (_dir, library) = library_of(past, &[]);
+
+    assert_eq!(back(&library, DAY, DAY + DAY_S).unread, 50);
+
+    healed.store(true, Ordering::SeqCst);
+    let before = asked.load(Ordering::SeqCst);
+    assert_eq!(back(&library, DAY, DAY + DAY_S).unread, 0);
+    assert!(asked.load(Ordering::SeqCst) > before, "not asked again");
+}
+
+/// "On this day" says whether its answer is the last word of the day.
+#[test]
+fn on_this_day_says_when_it_may_hold_more() {
+    let [a, _] = two_songs();
+    let partial = |past: Past| {
+        let (_dir, library) = library_of(past, &[]);
+        let days = library.on_days(&[(DAY, DAY + DAY_S)], 3, &|| true);
+        days.unwrap().1
+    };
+    let silent = |why, version: &str| Past {
+        silent: Some(why),
+        version: Some(version.into()),
+        ..counted(vec![play(&a, NOON)])
+    };
+
+    let away = Error::Navidrome(klang_navidrome::Error::TimedOut.to_string());
+    assert!(partial(silent(away, "0.64.0")));
+    let plain = Past {
+        plain: Some("http://navi.lan".into()),
+        ..Past::default()
+    };
+    assert!(partial(plain));
+    assert!(!partial(silent(Error::NotFound, "0.63.2")));
+    assert!(!partial(counted(vec![play(&a, NOON)])));
+}
+
+#[test]
+fn the_reason_is_told_apart() {
+    let by = |why: klang_navidrome::Error| {
+        let past = Past {
+            silent: Some(Error::Navidrome(why.to_string())),
+            ..Past::default()
+        };
+        let (_dir, library) = library_of(past, &[]);
+        back(&library, DAY, DAY + DAY_S).by
+    };
+    use klang_navidrome::Error as Nd;
+
+    assert_eq!(by(Nd::TimedOut), HeardBy::Away);
+    assert_eq!(by(Nd::Unreachable), HeardBy::Away);
+    assert_eq!(by(Nd::Auth), HeardBy::Refused);
+    assert_eq!(by(Nd::NoLogin), HeardBy::Closed);
+    assert_eq!(by(Nd::Malformed), HeardBy::Unread);
+}
+
+/// A look back that waits for the server's list holds up no other load.
+#[test]
+fn on_this_day_does_not_wait_for_a_slow_list() {
+    let [a, _] = two_songs();
+    let (release, gate) = crossbeam_channel::unbounded::<()>();
+    let past = Past {
+        gate: Some(gate),
+        ..counted(vec![play(&a, NOON)])
+    };
+    let reached = past.pages.clone();
+    let (_dir, library) = library_of(past, &[]);
+
+    std::thread::scope(|scope| {
+        let slow = scope.spawn(|| back(&library, DAY, DAY + DAY_S));
+        while reached.lock().unwrap().is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let (done, waited) = crossbeam_channel::bounded(1);
+        let other = library.clone();
+        scope.spawn(move || done.send(other.on_days(&[(DAY, DAY + DAY_S)], 3, &|| true)));
+        let days = waited.recv_timeout(Duration::from_secs(5));
+        drop(release);
+        slow.join().unwrap();
+        assert!(days.is_ok(), "waited for the other load");
+    });
 }

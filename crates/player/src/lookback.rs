@@ -39,7 +39,13 @@ pub enum HeardBy {
     Plain,
     /// or the server lists none,
     Empty,
-    /// or its list could not be read.
+    /// or it does not answer in time,
+    Away,
+    /// or refuses the sign-in,
+    Refused,
+    /// or `/api` is closed to klang,
+    Closed,
+    /// or its list could not be read otherwise.
     #[default]
     Unread,
 }
@@ -60,6 +66,8 @@ pub struct LookBack {
     /// The oldest time in the whole log, the server's plays included.
     pub first: Option<i64>,
     pub by: HeardBy,
+    /// Plays left out because their songs did not come: asking again may bring them.
+    pub unread: usize,
     /// Different songs heard, also those not in `songs`.
     pub song_count: usize,
     /// Seconds heard in the span as long just before; none unless the log covers it all.
@@ -267,6 +275,7 @@ pub(crate) fn resolve(
         first: tally.first,
         // The caller's to say: a tally does not know whose plays it counted.
         by: HeardBy::default(),
+        unread: 0,
         song_count: tally.songs.len(),
         before: tally.before,
     })

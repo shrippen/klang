@@ -32,6 +32,9 @@ fn by(by: HeardBy) -> &'static str {
         HeardBy::TooOld => "tooOld",
         HeardBy::Plain => "plain",
         HeardBy::Empty => "empty",
+        HeardBy::Away => "away",
+        HeardBy::Refused => "refused",
+        HeardBy::Closed => "closed",
         HeardBy::Unread => "unread",
     }
 }

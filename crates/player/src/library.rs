@@ -141,7 +141,7 @@ pub struct Library {
     grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
     /// The server's plays asked so far (`plays.rs`).
-    kept: Arc<Mutex<plays::Kept>>,
+    kept: Arc<plays::Kept>,
     later: Arc<Later>,
     favourites: Arc<Favourites>,
     radio_order: Arc<RadioOrder>,

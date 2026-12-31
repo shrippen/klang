@@ -1,7 +1,7 @@
 //! The history day by day, as the library puts it together: the plays the server counted, their
 //! songs, and from klang's log which of them a radio chose.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use klang_navidrome::Song;
@@ -20,8 +20,8 @@ const AT_ONCE: usize = 8;
 const MOST_FAILED: usize = 3;
 /// The first Navidrome that tells its plays.
 const FIRST_TELLING: (u32, u32) = (0, 64);
-const CLOSED: &str = "the way /api is closed, perhaps by a proxy in front of the server";
-const UNKNOWN: &str = "the history is not there: the server is older than 0.64, or the way /api is closed, perhaps by a proxy";
+pub(super) const CLOSED: &str = "the way /api is closed, perhaps by a proxy in front of the server";
+pub(super) const UNKNOWN: &str = "the history is not there: the server is older than 0.64, or the way /api is closed, perhaps by a proxy";
 
 /// What the server says of its plays, or why it cannot be asked.
 pub(super) enum Counted<T> {
@@ -111,6 +111,8 @@ pub(super) struct Short {
     pub(super) unread: usize,
     /// The server answered without them.
     pub(super) gone: usize,
+    /// Those asked about and answered, with a song or without.
+    pub(super) answered: HashSet<String>,
 }
 
 /// Gives `songs` those of `ids` it lacks, `BUNDLE` in one ask, and counts what is still
@@ -127,19 +129,20 @@ pub(super) fn fetch_songs(
         .filter(|id| !songs.contains_key(*id))
         .collect();
     let bundles = lacking.chunks(BUNDLE).collect();
-    let (found, lost) = at_once(bundles, wanted, |ids| {
-        Ok((ids.len(), source.songs_by_id(ids)?))
+    let (found, lost) = at_once(bundles, wanted, |ids: &[&str]| {
+        Ok((ids.to_vec(), source.songs_by_id(ids)?))
     });
-    let mut answered = 0;
+    let mut answered = HashSet::new();
     let mut came = 0;
     for (asked, found) in found {
-        answered += asked;
+        answered.extend(asked.into_iter().map(str::to_string));
         came += found.len();
         songs.extend(found.into_iter().map(|song| (song.id.clone(), song)));
     }
     let short = Short {
-        unread: lacking.len() - answered,
-        gone: answered.saturating_sub(came),
+        unread: lacking.len() - answered.len(),
+        gone: answered.len().saturating_sub(came),
+        answered,
     };
 
     let Some(why) = lost else {

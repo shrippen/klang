@@ -113,7 +113,8 @@ Flickable {
         }
     }
     // Earlier years do not change: asked once a calendar day and connection. A connection
-    // begins with "checking" (a new one, another server).
+    // begins with "checking" (a new one, another server). An answer that may hold more
+    // (`partial`) is shown, and asked again the next time the page is seen.
     property string dayAsked: ""
     // `app.connection` as it was at the request.
     property string askedAt: ""
@@ -125,7 +126,7 @@ Flickable {
         }
         var day = Back.isoDay(new Date())
         if (Back.recalled.app === app && Back.recalled.key === day) {
-            onDay = JSON.parse(app.onDay)
+            onDay = JSON.parse(app.onDay).days
             return
         }
         dayAsked = day
@@ -162,11 +163,13 @@ Flickable {
         // A part of its own: it says nothing when there is nothing.
         display: false
         onFinished: function (kind, outcome) {
-            start.onDay = outcome === "ok" ? JSON.parse(start.app.onDay) : []
+            var answered = outcome === "ok" || outcome === "empty"
+            var said = answered ? JSON.parse(start.app.onDay) : { days: [], partial: false }
+            start.onDay = said.days
             // A failed one is asked again, at once if the connection changed meanwhile.
             if (start.stale || (outcome === "failed" && start.app.connection !== start.askedAt)) {
                 start.recall()
-            } else if (outcome === "ok" || outcome === "empty") {
+            } else if (answered && !said.partial) {
                 Back.recalled = { app: start.app, key: start.dayAsked }
             }
         }

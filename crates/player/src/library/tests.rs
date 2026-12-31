@@ -417,7 +417,8 @@ fn on_days_leaves_out_the_silent_ones() {
     let silent = (at - 1_000_000_000, at - 999_999_000);
     let days = library
         .on_days(&[silent, (at, at + 1)], 3, &|| true)
-        .unwrap();
+        .unwrap()
+        .0;
 
     assert_eq!(days.len(), 1);
     assert_eq!((days[0].from, days[0].albums.len()), (at, 1));

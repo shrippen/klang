@@ -228,7 +228,7 @@ pub mod qobject {
         #[cxx_name = "loadHeard"]
         fn load_heard(self: Pin<&mut KlangApp>, from: f64, to: f64, named: i32) -> i32;
 
-        /// As `loadHeard` for each span of `spans` ([[from, to]]), into `onDay`; `empty`
+        /// As `loadHeard` for each span of `spans` ([[from, to]]), into `onDay` ({days, partial}); `empty`
         /// without any listening in them.
         #[qinvokable]
         #[cxx_name = "loadOnDay"]

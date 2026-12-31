@@ -94,7 +94,10 @@ Item {
                 { tag: "tooOld", says: klang("Navidrome ist älter als 0.64.", "Navidrome is older than 0.64.") },
                 { tag: "plain", says: klang("Über http ist die Anmeldung für Navidromes Liste nicht erlaubt.", "signing in for Navidrome's list over http is not allowed.") },
                 { tag: "empty", says: klang("Navidrome listet keine Wiedergaben.", "Navidrome lists no plays.") },
-                { tag: "unread", says: klang("Navidromes Liste war nicht zu lesen.", "Navidrome's list could not be read.") }
+                { tag: "unread", says: klang("Navidromes Liste war nicht zu lesen.", "Navidrome's list could not be read.") },
+                { tag: "away", says: klang("Navidrome antwortet nicht; siehe Einstellungen.", "Navidrome does not answer; see the settings") },
+                { tag: "refused", says: klang("Navidrome lehnt Benutzer oder Passwort ab; siehe Einstellungen.", "Navidrome refuses the user or password; see the settings") },
+                { tag: "closed", says: klang("Der Weg /api ist gesperrt, vielleicht durch einen Proxy vor dem Server.", "The way /api is closed, perhaps by a proxy in front of the server.") }
             ]
             return cases.concat(cases.map(function (one) { return { tag: one.tag + " narrow", says: one.says, width: 360 } }))
         }
@@ -113,6 +116,18 @@ Item {
         function test_the_sentence_stays_over_an_empty_span() {
             var t = opened(heard({ by: "unread", hours: [], songs: [], artists: [] }), "empty")
             verify(part(t, "reckoned").visible)
+        }
+
+        function test_missing_plays_are_told() {
+            var from = Lang.t("Von Navidrome gezählt, aus allen Programmen.", "Counted by Navidrome, from every app.")
+            var t = opened(heard({ by: "navidrome", unread: 50 }))
+            compare(part(t, "reckoned").text, from + " " + Lang.t("50 Wiedergaben fehlen: ihre Songs ließen sich nicht laden.",
+                                                                  "50 plays are missing: their songs could not be loaded."))
+            var one = opened(heard({ by: "navidrome", unread: 1 }))
+            compare(part(one, "reckoned").text, from + " " + Lang.t("1 Wiedergabe fehlt: ihr Song ließ sich nicht laden.",
+                                                                    "1 play is missing: its song could not be loaded."))
+            var none = opened(heard({ by: "navidrome", unread: 0 }))
+            compare(part(none, "reckoned").text, from)
         }
 
         function test_no_sentence_before_an_answer() {

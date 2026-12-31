@@ -9,7 +9,7 @@ use klang_player::{
     RadioKind, RadioPlace, RadioStation, RadioWire, Reason, RulesPage, Song, Sound, Station,
 };
 use klang_wire::{Live, Property};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::super::way::Way;
 use super::super::{Arrived, Core, Kind, Outcome, Update};
@@ -189,10 +189,10 @@ fn on_day_case() -> Case {
         from: 3600,
         ..LookBack::default()
     };
-    let json = Value::from(vec![views::look_back(&back)]);
-    let full = Ok(Brought::on_day(vec![back]));
-    let empty = Ok(Brought::on_day(Vec::new()));
-    let told = told("onday", json, Value::Array(Vec::new()));
+    let json = json!({"days": [views::look_back(&back)], "partial": false});
+    let full = Ok(Brought::on_day((vec![back], false)));
+    let empty = Ok(Brought::on_day((Vec::new(), false)));
+    let told = told("onday", json, json!({"days": [], "partial": false}));
     case(Kind::OnDay, full, empty, told)
 }
 

@@ -68,8 +68,11 @@ struct Past {
     silent: Option<Error>,
     /// The address a sign-in would need a yes for.
     plain: Option<String>,
-    /// Songs it fails to give.
+    /// Songs it fails to give, until `healed`.
     lost: Vec<String>,
+    healed: Arc<std::sync::atomic::AtomicBool>,
+    /// Holds each page of plays until this closes.
+    gate: Option<Receiver<()>>,
     /// What its ping names as its version.
     version: Option<String>,
     /// Whose names it lists; none: it lists none.
@@ -137,11 +140,13 @@ impl Source for Held {
     /// One ask for them all, failing if one of them is lost.
     fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
         self.past.asked.fetch_add(1, Ordering::SeqCst);
-        if self
-            .past
-            .lost
-            .iter()
-            .any(|lost| ids.contains(&lost.as_str()))
+        let healed = self.past.healed.load(Ordering::SeqCst);
+        if !healed
+            && self
+                .past
+                .lost
+                .iter()
+                .any(|lost| ids.contains(&lost.as_str()))
         {
             return Err(Error::Navidrome("away".into()));
         }
@@ -258,6 +263,9 @@ impl Source for Held {
             return Ok(Vec::new());
         }
         self.past.pages.lock().unwrap().push((from, start));
+        if let Some(gate) = &self.past.gate {
+            let _ = gate.recv_timeout(PATIENCE);
+        }
         Ok(self.scrobbled(from, to)?.into_iter().skip(start).collect())
     }
 

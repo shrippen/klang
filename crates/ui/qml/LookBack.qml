@@ -5,6 +5,7 @@ import Kante
 import "lang.js" as Lang
 import "lookback.js" as Back
 import "songs.js" as Songs
+import "troubles.js" as Troubles
 
 // "Looking back": what was heard in a span, drawn.
 //
@@ -92,15 +93,28 @@ ColumnLayout {
                         : Lang.t(by + " weniger als davor", by + " less than before")
     }
 
-    /** Whose plays the numbers are, for the `by` of an answer. */
-    function reckoned(by) {
+    /** Whose plays the numbers are (`by` of an answer), and what of them is missing. */
+    function reckoned(heard) {
+        var parts = [counter(heard.by)]
+        if (heard.unread === 1) {
+            parts.push(Lang.t("1 Wiedergabe fehlt: ihr Song ließ sich nicht laden.", "1 play is missing: its song could not be loaded."))
+        } else if (heard.unread > 1) {
+            parts.push(Lang.t("%1 Wiedergaben fehlen: ihre Songs ließen sich nicht laden.", "%1 plays are missing: their songs could not be loaded.").arg(heard.unread))
+        }
+        return parts.join(" ")
+    }
+    function counter(by) {
         if (by === "navidrome") {
             return Lang.t("Von Navidrome gezählt, aus allen Programmen.", "Counted by Navidrome, from every app.")
         }
+        var told = function (said) { return Troubles.told(said, view.app.connection, view.german) }
         var why = {
             tooOld: Lang.t("Navidrome ist älter als 0.64.", "Navidrome is older than 0.64."),
             plain: Lang.t("Über http ist die Anmeldung für Navidromes Liste nicht erlaubt.", "signing in for Navidrome's list over http is not allowed."),
             empty: Lang.t("Navidrome listet keine Wiedergaben.", "Navidrome lists no plays."),
+            away: told(Troubles.NO_ANSWER),
+            refused: told(Troubles.REFUSED),
+            closed: Lang.t("Der Weg /api ist gesperrt, vielleicht durch einen Proxy vor dem Server.", "The way /api is closed, perhaps by a proxy in front of the server."),
             unread: Lang.t("Navidromes Liste war nicht zu lesen.", "Navidrome's list could not be read.")
         }[by]
         return why === undefined ? "" : Lang.t("Nur was klang gespielt hat: ", "Only what klang played: ") + why
@@ -164,7 +178,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         font: KanteStyle.smallFont
-        text: view.reckoned(view.heard.by)
+        text: view.reckoned(view.heard)
     }
 
     Item {
