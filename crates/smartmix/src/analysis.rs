@@ -129,15 +129,12 @@ fn analyze_clip(clip: &Clip, end: End) -> Option<EndBeats> {
         End::Head => &times[..times.len().min(KEEP_DOWNBEATS)],
     };
 
-    let heard = key::detect(&clip.mono[segment], clip.rate);
-
     Some(EndBeats {
         bpm: found.bpm,
         confidence: found.confidence,
         residual_ms: found.residual_ms,
         downbeat_confidence: found.downbeat_confidence,
-        key: heard.map(|heard| heard.key),
-        key_margin: heard.map_or(0., |heard| heard.margin),
+        key: key::detect(&clip.mono[segment], clip.rate),
         loudness_db: bar_loudness(clip, kept),
         downbeats: kept.to_vec(),
     })

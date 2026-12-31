@@ -13,9 +13,6 @@ pub struct EndBeats {
     /// 0..=1, how sure the bar's first beat is; see `beat::Beats`.
     pub downbeat_confidence: f32,
     pub key: Option<Key>,
-    /// How far `key` fits ahead of the best key it does not mix with; 0 without a key.
-    #[serde(default)]
-    pub key_margin: f32,
     /// Seconds into the track, ascending.
     pub downbeats: Vec<f64>,
     /// RMS in dBFS of each bar, from one downbeat to the next.
@@ -33,7 +30,6 @@ impl EndBeats {
             residual_ms: 5.,
             downbeat_confidence: 1.,
             key: None,
-            key_margin: 0.,
             downbeats: vec![],
             loudness_db: vec![],
         }
@@ -56,7 +52,6 @@ mod tests {
                 tonic: 9,
                 mode: Mode::Minor,
             }),
-            key_margin: 0.25,
             downbeats: vec![10.5, 12.375, 14.25],
             loudness_db: vec![-14.5, -12.],
         };

@@ -44,7 +44,6 @@ pub fn whole(clip: &Clip, tempo_tag: Option<f32>) -> Result<SongBeats, Untrusted
         residual_ms: found.residual_ms,
         downbeat_confidence: found.downbeat_confidence,
         key: None,
-        key_margin: 0.,
         downbeats: found.downbeats.iter().map(|t| origin + t).collect(),
         loudness_db: vec![],
     };

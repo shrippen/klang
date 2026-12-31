@@ -2,8 +2,7 @@
 //!
 //! ```text
 //! pcm -> beat::chroma (12 pitch classes)
-//!     -> correlate with the Temperley/Kostka-Payne profiles in all 24 keys
-//!     -> best, and how far ahead it is of the best key it does not mix with
+//!     -> correlate with the Temperley/Kostka-Payne profiles in all 24 keys -> best
 //! ```
 //! Keys mix when they sit next to each other on the Camelot wheel: the same
 //! key, its relative major or minor, or one fifth up or down.
@@ -12,8 +11,9 @@ use crate::beat::{PITCH_CLASSES, chroma};
 use serde::{Deserialize, Serialize};
 
 /// A weaker fit than this to every profile leaves the key unknown. Measured with these
-/// profiles (issue #359): drums stay below 0.4, 15 % of noise, twelve-tone runs and
-/// clusters reach it (32 % with the former profiles and the same limit). On real
+/// profiles (issue #359): drums stay below 0.4; of 320 excerpts of noise, twelve-tone
+/// runs and clusters 59 reach it (127 with the former profiles), nearly all of the gain
+/// from white noise, while twelve-tone runs reach it more often than before. On real
 /// recordings it names a key somewhat less often for solo guitar (77 % of the ends
 /// against 82), more often for voice and piano (100 against 97).
 const MIN_FIT: f32 = 0.6;
@@ -98,51 +98,26 @@ fn fit(chroma: &[f32; PITCH_CLASSES], profile: &[f32; PITCH_CLASSES], tonic: usi
     cross / scale
 }
 
-/// What was heard of an excerpt's key.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Heard {
-    pub key: Key,
-    /// How much better `key` fits than the best key it does not mix with: how safe it
-    /// is to act on "these keys clash". Near 0 for an open fifth, which is C major as
-    /// much as C minor.
-    pub margin: f32,
-}
-
 /// The key of `mono`, `None` when no key fits well (drums, noise, atonal).
-pub(crate) fn detect(mono: &[f32], rate: u32) -> Option<Heard> {
+pub fn detect(mono: &[f32], rate: u32) -> Option<Key> {
     let chroma = chroma(mono, rate as f32);
-    let profiles = [(Mode::Major, &MAJOR_PROFILE), (Mode::Minor, &MINOR_PROFILE)];
-    let fits: Vec<(f32, Key)> = profiles
-        .into_iter()
-        .flat_map(|(mode, profile)| {
-            (0..PITCH_CLASSES).map(move |tonic| {
-                let key = Key {
-                    tonic: tonic as u8,
-                    mode,
-                };
-                (fit(&chroma, profile, tonic), key)
-            })
-        })
-        .collect();
-
-    // Of equal fits the first.
-    let (score, key) = fits
-        .iter()
-        .copied()
-        .reduce(|best, next| if next.0 > best.0 { next } else { best })?;
-    if score < MIN_FIT {
-        return None;
+    let mut best: Option<(f32, Key)> = None;
+    for (mode, profile) in [(Mode::Major, &MAJOR_PROFILE), (Mode::Minor, &MINOR_PROFILE)] {
+        for tonic in 0..PITCH_CLASSES {
+            let score = fit(&chroma, profile, tonic);
+            if best.is_none_or(|(top, _)| score > top) {
+                best = Some((
+                    score,
+                    Key {
+                        tonic: tonic as u8,
+                        mode,
+                    },
+                ));
+            }
+        }
     }
-
-    let rival = fits
-        .iter()
-        .filter(|(_, other)| !key.mixes_with(*other))
-        .map(|(fit, _)| *fit)
-        .fold(f32::MIN, f32::max);
-    Some(Heard {
-        key,
-        margin: score - rival,
-    })
+    best.filter(|(score, _)| *score >= MIN_FIT)
+        .map(|(_, key)| key)
 }
 
 #[cfg(test)]
@@ -161,10 +136,6 @@ mod tests {
     const RATE: u32 = 11_025;
     const C: u8 = 0;
     const A: u8 = 9;
-
-    fn key_of(mono: &[f32]) -> Option<Key> {
-        detect(mono, RATE).map(|heard| heard.key)
-    }
 
     /// Two seconds per chord, each chord's MIDI notes as sines.
     fn chords(progression: &[&[u8]], rounds: usize) -> Vec<f32> {
@@ -194,7 +165,7 @@ mod tests {
             &[55, 67, 71, 74],
             &[48, 60, 64, 67],
         ];
-        let key = key_of(&chords(&cadence, 4)).expect("a key");
+        let key = detect(&chords(&cadence, 4), RATE).expect("a key");
         assert_eq!(
             key,
             Key {
@@ -213,7 +184,7 @@ mod tests {
             &[52, 64, 68, 71],
             &[45, 57, 60, 64],
         ];
-        let key = key_of(&chords(&cadence, 4)).expect("a key");
+        let key = detect(&chords(&cadence, 4), RATE).expect("a key");
         assert_eq!(
             key,
             Key {
@@ -233,7 +204,7 @@ mod tests {
     fn a_long_dominant_is_not_the_tonic() {
         // C - G - G - C: half the time is spent on G.
         let cadence = [C_CHORD, G_CHORD, G_CHORD, C_CHORD];
-        let key = key_of(&chords(&cadence, 4)).expect("a key");
+        let key = detect(&chords(&cadence, 4), RATE).expect("a key");
         assert_eq!(
             key,
             Key {
@@ -247,7 +218,7 @@ mod tests {
     fn a_long_major_dominant_in_minor_is_not_the_tonic() {
         // Am - E - E - Am.
         let cadence = [A_MINOR_CHORD, E_CHORD, E_CHORD, A_MINOR_CHORD];
-        let key = key_of(&chords(&cadence, 4)).expect("a key");
+        let key = detect(&chords(&cadence, 4), RATE).expect("a key");
         assert_eq!(
             key,
             Key {
@@ -258,22 +229,8 @@ mod tests {
     }
 
     #[test]
-    fn an_open_fifth_leaves_a_small_margin() {
-        let margin = |progression: &[&[u8]]| {
-            let heard = detect(&chords(progression, 4), RATE).expect("a key");
-            heard.margin
-        };
-        // C - F - G - C against the fifth C - G alone, major as much as minor.
-        let cadence = margin(&[C_CHORD, &[53, 65, 69, 72], G_CHORD, C_CHORD]);
-        let fifth = margin(&[&[48, 60, 67]]);
-
-        assert!(cadence > 0.2, "cadence {cadence}");
-        assert!((0. ..0.05).contains(&fifth), "fifth {fifth}");
-    }
-
-    #[test]
     fn silence_has_no_key() {
-        assert_eq!(key_of(&vec![0.; 10 * RATE as usize]), None);
+        assert_eq!(detect(&vec![0.; 10 * RATE as usize], RATE), None);
     }
 
     #[test]
