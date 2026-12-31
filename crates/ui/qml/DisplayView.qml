@@ -29,9 +29,13 @@ Loader {
     property int role: MilkdropDisplay.Role.Big
     /** False where the display is scrolled out of its list. */
     property bool inSight: true
+    /** The list it stands in and that list's `Wheel`, for a display the wheel steps. */
+    property Flickable within: null
+    property var pager: null
 
     sourceComponent: ({
         wave: wave,
+        running: running,
         spectrum: spectrum,
         spectrogram: spectrogram,
         loudness: loudness,
@@ -55,6 +59,18 @@ Loader {
             length: view.length
             playable: view.playable
             asks: view.asks
+        }
+    }
+    Component {
+        id: running
+        RunningDisplay {
+            posed: view.preview
+            inSight: view.inSight
+            objectName: "runningDisplay"
+            within: view.within
+            pager: view.pager
+            app: view.app
+            live: view.live
         }
     }
     Component {

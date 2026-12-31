@@ -1,6 +1,6 @@
 //! What the pages of a single song get: its words, waveform and bar grid.
 
-use klang_player::{Line, Lyrics, SongBeats};
+use klang_player::{FineWave, Line, Lyrics, SongBeats};
 use serde_json::{Value, json};
 
 /// dB for ten times the amplitude.
@@ -34,6 +34,16 @@ fn lyrics_line(line: &Line) -> Value {
 /// {id, points: [0..1]}: the loudness of song `id` over its length.
 pub(crate) fn wave(id: &str, points: &[f32]) -> Value {
     json!({"id": id, "points": points})
+}
+
+/// {id, rate, low, mid, high}: the loudness of song `id` in three bands, `rate` values a
+/// second, each string a character a value (see `klang_player::FineWave`); empty strings
+/// for a song without.
+pub(crate) fn fine_wave(id: &str, fine: Option<&FineWave>) -> Value {
+    let Some(fine) = fine else {
+        return json!({"id": id, "rate": 0, "low": "", "mid": "", "high": ""});
+    };
+    json!({"id": id, "rate": fine.rate, "low": fine.low, "mid": fine.mid, "high": fine.high})
 }
 
 /// {id, bpm, bars: [seconds], loudness: [0..1]}: where each bar of song `id` begins and how

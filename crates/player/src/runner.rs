@@ -617,6 +617,21 @@ impl Runner {
         }
     }
 
+    /// How long the song playing turned out to be, and where it is.
+    fn heard_at(&mut self, engine: &klang_engine::Status) {
+        let Some(id) = engine.playing.clone() else {
+            return;
+        };
+        if let Some(length_s) = engine.length_s {
+            let id = id.clone();
+            self.step(Input::Measured { id, length_s });
+        }
+        self.step(Input::Position {
+            id,
+            seconds: engine.position_s,
+        });
+    }
+
     /// The engine's position to the core, then the status for the mode.
     fn tick(&mut self) {
         self.step(Input::Tick);
@@ -624,12 +639,7 @@ impl Runner {
         if self.openings.new_in(&engine) {
             self.step(Input::OutputOpened);
         }
-        if let Some(id) = engine.playing.clone() {
-            self.step(Input::Position {
-                id,
-                seconds: engine.position_s,
-            });
-        }
+        self.heard_at(&engine);
         let due = |keeper: &Keeper| keeper.due(&self.core.queue(), self.core.kept_s());
         if self.keeper.as_ref().is_some_and(due) {
             self.keep();
@@ -670,6 +680,8 @@ impl Runner {
             on_air,
             air_waits: self.core.air_waits(),
             next: self.core.next(),
+            coming: self.core.upcoming(),
+            mixed: self.core.mixed(),
             queue: self.core.queue(),
             takes_guests: self.core.takes_guests(),
             begun: self.core.begun(),

@@ -639,6 +639,7 @@ fn from_log(core: &mut Core, wanted: Past) -> i32 {
 fn worked_out(core: &mut Core, wanted: WorkedOut) -> i32 {
     match wanted {
         WorkedOut::Wave { id } => core.load_wave(&id),
+        WorkedOut::WaveFine { id } => core.load_fine_wave(&id),
         WorkedOut::Grid { id } => core.load_grid(&id),
     }
 }

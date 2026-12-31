@@ -13,13 +13,15 @@ mod playqueue;
 mod radios;
 mod renewed;
 mod smart;
+mod waves;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use klang_audiomuse::{Neighbour, Score};
+use klang_dsp::waveform::BANDS;
 use klang_engine::Growing;
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
@@ -57,6 +59,11 @@ pub use smart::RulesPage;
 const GB: f64 = 1024.0 * 1024.0 * 1024.0;
 const COVER_CACHE_BYTES: u64 = 200 * 1024 * 1024;
 const COVER_SUFFIX: &str = "cover";
+/// Fine waveforms kept, some 45 KB for five minutes.
+const BAND_CACHE_BYTES: u64 = 100 * 1024 * 1024;
+
+/// Bands by song id, the newest last.
+type Spare = VecDeque<(String, [Vec<f32>; BANDS])>;
 /// The longest a search waits for the server when klang has hits of its own.
 const OWN_HITS_WAIT: Duration = Duration::from_millis(1500);
 /// The names are not asked for while the first music starts.
@@ -113,6 +120,14 @@ pub struct Library {
     audio: AudioCache,
     covers: AudioCache,
     waves: Arc<PathBuf>,
+    /// The fine waveforms.
+    bands: Arc<PathBuf>,
+    /// Both folders as caches: who decodes for a song has its turn, so two asks at once
+    /// decode once and other songs do not wait; the fine ones are trimmed, oldest first.
+    wave_files: AudioCache,
+    band_files: AudioCache,
+    /// Bands measured along with a waveform, kept in memory until they are asked for.
+    spare: Arc<Mutex<Spare>>,
     grids: Arc<PathBuf>,
     history: Arc<PathBuf>,
     later: Arc<Later>,
@@ -179,6 +194,7 @@ impl Library {
         let cover_dir = cache.join("covers");
         std::fs::create_dir_all(&cover_dir).map_err(|e| Error::Cache(e.to_string()))?;
         let wave_dir = kept::folder(cache, "waves", waveform::VERSION);
+        let band_dir = kept::folder(cache, "bands", waveform::FINE_VERSION);
         let grid_dir = kept::folder(cache, "grids", grid::VERSION);
         let owner = source.as_ref().ok().and_then(|source| source.owner());
         Ok(Library {
@@ -186,7 +202,11 @@ impl Library {
             source,
             audio: AudioCache::new(audio_dir, cache_bytes),
             covers: AudioCache::new(cover_dir, COVER_CACHE_BYTES),
+            wave_files: AudioCache::new(wave_dir.clone(), u64::MAX),
+            band_files: AudioCache::new(band_dir.clone(), BAND_CACHE_BYTES),
+            spare: Arc::default(),
             waves: Arc::new(wave_dir),
+            bands: Arc::new(band_dir),
             grids: Arc::new(grid_dir),
             later: Arc::new(Later::open(history.with_file_name(keep::LATER_FILE))),
             favourites: Arc::new(Favourites::open(history.with_file_name(favourites::FILE))),
@@ -646,20 +666,6 @@ impl Library {
         self.audio.get(&key, &suffix, |path| {
             self.source()?.download(song, delivery, path, &mut |_| {})
         })
-    }
-
-    /// The loudness of `song` over its length, `waveform::POINTS` values from 0 to 1. Kept
-    /// on disk; else the whole file is fetched (a download that runs is joined, not made
-    /// twice) and analysed. Blocking.
-    pub fn waveform(&self, song: &Song) -> Result<Vec<f32>, Error> {
-        if let Some(points) = waveform::read(&self.waves, &song.id) {
-            return Ok(points);
-        }
-
-        let path = self.fetch(song)?;
-        let points = klang_engine::envelope(&path, waveform::POINTS)
-            .map_err(|why| Error::Cache(why.to_string()))?;
-        Ok(waveform::write(&self.waves, &song.id, &points))
     }
 
     /// The bar grid of `song`, `None` when there is none worth trusting. That verdict and a

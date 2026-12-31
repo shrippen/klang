@@ -375,6 +375,8 @@ FocusScope {
                             playable: page.sounding
                             loader: page.display === "wave" ? displays.shownItem : null
                             inSight: list.contentY - list.originY < height
+                            within: list
+                            pager: pager
                             milk: page.milk
                             onPicked: function (name) { page.visualPicked(name) }
                         }
@@ -442,6 +444,8 @@ FocusScope {
                     Displays {
                         id: displays
                         inSight: list.contentY - list.originY < parent.y + height
+                        within: list
+                        pager: pager
                         Layout.fillWidth: true
                         app: page.app
                         chosen: page.display

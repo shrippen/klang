@@ -42,6 +42,7 @@ QtObject {
     property string onDay: "[]"
     property string lyrics: '{"id":"","lines":[]}'
     property string wave: '{"id":"","points":[]}'
+    property string waveFine: '{"id":"","rate":0,"low":"","mid":"","high":""}'
     property string grid: '{"id":"","bpm":0,"bars":[],"loudness":[]}'
     property string albumNotes: '{"id":"","notes":""}'
     property string stations: "[]"
@@ -146,6 +147,7 @@ QtObject {
     function loadUnheard(n) { return begin("unheard", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }
     function loadWave(id) { return begin("wave", [id]) }
+    function loadWaveFine(id) { return begin("waveFine", [id]) }
     function loadGrid(id) { return begin("grid", [id]) }
     function loadStations() { return begin("stations", []) }
     function tune(id) { return begin("tune", [id]) }

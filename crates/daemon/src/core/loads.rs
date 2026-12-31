@@ -51,7 +51,8 @@ fn last_counts(kind: Kind) -> bool {
         | Kind::Album
         | Kind::History
         | Kind::Describe
-        | Kind::ToPlaylist => false,
+        | Kind::ToPlaylist
+        | Kind::WaveFine => false,
     }
 }
 
@@ -76,6 +77,16 @@ impl Core {
         self.spawn(Kind::Grid, move |library| {
             let grid = library.song(&id).and_then(|song| library.grid(&song));
             grid.map(|beats| Brought::grid((id, beats)))
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    /// Several may be on their way: of the song playing and the one that follows.
+    pub(crate) fn load_fine_wave(&mut self, id: &str) -> i32 {
+        let id = id.to_string();
+        self.spawn(Kind::WaveFine, move |library| {
+            let wave = library.song(&id).and_then(|song| library.fine_wave(&song));
+            wave.map(|fine| Brought::fine_wave((id, fine)))
                 .map_err(|e| e.to_string())
         })
     }
@@ -312,11 +323,10 @@ impl Book {
     }
 }
 
-/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
-/// `NAMES` in the wire.
+/// Each kind, as itself: the match that a new kind breaks.
 #[cfg(test)]
-pub(super) fn every_kind() -> [Kind; 36] {
-    let listed = |kind: Kind| match kind {
+fn listed(kind: Kind) -> Kind {
+    match kind {
         Kind::Catalog
         | Kind::Shelf
         | Kind::Album
@@ -339,6 +349,7 @@ pub(super) fn every_kind() -> [Kind; 36] {
         | Kind::Lyrics
         | Kind::AlbumNotes
         | Kind::Wave
+        | Kind::WaveFine
         | Kind::Grid
         | Kind::Radio
         | Kind::Stations
@@ -353,7 +364,13 @@ pub(super) fn every_kind() -> [Kind; 36] {
         | Kind::Smooth
         | Kind::Suggestions
         | Kind::Way => kind,
-    };
+    }
+}
+
+/// All kinds, for the tests. A new kind breaks the match: add it to both lists here and to
+/// `NAMES` in the wire.
+#[cfg(test)]
+pub(super) fn every_kind() -> [Kind; 37] {
     [
         Kind::Catalog,
         Kind::Shelf,
@@ -377,6 +394,7 @@ pub(super) fn every_kind() -> [Kind; 36] {
         Kind::Lyrics,
         Kind::AlbumNotes,
         Kind::Wave,
+        Kind::WaveFine,
         Kind::Grid,
         Kind::Radio,
         Kind::Stations,

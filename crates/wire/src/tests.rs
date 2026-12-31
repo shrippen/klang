@@ -307,7 +307,7 @@ fn every_request_comes_through() {
 /// pinned: the groups of the enum do not show on the wire.
 #[test]
 fn every_load_keeps_its_line_and_kind() {
-    const TABLE: [(&str, &str); 31] = [
+    const TABLE: [(&str, &str); 32] = [
         (r#"{"Catalog":{"count":1}}"#, "catalog"),
         (r#"{"CatalogWith":{"count":1,"id":"a"}}"#, "catalog"),
         (r#"{"Sounds":{"ids":["a"]}}"#, "catalog"),
@@ -326,6 +326,7 @@ fn every_load_keeps_its_line_and_kind() {
         ),
         (r#"{"Lyrics":{"id":"a"}}"#, "lyrics"),
         (r#"{"Wave":{"id":"a"}}"#, "wave"),
+        (r#"{"WaveFine":{"id":"a"}}"#, "waveFine"),
         (r#"{"Grid":{"id":"a"}}"#, "grid"),
         (r#"{"AlbumNotes":{"id":"a"}}"#, "albumNotes"),
         (r#"{"Radio":{"what":"Album","id":"a"}}"#, "radio"),

@@ -98,6 +98,8 @@ pub mod qobject {
         #[qproperty(QString, lyrics)]
         /// The loudness of the last `loadWave`: {id, points: [0..1]}; `id` is the song's.
         #[qproperty(QString, wave)]
+        /// The last `loadWaveFine`: {id, rate, low, mid, high}, see `views::fine_wave`.
+        #[qproperty(QString, wave_fine, cxx_name = "waveFine")]
         /// The bars of the last `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]};
         /// no bars without a grid worth trusting.
         #[qproperty(QString, grid)]
@@ -391,6 +393,12 @@ pub mod qobject {
         #[cxx_name = "loadWave"]
         fn load_wave(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
+        /// The waveform in three bands, into `waveFine`: as `loadWave`; `empty` for a song
+        /// too long for it.
+        #[qinvokable]
+        #[cxx_name = "loadWaveFine"]
+        fn load_wave_fine(self: Pin<&mut KlangApp>, id: &QString) -> i32;
+
         /// The bar grid of a song, into `grid`: needs the whole file, as `loadWave` does;
         /// `empty` when there is none worth trusting.
         #[qinvokable]
@@ -398,7 +406,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, onDay, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, grid, radio, stations, tune, radios, outputs, way, findHeadphones.
+        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, waveFine, grid, radio, stations, tune, radios, outputs, way, findHeadphones.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.

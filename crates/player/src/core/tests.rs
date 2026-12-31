@@ -14,6 +14,7 @@ use crate::settings::{Dj, Loudness};
 use crate::{Event, Part, Place, Start, Strip};
 
 mod gap;
+mod handover;
 
 const CROSSFADE_S: f64 = 6.0;
 

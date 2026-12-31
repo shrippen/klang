@@ -62,7 +62,8 @@ pub use catalog::Sound;
 pub use chooser::{Chooser, Context, Path, Radio, Seeded, Shuffle, Silence, Tuned};
 pub use core::{AirState, OnAir, RadioOrigin, Taped, TitleMark};
 pub use core::{
-    Begun, Edit, Entry, Guest, Guests, Pause, Queue, Repeat, Rest, Sleep, Spot, Tempo, Undo, What,
+    Begun, Edit, Entry, Guest, Guests, Handover, Meeting, Pause, Queue, Repeat, Rest, Sleep, Spot,
+    Tempo, Undo, What,
 };
 pub use date::{days_from_civil, today};
 pub use favourites::KeptStation;
@@ -102,6 +103,7 @@ pub use settings::{
     path as settings_path, write_private,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
+pub use waveform::FineWave;
 
 use crate::core::Input;
 
@@ -140,6 +142,10 @@ pub enum Event {
 pub struct Status {
     pub song: Option<Song>,
     pub next: Option<(Song, Made)>,
+    /// Where the song playing and `next` meet, once `next` waits to begin.
+    pub coming: Option<Handover>,
+    /// How the song playing came in, if by a transition.
+    pub mixed: Option<Handover>,
     /// A mode's own scene is on: what is heard is its voices, or soon will be.
     pub scene: bool,
     /// The mode whose ambience is the scene.

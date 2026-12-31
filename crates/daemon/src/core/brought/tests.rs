@@ -398,6 +398,20 @@ fn wave_case() -> Case {
     case(Kind::Wave, full, empty, told)
 }
 
+fn fine_wave_case() -> Case {
+    let fine = klang_player::FineWave {
+        rate: 50,
+        low: "A/".into(),
+        mid: "AA".into(),
+        high: "AA".into(),
+    };
+    let json = views::fine_wave("s1", Some(&fine));
+    let full = Ok(Brought::fine_wave(("s1".into(), Some(fine))));
+    let empty = Ok(Brought::fine_wave(("s1".into(), None)));
+    let told = told("wavefine", json, views::fine_wave("s1", None));
+    case(Kind::WaveFine, full, empty, told)
+}
+
 fn grid_case() -> Case {
     let beats = klang_player::SongBeats {
         bpm: 120.0,
@@ -616,6 +630,7 @@ fn cases() -> Vec<Case> {
         lyrics_case(),
         notes_case(),
         wave_case(),
+        fine_wave_case(),
         grid_case(),
         radio_case(),
         smooth_case(),
