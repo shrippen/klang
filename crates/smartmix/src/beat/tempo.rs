@@ -154,8 +154,8 @@ fn refine(acf: &[f32], period: f32) -> f32 {
         .unwrap_or(period)
 }
 
-/// Sub-frame peak position from the neighbours of `lag`. At the edge of the search `lag` may
-/// lie on a slope: the parabola's top is then far away, and no peak of this lag.
+/// Sub-frame peak position from the neighbours of `lag`. `lag` won by its multiples
+/// too, so it may lie on a slope: the parabola's top is then far away, and no peak of this lag.
 fn parabolic(acf: &[f32], lag: usize) -> f32 {
     let (a, b, c) = (acf[lag - 1], acf[lag], acf[lag + 1]);
     let denom = a - 2.0 * b + c;
