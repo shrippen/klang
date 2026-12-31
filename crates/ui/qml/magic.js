@@ -21,6 +21,9 @@ function chosen(dsp) {
     return VARIANTS.find(function (v) { return v.id === id }) || null
 }
 
+/** The setting that keeps the amount of the variant `id`. */
+function key(id) { return "dsp.magic." + id }
+
 /** The amount, 0 to 1, the variant `id` keeps. */
 function amount(dsp, id) {
     var kept = dsp.magic ? dsp.magic[id] : undefined
