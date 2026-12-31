@@ -36,8 +36,11 @@ fn a_faster_tempo_moves_the_song_on_faster() {
     let player = Player::with_library(cell, library, dir.path().to_path_buf()).unwrap();
 
     let songs = player.library().random(2).unwrap();
+    let first = songs[0].id.clone();
     player.play_list(songs, 0, Box::new(Silence), Start::Cut, Pause::Keep);
-    until(&player, "began", |status| status.position_s > MOVED_S);
+    until(&player, "began", |status| {
+        status.song.as_ref().is_some_and(|song| song.id == first) && status.position_s > MOVED_S
+    });
     player.set_tempo(Tempo::of(200));
     until(&player, "told the tempo", |status| {
         status.tempo == Some(Tempo::of(200))
