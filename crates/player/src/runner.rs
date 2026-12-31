@@ -48,7 +48,10 @@ mod sync;
 
 use device::Devices;
 use heed::Heeding;
-pub use heed::{HeadStatus, Heed};
+#[cfg(feature = "demo")]
+pub(crate) use heed::made_up;
+pub use heed::{Calibrating, HeadStatus, HeadWish, Heed};
+pub(crate) use heed::{Cameras, Turned, cameras};
 use next::NextJob;
 use openings::Openings;
 use origin::{Choice, Origin};
@@ -81,6 +84,9 @@ pub(crate) struct Parts {
     pub(crate) haptik: crate::HaptikSlot,
     pub(crate) settings: SettingsCell,
     pub(crate) cache: PathBuf,
+    /// Where the head's turn is written, for who reads it fast.
+    pub(crate) turned: Turned,
+    pub(crate) cameras: Cameras,
 }
 
 struct Runner {
@@ -159,7 +165,11 @@ impl Runner {
         let tuning = tuning(&applied);
         let reports = Reports::new(parts.library.clone());
         Runner {
-            heeding: Heeding::new(parts.engine.listener()),
+            heeding: Heeding::new(
+                parts.engine.listener(),
+                parts.turned.clone(),
+                parts.cameras.clone(),
+            ),
             parts,
             haptics: Haptics::Follow,
             applied,
@@ -317,6 +327,10 @@ impl Runner {
             }
             Transport::Reopen => self.output_asked(),
             Transport::CentreHead => self.heeding.centre(),
+            Transport::Head(wish) => {
+                let change = self.heeding.wish(wish, Instant::now());
+                self.keep_middle(change);
+            }
         }
     }
 
@@ -662,7 +676,8 @@ impl Runner {
             self.step(Input::OutputOpened);
         }
         self.heard_at(&engine);
-        self.heeding.tick(&self.applied, &engine, Instant::now());
+        let change = self.heeding.tick(&self.applied, &engine, Instant::now());
+        self.keep_middle(change);
         self.keep_due();
         self.sync_tick(match engine.paused {
             true => Sound::Off,

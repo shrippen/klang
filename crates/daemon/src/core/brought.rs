@@ -3,9 +3,9 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Diary, FineWave, Genre, Headphone, Hits, InternetRadio, Listed, LookBack, Lyrics, OutputDevice,
-    Playlist, RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason, RulesPage, Song,
-    SongBeats, Sound, Station,
+    Album, Diary, FineWave, Genre, Headphone, Hits, InternetRadio, Listed, LookBack, Lyrics,
+    OutputDevice, Playlist, RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason,
+    RulesPage, Song, SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
 use serde_json::Value;

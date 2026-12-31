@@ -1,0 +1,308 @@
+//! Tests of the test mode and of finding the middle, with a made-up source: no camera.
+
+use std::sync::{Arc, Mutex};
+
+use klang_dsp::Head;
+use klang_engine::{Format, Held, Opened, Sharing};
+use klang_head::{Glance, Turn};
+
+use super::*;
+
+#[derive(Default)]
+struct Room {
+    /// Sources switched on now, and ever.
+    on: usize,
+    opened: usize,
+    /// What the next call of `looks` gives.
+    looks: Vec<Glance>,
+    fronts: Vec<Option<Turn>>,
+    camera: &'static str,
+}
+
+struct Fake(Arc<Mutex<Room>>);
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().on -= 1;
+    }
+}
+
+impl Watching for Fake {
+    fn state(&self) -> HeadState {
+        HeadState::Lost
+    }
+    fn cameras(&self) -> Vec<String> {
+        vec![self.0.lock().unwrap().camera.into()]
+    }
+    fn camera(&self) -> Option<String> {
+        Some(self.0.lock().unwrap().camera.into())
+    }
+    fn set_front(&self, front: Option<Turn>) {
+        self.0.lock().unwrap().fronts.push(front);
+    }
+    fn front(&self) -> Option<Turn> {
+        None
+    }
+    fn looks(&mut self) -> Vec<Glance> {
+        std::mem::take(&mut self.0.lock().unwrap().looks)
+    }
+}
+
+struct Rig {
+    heeding: Heeding,
+    room: Arc<Mutex<Room>>,
+    settings: Settings,
+    engine: EngineStatus,
+    began: Instant,
+    _engine: klang_engine::Engine,
+}
+
+fn rig() -> Rig {
+    let room = Arc::new(Mutex::new(Room {
+        camera: "A",
+        ..Room::default()
+    }));
+    let shared = room.clone();
+    let cameras: Cameras = Arc::new(move |_, _, _| {
+        let mut room = shared.lock().unwrap();
+        room.on += 1;
+        room.opened += 1;
+        Box::new(Fake(shared.clone()))
+    });
+    let engine = klang_engine::Engine::offline(Default::default(), 48_000);
+    let mut settings = Settings::default();
+    settings.dsp.hearing = Hearing::Headphones;
+    Rig {
+        heeding: Heeding::new(engine.listener(), Turned::default(), cameras),
+        room,
+        settings,
+        // Silence.
+        engine: EngineStatus {
+            binaural: true,
+            ..EngineStatus::default()
+        },
+        began: Instant::now(),
+        _engine: engine,
+    }
+}
+
+impl Rig {
+    fn tick(&mut self, ms: u64) {
+        let now = self.began + Duration::from_millis(ms);
+        if let Some(change) = self.heeding.tick(&self.settings, &self.engine, now) {
+            change.make(&mut self.settings.head);
+        }
+    }
+
+    fn wish(&mut self, wish: HeadWish) {
+        if let Some(change) = self.heeding.wish(wish, self.began) {
+            change.make(&mut self.settings.head);
+        }
+    }
+
+    fn on(&self) -> usize {
+        self.room.lock().unwrap().on
+    }
+
+    fn play(&mut self) {
+        self.engine.playing = Some("a".into());
+        self.engine.output = Some(Opened {
+            id: "alsa:null".into(),
+            held: Held::Asked,
+            sharing: Sharing::Shared,
+            rate: 48_000,
+            format: Format::F32,
+        });
+    }
+
+    /// Calibrates with one look every 100 ms; `yaw` of the face at each, none: no face.
+    fn calibrate(&mut self, yaw: impl Fn(u64) -> Option<f32>) -> Option<Calibrating> {
+        self.wish(HeadWish::Calibrate);
+        for ms in (0..=4200).step_by(100) {
+            let head = yaw(ms).map(|yaw| Head {
+                yaw: yaw.to_radians(),
+                ..Head::default()
+            });
+            self.room.lock().unwrap().looks = vec![Glance {
+                taken: 0.0,
+                done: 0.0,
+                camera: head,
+                measured: None,
+                sure: 1.0,
+                toward: [0.0, 1.0, 0.0],
+                heard: Head::default(),
+                format: Default::default(),
+            }];
+            self.tick(ms);
+        }
+        self.heeding.status().calibration
+    }
+}
+
+#[test]
+fn a_test_switches_the_camera_on_and_done_off() {
+    let mut rig = rig();
+    rig.tick(0);
+    assert_eq!(rig.on(), 0);
+
+    rig.wish(HeadWish::Test);
+    rig.tick(100);
+    assert_eq!(
+        rig.on(),
+        1,
+        "off though it is tried: silent and not asked for"
+    );
+    let status = rig.heeding.status();
+    assert!(status.test && status.films() && status.heard);
+
+    rig.wish(HeadWish::Done);
+    rig.tick(200);
+    assert_eq!(rig.on(), 0);
+    assert_eq!(rig.heeding.status().heed, Heed::Off);
+}
+
+/// On speakers the test still shows the head; the music stays as it is.
+#[test]
+fn a_test_on_speakers_films_and_turns_nothing() {
+    let mut rig = rig();
+    rig.settings.dsp.hearing = Hearing::Speakers;
+    rig.wish(HeadWish::Test);
+    rig.tick(0);
+    assert_eq!(rig.on(), 1);
+    assert!(!rig.heeding.status().heard);
+}
+
+#[test]
+fn a_test_without_music_ends_after_two_minutes() {
+    let mut rig = rig();
+    rig.wish(HeadWish::Test);
+    rig.tick(0);
+    rig.tick(119_000);
+    assert_eq!(rig.on(), 1);
+    rig.tick(120_000);
+    assert_eq!(rig.on(), 0, "still on after two silent minutes");
+    assert!(!rig.heeding.status().test);
+}
+
+#[test]
+fn music_holds_the_test_on() {
+    let mut rig = rig();
+    rig.wish(HeadWish::Test);
+    rig.play();
+    rig.tick(0);
+    rig.tick(200_000);
+    assert_eq!(rig.on(), 1);
+}
+
+#[test]
+fn a_still_head_gives_the_camera_its_middle() {
+    let mut rig = rig();
+    let how = rig.calibrate(|_| Some(12.0));
+    assert_eq!(how, Some(Calibrating::Done));
+    let middle = rig.settings.head.middles.get("A").expect("kept for A");
+    assert!(
+        (middle.yaw + 12.0).abs() < 0.5,
+        "12° to the left: {middle:?}"
+    );
+    assert_eq!(
+        rig.heeding.status().middle.map(|(yaw, _)| yaw.round()),
+        Some(-12.0)
+    );
+    // Over with it, the camera is off.
+    rig.tick(4300);
+    assert_eq!(rig.on(), 0);
+}
+
+#[test]
+fn a_head_that_moves_or_is_gone_gives_none() {
+    for (yaw, ends) in [
+        (
+            (|ms| Some(if ms > 3500 { 30.0 } else { 0.0 })) as fn(u64) -> Option<f32>,
+            Calibrating::Moved,
+        ),
+        (|ms| (ms < 2000).then_some(0.0), Calibrating::Unseen),
+    ] {
+        let mut rig = rig();
+        assert_eq!(rig.calibrate(yaw), Some(ends));
+        assert!(rig.settings.head.middles.is_empty());
+    }
+}
+
+#[test]
+fn leaving_ends_calibrating_and_the_camera() {
+    let mut rig = rig();
+    rig.wish(HeadWish::Calibrate);
+    rig.tick(0);
+    assert_eq!(rig.on(), 1);
+    rig.wish(HeadWish::Done);
+    rig.tick(100);
+    assert_eq!(rig.on(), 0);
+    assert_eq!(rig.heeding.status().calibration, None);
+}
+
+fn kept(yaw: f32) -> Middle {
+    let front = Turn::of_head(Head {
+        yaw: yaw.to_radians(),
+        ..Head::default()
+    });
+    Middle {
+        front: front.parts(),
+        yaw: -yaw,
+        pitch: 0.0,
+    }
+}
+
+#[test]
+fn each_camera_gets_its_own_middle_back() {
+    let mut rig = rig();
+    rig.settings.head.middles.insert("A".into(), kept(10.0));
+    rig.settings.head.middles.insert("B".into(), kept(-20.0));
+    let front = |rig: &Rig| {
+        let fronts = &rig.room.lock().unwrap().fronts;
+        fronts.last().copied().flatten().map(Turn::parts)
+    };
+    rig.wish(HeadWish::Test);
+    rig.tick(0);
+    assert_eq!(front(&rig), Some(kept(10.0).front));
+
+    rig.room.lock().unwrap().camera = "B";
+    rig.settings.head.camera = Some("B".into());
+    rig.tick(100);
+    assert_eq!(front(&rig), Some(kept(-20.0).front));
+}
+
+#[test]
+fn front_is_here_keeps_the_next_face() {
+    let mut rig = rig();
+    rig.settings.head.follow = true;
+    rig.play();
+    rig.tick(0);
+    rig.heeding.centre();
+    rig.room.lock().unwrap().looks = vec![Glance {
+        taken: 0.0,
+        done: 0.0,
+        camera: Some(Head {
+            yaw: 0.2,
+            ..Head::default()
+        }),
+        measured: None,
+        sure: 1.0,
+        toward: [0.0, 1.0, 0.0],
+        heard: Head::default(),
+        format: Default::default(),
+    }];
+    rig.tick(100);
+    let middle = rig.settings.head.middles.get("A").expect("kept");
+    assert!((middle.yaw.to_radians() + 0.2).abs() < 0.01, "{middle:?}");
+}
+
+#[test]
+fn reset_forgets_the_middle() {
+    let mut rig = rig();
+    rig.settings.head.middles.insert("A".into(), kept(10.0));
+    rig.wish(HeadWish::Test);
+    rig.tick(0);
+    rig.wish(HeadWish::Reset);
+    assert!(rig.settings.head.middles.is_empty());
+    assert_eq!(rig.room.lock().unwrap().fronts.last(), Some(&None));
+}

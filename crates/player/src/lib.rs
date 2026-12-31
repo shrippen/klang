@@ -100,12 +100,12 @@ pub use presets::{
     PRESET_BYTES, PRESET_NAME, Pack, PresetFailure, PresetFetch, PresetState, PresetsCame,
     PresetsHow, preset_folder, preset_home, preset_packs,
 };
-pub use runner::{HeadStatus, Heed};
+pub use runner::{Calibrating, HeadStatus, HeadWish, Heed};
 pub use secrets::KeyStore;
 pub use settings::{
-    AccentFrom, AskServer, Brightness, DeviceEq, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
-    OutputSharing, Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir,
-    path as settings_path, write_private,
+    AccentFrom, AskServer, Brightness, DeviceEq, Dj, DjMode, Loudness, Middle, Mix, MixMode,
+    OutputRates, OutputSharing, Settings, SettingsCell, Theme, Transcode, TransferFormat,
+    cache_dir, path as settings_path, write_private,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
 pub use waveform::FineWave;
@@ -135,6 +135,8 @@ pub enum Event {
     Trouble(String),
     /// The settings' equalizer or preamp of an output device changed: to be saved.
     DeviceSound,
+    /// The settings' middle of a camera changed: to be saved.
+    HeadMiddle,
     /// The internet radio `radio` (its id), called `name`, names a new title.
     Title {
         radio: String,
@@ -281,6 +283,7 @@ pub(crate) enum Transport {
     Reopen,
     /// Where the head looks now is the front.
     CentreHead,
+    Head(HeadWish),
 }
 
 /// How a song started by [`Player::start`] comes in.
@@ -330,6 +333,7 @@ pub struct Player {
     commands: Sender<Command>,
     events: Receiver<Event>,
     levels: Receiver<Levels>,
+    turned: runner::Turned,
     status: Arc<Mutex<Status>>,
     settings: SettingsCell,
     library: Library,
@@ -359,7 +363,7 @@ impl Player {
         }
 
         let library = Library::open(&wanted, &cache, history).map_err(Error::Library)?;
-        Player::with_library(settings, library, cache)
+        Player::with_cameras(settings, library, cache, runner::cameras())
     }
 
     /// A player over the demo library from the synced world, with its own cache.
@@ -380,7 +384,8 @@ impl Player {
             let named = settings.output.device.take();
             settings.output.device = output_device(named);
         });
-        Player::with_library(settings.clone(), library, cache)
+        // No demo and no test of it films anybody: a made-up head looks ahead.
+        Player::with_cameras(settings.clone(), library, cache, runner::made_up())
     }
 
     /// A player over `library` (e.g. the demo's), keeping analyses in `cache`.
@@ -388,6 +393,15 @@ impl Player {
         settings: SettingsCell,
         library: Library,
         cache: std::path::PathBuf,
+    ) -> Result<Player, Error> {
+        Player::with_cameras(settings, library, cache, runner::cameras())
+    }
+
+    fn with_cameras(
+        settings: SettingsCell,
+        library: Library,
+        cache: std::path::PathBuf,
+        cameras: runner::Cameras,
     ) -> Result<Player, Error> {
         let held = settings.get();
         let engine = klang_engine::Engine::start(held.engine()).map_err(Error::Engine)?;
@@ -417,12 +431,15 @@ impl Player {
             levels: level_tx,
             status: status.clone(),
         };
+        let turned = runner::Turned::default();
         let parts = runner::Parts {
             engine,
             library: library.clone(),
             haptik: haptik.clone(),
             settings: settings.clone(),
             cache,
+            turned: turned.clone(),
+            cameras,
         };
         let worker = runner::spawn(parts, wires);
         library.keep_names();
@@ -431,6 +448,7 @@ impl Player {
             commands,
             events,
             levels,
+            turned,
             status,
             settings,
             library,
@@ -693,11 +711,6 @@ impl Player {
     /// player's do.
     pub fn haptics(&self, haptics: Haptics) {
         self.send(Command::Haptics(haptics));
-    }
-
-    /// Where the head looks now is the front; nothing while it is not followed.
-    pub fn centre_head(&self) {
-        self.send(Command::Transport(Transport::CentreHead));
     }
 
     /// The devices Intiface lists; none while the haptics are off.

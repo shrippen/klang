@@ -170,3 +170,35 @@ fn samples_end_with_their_window() {
     let came = core.wave;
     assert_eq!((left, came), (Feed::Off, Feed::Off));
 }
+
+/// The demo's head is made up: no test films anybody.
+#[cfg(feature = "demo")]
+#[test]
+fn a_window_that_is_gone_ends_the_test_of_the_head() {
+    use klang_wire::{HeadWish, Update};
+
+    let (_dir, mut core) = scratch(Scratch::Demo);
+    core.start();
+    core.send_head(Feed::On);
+    core.head(HeadWish::Test);
+
+    let tested = |core: &Core| {
+        core.player
+            .as_ref()
+            .is_some_and(|player| player.status().head.test)
+    };
+    let until = Instant::now() + TIMEOUT;
+    let mut turned = false;
+    while !(turned && tested(&core)) {
+        let updates = core.poll();
+        turned |= updates.iter().any(|u| matches!(u, Update::Head { .. }));
+        assert!(Instant::now() < until, "no test: {turned}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    core.window_left();
+    while tested(&core) {
+        assert!(Instant::now() < until, "still tested without a window");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}

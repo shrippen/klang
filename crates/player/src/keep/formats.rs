@@ -19,6 +19,7 @@
 
 mod names;
 
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use klang_dsp::magic::Variant;
@@ -43,8 +44,8 @@ use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
 use crate::settings::{
     AccentFrom, AskServer, AudioMuse, Brightness, Cache, DeviceEq, Dj, DjMode, FrameRate, Haptik,
-    HeadTracking, Loudness, Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings,
-    Theme, Transcode, TransferFormat,
+    HeadTracking, Loudness, Middle, Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing,
+    Settings, Theme, Transcode, TransferFormat,
 };
 
 /// The version whose files klang writes now.
@@ -177,6 +178,7 @@ fn settings() -> Settings {
     settings.head = HeadTracking {
         follow: true,
         camera: Some("Demo Camera".into()),
+        middles: middles(),
         ..HeadTracking::default()
     };
     settings.cache = Cache { audio_gb: 12.5 };
@@ -208,6 +210,15 @@ fn settings() -> Settings {
     settings.eq_device = Some(HEADSET.into());
     settings.eq_left = Some(HEADSET.into());
     settings
+}
+
+fn middles() -> BTreeMap<String, Middle> {
+    let middle = Middle {
+        front: [1.0, 0.0, 0.0, 0.0],
+        yaw: -12.0,
+        pitch: 4.5,
+    };
+    [("HD Webcam".into(), middle)].into()
 }
 
 const HEADSET: &str = "sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output";

@@ -37,6 +37,7 @@ const KEPT: usize = 90;
 const TOO_OLD: Duration = Duration::from_secs(1);
 
 pub(super) struct Camera {
+    name: String,
     stream: Stream<'static>,
     width: usize,
     height: usize,
@@ -54,8 +55,8 @@ impl Camera {
     pub(super) fn open(name: Option<&str>) -> Result<Camera, Trouble> {
         let nodes = asked(nodes(), name)?;
         let mut first = Trouble::NoCamera;
-        for (path, _) in nodes {
-            match Camera::start(&path) {
+        for (path, name) in nodes {
+            match Camera::start(&path, name) {
                 Ok(camera) => return Ok(camera),
                 Err(why) if first == Trouble::NoCamera => first = why,
                 Err(_) => {}
@@ -64,7 +65,11 @@ impl Camera {
         Err(first)
     }
 
-    fn start(path: &Path) -> Result<Camera, Trouble> {
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn start(path: &Path, name: String) -> Result<Camera, Trouble> {
         let device = Device::with_path(path).map_err(trouble)?;
         let (width, height) = size(&device)?;
         let mut format = device.format().map_err(trouble)?;
@@ -88,6 +93,7 @@ impl Camera {
             Stream::with_buffers(&device, Type::VideoCapture, BUFFERS).map_err(trouble)?;
         stream.set_timeout(WAIT);
         Ok(Camera {
+            name,
             stream,
             width: format.width as usize,
             height: format.height as usize,

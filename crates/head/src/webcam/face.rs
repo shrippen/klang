@@ -276,7 +276,7 @@ mod tests {
         for _ in 0..3 {
             points = faces.find(picture).expect("the models run");
         }
-        let turn = pose::turn(&points?, WIDTH, HEIGHT)?;
+        let turn = pose::of(&points?, WIDTH, HEIGHT)?.turn;
         Some(degrees(turn.head()))
     }
 

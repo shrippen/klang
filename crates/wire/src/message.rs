@@ -91,6 +91,8 @@ pub enum Command {
     SetWindow(Window),
     /// A display wants `Update::Wave`, or none does any more.
     Wave(Feed),
+    /// A page draws the head and wants `Update::Head`, or none does any more.
+    HeadFeed(Feed),
     /// Answered by `Update::Cover`, at once if the picture is there.
     Cover {
         id: String,
@@ -192,6 +194,10 @@ pub enum Transport {
     Reopen,
     /// Where the listener's head looks now is the front.
     CentreHead,
+    /// Trying the head tracking, and finding its middle.
+    Head {
+        wish: HeadWish,
+    },
     Seek {
         #[serde(deserialize_with = "number")]
         seconds: f64,
@@ -212,6 +218,18 @@ pub enum Transport {
     },
     Skip,
     Back,
+}
+
+/// What the person asks of the head tracking beside switching it on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HeadWish {
+    /// Watch the head, also with no music and while following is off.
+    Test,
+    /// The test and calibrating are over.
+    Done,
+    Calibrate,
+    /// Forget the middle of the camera.
+    Reset,
 }
 
 /// A change to the queue.
@@ -699,6 +717,10 @@ pub enum Update {
         value: Json,
     },
     Levels(Levels),
+    /// How the head turns what is heard, in degrees to the right.
+    Head {
+        yaw: f64,
+    },
     /// Only while the window asked with `Command::Wave`.
     Wave(Wave),
     /// The last thing that went wrong; empty: all is well.

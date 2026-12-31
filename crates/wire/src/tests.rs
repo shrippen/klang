@@ -63,6 +63,10 @@ fn commands() -> Vec<Command> {
         Command::Play(Play::Follow { ids: ids() }),
         Command::Transport(Transport::Pause),
         Command::Transport(Transport::CentreHead),
+        Command::Transport(Transport::Head {
+            wish: HeadWish::Calibrate,
+        }),
+        Command::HeadFeed(Feed::On),
         Command::Queue(Change::Clear),
         Command::Quit,
     ]

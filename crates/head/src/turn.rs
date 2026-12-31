@@ -31,6 +31,43 @@ impl Turn {
         }
     }
 
+    /// A head turned by these angles: what [`Turn::head`] reads back.
+    pub fn of_head(head: Head) -> Turn {
+        // Yaw to the right is a turn about -z, pitch up about +x, roll to the right about +y.
+        let about = |axis: Vector, angle: f32| {
+            let (sin, cos) = (angle / 2.0).sin_cos();
+            Turn::of(cos, axis[0] * sin, axis[1] * sin, axis[2] * sin)
+        };
+        about([0.0, 0.0, -1.0], head.yaw)
+            .after(about([1.0, 0.0, 0.0], head.pitch))
+            .after(about([0.0, 1.0, 0.0], head.roll))
+    }
+
+    /// The quaternion [w, x, y, z], for keeping a front; [`Turn::of`] reads it back.
+    pub fn parts(self) -> [f32; 4] {
+        let [x, y, z] = self.v;
+        [self.w, x, y, z]
+    }
+
+    /// Where the camera stands as seen from a head turned like this front, which sees it in
+    /// the direction `toward` (source's frame): yaw to the right, pitch up, no roll.
+    ///
+    /// ```text
+    ///            front (screen)
+    ///   camera ↖   ↑
+    ///            \  |   yaw < 0: the camera stands left of the middle
+    ///             (head)
+    /// ```
+    pub fn camera_at(self, toward: [f32; 3]) -> Head {
+        let [x, y, z] = self.undone().apply(toward);
+        let length = (x * x + y * y + z * z).sqrt().max(f32::EPSILON);
+        Head {
+            yaw: x.atan2(y),
+            pitch: (z / length).clamp(-1.0, 1.0).asin(),
+            roll: 0.0,
+        }
+    }
+
     /// The shortest turn that takes the direction `from` to `to`.
     pub(crate) fn between(from: Vector, to: Vector) -> Turn {
         let [x, y, z] = cross(from, to);
@@ -95,14 +132,8 @@ pub(crate) mod tests {
 
     /// The turn of a head with these angles in degrees.
     pub(crate) fn turned(yaw: f32, pitch: f32, roll: f32) -> Turn {
-        // Yaw to the right is a turn about -z, pitch up about +x, roll to the right about +y.
-        let about = |axis: Vector, degrees: f32| {
-            let (sin, cos) = (degrees.to_radians() / 2.0).sin_cos();
-            Turn::of(cos, axis[0] * sin, axis[1] * sin, axis[2] * sin)
-        };
-        about([0.0, 0.0, -1.0], yaw)
-            .after(about([1.0, 0.0, 0.0], pitch))
-            .after(about([0.0, 1.0, 0.0], roll))
+        let [yaw, pitch, roll] = [yaw, pitch, roll].map(f32::to_radians);
+        Turn::of_head(Head { yaw, pitch, roll })
     }
 
     pub(crate) fn degrees(head: Head) -> [f32; 3] {
@@ -145,5 +176,32 @@ pub(crate) mod tests {
         let turn = Turn::between([0.0, 2.0, 0.0], to);
         assert!(near(turn.apply([0.0, 1.0, 0.0]), to, 1e-5));
         assert_eq!(Turn::of(0.0, 0.0, 0.0, 0.0), Turn::NONE);
+    }
+
+    /// A camera 40° left and 20° above the middle of the screen.
+    fn aside() -> Turn {
+        turned(0.0, -20.0, 0.0).after(turned(40.0, 0.0, 0.0))
+    }
+
+    #[test]
+    fn the_camera_is_said_to_stand_where_it_does() {
+        // The room's way to the camera, as the camera's frame sees it: straight ahead.
+        let place = degrees(aside().camera_at([0.0, 1.0, 0.0]));
+        assert!(near(place, [-40.0, 20.0, 0.0], 0.5), "{place:?}");
+        let mirrored = turned(-12.0, 0.0, 0.0).camera_at([0.0, 1.0, 0.0]);
+        assert!(
+            near(degrees(mirrored), [12.0, 0.0, 0.0], 0.1),
+            "right of the middle"
+        );
+    }
+
+    /// However the camera stands, a head turned about its own upright reads as pure yaw.
+    #[test]
+    fn a_turn_before_a_camera_aside_is_pure_yaw() {
+        for yaw in [-35.0, 10.0, 45.0] {
+            let seen = aside().after(turned(yaw, 0.0, 0.0));
+            let read = degrees(aside().undone().after(seen).head());
+            assert!(near(read, [yaw, 0.0, 0.0], 0.05), "{yaw}°: {read:?}");
+        }
     }
 }

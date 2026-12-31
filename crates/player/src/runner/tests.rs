@@ -25,6 +25,8 @@ fn runner_told(dir: &Path) -> (Runner, Receiver<Event>) {
         library: Library::demo(Path::new(world), dir).unwrap(),
         haptik: Default::default(),
         settings: SettingsCell::new(settings),
+        turned: Default::default(),
+        cameras: super::heed::made_up(),
         cache: dir.to_path_buf(),
     };
     let (_commands, commands) = crossbeam_channel::unbounded();

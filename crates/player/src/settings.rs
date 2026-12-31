@@ -412,7 +412,7 @@ pub struct Haptik {
 }
 
 /// On headphones the music stays where it is while the head turns.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(from = "HeadWritten")]
 pub struct HeadTracking {
     /// Off until the person says yes: it may switch a camera on.
@@ -420,6 +420,19 @@ pub struct HeadTracking {
     pub source: klang_head::Source,
     /// The name of the camera to look through; none is the first there is.
     pub camera: Option<String>,
+    /// The middle set for a camera, by its name; without one it is where the head looks first.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub middles: BTreeMap<String, Middle>,
+}
+
+/// Where the listener's middle is for one camera.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Middle {
+    /// The head looking there, in the camera's frame: a quaternion [w, x, y, z].
+    pub front: [f32; 4],
+    /// Where the camera stands from that middle, in degrees: to the right, and up.
+    pub yaw: f32,
+    pub pitch: f32,
 }
 
 /// [`HeadTracking`] as the file has it; `source` is none for one klang does not know.
@@ -430,6 +443,7 @@ struct HeadWritten {
     #[serde(deserialize_with = "known_some")]
     source: Option<klang_head::Source>,
     camera: Option<String>,
+    middles: BTreeMap<String, Middle>,
 }
 
 impl Default for HeadWritten {
@@ -438,6 +452,7 @@ impl Default for HeadWritten {
             follow: false,
             source: Some(klang_head::Source::default()),
             camera: None,
+            middles: BTreeMap::new(),
         }
     }
 }
@@ -450,6 +465,7 @@ impl From<HeadWritten> for HeadTracking {
             follow: written.follow && written.source.is_some(),
             source: written.source.unwrap_or_default(),
             camera: written.camera,
+            middles: written.middles,
         }
     }
 }

@@ -444,7 +444,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
         Command::SetWindow(window) => core.set_window(window),
-        Command::Wave(feed) => core.send_wave(feed),
+        Command::Wave(_) | Command::HeadFeed(_) => watch(core, command),
         Command::Cover { id, size } => return cover(core, id, size),
         Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
         Command::NoteLater { .. }
@@ -462,6 +462,15 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::Queue(change) => queue(core, change),
     }
     Vec::new()
+}
+
+/// What a window draws as long as it is told.
+fn watch(core: &mut Core, command: Command) {
+    match command {
+        Command::Wave(feed) => core.send_wave(feed),
+        Command::HeadFeed(feed) => core.send_head(feed),
+        _ => {}
+    }
 }
 
 /// A change of settings: told at once as they then are.
@@ -528,6 +537,7 @@ fn transport(core: &mut Core, button: Transport) {
         Transport::Stop => core.stop(),
         Transport::Reopen => core.with_player(|player| player.reopen_output()),
         Transport::CentreHead => core.with_player(|player| player.centre_head()),
+        Transport::Head { wish } => core.head(wish),
         Transport::Seek { seconds } => core.with_player(|player| player.seek(seconds)),
         Transport::Tempo { percent } => {
             core.with_player(|player| player.set_tempo(Tempo::of(percent)));

@@ -172,6 +172,9 @@ pub(crate) struct Core {
     beats: i32,
     /// Whether a display of the window reads the samples; off without a window.
     wave: Feed,
+    /// Whether a page draws the head, and the yaw it was last told.
+    head_feed: Feed,
+    head_told: Option<f64>,
     /// The queue QML was last told.
     queue: Arc<Queue>,
     /// The queues laid aside QML was last told.
@@ -244,6 +247,8 @@ impl Core {
             haptics: Haptics::Rest,
             beats: 0,
             wave: Feed::Off,
+            head_feed: Feed::Off,
+            head_told: None,
             queue: Arc::default(),
             begun: Arc::default(),
             presets: presets::Presets::default(),
@@ -453,6 +458,7 @@ impl Core {
         updates.extend(self.hear_bus());
         updates.extend(self.marks.take_update());
         updates.extend(self.presets_news());
+        updates.extend(self.head_turned());
         let Some(player) = &self.player else {
             self.sounding = false;
             return updates;
@@ -470,7 +476,7 @@ impl Core {
                     updates.push(Update::Trouble(format!("{}: {why}", song.title)))
                 }
                 Event::Trouble(why) => updates.push(Update::Trouble(why)),
-                Event::DeviceSound => sounds_changed = true,
+                Event::DeviceSound | Event::HeadMiddle => sounds_changed = true,
                 Event::Title { radio, name, title } => {
                     let heading = Heading { radio, name, title };
                     titles.extend(self.herald.title(heading, Instant::now()));

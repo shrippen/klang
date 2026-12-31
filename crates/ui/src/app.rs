@@ -37,6 +37,7 @@ pub mod qobject {
         #[qproperty(f64, high)]
         /// Counts up by one on every beat heard.
         #[qproperty(i32, beats)]
+        #[qproperty(f64, head_yaw, cxx_name = "headYaw")]
         /// 32 values 0..1 from 30 Hz to 16 kHz.
         #[qproperty(QString, spectrum)]
         /// The samples heard last: {rate, samples: [l, r, l, r, ...]}, -32767..32767 being
@@ -171,10 +172,10 @@ pub mod qobject {
         #[cxx_name = "connectHaptik"]
         fn connect_haptik(self: Pin<&mut KlangApp>);
 
-        /// Where the head looks now is the front, while it is followed.
+        /// "front", "test", "done", "calibrate", "reset" (the head); "watch", "unwatch" `headYaw`.
         #[qinvokable]
-        #[cxx_name = "centreHead"]
-        fn centre_head(self: Pin<&mut KlangApp>);
+        #[cxx_name = "headWish"]
+        fn head_wish(self: Pin<&mut KlangApp>, wish: &QString);
 
         /// Fetches the Milkdrop preset collection from GitHub; the person has said yes.
         #[qinvokable]

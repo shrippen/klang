@@ -63,6 +63,16 @@ pub(crate) trait Sensor {
     fn format(&self) -> Format {
         Format::default()
     }
+
+    /// The direction from the face to the source in the source's frame, at the last look.
+    fn toward(&self) -> [f32; 3] {
+        [0.0, 1.0, 0.0]
+    }
+
+    /// What the source at work is called, if it has a name.
+    fn name(&self) -> Option<String> {
+        None
+    }
 }
 
 /// What a source saw.
@@ -127,6 +137,10 @@ struct Shared {
     looks: Mutex<Option<Sender<Glance>>>,
     /// "Front is here" was asked and is not done yet.
     centre: AtomicBool,
+    /// A front handed over and not taken yet; none inside: find it again.
+    handed: Mutex<Option<Option<Turn>>>,
+    /// The name of the camera at work.
+    camera: Mutex<Option<String>>,
     /// Held while the head is told: after the end nothing is.
     ended: Mutex<bool>,
 }
@@ -185,6 +199,16 @@ impl Tracker {
     /// Where the head looks now is the front.
     pub fn centre(&self) {
         self.0.centre.store(true, Ordering::Relaxed);
+    }
+
+    /// `front` is the front from now on; none: where the head looks calmly next.
+    pub fn set_front(&self, front: Option<Turn>) {
+        keep(&self.0.handed, Some(front));
+    }
+
+    /// The name of the camera at work; none until it is open.
+    pub fn camera(&self) -> Option<String> {
+        held(&self.0.camera)
     }
 
     pub fn state(&self) -> State {
@@ -276,6 +300,7 @@ impl<T: Fn(Head)> Run<T> {
         };
 
         // From here on a camera is on.
+        keep(&self.shared.camera, sensor.name());
         keep(&self.shared.state, State::Opening);
         self.watch(sensor)
     }
@@ -325,12 +350,22 @@ impl<T: Fn(Head)> Run<T> {
             camera: turn.map(Turn::head),
             measured: self.follow.measured(),
             sure: sensor.sure(),
+            toward: sensor.toward(),
             heard,
             format: sensor.format(),
         });
     }
 
     fn step(&mut self, turn: Option<Turn>, age: f64) -> Head {
+        let handed = self
+            .shared
+            .handed
+            .lock()
+            .ok()
+            .and_then(|mut handed| handed.take());
+        if let Some(front) = handed {
+            self.follow = Follow::from(front);
+        }
         if self.shared.centre.swap(false, Ordering::Relaxed) {
             self.follow.centre();
         }
@@ -540,6 +575,39 @@ mod tests {
         wait("the failure", || {
             tracker.state() == State::Failed(Trouble::Failed(CRASHED.into()))
         });
+    }
+
+    /// A kept front handed to a running tracker: a camera 40° aside, a head turned 30°.
+    #[test]
+    fn a_front_handed_over_holds_at_once() {
+        struct Aside;
+        impl Sensor for Aside {
+            fn look(&mut self) -> Result<Look, Trouble> {
+                std::thread::sleep(Duration::from_millis(5));
+                let camera = turned(40.0, 0.0, 0.0);
+                Ok(Look::Head(camera.after(turned(30.0, 0.0, 0.0))))
+            }
+            fn name(&self) -> Option<String> {
+                Some("Aside".into())
+            }
+        }
+        let open = || -> Result<Box<dyn Sensor>, Trouble> { Ok(Box::new(Aside)) };
+        let tracker = Tracker::with(open, None, |_| {});
+        wait("the camera", || {
+            tracker.camera().as_deref() == Some("Aside")
+        });
+        tracker.set_front(Some(turned(40.0, 0.0, 0.0)));
+        wait(
+            "the turn",
+            || matches!(tracker.state(), State::Seen(head) if (head.yaw.to_degrees() - 30.0).abs() < 1.0),
+        );
+
+        // Forgotten: the front is found where the head looks.
+        tracker.set_front(None);
+        wait(
+            "a new front",
+            || matches!(tracker.state(), State::Seen(head) if head.yaw.abs() < 0.01),
+        );
     }
 
     #[test]

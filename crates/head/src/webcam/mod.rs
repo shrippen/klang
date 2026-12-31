@@ -22,6 +22,7 @@ static LOOKING: Mutex<()> = Mutex::new(());
 pub(crate) struct Webcam {
     camera: Camera,
     faces: Faces,
+    toward: [f32; 3],
     /// Declared last: the camera is off before the next one may look.
     _looking: MutexGuard<'static, ()>,
 }
@@ -42,6 +43,7 @@ impl Webcam {
         Ok(Webcam {
             camera,
             faces,
+            toward: [0.0, 1.0, 0.0],
             _looking: looking,
         })
     }
@@ -52,8 +54,19 @@ impl Sensor for Webcam {
         let picture = self.camera.next()?;
         let (width, height) = (picture.width, picture.height);
         let points = self.faces.find(picture).map_err(Trouble::Failed)?;
-        let turn = points.and_then(|points| pose::turn(&points, width, height));
-        Ok(turn.map_or(Look::Nobody, Look::Head))
+        let Some(pose) = points.and_then(|points| pose::of(&points, width, height)) else {
+            return Ok(Look::Nobody);
+        };
+        self.toward = pose.toward;
+        Ok(Look::Head(pose.turn))
+    }
+
+    fn toward(&self) -> [f32; 3] {
+        self.toward
+    }
+
+    fn name(&self) -> Option<String> {
+        Some(self.camera.name().into())
     }
 
     fn taken(&self) -> Instant {

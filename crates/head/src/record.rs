@@ -42,6 +42,8 @@ pub struct Glance {
     pub measured: Option<Head>,
     /// How sure the points model was of a face, 0 to 1.
     pub sure: f32,
+    /// The direction from the face to the camera, in the camera's frame; not written down.
+    pub toward: [f32; 3],
     /// What the music got.
     pub heard: Head,
     pub format: Format,
@@ -208,6 +210,7 @@ mod tests {
                 camera: head,
                 measured: head,
                 sure: if yaw.is_some() { 1.0 } else { 0.1 },
+                toward: [0.0, 1.0, 0.0],
                 heard: Head::default(),
                 format,
             }

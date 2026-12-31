@@ -18,10 +18,18 @@ const ROUNDS: usize = 40;
 /// is nearer.
 pub(super) type Point = [f32; 3];
 
-/// The turn of the face whose 478 `points` were found in a picture `width` × `height`: it
+/// How a face stands: its turn, and where the camera is from it.
+#[derive(Debug, PartialEq)]
+pub(super) struct Pose {
+    pub(super) turn: Turn,
+    /// The direction from the face to the camera, in the camera's axes.
+    pub(super) toward: Vector,
+}
+
+/// The pose of the face whose 478 `points` were found in a picture `width` × `height`: it
 /// takes the head's directions to those of the camera, whose +y looks back from the face to
 /// the camera, so a face that looks into the camera is not turned.
-pub(super) fn turn(points: &[Point], width: usize, height: usize) -> Option<Turn> {
+pub(super) fn of(points: &[Point], width: usize, height: usize) -> Option<Pose> {
     let centre = [width as f32 / 2.0, height as f32 / 2.0];
     // The camera's axes as the head's: its right is the picture's left.
     let seen = |point: &Point| [centre[0] - point[0], -point[2], centre[1] - point[1]];
@@ -55,7 +63,11 @@ pub(super) fn turn(points: &[Point], width: usize, height: usize) -> Option<Turn
     // face that looks past the camera seems to look at it.
     let distance = width as f32 / 2.0 / (VIEW / 2.0).tan();
     let to_camera = [-face[0], distance, -face[2]];
-    Some(Turn::between([0.0, 1.0, 0.0], to_camera).after(facing))
+    let length = dot(to_camera, to_camera).sqrt();
+    Some(Pose {
+        turn: Turn::between([0.0, 1.0, 0.0], to_camera).after(facing),
+        toward: to_camera.map(|part| part / length),
+    })
 }
 
 /// The turn that lays the first points on the second best, from the sums of their products:
@@ -119,7 +131,7 @@ mod tests {
         ] {
             // The middle of the picture, less what the face's own middle lies off it.
             let points = face(turned(yaw, pitch, roll), [320.0, 240.0]);
-            let read = degrees(turn(&points, WIDTH, HEIGHT).unwrap().head());
+            let read = degrees(of(&points, WIDTH, HEIGHT).unwrap().turn.head());
             assert!(
                 near(read, [yaw, pitch, roll], 8.0),
                 "{yaw} {pitch} {roll} read as {read:?}"
@@ -149,13 +161,27 @@ mod tests {
     #[test]
     fn a_face_beside_the_axis_that_looks_at_the_camera_is_turned_to_it() {
         let points = face(Turn::NONE, [WIDTH as f32, 240.0]);
-        let [yaw, ..] = degrees(turn(&points, WIDTH, HEIGHT).unwrap().head());
+        let [yaw, ..] = degrees(of(&points, WIDTH, HEIGHT).unwrap().turn.head());
         let half = (VIEW / 2.0).to_degrees();
         assert!((yaw - half).abs() < 2.0, "{yaw}° of {half}°");
     }
 
     #[test]
     fn too_few_points_are_no_face() {
-        assert_eq!(turn(&[[0.0; 3]; 10], WIDTH, HEIGHT), None);
+        assert_eq!(of(&[[0.0; 3]; 10], WIDTH, HEIGHT), None);
+    }
+
+    /// A camera 40° aside and 20° above, the head in the middle of the picture: from the front
+    /// kept there, a head that only turns reads as turned, hardly raised or tilted.
+    #[test]
+    fn a_camera_well_aside_reads_a_turn_as_yaw() {
+        let camera = turned(0.0, -20.0, 0.0).after(turned(40.0, 0.0, 0.0));
+        let read = |turn| of(&face(turn, [320.0, 240.0]), WIDTH, HEIGHT).unwrap().turn;
+        let front = read(camera);
+        for yaw in [-20.0, 20.0, 30.0] {
+            let seen = read(camera.after(turned(yaw, 0.0, 0.0)));
+            let got = degrees(front.undone().after(seen).head());
+            assert!(near(got, [yaw, 0.0, 0.0], 6.0), "{yaw}°: {got:?}");
+        }
     }
 }

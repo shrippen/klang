@@ -3,7 +3,9 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use klang_wire::{After, Change, Command, Guests, Play, Repeat, SleepKind, Transport, What};
+use klang_wire::{
+    After, Change, Command, Feed, Guests, HeadWish, Play, Repeat, SleepKind, Transport, What,
+};
 
 use super::{list, qobject, s};
 
@@ -130,8 +132,18 @@ impl qobject::KlangApp {
         self.tell(Command::Transport(Transport::Stop));
     }
 
-    pub(super) fn centre_head(self: Pin<&mut Self>) {
-        self.tell(Command::Transport(Transport::CentreHead));
+    pub(super) fn head_wish(self: Pin<&mut Self>, wish: &QString) {
+        let wish = match s(wish).as_str() {
+            "front" => return self.tell(Command::Transport(Transport::CentreHead)),
+            "watch" => return self.tell(Command::HeadFeed(Feed::On)),
+            "unwatch" => return self.tell(Command::HeadFeed(Feed::Off)),
+            "test" => HeadWish::Test,
+            "calibrate" => HeadWish::Calibrate,
+            "reset" => HeadWish::Reset,
+            // Also what no page says: the camera goes off.
+            _ => HeadWish::Done,
+        };
+        self.tell(Command::Transport(Transport::Head { wish }));
     }
 
     pub(super) fn reopen_output(self: Pin<&mut Self>) {
