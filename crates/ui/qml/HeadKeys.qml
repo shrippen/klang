@@ -2,12 +2,13 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import Kante
-import "headtracking.js" as Tracking
 import "lang.js" as Lang
 import "tempo.js" as Tempo
 
 // The buttons beside the song's name in "Jetzt", what is used most first. More than three
-// stand in two rows, so the name keeps the room.
+// stand in rows of three at most, so the name keeps the room: two rows for a song, a third
+// only for a station with more than six. The camera's button (`HeadKey.qml`) stands
+// beside them, so the camera changes no row.
 //
 //   three (a station)     more (✦ Klangzauber)
 //   [▤][✦][⏱]            [♥][▤][ⓘ]
@@ -40,11 +41,9 @@ GridLayout {
     readonly property bool booked: wide && on
     readonly property bool added: !!air && !!air.song
     readonly property bool timed: on && Tempo.of(status) !== null
-    readonly property var head: Tracking.of(status)
-    readonly property bool filmed: Tracking.films(head)
     // A song's badge stands beside its stars; a station has only this place for it.
     readonly property bool pathed: !!air && !!status.path
-    readonly property int shown: [true, hearted, booked, added, on, on, timed, pathed, filmed]
+    readonly property int shown: [true, hearted, booked, added, on, on, timed, pathed]
         .filter(function (one) { return one }).length
     readonly property int inOneRow: 3
 
@@ -113,22 +112,6 @@ GridLayout {
         app: keys.app
         sleep: keys.sleep
         live: keys.air !== null
-    }
-    // Shown as long as the camera is on, so one always knows.
-    KanteToolButton {
-        objectName: "headMark"
-        visible: keys.filmed
-        Layout.alignment: Qt.AlignCenter
-        display: QQC2.AbstractButton.IconOnly
-        icon.name: "camera-web"
-        text: Lang.t("Vorn ist hier", "Front is here")
-        // Its name says what it does; this, that the camera is on.
-        Accessible.description: Tracking.said(keys.head)
-        // The camera's trouble is the system's own words: never read as markup.
-        QQC2.ToolTip.text: KanteStyle.tipText(Tracking.said(keys.head) + "\n" + Lang.t(
-            "Klick: Vorn ist, wohin du gerade schaust.", "Click: the front is where you look now."))
-        QQC2.ToolTip.visible: hovered
-        onClicked: keys.app.centreHead()
     }
     PathBadge {
         Layout.alignment: Qt.AlignCenter

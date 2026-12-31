@@ -23,7 +23,7 @@ Item {
 
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../SettingsPage.qml"))
-        property Component keysMaker: Qt.createComponent(Qt.resolvedUrl("../HeadKeys.qml"))
+        property Component keyMaker: Qt.createComponent(Qt.resolvedUrl("../HeadKey.qml"))
 
         function make(hearing, asked, head) {
             var app = createTemporaryObject(fakeMaker, root)
@@ -109,20 +109,19 @@ Item {
 
         function test_the_mark_shows_as_long_as_the_camera_is_on() {
             var app = createTemporaryObject(fakeMaker, root)
-            var keys = createTemporaryObject(keysMaker, root, { app: app, on: true, status: { head: { state: "rests" } } })
-            verify(keys, keysMaker.errorString())
-            var mark = findChild(keys, "headMark")
+            var mark = createTemporaryObject(keyMaker, root, { app: app, status: { head: { state: "rests" } } })
+            verify(mark, keyMaker.errorString())
             compare(mark.visible, false)
             ;["opens", "seen", "lost"].forEach(function (state) {
-                keys.status = { head: { state: state, yaw: 3 } }
+                mark.status = { head: { state: state, yaw: 3 } }
                 verify(mark.visible, state)
                 // A screen reader hears it too.
-                compare(mark.Accessible.description, Tracking.said(keys.head))
+                compare(mark.Accessible.description, Tracking.said(mark.head))
             })
-            waitForRendering(keys)
+            waitForRendering(mark)
             mouseClick(mark)
             compare(app.count("centreHead"), 1)
-            keys.status = { head: { state: "failed", trouble: "busy" } }
+            mark.status = { head: { state: "failed", trouble: "busy" } }
             compare(mark.visible, false)
         }
 

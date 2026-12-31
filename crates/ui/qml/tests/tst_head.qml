@@ -138,6 +138,44 @@ Item {
             }
         }
 
+        // The camera goes off 10 s after a pause and on again: the page must not jump.
+        function test_the_camera_changes_no_height_data() {
+            return [{ tag: "a song at 360", wide: false, width: 360, station: false },
+                    { tag: "a song, wide", wide: true, width: 460, station: false },
+                    { tag: "a station at 360", wide: false, width: 360, station: true },
+                    { tag: "a station, wide", wide: true, width: 460, station: true }]
+        }
+        function test_the_camera_changes_no_height(data) {
+            var t = open(100, data.wide, data.width)
+            var told = JSON.parse(playing(100))
+            if (data.station) {
+                // Its song is in the library and its way is known: the most a station shows.
+                told = { song: null, position: 65, length: null, paused: false, path: { changes: [] },
+                         onAir: { id: "r1", name: "Welle Eins", cover: null, homePage: null, state: "playing",
+                                  title: "Ada - A title", song: told.song, why: "" } }
+            }
+            var line = findChild(t.page, "nowLine")
+            function measured(state) {
+                told.head = { state: state, yaw: 0 }
+                t.app.status = JSON.stringify(told)
+                waitForRendering(t.page)
+                wait(50)
+                return [line.parent.height, JSON.stringify(places(t.page))]
+            }
+            var off = measured("rests")
+            compare(findChild(t.page, "headMark").visible, false)
+            ;["opens", "seen"].forEach(function (state) {
+                var on = measured(state)
+                var mark = findChild(t.page, "headMark")
+                verify(mark.visible, state)
+                var at = mark.mapToItem(t.page, 0, 0)
+                verify(at.x >= 0 && at.x + mark.width <= t.page.width, at.x + " + " + mark.width)
+                compare(on[0], off[0], "height with the camera " + state)
+                compare(on[1], off[1], "the other buttons stay")
+            })
+            compare(measured("rests")[0], off[0])
+        }
+
         function test_nothing_moves_with_the_tempo_data() {
             return [{ tag: "narrow", wide: false }, { tag: "wide", wide: true }]
         }

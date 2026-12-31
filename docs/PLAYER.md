@@ -631,7 +631,7 @@ stream has nothing to play, no music plays. A `source` klang does not know reads
 `follow` false.
 
 The front is the first way the head looks calmly for 0.7 s, or on `centreHead()` ("Front is
-here": the row, the camera mark in `HeadKeys`, the palette). It holds until following is
+here": the row, the camera button in "Jetzt" (`HeadKey.qml`), the palette). It holds until following is
 switched off or another camera is chosen. A head out of sight is held for 0.5 s, then the music
 goes to the front over 1.5 s.
 `status.head` is `{state, yaw, trouble, detail, cameras}`: `state` `off`, `unheard` (speakers,
@@ -767,8 +767,11 @@ The settings lie over the page one came from: their back button or Esc returns t
 them: "Quit klang".
 
 **The head in "Jetzt".** Beside the song's name (`HeadKeys.qml`), what is used most first: heart,
-cover/lyrics/visualizer (`read`), booklet (wide window), "add" (a station's song), sleep timer,
-tempo (where it can be changed). More than three stand in two rows, so the name keeps the room.
+cover/lyrics/visualizer (`read`), booklet (wide window), "add" (a station's song), Klangzauber,
+sleep timer, tempo (where it can be changed), the way of the sound (a station). More than three
+stand in rows of three at most, so the name keeps the room: two rows for a song, a third only for
+a station with more than six. While the camera is on, "Front is here" (`HeadKey.qml`) stands
+between the name and these: it takes width from the name, and nothing moves up or down.
 Test: `tst_head.qml`.
 
 **Running names** (`KanteRunningText`, in `NowLine`: "Jetzt", the miniplayer and the modes that

@@ -197,6 +197,7 @@ const SHELL: &[&str] = &[
     "qml/PageRowKeys.qml",
     "qml/NowTab.qml",
     "qml/HeadKeys.qml",
+    "qml/HeadKey.qml",
     "qml/headtracking.js",
     "qml/HeadRow.qml",
     "qml/HeadMark.qml",

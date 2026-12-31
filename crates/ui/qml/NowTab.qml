@@ -399,6 +399,11 @@ FocusScope {
                         holdTitleLines: page.air !== null
                         inSight: list.contentY - list.originY < nameRow.y + nameRow.height
                     }
+                    HeadKey {
+                        objectName: "headMark"
+                        app: page.app
+                        status: page.status
+                    }
                     HeadKeys {
                         id: headKeys
                         app: page.app
