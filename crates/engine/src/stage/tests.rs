@@ -41,13 +41,14 @@ fn play_block(stage: &mut Stage) {
     }
 }
 
-/// Renders a block a millisecond, so the pool gets its turn, until `done`.
+/// Renders a block every five milliseconds until `done`: the pool gets its turn, and a file
+/// of a minute lasts longer than `PATIENCE`.
 fn wait_for(stage: &mut Stage, done: impl Fn(&Stage) -> bool) {
     let deadline = std::time::Instant::now() + PATIENCE;
     while !done(stage) {
         assert!(std::time::Instant::now() < deadline, "the pool never came");
         play_block(stage);
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }
 
