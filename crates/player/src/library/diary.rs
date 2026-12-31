@@ -1,7 +1,7 @@
 //! The history day by day, as the library puts it together: the plays the server counted, their
 //! songs, and from klang's log which of them a radio chose.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use klang_navidrome::{Scrobbled, Song};
@@ -18,6 +18,9 @@ const AT_ONCE: usize = 8;
 /// Asks failing in a row after which the server counts as gone: each may take until the
 /// time limit.
 const MOST_FAILED: usize = 3;
+/// The first Navidrome that tells its plays.
+const FIRST_TELLING: (u32, u32) = (0, 64);
+const CLOSED: &str = "the way /api is closed, perhaps by a proxy in front of the server";
 
 /// What the server says it counted, or why it cannot be asked.
 enum Counted {
@@ -46,11 +49,12 @@ impl Library {
                 });
             }
         };
-        let ids: HashSet<&str> = server.iter().map(|play| play.song_id.as_str()).collect();
+        // Sorted: the same plays are asked in the same bundles.
+        let ids: BTreeSet<&str> = server.iter().map(|play| play.song_id.as_str()).collect();
         let ids: Vec<&str> = ids.into_iter().collect();
         // What the list of names already holds is not asked again.
         let mut songs = self.names.songs(&ids);
-        fetch_songs(source, &ids, &mut songs, wanted).map_err(|why| why.to_string())?;
+        let short = fetch_songs(source, &ids, &mut songs, wanted).map_err(|why| why.to_string())?;
         // Only for the label: a log that does not read costs that and nothing else.
         let log = match source.made_diary() {
             Some(log) => log,
@@ -63,6 +67,8 @@ impl Library {
         Ok(Diary {
             days: diary::days(&server, &log, &songs, spans),
             missing: None,
+            unread: short.unread,
+            gone: short.gone,
         })
     }
 }
@@ -73,38 +79,79 @@ fn counted(source: &dyn Source, from: i64, to: i64) -> Result<Counted, Error> {
     }
     match source.scrobbled(from, to) {
         Ok(plays) => Ok(Counted::Plays(plays)),
-        Err(Error::NotFound) => Ok(Counted::Missing(NoHistory::TooOld)),
+        // Signed in and no such address: an old server, or a way closed before it.
+        Err(Error::NotFound) => match source.server_version()? {
+            Some(version) if older(&version) => Ok(Counted::Missing(NoHistory::TooOld)),
+            _ => Err(Error::Navidrome(CLOSED.into())),
+        },
         Err(why) => Err(why),
     }
 }
 
-/// Gives `songs` those of `ids` it lacks, `BUNDLE` in one ask. Whatever came stays; a
-/// failure is told only if there is no song at all.
+/// Whether `version` ("0.63.2 (abc)") is one before the history; not where it cannot be read.
+fn older(version: &str) -> bool {
+    let mut parts = version
+        .split(['.', ' ', '-'])
+        .map(|part| part.parse::<u32>().ok());
+    match (parts.next().flatten(), parts.next().flatten()) {
+        (Some(major), Some(minor)) => (major, minor) < FIRST_TELLING,
+        _ => false,
+    }
+}
+
+/// The songs a list lacks.
+#[derive(Default)]
+struct Short {
+    /// Not come: asking failed, or was given up.
+    unread: usize,
+    /// The server answered without them.
+    gone: usize,
+}
+
+/// Gives `songs` those of `ids` it lacks, `BUNDLE` in one ask, and counts what is still
+/// lacking. Whatever came stays; a failure fails the load only if there is no song at all.
 fn fetch_songs(
     source: &dyn Source,
     ids: &[&str],
     songs: &mut HashMap<String, Song>,
     wanted: &(dyn Fn() -> bool + Sync),
-) -> Result<(), Error> {
+) -> Result<Short, Error> {
     let lacking: Vec<&str> = ids
         .iter()
         .copied()
         .filter(|id| !songs.contains_key(*id))
         .collect();
     let bundles = lacking.chunks(BUNDLE).collect();
-    let (found, lost) = at_once(bundles, wanted, |ids| source.songs_by_id(ids));
-    let found = found.into_iter().flatten();
-    songs.extend(found.map(|song| (song.id.clone(), song)));
-
-    match lost {
-        Some(why) if songs.is_empty() => Err(why),
-        _ => Ok(()),
+    let (found, lost) = at_once(bundles, wanted, |ids| {
+        Ok((ids.len(), source.songs_by_id(ids)?))
+    });
+    let mut answered = 0;
+    let mut came = 0;
+    for (asked, found) in found {
+        answered += asked;
+        came += found.len();
+        songs.extend(found.into_iter().map(|song| (song.id.clone(), song)));
     }
+    let short = Short {
+        unread: lacking.len() - answered,
+        gone: answered.saturating_sub(came),
+    };
+
+    let Some(why) = lost else {
+        return Ok(short);
+    };
+    if songs.is_empty() {
+        return Err(match why {
+            Error::NotFound => Error::Navidrome(CLOSED.into()),
+            other => other,
+        });
+    }
+    log::warn!("history: {} songs did not come: {why}", short.unread);
+    Ok(short)
 }
 
 /// What `fetch` gives for each of `asks`, up to `AT_ONCE` at a time, and a failure passed
-/// over: what fails is left out. After `MOST_FAILED` in a row nothing more is asked. What
-/// is gone is no failure.
+/// over: what fails is left out. After `MOST_FAILED` in a row nothing more is asked.
 fn at_once<A: Copy + Send + Sync, T: Send>(
     asks: Vec<A>,
     wanted: &(dyn Fn() -> bool + Sync),
@@ -122,7 +169,6 @@ fn at_once<A: Copy + Send + Sync, T: Send>(
             };
             match fetch(*ask) {
                 Ok(one) => found.push(one),
-                Err(Error::NotFound) => {}
                 Err(why) => {
                     error = Some(why);
                     if failed.fetch_add(1, Ordering::Relaxed) + 1 >= MOST_FAILED {
@@ -166,9 +212,8 @@ mod tests {
     }
 
     #[test]
-    fn a_gone_song_is_left_out_and_one_failure_passed_over() {
-        let found = at_once(vec!["a", "gone", "bad", "b"], &|| true, |id| match id {
-            "gone" => Err(Error::NotFound),
+    fn one_failure_is_passed_over() {
+        let found = at_once(vec!["a", "bad", "b"], &|| true, |id| match id {
             "bad" => Err(away()),
             _ => Ok(id.to_string()),
         });
@@ -176,6 +221,14 @@ mod tests {
         assert_eq!(passed, Some(away()));
         found.sort();
         assert_eq!(found, ["a", "b"]);
+    }
+
+    #[test]
+    fn only_a_version_before_the_history_is_old() {
+        assert!(older("0.63.2 (abc)"));
+        assert!(!older("0.64.0 (abc)"));
+        assert!(!older("1.0"));
+        assert!(!older("dev"));
     }
 
     /// A server that stopped answering is not asked for every song of 90 days.

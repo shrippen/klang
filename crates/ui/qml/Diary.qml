@@ -8,7 +8,8 @@ import "songs.js" as Songs
 
 // "Listening history": what Navidrome counted as heard in the last 90 days, day by day. An
 // album heard in one go and a stretch of radio are one row each that opens. A tap on a song
-// plays the day from there on.
+// plays the day from there on. It loads anew when the page is back and for another server;
+// songs that are missing from the list are counted above it.
 //
 //   ← Hörverlauf
 //   HEUTE                                      or, where the server cannot tell:
@@ -25,11 +26,16 @@ ColumnLayout {
     signal back()
     signal played()
 
-    property var diary: ({ days: [], missing: null })
+    property var diary: view.none()
     /** The `Days.key` of each open album or radio. */
     property var open: ({})
     /** Why the server cannot tell; only of the load on screen. */
     readonly property var missing: request.shown === "empty" ? diary.missing : null
+    /** A list is there to see, also while it is loaded anew. */
+    readonly property bool reloading: request.running && rows.count > 0
+    readonly property bool listed: request.shown === "ok" || reloading
+    /** The server is being asked who it is: another one may answer. */
+    property bool moving: false
     readonly property var locale: Qt.locale(Lang.t("de_DE", "en_GB"))
 
     spacing: KanteStyle.unit(12)
@@ -43,20 +49,43 @@ ColumnLayout {
         readonly property real arrow: KanteStyle.unit(16)
     }
 
+    function none() { return { days: [], missing: null, unread: 0, gone: 0 } }
+
     function load() {
         request.request = app.loadDiary(JSON.stringify(Days.spans(new Date())))
     }
 
     function show(fresh) {
-        var at = list.contentY
+        // From the top of the list: its origin moves when the rows are made anew.
+        var at = list.contentY - list.originY
         var again = rows.count > 0
         view.diary = fresh
         rows.clear()
         Days.rows(fresh.days, view.open).forEach(function (row) { rows.append(row) })
         if (again) {
             list.forceLayout()
-            list.contentY = at
+            list.contentY = list.originY + at
             list.returnToBounds()
+        }
+    }
+
+    // The list of another server says nothing about this one.
+    function forget() {
+        rows.clear()
+        view.diary = view.none()
+        request.request = 0
+    }
+
+    function follow() {
+        var state = (JSON.parse(view.app.connection).navidrome || {}).state
+        if (state === "checking") {
+            view.moving = true
+            view.forget()
+            return
+        }
+        if (view.moving) {
+            view.moving = false
+            view.load()
         }
     }
 
@@ -105,7 +134,28 @@ ColumnLayout {
 
     function clockOf(at) { return new Date(at * 1000).toLocaleTimeString(view.locale, "HH:mm") }
 
+    // How many songs, in the words of the line above the list.
+    function unreadText(n) {
+        return n === 1 ? Lang.t("1 Song ließ sich nicht laden.", "1 song could not be loaded.")
+            : Lang.t("%1 Songs ließen sich nicht laden.", "%1 songs could not be loaded.").arg(n)
+    }
+    function goneText(n) {
+        return n === 1 ? Lang.t("1 Song gibt es auf dem Server nicht mehr.", "1 song is no longer on the server.")
+            : Lang.t("%1 Songs gibt es auf dem Server nicht mehr.", "%1 songs are no longer on the server.").arg(n)
+    }
+
     Component.onCompleted: load()
+    // Back on the page: what was heard since then shows.
+    onVisibleChanged: {
+        if (visible && request.phase !== "idle" && !request.running) {
+            load()
+        }
+    }
+
+    Connections {
+        target: view.app
+        function onConnectionChanged() { view.follow() }
+    }
 
     Shortcut {
         sequence: "Escape"
@@ -128,6 +178,37 @@ ColumnLayout {
         }
     }
 
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: sizes.margin
+        Layout.rightMargin: sizes.margin
+        visible: (view.listed || request.shown === "empty") && (view.diary.unread > 0 || view.diary.gone > 0)
+        spacing: KanteStyle.unit(6)
+
+        QQC2.Label {
+            objectName: "unread"
+            Layout.fillWidth: true
+            visible: view.diary.unread > 0
+            wrapMode: Text.WordWrap
+            text: view.unreadText(view.diary.unread)
+        }
+        KanteButton {
+            objectName: "retryUnread"
+            visible: view.diary.unread > 0
+            enabled: !request.running
+            text: Lang.t("Erneut versuchen", "Try again")
+            onClicked: view.load()
+        }
+        QQC2.Label {
+            objectName: "gone"
+            Layout.fillWidth: true
+            visible: view.diary.gone > 0
+            wrapMode: Text.WordWrap
+            color: KanteStyle.mutedTextColor
+            text: view.goneText(view.diary.gone)
+        }
+    }
+
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -136,7 +217,7 @@ ColumnLayout {
             id: list
             objectName: "diaryList"
             anchors.fill: parent
-            visible: request.shown === "ok"
+            visible: view.listed
             clip: true
             leftMargin: sizes.margin
             rightMargin: sizes.margin
@@ -246,10 +327,11 @@ ColumnLayout {
             id: request
             objectName: "load"
             app: view.app
-            display: !view.missing
-            failedTitle: Lang.t("Navidrome ist nicht erreichbar", "Navidrome cannot be reached")
-            emptyTitle: Lang.t("Noch nichts gehört", "Nothing heard yet")
-            emptyText: Lang.t("Navidrome führt für die letzten 90 Tage nichts. Der Verlauf lässt sich dort auch abschalten.",
+            display: !view.missing && !view.reloading
+            // Songs that are gone were heard: then it is not "nothing".
+            emptyTitle: view.diary.gone > 0 ? Lang.t("Nichts anzuzeigen", "Nothing to show")
+                : Lang.t("Noch nichts gehört", "Nothing heard yet")
+            emptyText: view.diary.gone > 0 ? "" : Lang.t("Navidrome führt für die letzten 90 Tage nichts. Der Verlauf lässt sich dort auch abschalten.",
                               "Navidrome lists nothing for the last 90 days. Its history can also be switched off there.")
             onFinished: function (kind, outcome) {
                 if (outcome === "ok" || outcome === "empty") {

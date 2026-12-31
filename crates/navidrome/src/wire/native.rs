@@ -49,6 +49,9 @@ pub(crate) struct RawNativeSong {
     rg_track_peak: Option<f32>,
     rg_album_peak: Option<f32>,
     has_cover_art: bool,
+    image_absent: bool,
+    /// Of the song's picture: a changed one gets a new name.
+    image_hash: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -85,11 +88,7 @@ impl From<RawNativeSong> for Song {
             track_peak: raw.rg_track_peak,
             album_peak: raw.rg_album_peak,
         };
-        // The song's own picture, else the album's.
-        let picture = match raw.has_cover_art {
-            true => Some(format!("mf-{}", raw.id)),
-            false => (!raw.album_id.is_empty()).then(|| format!("al-{}", raw.album_id)),
-        };
+        let picture = picture(&raw);
         let artists = people(raw.participants.remove(ARTIST_ROLE));
         let album_artists = people(raw.participants.remove(ALBUM_ARTIST_ROLE));
 
@@ -108,10 +107,11 @@ impl From<RawNativeSong> for Song {
             sampling_rate: raw.sample_rate.filter(|n| *n > 0),
             bit_depth: raw.bit_depth.filter(|n| *n > 0),
             channels: raw.channels.filter(|n| *n > 0),
-            track: raw.track_number,
-            disc: raw.disc_number,
-            year: raw.year,
-            genre: raw.genre,
+            // Subsonic leaves these out where the other writes 0 or nothing.
+            track: raw.track_number.filter(|n| *n > 0),
+            disc: raw.disc_number.filter(|n| *n > 0),
+            year: raw.year.filter(|n| *n > 0),
+            genre: raw.genre.filter(|genre| !genre.is_empty()),
             genres: raw.genres.into_iter().map(|genre| genre.name).collect(),
             artists,
             album_artists,
@@ -124,6 +124,24 @@ impl From<RawNativeSong> for Song {
             gain: (gain != ReplayGain::default()).then_some(gain),
             cover: cover(picture),
         }
+    }
+}
+
+/// The id of the cover as the server names it: the song's own picture, else its disc's,
+/// else its album's. A picture's hash follows its id; the album's is not told here.
+fn picture(raw: &RawNativeSong) -> Option<String> {
+    if raw.image_absent {
+        return None;
+    }
+    let id = match raw.disc_number {
+        _ if raw.has_cover_art => format!("mf-{}", raw.id),
+        _ if raw.album_id.is_empty() => return None,
+        Some(disc) if disc > 0 => format!("dc-{}:{disc}", raw.album_id),
+        _ => return Some(format!("al-{}", raw.album_id)),
+    };
+    match raw.image_hash.is_empty() {
+        true => Some(id),
+        false => Some(format!("{id}_{}", raw.image_hash)),
     }
 }
 

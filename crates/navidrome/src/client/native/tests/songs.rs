@@ -1,6 +1,7 @@
 //! `songs_by_id` on the wire.
 
 use super::*;
+use crate::model::Song;
 
 /// One song with all klang reads, as `/api/song` gives it.
 const FULL: &str = r#"[{"id":"s1","title":"Aria","artist":"Ada","album":"Arias","albumId":"a1",
@@ -49,4 +50,43 @@ fn an_answer_of_songs_may_be_large() {
     let (client, _seen) = client(vec![ok(LOGIN), ok(body)]);
 
     assert_eq!(client.songs_by_id(&["s1"]).unwrap().len(), 1);
+}
+
+/// The same two songs from both APIs of Navidrome 0.64: what one leaves out (`omitempty`),
+/// the other writes as 0 or empty.
+const NATIVE: &str = r#"[
+{"id":"s1","title":"Aria","artist":"Ada","album":"Arias","albumId":"a1","duration":181.9,
+"suffix":"flac","trackNumber":0,"discNumber":0,"year":0,"genre":"","bpm":0,"bitRate":0},
+{"id":"s2","title":"Coda","artist":"Ada","album":"Arias","albumId":"a1","duration":60,
+"suffix":"mp3","trackNumber":4,"discNumber":2,"year":2001,"genre":"Opera",
+"genres":[{"id":"g","name":"Opera"}]}]"#;
+const SUBSONIC: &str = r#"[
+{"id":"s1","title":"Aria","artist":"Ada","album":"Arias","albumId":"a1","duration":181,
+"suffix":"flac","coverArt":"al-a1"},
+{"id":"s2","title":"Coda","artist":"Ada","album":"Arias","albumId":"a1","duration":60,
+"suffix":"mp3","track":4,"discNumber":2,"year":2001,"genre":"Opera",
+"genres":[{"name":"Opera"}],"coverArt":"dc-a1:2"}]"#;
+
+#[test]
+fn a_song_is_the_same_from_either_api() {
+    let (client, _seen) = client(vec![ok(LOGIN), ok(NATIVE)]);
+    let subsonic: Vec<crate::wire::RawSong> = serde_json::from_str(SUBSONIC).unwrap();
+    let subsonic: Vec<Song> = subsonic.into_iter().map(Song::from).collect();
+
+    assert_eq!(client.songs_by_id(&["s1", "s2"]).unwrap(), subsonic);
+}
+
+/// Covers as the server names them: the picture's hash behind the id, none where it has none.
+#[test]
+fn a_cover_is_named_as_the_server_names_it() {
+    const PICTURES: &str = r#"[
+{"id":"s1","albumId":"a1","discNumber":1,"hasCoverArt":true,"imageHash":"0f1e"},
+{"id":"s2","albumId":"a1","discNumber":2,"imageHash":"2d3c"},
+{"id":"s3","albumId":"a1","discNumber":1,"imageAbsent":true}]"#;
+    let (client, _seen) = client(vec![ok(LOGIN), ok(PICTURES)]);
+
+    let songs = client.songs_by_id(&["s1", "s2", "s3"]).unwrap();
+
+    let covers: Vec<Option<&str>> = songs.iter().map(|song| song.cover.as_deref()).collect();
+    assert_eq!(covers, [Some("mf-s1_0f1e"), Some("dc-a1:2_2d3c"), None]);
 }

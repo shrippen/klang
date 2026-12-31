@@ -80,19 +80,52 @@ fn the_list_is_the_servers_answer() {
     assert_eq!(diary.missing, None);
 }
 
-/// A bundle that fails takes only its own songs with it.
-#[test]
-fn a_bundle_that_fails_leaves_the_rest_of_the_history() {
+/// Two songs of the demo and `made_up` the server no longer has. The ids are asked sorted,
+/// so the demo's come first and `song-…` after them, a hundred in a bundle.
+fn with_made_up(made_up: usize) -> (Vec<String>, [String; 2]) {
     let [a, b] = two_songs();
-    // `a` fills the first bundle but for what follows; `lost` comes in another one.
-    let mut ids = vec![a.clone(), b];
-    ids.extend((0..300).map(|n| format!("song-{n}")));
+    let mut ids = vec![a.clone(), b.clone()];
+    ids.extend((0..made_up).map(|n| format!("song-{n:03}")));
+    (ids, [a, b])
+}
+
+/// A bundle that fails takes its own songs with it, and the diary says how many.
+#[test]
+fn a_bundle_that_fails_is_counted() {
+    let (ids, mut known) = with_made_up(148);
+    // In the second bundle: the last 50 of 150.
     let past = Past {
-        lost: vec!["song-0".into()],
+        lost: vec!["song-147".into()],
         ..counted(&ids)
     };
-    let heard = heard(&diary_of(past, &|| true).unwrap());
-    assert!(!heard.is_empty() && heard.len() < 3, "{heard:?}");
+    let diary = diary_of(past, &|| true).unwrap();
+
+    known.sort();
+    assert_eq!(heard(&diary), known);
+    assert_eq!((diary.unread, diary.gone), (50, 98));
+}
+
+#[test]
+fn songs_the_server_no_longer_has_are_counted() {
+    let (ids, _) = with_made_up(3);
+    let diary = diary_of(counted(&ids), &|| true).unwrap();
+    assert_eq!((diary.unread, diary.gone), (0, 3));
+
+    // All of them: no day, but not "nothing was heard".
+    let diary = diary_of(counted(&ids[2..]), &|| true).unwrap();
+    assert_eq!((diary.days.len(), diary.gone), (0, 3));
+}
+
+/// A 404 from a server that is new enough: the way is closed, the server is not old.
+#[test]
+fn a_new_server_with_no_history_address_is_not_too_old() {
+    let past = Past {
+        silent: Some(Error::NotFound),
+        version: Some("0.64.0 (abc)".into()),
+        ..Past::default()
+    };
+    let why = diary_of(past, &|| true).unwrap_err();
+    assert!(why.contains("/api"), "{why}");
 }
 
 /// Before 0.64 and over http without a yes: a state of its own each, and nothing of klang's
@@ -106,6 +139,7 @@ fn a_server_that_cannot_tell_says_why() {
     };
     let old = Past {
         silent: Some(Error::NotFound),
+        version: Some("0.63.2 (abc)".into()),
         ..Past::default()
     };
     assert_eq!(why(old), Some(NoHistory::TooOld));

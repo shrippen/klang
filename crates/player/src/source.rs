@@ -162,6 +162,11 @@ pub(crate) trait Source: Send + Sync {
     /// not tell them (Navidrome before 0.64).
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error>;
 
+    /// The version the server names; none if it names none.
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
+
     /// Fails if smart playlists cannot be written (no sign-in).
     fn check_rules_access(&self) -> Result<(), Error>;
 
@@ -404,6 +409,10 @@ impl Source for Servers {
 
     fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
         self.navidrome.scrobbled(from, to).map_err(nd)
+    }
+
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        self.navidrome.server_version().map_err(nd)
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {
