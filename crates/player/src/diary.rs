@@ -64,6 +64,10 @@ pub struct Diary {
     /// Newest first; a day without a play is left out.
     pub days: Vec<DiaryDay>,
     pub missing: Option<NoHistory>,
+    /// Songs counted that did not come: asking again may bring them.
+    pub unread: usize,
+    /// Songs counted that the server no longer has.
+    pub gone: usize,
 }
 
 /// One play of the server with its song, and whether a radio chose it.

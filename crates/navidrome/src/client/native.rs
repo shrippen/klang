@@ -8,7 +8,7 @@
 //!  GET|POST|PUT /api/playlist…, GET /api/scrobble|song    x-nd-authorization: Bearer <token>
 //!                                                 ◀── maybe a newer token in the same header
 //! ```
-//! Signing in waits until rules are asked for; a token that no longer counts is renewed
+//! Signing in waits until rules or the history are asked for; a token that no longer counts is renewed
 //! once. Password and token stay in memory: no log, no error text, no `Debug`, no file.
 
 use std::io::Read;
@@ -174,7 +174,13 @@ impl Client {
         let inner = &self.inner;
         let base = self.safest_base()?;
         let login = json!({"username": inner.user, "password": inner.password}).to_string();
-        let (body, _) = self.request(&base, LOGIN_PATH, &Way::Post(&login), None)?;
+        let (body, _) = self
+            .request(&base, LOGIN_PATH, &Way::Post(&login), None)
+            // Apart from a missing address behind the sign-in, which an older server has.
+            .map_err(|why| match why {
+                Error::NotFound => Error::NoLogin,
+                other => other,
+            })?;
         let answer: Value = serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
         let token = answer["token"]
             .as_str()

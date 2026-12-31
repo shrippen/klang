@@ -18,6 +18,7 @@ pub(super) fn diary_case() -> Case {
     let diary = Diary {
         days: vec![day],
         missing: None,
+        ..Diary::default()
     };
     let nothing = Diary::default();
     let told = told(

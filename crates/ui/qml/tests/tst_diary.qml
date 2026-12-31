@@ -179,6 +179,67 @@ Item {
             verify(!part(t, "diaryList").visible)
         }
 
+        // Forty songs: more than the page holds.
+        function long(more) {
+            var runs = []
+            for (var i = 0; i < 40; i++) {
+                runs.push({ kind: "song", songs: [song("s" + i, 4000 - i * 10)] })
+            }
+            return JSON.stringify(Object.assign({ missing: null, days: [{ from: today[0], runs: runs }] }, more || {}))
+        }
+
+        function test_coming_back_loads_anew_where_it_was() {
+            var t = opened(long())
+            var list = part(t, "diaryList")
+            list.contentY = list.originY + 300
+            t.view.visible = false
+            t.view.visible = true
+            compare(t.app.count("diary"), 2)
+            verify(list.visible, "the old list stays while it loads")
+            verify(!part(t, "load").visible)
+            t.app.end("diary", "ok")
+            tryVerify(function () { return Math.abs(list.contentY - list.originY - 300) < 1 })
+        }
+
+        function test_another_server_loads_anew() {
+            var t = opened()
+            t.app.connection = '{"navidrome":{"state":"checking"}}'
+            verify(!part(t, "diaryList").visible, "not the old server's list")
+            compare(part(t, "diaryList").count, 0)
+            t.app.connection = '{"navidrome":{"state":"ok"}}'
+            compare(t.app.count("diary"), 2)
+        }
+
+        function test_songs_that_did_not_come_are_told() {
+            var data = JSON.parse(answer())
+            data.unread = 2
+            data.gone = 1
+            var t = opened(JSON.stringify(data))
+            verify(part(t, "diaryList").visible)
+            verify(part(t, "unread").visible)
+            verify(part(t, "unread").text.indexOf("2") === 0)
+            verify(part(t, "gone").visible)
+            verify(part(t, "gone").text.indexOf("1") === 0)
+            mouseClick(part(t, "retryUnread"))
+            compare(t.app.count("diary"), 2)
+
+            var whole = opened()
+            verify(!part(whole, "unread").visible)
+            verify(!part(whole, "gone").visible)
+        }
+
+        function test_only_gone_songs_are_not_nothing_heard() {
+            var t = opened('{"days":[],"missing":null,"unread":0,"gone":3}', "empty")
+            verify(part(t, "gone").visible)
+            compare(part(t, "load").emptyText, "")
+            verify(part(t, "load").emptyTitle.indexOf(Lang.t("gehört", "heard")) < 0)
+        }
+
+        function test_a_failure_is_not_called_out_of_reach() {
+            var t = opened(answer(), "failed")
+            verify(part(t, "load").failedTitle.indexOf(Lang.t("erreichbar", "reached")) < 0)
+        }
+
         function test_looking_back_leads_there() {
             var app = createTemporaryObject(fakeMaker, root)
             var view = createTemporaryObject(pagesMaker, root, { app: app, width: root.width, height: root.height })

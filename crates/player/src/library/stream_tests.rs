@@ -58,7 +58,7 @@ struct Held {
     past: Past,
 }
 
-/// What a held source says of the plays it counted, and of the songs asked one by one.
+/// What a held source says of the plays it counted, and of their songs.
 #[derive(Default)]
 struct Past {
     plays: Vec<Scrobbled>,
@@ -68,6 +68,8 @@ struct Past {
     plain: Option<String>,
     /// Songs it fails to give.
     lost: Vec<String>,
+    /// What its ping names as its version.
+    version: Option<String>,
     /// Whose names it lists; none: it lists none.
     owner: Option<String>,
     /// How many asks for songs or albums there were.
@@ -235,6 +237,10 @@ impl Source for Held {
                 Ok(self.past.plays.iter().filter(inside).cloned().collect())
             }
         }
+    }
+
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        Ok(self.past.version.clone())
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {

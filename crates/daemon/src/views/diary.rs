@@ -3,14 +3,17 @@
 use klang_player::{Diary, DiaryDay, DiarySong, NoHistory, Run, RunKind};
 use serde_json::{Value, json};
 
-/// {days: [{from, runs: [{kind: "song"|"album"|"radio", songs: [song + at]}]}], missing}.
+/// {days: [{from, runs: [{kind: "song"|"album"|"radio", songs: [song + at]}]}], missing,
+/// unread, gone}.
 /// Days and runs come newest first, a run's songs as heard; times are Unix seconds.
 /// `missing` is null, or why there are no days: {why: "tooOld"|"plain", detail}, the address
-/// for `plain`.
+/// for `plain`. `unread` songs did not come, `gone` ones the server no longer has.
 pub(crate) fn diary(diary: &Diary) -> Value {
     json!({
         "days": diary.days.iter().map(day).collect::<Vec<_>>(),
         "missing": diary.missing.as_ref().map(missing),
+        "unread": diary.unread,
+        "gone": diary.gone,
     })
 }
 
@@ -39,4 +42,20 @@ fn missing(why: &NoHistory) -> Value {
         NoHistory::Plain(address) => ("plain", address.as_str()),
     };
     json!({"why": why, "detail": detail})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn songs_that_are_not_in_the_list_are_counted() {
+        let short = Diary {
+            unread: 2,
+            gone: 1,
+            ..Diary::default()
+        };
+        let told = diary(&short);
+        assert_eq!((&told["unread"], &told["gone"]), (&json!(2), &json!(1)));
+    }
 }
