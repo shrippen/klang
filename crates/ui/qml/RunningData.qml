@@ -21,10 +21,12 @@ QtObject {
 
     property var waveAsks: ({})
     // The bars are asked for one at a time: a newer load would replace an older one.
-    property int gridRequest: 0
     property string gridSong: ""
-    // Another load of a grid took the place of its own.
-    property bool displaced: false
+    property GridLoad grids: GridLoad {
+        app: data.app
+        onDone: function (outcome) { data.gridEnded(outcome) }
+        onAgain: data.askGrid()
+    }
 
     function put(map, id, value) {
         var next = Object.assign({}, data[map])
@@ -45,13 +47,13 @@ QtObject {
     }
 
     function askGrid() {
-        if (gridRequest !== 0 || displaced || !app || !asking) {
+        if (grids.busy || !app || !asking) {
             return
         }
         var missing = wanted.filter(function (id) { return bars[id] === undefined })
         if (missing.length > 0) {
             gridSong = missing[0]
-            gridRequest = app.loadGrid(gridSong)
+            grids.load(gridSong)
         }
     }
 
@@ -100,20 +102,7 @@ QtObject {
         }
     }
 
-    function gridEnded(request, outcome) {
-        if (request !== gridRequest) {
-            // The load that took its place is done: asked sooner it would replace that one.
-            if (displaced && outcome !== "replaced") {
-                displaced = false
-                askGrid()
-            }
-            return
-        }
-        gridRequest = 0
-        if (outcome === "replaced") {
-            displaced = true
-            return
-        }
+    function gridEnded(outcome) {
         if (outcome === "ok") {
             takeGrid()
         }
@@ -130,8 +119,6 @@ QtObject {
         function onLoaded(id, kind, outcome, why) {
             if (kind === "waveFine") {
                 data.waveEnded(id, outcome, why)
-            } else if (kind === "grid") {
-                data.gridEnded(id, outcome)
             }
         }
     }

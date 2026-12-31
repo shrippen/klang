@@ -414,6 +414,63 @@ Item {
             fuzzyCompare(calls(app, "seek")[0].args[0], 200.4, 0.001)
         }
 
+        // The service says "replaced" only once the old load is done itself: the newer one
+        // may have been faster.
+        function test_a_grid_replaced_after_the_other_came_is_asked_at_once() {
+            var app = fake(status("a", 50))
+            var shown = open(app)
+            var mine = app.pending.grid
+
+            app.loadGrid("other")
+            app.end("grid", "ok")
+            app.loaded(mine, "grid", "replaced", "")
+
+            compare(calls(app, "grid").length, 3)
+        }
+
+        property Component clockMaker: Qt.createComponent(Qt.resolvedUrl("../DisplayView.qml"))
+
+        function test_two_readers_of_the_grid_come_to_rest_data() {
+            return [{ tag: "replaced first", late: false }, { tag: "replaced last", late: true }]
+        }
+
+        // The clock and the display ask for grids of the same window: as the service does
+        // it, only the newest load is answered, the others are replaced.
+        function test_two_readers_of_the_grid_come_to_rest(row) {
+            var app = fake(status("a", 50))
+            var shown = open(app)
+            var view = createTemporaryObject(clockMaker, root,
+                { app: app, name: "clock", width: 300, height: 300, songId: "b", position: 1, length: 200 })
+            var ended = 0
+            for (var round = 0; round < 10; round++) {
+                var waiting = []
+                var asked = 0
+                app.calls.forEach(function (c, at) {
+                    if (c.kind === "grid" && ++asked > ended) {
+                        waiting.push({ id: c.args[0], request: at + 1 })
+                    }
+                })
+                if (waiting.length === 0) {
+                    break
+                }
+                ended += waiting.length
+                var newest = waiting.pop()
+                var replace = function (w) { app.loaded(w.request, "grid", "replaced", "") }
+                if (!row.late) {
+                    waiting.forEach(replace)
+                }
+                app.grid = grid(newest.id, [0, 2, 4])
+                app.loaded(newest.request, "grid", "ok", "")
+                if (row.late) {
+                    waiting.forEach(replace)
+                }
+            }
+
+            compare(shown.leadBars.length, 3)
+            compare(view.item.gridded, true)
+            verify(calls(app, "grid").length <= 4, calls(app, "grid").length)
+        }
+
         function test_a_still_picture_asks_for_nothing() {
             var app = fake(status("a", 50))
             var shown = createTemporaryObject(maker, root,

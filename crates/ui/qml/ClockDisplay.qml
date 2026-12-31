@@ -120,9 +120,15 @@ VisualDisplay {
     property bool complete: false
     property string askedFor: ""
     // The grid's load while it runs, else 0.
-    property int request: 0
-    // Another load of a grid took the place of its own.
-    property bool displaced: false
+    readonly property int request: grids.request
+    GridLoad {
+        id: grids
+        app: clock.app
+        onAgain: {
+            clock.askedFor = ""
+            clock.ask()
+        }
+    }
     function take() {
         var grid = app ? JSON.parse(app.grid) : null
         if (grid && grid.id === songId) {
@@ -133,34 +139,19 @@ VisualDisplay {
     function ask() {
         if (complete && asks && seen && app && songId !== "" && shape.id !== songId && askedFor !== songId) {
             askedFor = songId
-            request = app.loadGrid(songId)
+            grids.load(songId)
         }
     }
     Connections {
         target: clock.app
         function onGridChanged() { clock.take() }
-        function onLoaded(id, kind, outcome) {
-            var mine = id === clock.request
-            if (mine) {
-                clock.request = 0
-                clock.displaced = outcome === "replaced"
-                return
-            }
-            // Once the other load is done: asked at once it would replace that one.
-            if (clock.displaced && kind === "grid" && outcome !== "replaced") {
-                clock.displaced = false
-                clock.askedFor = ""
-                clock.ask()
-            }
-        }
     }
     onAppChanged: take()
     onAsksChanged: ask()
     onSeenChanged: ask()
     onSongIdChanged: {
         grown = posed ? 1 : 0
-        request = 0
-        displaced = false
+        grids.drop()
         take()
         ask()
     }

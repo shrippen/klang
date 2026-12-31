@@ -200,6 +200,16 @@ Item {
             compare(o.view.gridded, true)
         }
 
+        // "replaced" may come after the newer load's own end.
+        function test_a_grid_replaced_after_the_other_came_is_asked_at_once() {
+            var o = lone()
+            var mine = o.view.request
+            o.app.loadGrid("b")
+            answer(o, "b")
+            o.app.loaded(mine, "grid", "replaced", "")
+            compare(o.app.count("grid"), 3)
+        }
+
         function test_the_grid_of_another_song_is_not_drawn() {
             var o = lone()
             answer(o, "b")

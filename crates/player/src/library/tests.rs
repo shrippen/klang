@@ -292,6 +292,26 @@ fn fine_waveforms_are_kept_only_once_asked_for() {
     assert_eq!(fine_kept(dir.path()), 1);
 }
 
+/// Trimming takes the oldest: one shown again is not among them.
+#[cfg(feature = "demo")]
+#[test]
+fn a_fine_waveform_read_again_counts_as_used() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = demo_library(dir.path());
+    let song = library.search("", 1).unwrap().songs.remove(0);
+    library.fine_wave(&song).unwrap().expect("a fine waveform");
+    let kept = std::fs::read_dir(dir.path().join("bands-1")).unwrap();
+    let kept = kept.flatten().next().unwrap().path();
+    let long_ago = std::time::SystemTime::UNIX_EPOCH;
+    let file = std::fs::File::options().append(true).open(&kept).unwrap();
+    file.set_modified(long_ago).unwrap();
+
+    library.fine_wave(&song).unwrap().expect("a fine waveform");
+
+    let used = std::fs::metadata(&kept).unwrap().modified().unwrap();
+    assert!(used > long_ago);
+}
+
 #[cfg(feature = "demo")]
 #[test]
 fn the_oldest_fine_waveforms_make_room() {

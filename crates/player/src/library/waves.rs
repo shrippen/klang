@@ -49,6 +49,7 @@ impl Library {
             return Ok(None);
         }
         if let Some(fine) = waveform::read_fine(&self.bands, &song.id) {
+            self.used(&song.id);
             return Ok(Some(fine));
         }
         // First the turn of the plain one: who decodes for it right now leaves the bands.
@@ -63,6 +64,12 @@ impl Library {
             Ok(waveform::write_fine(&self.bands, &song.id, &bands))
         })?;
         Ok(Some(fine))
+    }
+
+    /// Its fine waveform counts as the newest now: trimming takes others first. `get` does
+    /// that for a file that is there, and makes none here.
+    fn used(&self, id: &str) {
+        let _ = self.band_files.get(&safe(id), WAVE_SUFFIX, |_| Err(()));
     }
 
     /// The bands of a song whose plain waveform was kept before.
