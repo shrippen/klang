@@ -26,6 +26,8 @@ PASSWORD=klang-local-test
 DIR="${KLANG_NAVIDROME_DIR:-$HOME/.cache/claude/klang/navidrome}"
 # Says a folder is this script's own, so `reset` deletes no other.
 MARKER="$DIR/.klang-navidrome"
+# One `check` at a time, whatever its folder: container and port are the same for all.
+LOCK="$HOME/.cache/claude/klang/navidrome.lock"
 # Songs of the album for the long-playlist case.
 LONG_SONGS=400
 JOBS=8
@@ -98,6 +100,10 @@ make_music() {
 # song a test takes away. Made beside the rest, so music from before gets it too.
 make_odd() {
     local dir="$DIR/music/Nils Ember/Odd Ends" part="$DIR/odd.part"
+    # A run killed while a test had the second song aside: made anew.
+    if [ -f "$DIR/gone.flac" ]; then
+        rm -rf "${dir:?}" "${DIR:?}/gone.flac"
+    fi
     [ -d "$dir" ] && return
     rm -rf "$part"
     mkdir -p "$part"
@@ -155,7 +161,7 @@ wait_for_scan() {
         fi
         sleep 0.5
     done
-    echo "no finished scan after ${WAIT_S}s; see: docker logs $NAME" >&2
+    echo "no finished scan after ${WAIT_S}s; see: docker logs $NAME (check keeps them in its log)" >&2
     exit 1
 }
 
@@ -192,7 +198,8 @@ reset() {
         echo "$DIR was not made by this script: nothing deleted" >&2
         exit 1
     fi
-    rm -rf "${DIR:?}"/data* "${DIR:?}/music" "${DIR:?}/music.part" "${DIR:?}/odd.part" "${DIR:?}/tmp" "$MARKER"
+    rm -rf "${DIR:?}"/data* "${DIR:?}"/check-*.log "${DIR:?}/gone.flac" \
+        "${DIR:?}/music" "${DIR:?}/music.part" "${DIR:?}/odd.part" "${DIR:?}/tmp" "$MARKER"
     rmdir "$DIR"
 }
 
@@ -254,17 +261,41 @@ device_tests() {
     rm -rf "${dir:?}"
 }
 
+# What the server said goes into the log before its container is gone, the password it
+# names at its first start blotted out.
+end_check() {
+    docker logs "$NAME" 2>&1 | sed "s/$PASSWORD/***/g" >>"$CHECK_LOG" || true
+    remove_container
+}
+
 # Everything against a server with fresh data, the container gone afterwards however it ends.
 check() {
-    local part code failed=0 log="$DIR/check-$VERSION.log" summary=""
-    trap remove_container EXIT
+    local part code lock failed=0 summary="" parts=(client_tests player_tests device_tests)
     claim_dir
+    mkdir -p "${LOCK%/*}"
+    exec {lock}>"$LOCK"
+    if ! flock -n "$lock"; then
+        echo "another check is running" >&2
+        exit 1
+    fi
     rm -rf "${DIR:?}/data-$VERSION"
-    up
-    : >"$log"
-    for part in client_tests player_tests device_tests; do
+    CHECK_LOG="$DIR/check-$VERSION.log"
+    : >"$CHECK_LOG"
+
+    trap end_check EXIT
+    set +e
+    (set -e && up)
+    code=$?
+    set -e
+    if ((code != 0)); then
+        summary="  up: FAILED ($code)"$'\n'
+        failed=1
+        parts=()
+    fi
+
+    for part in "${parts[@]}"; do
         set +e
-        (set -e && "$part") >>"$log" 2>&1
+        (set -e && "$part") >>"$CHECK_LOG" 2>&1
         code=$?
         set -e
         if ((code == 0)); then
@@ -277,8 +308,8 @@ check() {
 
     echo "Navidrome $VERSION at $(git rev-parse --short HEAD): $( ((failed)) && echo FAILED || echo ok)"
     printf '%s' "$summary"
-    grep -E '^test result|^test .*FAILED$' "$log" || true
-    echo "log: $log"
+    grep -E '^test result|^test .*FAILED$' "$CHECK_LOG" || true
+    echo "log: $CHECK_LOG"
     return "$failed"
 }
 

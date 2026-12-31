@@ -127,7 +127,7 @@ fn newest_albums_and_the_librarys_stations_come_from_the_server() {
 
 #[test]
 #[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
-fn a_heart_and_stars_reach_the_loved_station_and_the_search() {
+fn a_heart_and_stars_reach_the_loved_station() {
     let (library, _dir) = library(&url());
     let songs = album(&library, "Neon Harbour");
     let (hearted, rated) = (&songs[2], &songs[3]);

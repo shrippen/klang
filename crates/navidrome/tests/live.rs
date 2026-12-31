@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -32,6 +33,8 @@ const ODD_ALBUM: &str = "Odd Ends (Deluxe)";
 const TAGGED: &str = "Many Tags (Live)";
 const GONE: &str = "Soon Gone";
 const GONE_FILE: &str = "Nils Ember/Odd Ends/2.flac";
+/// The songs of the long album whose plays two tests count.
+const COUNTED: Range<usize> = 10..14;
 /// Ids in one ask, as `Library::diary` bundles them.
 const BUNDLE: usize = 100;
 /// For the server's scanner to see a file come or go.
@@ -484,7 +487,7 @@ fn plays_of(client: &Client, songs: &[&str], from: i64, to: i64) -> Vec<Scrobble
 fn each_play_is_counted_on_its_own_with_its_time() {
     let client = client();
     let songs = ids(&album(&client, LONG_ALBUM).1);
-    let mine = [songs[10].as_str(), songs[11].as_str()];
+    let mine = [&songs[COUNTED][0], &songs[COUNTED][1]].map(String::as_str);
     let from = now_s();
 
     // The same song twice at once, then another.
@@ -508,7 +511,7 @@ fn each_play_is_counted_on_its_own_with_its_time() {
 fn from_and_to_cut_the_plays_and_count_themselves() {
     let client = client();
     let songs = ids(&album(&client, LONG_ALBUM).1);
-    let mine = [songs[12].as_str(), songs[13].as_str()];
+    let mine = [&songs[COUNTED][2], &songs[COUNTED][3]].map(String::as_str);
     let from = now_s();
     client.scrobble(mine[0], Scrobble::Played).unwrap();
     sleep(Duration::from_millis(2100));
@@ -586,13 +589,14 @@ fn compare(client: &Client, wanted: &[&str]) -> BTreeMap<String, (usize, String)
 #[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
 fn many_songs_at_once_are_told_as_one_by_one() {
     let client = client();
+    let counted = ids(&album(&client, LONG_ALBUM).1)[COUNTED].to_vec();
     let all: Vec<Song> = albums(&client)
         .iter()
         // Changed by other tests while this one reads.
         .filter(|one| one.name != MARKED_ALBUM && one.name != PLAYED_ALBUM)
         .flat_map(|one| client.album(&one.id).unwrap().1)
-        // Plays and marks of other tests; the gone song is another test's.
-        .filter(|song| song.title != GONE)
+        // Other tests count these, or take one away, meanwhile.
+        .filter(|song| song.title != GONE && !counted.contains(&song.id))
         .collect();
     let tagged = all.iter().find(|song| song.title == TAGGED).expect(TAGGED);
     client
