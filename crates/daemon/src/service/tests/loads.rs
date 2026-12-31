@@ -1,8 +1,9 @@
 //! Every kind of load the whole way: its line on the socket in, what it loads out.
 
+use std::collections::BTreeSet;
 use std::io::Write;
 
-use klang_wire::{Outcome, Page, Update};
+use klang_wire::{Kind, Outcome, Page, Update};
 use serde_json::{Value, json};
 
 use super::*;
@@ -18,6 +19,8 @@ struct Window {
     stream: UnixStream,
     lines: Lines<UnixStream>,
     asked: u32,
+    /// The names of the kinds reported so far.
+    seen: BTreeSet<&'static str>,
 }
 
 impl Window {
@@ -50,6 +53,7 @@ impl Window {
                 matches!(outcome, Outcome::Ok | Outcome::Empty),
                 "{load}: {outcome:?}"
             );
+            self.seen.insert(kind.name());
             return Came {
                 kind: kind.name(),
                 told,
@@ -330,6 +334,11 @@ fn list_rows(world: &World) -> Vec<Row> {
             "rules",
             sets(page(Page::Rules), of("most-played")),
         ),
+        (
+            json!({"OnDay": {"spans": [[0, 4_000_000_000_i64]], "named": 2}}),
+            "onDay",
+            sets(page(Page::OnDay), Value::is_array),
+        ),
         (json!({"Smooth": {"id": "late-night"}}), "smooth", None),
         (
             json!({"Suggest": {"id": "late-night"}}),
@@ -390,6 +399,29 @@ fn check_writes(window: &mut Window, [song, other]: &[String; 2]) {
     assert_eq!(listed(window, "smart").expect("rules saved")["count"], 3);
 }
 
+/// The list of the world's radios, which takes a yes first.
+fn check_places(window: &mut Window) {
+    let yes = Command::SetSetting {
+        key: "radio-browser".into(),
+        value: "true".into(),
+    };
+    send(&mut window.stream, &ToService::Do(yes)).unwrap();
+
+    let places = window.brought(json!("Places"), &page(Page::Places));
+    let id = text(&places[0]["id"]);
+    let place = window.brought(json!({"Place": {"id": id}}), &page(Page::Place));
+    assert_eq!(place["id"], id.as_str());
+
+    let found = json!({"FindPlaces": {"text": "tram"}});
+    let hits = window.brought(found, &page(Page::PlaceHits));
+    assert_eq!(hits["text"], "tram");
+
+    let came = window.load(&json!("KeptStations"));
+    assert_eq!(came.kind, "kept");
+    let came = window.load(&json!({"TuneStation": {"id": "tram-nine"}}));
+    assert_eq!(came.kind, "tune");
+}
+
 /// Stations only play, so they come last.
 fn check_stations(window: &mut Window) {
     let stations = window.brought(json!("Stations"), &page(Page::Stations));
@@ -399,6 +431,8 @@ fn check_stations(window: &mut Window) {
 
     let radios = window.brought(json!("Radios"), &page(Page::Radios));
     assert_eq!(radios[0]["id"], "harbour-wave");
+    let came = window.load(&json!({"TuneLive": {"id": "harbour-wave"}}));
+    assert_eq!(came.kind, "tune");
 }
 
 fn world(window: &mut Window) -> World {
@@ -442,6 +476,7 @@ fn every_load_brings_what_its_line_asks_for() {
         stream,
         lines,
         asked: 0,
+        seen: BTreeSet::new(),
     };
     while !matches!(window.next(), ToWindow::Update(Update::Ready { .. })) {}
 
@@ -456,6 +491,14 @@ fn every_load_brings_what_its_line_asks_for() {
     check_rows(&mut window, list_rows(&world));
     check_writes(&mut window, &world.songs);
     check_stations(&mut window);
+    check_places(&mut window);
+
+    let missing: Vec<&str> = Kind::ALL
+        .iter()
+        .map(|kind| kind.name())
+        .filter(|name| !window.seen.contains(name))
+        .collect();
+    assert!(missing.is_empty(), "no load here reported {missing:?}");
 
     drop(window);
     let _ = service.join();
