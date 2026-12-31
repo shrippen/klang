@@ -200,3 +200,56 @@ fn a_part_begun_in_the_middle_was_heard_from_there() {
 
     assert_eq!(listened(&effects), [("v".to_string(), 10.0)]);
 }
+
+/// A scene takes over the song playing, naming a start past where it is.
+#[test]
+fn a_song_taken_over_keeps_what_was_heard_of_it() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.picked("b", Transition::Gapless);
+    let b = run.id_of("b");
+    run.engine(EngineEvent::Started { id: b.clone() });
+    let hear = |run: &mut Run, seconds| {
+        let id = b.clone();
+        run.step(Input::Position { id, seconds });
+    };
+    hear(&mut run, 60.0);
+
+    run.step(Input::Scene {
+        parts: vec![Part {
+            ending: Ending::Once,
+            start_s: 150.0,
+            ..voice("b", 1.0)
+        }],
+        fade_s: 0.0,
+    });
+    assert_eq!(run.id_of("b"), b, "the same source plays on");
+    hear(&mut run, 70.0);
+    let effects = run.engine(EngineEvent::Ended { id: b.clone() });
+
+    let [(_, seconds)] = &listened(&effects)[..] else {
+        panic!("{:?}", listened(&effects));
+    };
+    assert!((seconds - 70.1).abs() < 0.01, "{seconds} s");
+}
+
+/// Skipped as it ended: a place of it still unread.
+#[test]
+fn a_late_place_of_a_skipped_song_does_not_count_it_again() {
+    let mut run = Run::new();
+    run.playing("a");
+    run.picked("b", Transition::Gapless);
+    let a = run.id_of("a");
+    let at = |seconds| Input::Position {
+        id: a.clone(),
+        seconds,
+    };
+    run.step(at(199.0));
+    let mut effects = run.step(Input::Skip);
+    effects.extend(run.local("b"));
+
+    effects.extend(run.step(at(199.01)));
+    effects.extend(run.engine(EngineEvent::Ended { id: a.clone() }));
+
+    assert_eq!(scrobbled(&effects), 1);
+}

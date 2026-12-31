@@ -395,7 +395,8 @@ impl Core {
     }
 
     fn position(&mut self, id: String, seconds: f64) {
-        if !self.names.contains_key(&id) {
+        // Gone from the scene it is logged already: a place still unread adds nothing.
+        if self.scene.iter().all(|source| source.id != id) {
             return;
         }
         if let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) {
