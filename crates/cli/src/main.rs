@@ -92,12 +92,15 @@ fn write_settings() -> Result<(), String> {
     Ok(())
 }
 
-fn open() -> Result<Player, String> {
-    let mut settings = settings()?;
-    // Nothing here would say that the camera is on.
+/// Nothing here would say that the camera is on, so none is switched on.
+fn unwatched(mut settings: Settings) -> Settings {
     settings.head.follow = false;
+    settings
+}
+
+fn open() -> Result<Player, String> {
     let player = Player::open_in(
-        SettingsCell::new(settings),
+        SettingsCell::new(unwatched(settings()?)),
         Muse::Ask,
         klang_player::cache_dir(),
         history_file(),
@@ -284,6 +287,13 @@ mod tests {
     #[test]
     fn trying_out_leaves_the_listening_log_alone() {
         assert_ne!(history_file(), klang_player::history::path());
+    }
+
+    #[test]
+    fn the_command_line_switches_no_camera_on() {
+        let mut asked = Settings::default();
+        asked.head.follow = true;
+        assert!(!unwatched(asked).head.follow);
     }
 
     #[test]

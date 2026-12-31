@@ -357,6 +357,41 @@ mod tests {
         }
     }
 
+    /// Keeps the warnings that name [`MARK`].
+    struct Warnings(AtomicUsize);
+
+    const MARK: &str = "a trouble told but once";
+    static WARNINGS: Warnings = Warnings(AtomicUsize::new(0));
+
+    impl log::Log for Warnings {
+        fn enabled(&self, _: &log::Metadata) -> bool {
+            true
+        }
+
+        fn log(&self, record: &log::Record) {
+            if record.args().to_string().contains(MARK) {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+
+        fn flush(&self) {}
+    }
+
+    #[test]
+    fn a_trouble_that_stays_is_logged_once() {
+        log::set_logger(&WARNINGS).expect("the only logger of these tests");
+        log::set_max_level(log::LevelFilter::Warn);
+        let tries = Arc::new(AtomicUsize::new(0));
+        let count = tries.clone();
+        let open = move || -> Result<Box<dyn Sensor>, Trouble> {
+            count.fetch_add(1, Ordering::Relaxed);
+            Err(Trouble::Failed(MARK.into()))
+        };
+        let _tracker = Tracker::with(open, None, |_| {});
+        wait("a second try", || tries.load(Ordering::Relaxed) > 1);
+        assert_eq!(WARNINGS.0.load(Ordering::Relaxed), 1, "a line at every try");
+    }
+
     #[test]
     fn a_source_that_breaks_says_why_and_rests() {
         let opened = Arc::new(AtomicUsize::new(0));

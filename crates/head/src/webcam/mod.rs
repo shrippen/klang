@@ -25,12 +25,22 @@ pub(crate) struct Webcam {
     _looking: MutexGuard<'static, ()>,
 }
 
+/// The camera, then the models: without one they are not loaded, at every try anew.
+fn both<C, F>(
+    camera: impl FnOnce() -> Result<C, Trouble>,
+    models: impl FnOnce() -> Result<F, String>,
+) -> Result<(C, F), Trouble> {
+    let camera = camera()?;
+    Ok((camera, models().map_err(Trouble::Failed)?))
+}
+
 impl Webcam {
     pub(crate) fn open(name: Option<&str>) -> Result<Webcam, Trouble> {
         let looking = LOOKING.lock().unwrap_or_else(PoisonError::into_inner);
+        let (camera, faces) = both(|| Camera::open(name), Faces::new)?;
         Ok(Webcam {
-            camera: Camera::open(name)?,
-            faces: Faces::new().map_err(Trouble::Failed)?,
+            camera,
+            faces,
             _looking: looking,
         })
     }
@@ -43,5 +53,24 @@ impl Sensor for Webcam {
         let points = self.faces.find(picture).map_err(Trouble::Failed)?;
         let turn = points.and_then(|points| pose::turn(&points, width, height));
         Ok(turn.map_or(Look::Nobody, Look::Head))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_a_camera_no_model_is_loaded() {
+        let mut loaded = false;
+        let opened = both(
+            || Err::<(), _>(Trouble::NoCamera),
+            || {
+                loaded = true;
+                Ok(())
+            },
+        );
+        assert_eq!(opened, Err(Trouble::NoCamera));
+        assert!(!loaded, "the models were loaded for no camera");
     }
 }
