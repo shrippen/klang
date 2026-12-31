@@ -2,18 +2,21 @@
 # A Navidrome of our own in Docker with made-up music, for tests against a real server.
 #
 #   tools/navidrome.sh up      make the music if missing, start, wait for the scan
-#   tools/navidrome.sh test    the live tests (crates/navidrome/tests/live.rs) against it
+#   tools/navidrome.sh test    the live tests (crates/navidrome/tests/live.rs) and what a
+#                               player does with it (crates/player/tests/server_{library,reports}.rs)
 #   tools/navidrome.sh devices  the queue carried between two devices, each under a machine
 #                               name of its own (crates/player/tests/server_queue.rs)
+#   tools/navidrome.sh check   all of the above on fresh data, then down; for a summary
 #   tools/navidrome.sh down    stop and remove the container; music and data stay
 #   tools/navidrome.sh reset   down, and delete music and data
 #
-# KLANG_NAVIDROME_DIR moves music and data elsewhere.
+# KLANG_NAVIDROME_DIR moves music and data elsewhere, KLANG_NAVIDROME_VERSION picks the server.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NAME=klang-navidrome
-IMAGE=deluan/navidrome:0.64.2
+VERSION="${KLANG_NAVIDROME_VERSION:-0.64.2}"
+IMAGE="deluan/navidrome:$VERSION"
 # Not Navidrome's own 4533, which a real one may hold.
 PORT=4633
 URL="http://127.0.0.1:$PORT"
@@ -91,18 +94,53 @@ make_music() {
     mv "$part" "$DIR/music"
 }
 
+# An album of its own for what Subsonic and Navidrome's own API must tell alike, and a
+# song a test takes away. Made beside the rest, so music from before gets it too.
+make_odd() {
+    local dir="$DIR/music/Nils Ember/Odd Ends" part="$DIR/odd.part"
+    [ -d "$dir" ] && return
+    rm -rf "$part"
+    mkdir -p "$part"
+    ffmpeg -v error -nostdin -f lavfi -i "color=c=0x222222:s=300x300" -frames:v 1 "$part/cover.jpg"
+    ffmpeg -v error -nostdin -f lavfi -i "color=c=0xdd2222:s=200x200" -frames:v 1 "$part/own.jpg"
+
+    local of_album=(-metadata "album_artist=Nils Ember" -metadata "album=Odd Ends"
+        -metadata "albumversion=Deluxe" -metadata date=2010 -metadata genre=Electronic)
+    ffmpeg -v error -nostdin -f lavfi -i "sine=frequency=330:duration=21:sample_rate=96000" \
+        -i "$part/own.jpg" -map 0:a -map 1:v -disposition:v attached_pic -c:v copy \
+        -af volume=0.05 -ac 2 -c:a flac -sample_fmt s32 -bits_per_raw_sample 24 "${of_album[@]}" \
+        -metadata "title=Many Tags" -metadata "subtitle=Live" -metadata track=1 -metadata disc=1 \
+        -metadata "artist=Nils Ember; Juno Reed" -metadata "composer=Ada Quill" \
+        -metadata "performer=Juno Reed (guitar)" -metadata bpm=96 \
+        -metadata "work=Small Suite" -metadata "movementname=Andante" \
+        -metadata movement=2 -metadata movementtotal=4 \
+        -metadata "REPLAYGAIN_TRACK_GAIN=-4.50 dB" -metadata REPLAYGAIN_TRACK_PEAK=0.5 \
+        -metadata "REPLAYGAIN_ALBUM_GAIN=-3.25 dB" -metadata REPLAYGAIN_ALBUM_PEAK=0.75 \
+        "$part/1.flac"
+    ffmpeg -v error -nostdin -f lavfi -i "sine=frequency=440:duration=20:sample_rate=44100" \
+        -af volume=0.05 -ac 1 -c:a flac "${of_album[@]}" -metadata "artist=Nils Ember" \
+        -metadata "title=Soon Gone" -metadata track=2 -metadata disc=1 "$part/2.flac"
+    rm "$part/own.jpg"
+
+    mkdir -p "${dir%/*}"
+    mv "$part" "$dir"
+}
+
 claim_dir() {
     if [ -d "$DIR" ] && [ ! -f "$MARKER" ] && [ -n "$(ls -A "$DIR")" ]; then
         echo "$DIR is not empty and not made by this script" >&2
         exit 1
     fi
-    mkdir -p "$DIR/data"
+    mkdir -p "$DIR/data-$VERSION"
     touch "$MARKER"
 }
 
 # A call of the server's API with the test user; prints the answer.
 api() {
-    curl -sf "$URL/rest/$1" -d "u=$USER_NAME" -d "p=$PASSWORD" -d v=1.16.1 -d c=script -d f=json
+    local call=$1
+    shift
+    curl -sf "$URL/rest/$call" -d "u=$USER_NAME" -d "p=$PASSWORD" -d v=1.16.1 -d c=script \
+        -d f=json "$@"
 }
 
 wait_for_scan() {
@@ -130,11 +168,13 @@ remove_container() {
 up() {
     claim_dir
     make_music
+    make_odd
     remove_container
     docker run -d --name "$NAME" --restart no --user "$(id -u):$(id -g)" \
         -p "127.0.0.1:$PORT:4533" \
-        -v "$DIR/data:/data" -v "$DIR/music:/music:ro" \
+        -v "$DIR/data-$VERSION:/data" -v "$DIR/music:/music:ro" \
         -e "ND_DEVAUTOCREATEADMINPASSWORD=$PASSWORD" \
+        -e ND_AUTHREQUESTLIMIT=0 \
         -e ND_ENABLEINSIGHTSCOLLECTOR=false \
         -e ND_ENABLEEXTERNALSERVICES=false \
         -e ND_LASTFM_ENABLED=false \
@@ -152,18 +192,39 @@ reset() {
         echo "$DIR was not made by this script: nothing deleted" >&2
         exit 1
     fi
-    rm -rf "${DIR:?}/data" "${DIR:?}/music" "${DIR:?}/music.part" "${DIR:?}/tmp" "$MARKER"
+    rm -rf "${DIR:?}"/data* "${DIR:?}/music" "${DIR:?}/music.part" "${DIR:?}/odd.part" "${DIR:?}/tmp" "$MARKER"
     rmdir "$DIR"
 }
 
+# An internet radio for the server to keep; nothing plays it.
+make_radio() {
+    [[ $(api getInternetRadioStations) == *'"Local Test"'* ]] && return
+    api createInternetRadioStation -d "name=Local Test" \
+        -d "streamUrl=http://127.0.0.1:9/none" >/dev/null
+}
+
+# The tests of one crate against the server: silent, off the session bus, temp files in the
+# script's folder.
 live_tests() {
+    local crate=$1
+    shift
     mkdir -p "$DIR/tmp"
-    # Silent and off the session bus, temp files in the script's folder.
-    KLANG_DEVICE=alsa:null DBUS_SESSION_BUS_ADDRESS='' TMPDIR="$DIR/tmp" \
+    KLANG_DEVICE=alsa:null DBUS_SESSION_BUS_ADDRESS=disabled: TMPDIR="$DIR/tmp" \
         KLANG_TEST_NAVIDROME_URL="$URL" \
         KLANG_TEST_NAVIDROME_USER="$USER_NAME" \
         KLANG_TEST_NAVIDROME_PASSWORD="$PASSWORD" \
-        cargo test -p klang-navidrome --test live -- --ignored "$@"
+        KLANG_TEST_NAVIDROME_MUSIC="$DIR/music" \
+        cargo test -p "$crate" "$@"
+}
+
+client_tests() {
+    live_tests klang-navidrome --test live -- --ignored "$@"
+}
+
+player_tests() {
+    make_radio
+    live_tests klang-player --no-fail-fast --test server_library --test server_reports \
+        -- --ignored "$@"
 }
 
 # One part of the two-device test, on a machine named `name` (needs user namespaces).
@@ -193,16 +254,45 @@ device_tests() {
     rm -rf "${dir:?}"
 }
 
+# Everything against a server with fresh data, the container gone afterwards however it ends.
+check() {
+    local part code failed=0 log="$DIR/check-$VERSION.log" summary=""
+    trap remove_container EXIT
+    claim_dir
+    rm -rf "${DIR:?}/data-$VERSION"
+    up
+    : >"$log"
+    for part in client_tests player_tests device_tests; do
+        set +e
+        (set -e && "$part") >>"$log" 2>&1
+        code=$?
+        set -e
+        if ((code == 0)); then
+            summary+="  $part: ok"$'\n'
+        else
+            summary+="  $part: FAILED ($code)"$'\n'
+            failed=1
+        fi
+    done
+
+    echo "Navidrome $VERSION at $(git rev-parse --short HEAD): $( ((failed)) && echo FAILED || echo ok)"
+    printf '%s' "$summary"
+    grep -E '^test result|^test .*FAILED$|^gone song' "$log" || true
+    echo "log: $log"
+    return "$failed"
+}
+
 command=${1:-}
 shift || true
 case "$command" in
     up) up ;;
     down) remove_container ;;
     reset) reset ;;
-    test) live_tests "$@" ;;
+    test) client_tests "$@" && player_tests "$@" ;;
+    check) check ;;
     devices) device_tests ;;
     *)
-        echo "usage: tools/navidrome.sh up|down|reset|test|devices" >&2
+        echo "usage: tools/navidrome.sh up|down|reset|test|devices|check" >&2
         exit 2
         ;;
 esac
