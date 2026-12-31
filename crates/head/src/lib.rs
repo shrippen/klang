@@ -105,6 +105,7 @@ struct Shared {
     /// What there is to choose from, known once the source was opened.
     cameras: Mutex<Vec<String>>,
     front: Mutex<Option<Turn>>,
+    measured: Mutex<Option<Head>>,
     /// "Front is here" was asked and is not done yet.
     centre: AtomicBool,
     /// Held while the head is told: after the end nothing is.
@@ -174,6 +175,12 @@ impl Tracker {
     /// Where the front is, for a later tracker of the same source.
     pub fn front(&self) -> Option<Turn> {
         held(&self.0.front)
+    }
+
+    /// The head as the last look read it, before it is steadied into what `turned` gets: for
+    /// trying the camera (example `head`). None without a face or a front.
+    pub fn measured(&self) -> Option<Head> {
+        held(&self.0.measured)
     }
 
     /// The names of the cameras there are; empty until the source was opened.
@@ -287,6 +294,7 @@ impl<T: Fn(Head)> Run<T> {
         }
         drop(ended);
         keep(&self.shared.front, self.follow.front());
+        keep(&self.shared.measured, self.follow.measured());
         head
     }
 

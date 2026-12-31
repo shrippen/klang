@@ -1,6 +1,10 @@
 //! From what a source sees to what is heard: the middle, a steady hand, a look ahead, and a
 //! gentle way back to the front when the head is gone. No thread and no clock: time comes in.
 //!
+//! What is heard never jumps. A camera reads a head far aside unsurely: where its values
+//! shake, they are followed sluggishly; a head lost there is held long, since one looks
+//! aside for longer than a hand stays before the face.
+//!
 //! ```text
 //!  Turn (source's frame) ─▶ against the middle ─▶ One Euro filter ─▶ a little ahead ─▶ trust ─▶ Head
 //!                              ▲ the first calm look, or "front is here"          0 lost … 1 seen
@@ -18,6 +22,10 @@ const SETTLE_S: f64 = 0.7;
 const CALM: f32 = 0.07;
 /// Seconds a lost head is taken to look on where it looked: a hand before the face.
 const HOLD_S: f64 = 0.5;
+/// The same for a head lost far aside of the camera, and from which angle that is (30°):
+/// there the points model loses a face that is still there.
+const ASIDE_HOLD_S: f64 = 5.0;
+const ASIDE: f32 = 0.52;
 /// Seconds the way back to the front takes, and the way from there to a head found again.
 const AWAY_S: f32 = 1.5;
 const BACK_S: f32 = 0.4;
@@ -25,6 +33,21 @@ const BACK_S: f32 = 0.4;
 const AHEAD_S: f32 = 0.05;
 /// Radians per second from which on the look ahead counts in full; slower is mostly noise.
 const FAST: f32 = 1.0;
+/// Radians per second the music turns at most (300°), and while the measure is unsure or
+/// comes back after a gap (60°).
+const MOST: f32 = 5.24;
+const GENTLE: f32 = 1.05;
+/// Radians a value jumps against its own course from one look to the next: from the first
+/// (4°) it is doubted, from the second (8°) in full. A turn of the head stays under 2°.
+const SHAKY: [f32; 2] = [0.07, 0.14];
+/// Seconds after which half of a shake is forgotten.
+const SHAKE_HALF_S: f32 = 0.5;
+/// Hertz let through while in full doubt.
+const DOUBT_HZ: f32 = 0.6;
+/// What one look takes, for the first one after a gap.
+const FRAME_S: f64 = 1.0 / 30.0;
+/// Radians from where it should be at which the music has come back (1°).
+const ARRIVED: f32 = 0.017;
 
 /// The One Euro filter (Casiez, Roussel, Vogel 2012): calm at rest, quick on the move.
 /// Hertz it lets through at rest, how much more per radian per second, and of the speed.
@@ -49,6 +72,12 @@ pub(crate) struct Follow {
     last: Head,
     /// How far that is followed: 0 the front, 1 all the way.
     trust: f32,
+    /// What the music got last.
+    heard: Head,
+    /// It is on its way back after a gap or to a new front, and goes gently.
+    returning: bool,
+    /// What the last look read against the front, unfiltered.
+    measured: Option<Head>,
 }
 
 impl Follow {
@@ -64,10 +93,18 @@ impl Follow {
         self.middle
     }
 
+    /// What the last look read against the front, before anything is made of it.
+    pub(crate) fn measured(&self) -> Option<Head> {
+        self.measured
+    }
+
     /// Where the head looks next is the front.
     pub(crate) fn centre(&mut self) {
         self.middle = None;
         self.told = true;
+        // Asked for by the person: at once, not at the pace of a turn.
+        (self.last, self.heard) = Default::default();
+        self.returning = false;
     }
 
     /// The head at `now` (seconds), after a look that found it turned so, or did not.
@@ -77,10 +114,11 @@ impl Follow {
         match turn {
             Some(turn) => self.look(now, turn),
             // A head that went and came back begins anew.
-            None => self.calm = None,
+            None => (self.calm, self.measured) = (None, None),
         }
 
-        let held = self.seen.is_some_and(|seen| now - seen <= HOLD_S);
+        let hold = self.hold();
+        let held = self.seen.is_some_and(|seen| now - seen <= hold);
         let step = match held && self.middle.is_some() {
             true => passed / BACK_S,
             false => -passed / AWAY_S,
@@ -88,11 +126,39 @@ impl Follow {
         self.trust = (self.trust + step).clamp(0.0, 1.0);
         // Eased: it neither starts nor stops with a jerk.
         let share = self.trust * self.trust * (3.0 - 2.0 * self.trust);
-        Head {
-            yaw: self.last.yaw * share,
-            pitch: self.last.pitch * share,
-            roll: self.last.roll * share,
+        self.turn_to(
+            Head {
+                yaw: self.last.yaw * share,
+                pitch: self.last.pitch * share,
+                roll: self.last.roll * share,
+            },
+            passed,
+        )
+    }
+
+    /// Seconds a lost head stays where it was.
+    fn hold(&self) -> f64 {
+        let front = self.middle.map_or(0.0, |middle| middle.head().yaw);
+        match (front + self.last.yaw).abs() >= ASIDE {
+            true => ASIDE_HOLD_S,
+            false => HOLD_S,
         }
+    }
+
+    /// Moves what is heard towards `wanted`, never faster than the music may turn.
+    fn turn_to(&mut self, wanted: Head, passed: f32) -> Head {
+        let gentle = self.returning || self.angles.iter().any(|angle| angle.doubt() > 0.0);
+        let most = passed * if gentle { GENTLE } else { MOST };
+        let towards = |is: f32, to: f32| is + (to - is).clamp(-most, most);
+        self.heard = Head {
+            yaw: towards(self.heard.yaw, wanted.yaw),
+            pitch: towards(self.heard.pitch, wanted.pitch),
+            roll: towards(self.heard.roll, wanted.roll),
+        };
+        if self.trust >= 1.0 && (wanted.yaw - self.heard.yaw).abs() < ARRIVED {
+            self.returning = false;
+        }
+        self.heard
     }
 
     fn look(&mut self, now: f64, turn: Turn) {
@@ -110,13 +176,19 @@ impl Follow {
             self.angles = Default::default();
         }
         if fresh {
-            self.angles = Default::default();
+            self.returning = true;
+            // Still turned aside: on from there, not anew from what this one look says.
+            match self.trust > 0.0 {
+                true => self.angles.iter_mut().for_each(|angle| angle.resume(now)),
+                false => self.angles = Default::default(),
+            }
         }
 
         let Some(middle) = self.middle else {
             return;
         };
         let head = middle.undone().after(turn).head();
+        self.measured = Some(head);
         let [yaw, pitch, roll] = &mut self.angles;
         self.last = Head {
             yaw: yaw.next(now, head.yaw),
@@ -143,6 +215,10 @@ struct Angle {
     /// The time and the value of the last look, and the speed then.
     last: Option<(f64, f32)>,
     speed: f32,
+    /// The last two values as measured.
+    raw: [Option<f32>; 2],
+    /// How far they lately jumped against their course.
+    shake: f32,
 }
 
 impl Angle {
@@ -150,6 +226,7 @@ impl Angle {
     fn next(&mut self, now: f64, value: f32) -> f32 {
         let Some((at, was)) = self.last else {
             self.last = Some((now, value));
+            self.raw = [Some(value), None];
             return value;
         };
         let passed = (now - at) as f32;
@@ -157,13 +234,38 @@ impl Angle {
             return was;
         }
 
+        self.weigh(value, passed);
+        let doubt = self.doubt();
         let way = (value - was + PI).rem_euclid(TAU) - PI;
         self.speed += (way / passed - self.speed) * share(SPEED_HZ, passed);
-        let is = was + way * share(CALM_HZ + EAGER * self.speed.abs(), passed);
+        let eager = CALM_HZ + EAGER * self.speed.abs();
+        let is = was + way * share(eager + (DOUBT_HZ - eager) * doubt, passed);
         self.last = Some((now, is));
 
         let trust = (self.speed.abs() / FAST).min(1.0);
-        is + self.speed * trust * AHEAD_S
+        is + self.speed * trust * AHEAD_S * (1.0 - doubt)
+    }
+
+    /// Notes how far `value` lies off the course of the two before it.
+    fn weigh(&mut self, value: f32, passed: f32) {
+        self.shake *= 0.5f32.powf(passed / SHAKE_HALF_S);
+        if let [Some(one), Some(two)] = self.raw {
+            self.shake = self.shake.max((value - 2.0 * one + two).abs());
+        }
+        self.raw = [Some(value), self.raw[0]];
+    }
+
+    /// 0 for a steady measure, 1 for one that cannot be trusted.
+    fn doubt(&self) -> f32 {
+        let [from, full] = SHAKY;
+        ((self.shake - from) / (full - from)).clamp(0.0, 1.0)
+    }
+
+    /// Goes on from the last value after a gap, as if it were one look old.
+    fn resume(&mut self, now: f64) {
+        self.last = self.last.map(|(_, was)| (now - FRAME_S, was));
+        self.speed = 0.0;
+        self.raw = [None; 2];
     }
 }
 
@@ -177,8 +279,6 @@ fn share(hz: f32, passed: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::turn::tests::{degrees, near, turned};
-
-    const FRAME_S: f64 = 1.0 / 30.0;
 
     /// Looks every frame for `seconds` from `from` on; the last head.
     fn watch(
@@ -246,12 +346,12 @@ mod tests {
     #[test]
     fn a_lost_head_is_held_and_then_goes_gently_to_the_front() {
         let mut follow = settled();
-        let turn = front().after(turned(40.0, 0.0, 0.0));
+        let turn = front().after(turned(12.0, 0.0, 0.0));
         watch(&mut follow, 2.0, 2.0, |_| Some(turn));
         let heads = watch(&mut follow, 4.0, 3.0, |_| None);
         let yaw = |seconds: f64| heads[(seconds / FRAME_S) as usize][0];
-        assert!((yaw(0.3) - 40.0).abs() < 1.0, "held: {}", yaw(0.3));
-        assert!((5.0..35.0).contains(&yaw(1.2)), "going: {}", yaw(1.2));
+        assert!((yaw(0.3) - 12.0).abs() < 1.0, "held: {}", yaw(0.3));
+        assert!((1.5..10.5).contains(&yaw(1.2)), "going: {}", yaw(1.2));
         assert_eq!(yaw(2.5), 0.0);
 
         let most = heads
@@ -259,6 +359,72 @@ mod tests {
             .map(|pair| (pair[0][0] - pair[1][0]).abs())
             .fold(0.0, f32::max);
         assert!(most < 2.0, "{most}° in one frame");
+    }
+
+    /// The largest change of the yaw from one frame to the next, in degrees.
+    fn largest_step(heads: &[[f32; 3]]) -> f32 {
+        let steps = heads.windows(2).map(|pair| (pair[0][0] - pair[1][0]).abs());
+        steps.fold(0.0, f32::max)
+    }
+
+    fn least(heads: &[[f32; 3]]) -> f32 {
+        heads
+            .iter()
+            .map(|head| head[0])
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    /// As measured at a real camera: calm to 33°, above that jumps of up to 8° either way,
+    /// lost at 38°, found again. The camera is level with the head, so these are its angles.
+    #[test]
+    fn an_unsure_measure_far_aside_neither_jumps_nor_swings_to_the_front() {
+        let front = turned(0.0, -15.0, 0.0);
+        let at = |yaw: f32| Some(front.after(turned(yaw, 0.0, 0.0)));
+        let jumpy = |passed: f64| at(35.0 + 8.0 * ((passed * 997.0).sin() as f32));
+        let mut follow = Follow::default();
+        watch(&mut follow, 0.0, 2.0, |_| at(0.0));
+        let calm = watch(&mut follow, 2.0, 3.0, |passed| {
+            at(33.0 * (passed / 1.5).min(1.0) as f32)
+        });
+        assert!((calm.last().unwrap()[0] - 33.0).abs() < 1.0, "{calm:?}");
+
+        let mut aside = vec![*calm.last().unwrap()];
+        aside.extend(watch(&mut follow, 5.0, 3.0, jumpy));
+        aside.extend(watch(&mut follow, 8.0, 0.1, |_| at(38.0)));
+        aside.extend(watch(&mut follow, 8.1, 2.0, |_| None));
+        aside.extend(watch(&mut follow, 10.1, 1.0, jumpy));
+        // Seen and lost by turns.
+        aside.extend(watch(&mut follow, 11.1, 2.0, |passed| {
+            jumpy(passed).filter(|_| ((passed * 10.0) as u32).is_multiple_of(2))
+        }));
+        let step = largest_step(&aside);
+        assert!(step <= 2.01, "{step}° in one frame");
+        let back = least(&aside);
+        assert!(back > 28.0, "swung to the front, to {back}°");
+    }
+
+    #[test]
+    fn a_head_lost_far_aside_is_held_long_and_comes_back_gently() {
+        let mut follow = settled();
+        let turn = front().after(turned(38.0, 0.0, 0.0));
+        let mut heads = watch(&mut follow, 2.0, 3.0, |_| Some(turn));
+        heads.extend(watch(&mut follow, 5.0, 4.0, |_| None));
+        let held = heads.last().unwrap()[0];
+        assert!((held - 38.0).abs() < 1.0, "held at {held}°");
+
+        // It looks ahead again.
+        let found = watch(&mut follow, 9.0, 2.0, |_| Some(front()));
+        heads.extend(found);
+        let last = heads.last().unwrap()[0];
+        assert!(last.abs() < 1.0, "back at {last}°");
+        let step = largest_step(&heads[90..]);
+        assert!(step <= 2.01, "{step}° in one frame");
+
+        // Gone for good: to the front in the end.
+        watch(&mut follow, 11.0, 3.0, |_| Some(turn));
+        let gone = watch(&mut follow, 14.0, 10.0, |_| None);
+        assert_eq!(gone.last().unwrap()[0], 0.0);
+        assert!(largest_step(&gone) <= 2.01);
     }
 
     #[test]

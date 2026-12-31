@@ -635,7 +635,13 @@ stream has nothing to play, no music plays. A `source` klang does not know reads
 The front is the first way the head looks calmly for 0.7 s, or on `centreHead()` ("Front is
 here": the row, the camera button in "Jetzt" (`HeadKey.qml`), the palette). It holds until following is
 switched off or another camera is chosen. A head out of sight is held for 0.5 s, then the music
-goes to the front over 1.5 s.
+goes to the front over 1.5 s. A head lost more than 30° aside of the camera is held for 5 s:
+there the camera loses a face that is still there.
+The music never jumps (but to "Front is here"): it turns 300° a second at most; where the
+measured angle shakes, as far aside, it is followed sluggishly and at 60° a second at most,
+as on the way back after a gap. The points model reads a turned head as turned less than it
+is, and is unsure from about 50° (tried on a rendered head; a face there is also sought in a
+tighter piece).
 `status.head` is `{state, yaw, trouble, detail, cameras}`: `state` `off`, `unheard` (speakers,
 surround or the rate), `rests` (no music: camera off), `opens`, `seen` (`yaw` in degrees to the
 right), `lost`, `failed` (`trouble`: `no-camera`, `gone` (the chosen one; no other stands in), `busy`, `denied`, `unfit`, `failed`; tried
