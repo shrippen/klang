@@ -197,7 +197,8 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: sizes.margin
         Layout.rightMargin: sizes.margin
-        visible: view.heard.by === "plain"
+        // Once said, not asked again while it loads.
+        visible: view.heard.by === "plain" && (load.shown === "ok" || load.shown === "empty")
         spacing: KanteStyle.unit(6)
 
         QQC2.Label {

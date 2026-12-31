@@ -414,6 +414,8 @@ Item {
             var row = find(t.page, "plainLoginPlays")
             verify(row.visible)
             verify(row.hint.indexOf("http://a.lan") >= 0, row.hint)
+            verify(row.hint.indexOf(Lang.t("Nachmelden", "reported again")) > 0, row.hint)
+            compare(row.hint.indexOf(Lang.t("Modi", "modes")), -1, row.hint)
             find(t.page, "plainLoginPlaysOff").clicked()
             var set = t.app.calls.filter(function (call) { return call.kind === "setSetting" })
             compare(set.length, 1)

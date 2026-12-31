@@ -8,12 +8,11 @@
 //!                                        Client (straight) ──▶ reads the counts
 //! ```
 
-use klang_player::PlainYes;
 use std::sync::atomic::Ordering;
 use std::thread::sleep;
 use std::time::Duration;
 
-use klang_player::{Chooser, Context, Edit, Library, Repeat, RunKind, Song};
+use klang_player::{Chooser, Context, Edit, Library, Repeat, RunKind, SettingsCell, Song};
 
 mod server;
 
@@ -90,10 +89,6 @@ impl Counting for Desk {
     /// The times `song` stands at in the history klang shows.
     fn in_history(&self, song: &Song) -> Vec<(i64, RunKind)> {
         let spans = [(self.began, now_s() + 1)];
-        // As the service does before it asks: the yes to a sign-in over http.
-        self.player
-            .library()
-            .allow_plain_login(&PlainYes::plays(&self.relay.url));
         let diary = self.player.library().diary(&spans, &|| true).unwrap();
         assert_eq!(diary.missing, None);
         let runs = diary.days.iter().flat_map(|day| &day.runs);
@@ -310,7 +305,7 @@ fn the_history_of_hundreds_of_songs_is_whole() {
     let cache = tempfile::tempdir().unwrap();
     let log = cache.path().join("history.yaml");
     let library = Library::open(&settings, cache.path(), log).unwrap();
-    library.allow_plain_login(&PlainYes::plays(&url()));
+    library.follow_consent(&SettingsCell::new(settings));
     let diary = library
         .diary(&[(desk.began, now_s() + 1)], &|| true)
         .unwrap();

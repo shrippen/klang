@@ -8,9 +8,10 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use super::*;
+use crate::library::Library;
 use crate::library::report_tests::{Replies, fake};
 use crate::pool::Lane;
-use crate::settings::Settings;
+use crate::settings::{Settings, SettingsCell};
 
 const OK: &str = r#"{"subsonic-response":{"status":"ok"}}"#;
 /// Another play in the list, so that a missing one counts as proof.
@@ -42,11 +43,11 @@ fn slow() -> Replies {
     })
 }
 
-fn settings(url: &str) -> SettingsCell {
+fn said_yes(library: &Library, url: &str) {
     let mut settings = Settings::default();
     settings.navidrome.plain_login_plays = url.to_string();
 
-    SettingsCell::new(settings)
+    library.follow_consent(&SettingsCell::new(settings));
 }
 
 fn sends(asked: &std::sync::Mutex<Vec<String>>) -> usize {
@@ -54,9 +55,9 @@ fn sends(asked: &std::sync::Mutex<Vec<String>>) -> usize {
     asked.iter().filter(|p| p.ends_with("/scrobble")).count()
 }
 
-fn run(mail: &mut Mail, pool: &Pool, settings: &SettingsCell) {
+fn run(mail: &mut Mail, pool: &Pool) {
     for _ in 0..10 {
-        mail.tick(pool, settings);
+        mail.tick(pool);
         sleep(SOON);
     }
 }
@@ -64,16 +65,16 @@ fn run(mail: &mut Mail, pool: &Pool, settings: &SettingsCell) {
 #[test]
 fn a_player_opened_anew_does_not_overtake_the_one_closed() {
     let (library, asked, url, _dir) = fake(slow());
-    let settings = settings(&url);
+    said_yes(&library, &url);
     let (old_pool, new_pool) = (Pool::new(Lane::Downloads), Pool::new(Lane::Downloads));
     let mut old = Mail::new(library.clone());
     old.counted("a".into(), 100);
-    old.tick(&old_pool, &settings);
+    old.tick(&old_pool);
     sleep(SOON);
     drop(old);
 
     let mut new = Mail::new(library);
-    run(&mut new, &new_pool, &settings);
+    run(&mut new, &new_pool);
 
     assert_eq!(sends(&asked), 1);
 }
@@ -81,7 +82,7 @@ fn a_player_opened_anew_does_not_overtake_the_one_closed() {
 #[test]
 fn a_job_of_a_closed_player_sends_nothing() {
     let (library, asked, url, _dir) = fake(slow());
-    let settings = settings(&url);
+    said_yes(&library, &url);
     let pool = Pool::new(Lane::Downloads);
     let (release, hold) = crossbeam_channel::unbounded::<()>();
     for _ in 0..Lane::Downloads.threads() {
@@ -92,7 +93,7 @@ fn a_job_of_a_closed_player_sends_nothing() {
     }
     let mut old = Mail::new(library);
     old.counted("a".into(), 100);
-    old.tick(&pool, &settings);
+    old.tick(&pool);
     drop(old);
 
     drop(release);
@@ -106,19 +107,19 @@ fn a_job_of_a_closed_player_sends_nothing() {
 #[test]
 fn what_cannot_be_written_down_is_not_sent_again() {
     let (library, asked, url, dir) = fake(slow());
-    let settings = settings(&url);
+    said_yes(&library, &url);
     let pool = Pool::new(Lane::Downloads);
     Mail::new(library.clone()).counted("old".into(), 100);
     let mode = |mode| fs::set_permissions(dir.path(), fs::Permissions::from_mode(mode)).unwrap();
     mode(READ_ONLY);
 
     let mut mail = Mail::new(library.clone());
-    run(&mut mail, &pool, &settings);
+    run(&mut mail, &pool);
     let of_old = sends(&asked);
     mail.counted("new".into(), 200);
-    run(&mut mail, &pool, &settings);
+    run(&mut mail, &pool);
     drop(mail);
-    run(&mut Mail::new(library), &pool, &settings);
+    run(&mut Mail::new(library), &pool);
     let all = sends(&asked);
     mode(WRITABLE);
 
