@@ -52,6 +52,10 @@ fn after(miss: Miss) -> Outcome {
             log::warn!("scrobble, kept for later: {why}");
             Outcome::Away
         }
+        Miss::Unsent(why) => {
+            log::warn!("scrobble, kept for later: {why}");
+            Outcome::Unsent
+        }
         Miss::Refused(why) => {
             log::warn!("scrobble, kept for later: {why}");
             Outcome::Refused

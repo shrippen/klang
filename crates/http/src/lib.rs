@@ -8,14 +8,16 @@
 //!                    ◀── 301 https://navi.lan/rest/ping     same host: asked again, whole
 //!                    ──▶ POST https://navi.lan/rest/ping
 //! ```
+//! Without an answer, `deliver` also says whether the request surely never arrived.
 
 use std::time::{Duration, Instant};
 
 use ureq::RequestBuilder;
+use ureq::config::Config;
 use ureq::http::Uri;
 use ureq::http::uri::Scheme;
-use ureq::unversioned::resolver::{DefaultResolver, Resolver};
-use ureq::unversioned::transport::DefaultConnector;
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
 mod reach;
 #[cfg(feature = "testing")]
@@ -57,6 +59,49 @@ impl From<ureq::Error> for Failure {
             ureq::Error::BadUri(_) => Failure::BadUrl,
             _ => Failure::Unreachable,
         }
+    }
+}
+
+/// Whether a request that brought no answer may have reached a server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arrival {
+    /// Surely not: sending it again cannot do a thing twice.
+    Never,
+    /// It may have, and only the answer is missing.
+    Maybe,
+}
+
+/// `Never` only for what happens before anything is sent.
+fn arrival(error: &ureq::Error) -> Arrival {
+    use std::io::ErrorKind::ConnectionRefused;
+    use ureq::{Error, Timeout};
+
+    match error {
+        Error::HostNotFound | Error::Timeout(Timeout::Resolve | Timeout::Connect) => Arrival::Never,
+        // Only a connect is refused; an open connection is reset.
+        Error::Io(why) if why.kind() == ConnectionRefused => Arrival::Never,
+        _ => Arrival::Maybe,
+    }
+}
+
+/// Says of a name that will not resolve that it was not found: ureq alone calls that an IO
+/// error like one in the middle of a request.
+#[derive(Debug)]
+struct Named<R>(R);
+
+impl<R: Resolver> Resolver for Named<R> {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        config: &Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let found = self.0.resolve(uri, config, timeout);
+
+        found.map_err(|why| match why {
+            ureq::Error::Io(_) => ureq::Error::HostNotFound,
+            other => other,
+        })
     }
 }
 
@@ -140,6 +185,7 @@ impl Agent {
     }
 
     fn resolving(reach: Reach, resolver: impl Resolver) -> Agent {
+        let resolver = Named(resolver);
         let config = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_connect(Some(CONNECT_TIMEOUT))
@@ -163,6 +209,11 @@ impl Agent {
     /// The answer, whatever its status. A redirect that may not be followed is the answer
     /// too: the caller reports it.
     pub fn send(&self, call: &Call) -> Result<Response, Failure> {
+        self.deliver(call).map_err(|(why, _)| why)
+    }
+
+    /// As `send`, saying of a failure whether the request may have arrived.
+    pub fn deliver(&self, call: &Call) -> Result<Response, (Failure, Arrival)> {
         self.follow(call, redirect_target).map(|(reply, _)| reply)
     }
 
@@ -181,7 +232,7 @@ impl Agent {
             timeout: None,
         };
 
-        self.follow(&call, public_target)
+        self.follow(&call, public_target).map_err(|(why, _)| why)
     }
 
     /// A GET for a public file that must not be swapped on the way: as `stream`, but a
@@ -196,7 +247,7 @@ impl Agent {
             timeout: None,
         };
 
-        self.follow(&call, secure_target)
+        self.follow(&call, secure_target).map_err(|(why, _)| why)
     }
 
     /// Where a request to `url` ends up, asked without any secret: whoever is about to send
@@ -213,13 +264,18 @@ impl Agent {
             timeout: Some(timeout),
         };
 
-        let (reply, end) = self.follow(&call, redirect_target)?;
+        let followed = self.follow(&call, redirect_target);
+        let (reply, end) = followed.map_err(|(why, _)| why)?;
 
         Ok((!reply.status().is_redirection()).then_some(end))
     }
 
     /// The last answer and the address it came from.
-    fn follow(&self, call: &Call, target: Target) -> Result<(Response, String), Failure> {
+    fn follow(
+        &self,
+        call: &Call,
+        target: Target,
+    ) -> Result<(Response, String), (Failure, Arrival)> {
         let end = call.timeout.map(|limit| Instant::now() + limit);
         let mut url = call.url.to_string();
         let mut reply = self.ask(&url, call.query, call, end)?;
@@ -236,7 +292,9 @@ impl Agent {
 
             url = next;
             // The new address already holds the query.
-            reply = self.ask(&url, &[], call, end)?;
+            // The request before it did arrive.
+            let again = self.ask(&url, &[], call, end);
+            reply = again.map_err(|(why, _)| (why, Arrival::Maybe))?;
         }
 
         Ok((reply, url))
@@ -249,24 +307,33 @@ impl Agent {
         query: &[(String, String)],
         call: &Call,
         end: Option<Instant>,
-    ) -> Result<Response, Failure> {
+    ) -> Result<Response, (Failure, Arrival)> {
         if self.reach == Reach::Outside && !is_public(url) {
-            return Err(Failure::BadUrl);
+            return Err((Failure::BadUrl, Arrival::Never));
         }
+        let unsent = |why| (why, Arrival::Never);
 
         let answer = match call.body {
-            Body::None => prepared(self.agent.get(url), query, call, end)?.call(),
-            Body::Form(form) => prepared(self.agent.post(url), query, call, end)?
+            Body::None => prepared(self.agent.get(url), query, call, end)
+                .map_err(unsent)?
+                .call(),
+            Body::Form(form) => prepared(self.agent.post(url), query, call, end)
+                .map_err(unsent)?
                 .send_form(form.iter().map(|(key, value)| (key, value))),
-            Body::Json(json) => prepared(self.agent.post(url), query, call, end)?
+            Body::Json(json) => prepared(self.agent.post(url), query, call, end)
+                .map_err(unsent)?
                 .content_type("application/json")
                 .send(json),
-            Body::Put(json) => prepared(self.agent.put(url), query, call, end)?
+            Body::Put(json) => prepared(self.agent.put(url), query, call, end)
+                .map_err(unsent)?
                 .content_type("application/json")
                 .send(json),
         };
 
-        Ok(answer?)
+        answer.map_err(|why| {
+            let got = arrival(&why);
+            (why.into(), got)
+        })
     }
 }
 

@@ -295,3 +295,82 @@ fn a_download_does_not_follow_a_redirect_to_http() {
     assert_eq!(end, url);
     assert!(elsewhere.try_recv().is_err());
 }
+
+/// What a POST to `url` that brought no answer says of where it got.
+fn lost(url: &str, timeout: Option<Duration>) -> (Failure, Arrival) {
+    let call = Call {
+        url,
+        query: &[],
+        body: Body::Form(&form()),
+        bearer: "",
+        header: None,
+        timeout,
+    };
+
+    Agent::new().deliver(&call).map(drop).unwrap_err()
+}
+
+#[test]
+fn a_refused_connection_or_an_unknown_name_never_arrived() {
+    let never = (Failure::Unreachable, Arrival::Never);
+    // Nothing listens on port 1; `.invalid` names nothing (RFC 2606).
+    assert_eq!(lost("http://127.0.0.1:1/x", None), never);
+    assert_eq!(lost("http://klang.invalid/x", None), never);
+    assert_eq!(lost("http://klang.invalid/x", Some(IDLE_TIMEOUT)), never);
+    assert_eq!(
+        lost("http://127.0.0.1:1/x", Some(NO_WAIT)),
+        (Failure::TimedOut, Arrival::Never)
+    );
+}
+
+/// The server read the request, or may have.
+#[test]
+fn a_request_without_its_answer_may_have_arrived() {
+    let (port, _seen) = server(IDLE_TIMEOUT, vec![ok("{}")]);
+    let url = format!("http://127.0.0.1:{port}/x");
+    let late = lost(&url, Some(Duration::from_millis(200)));
+    assert_eq!(late, (Failure::TimedOut, Arrival::Maybe));
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/x", listener.local_addr().unwrap());
+    // Hangs up without a word.
+    std::thread::spawn(move || drop(listener.accept()));
+    assert_eq!(lost(&url, None), (Failure::Unreachable, Arrival::Maybe));
+}
+
+/// The first request reached a server, whatever becomes of the one it was sent on to.
+#[test]
+fn after_a_redirect_nothing_counts_as_never_arrived() {
+    let (port, _seen) = answers(vec![redirect(307, "https://127.0.0.1:1/x")]);
+    let url = format!("http://127.0.0.1:{port}/x");
+
+    assert_eq!(lost(&url, None), (Failure::Unreachable, Arrival::Maybe));
+}
+
+/// Only what ureq says without doubt.
+#[test]
+fn which_errors_prove_that_nothing_was_sent() {
+    use std::io::{Error as Io, ErrorKind};
+    use ureq::{Error, Timeout};
+    let io = |kind| Error::Io(Io::from(kind));
+
+    for error in [
+        Error::HostNotFound,
+        Error::Timeout(Timeout::Resolve),
+        Error::Timeout(Timeout::Connect),
+        io(ErrorKind::ConnectionRefused),
+    ] {
+        assert_eq!(arrival(&error), Arrival::Never, "{error}");
+    }
+    // These can also strike a connection that already carried the request.
+    for error in [
+        Error::Timeout(Timeout::Global),
+        Error::Timeout(Timeout::RecvResponse),
+        Error::ConnectionFailed,
+        io(ErrorKind::ConnectionReset),
+        io(ErrorKind::HostUnreachable),
+        io(ErrorKind::NetworkUnreachable),
+    ] {
+        assert_eq!(arrival(&error), Arrival::Maybe, "{error}");
+    }
+}

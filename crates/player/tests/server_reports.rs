@@ -43,6 +43,7 @@ trait Counting {
     fn play_count(&self, song: &Song) -> u32;
     fn counted(&self, song: &Song, before: u32, times: u32);
     fn in_history(&self, song: &Song) -> Vec<(i64, RunKind)>;
+    fn has_history(&self);
 }
 
 impl Counting for Desk {
@@ -75,6 +76,14 @@ impl Counting for Desk {
             "{}: playCount and /api/scrobble, {plays:?}",
             song.title
         );
+    }
+
+    /// One play of a song no other test counts: an empty list would prove nothing.
+    fn has_history(&self) {
+        let song = self.song("Short 050");
+        self.server
+            .scrobble(&song.id, klang_navidrome::Scrobble::Played)
+            .unwrap();
     }
 
     /// The times `song` stands at in the history klang shows.
@@ -201,6 +210,7 @@ fn a_play_that_ends_while_the_server_is_away_is_sent_later() {
     let desk = Desk::new();
     let (song, next) = (desk.song("Quay Lights"), desk.song("Stairwell"));
     let before = [desk.play_count(&song), desk.play_count(&next)];
+    desk.has_history();
 
     desk.put_on(&[&song, &next]);
     desk.hears(&song, 12.0);
@@ -224,6 +234,7 @@ fn a_play_not_told_is_sent_after_a_restart() {
     let desk = Desk::new();
     let song = desk.song("Salt Static");
     let before = desk.play_count(&song);
+    desk.has_history();
 
     desk.put_on(&[&song]);
     desk.hears(&song, 14.0);

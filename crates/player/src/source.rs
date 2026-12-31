@@ -39,6 +39,8 @@ fn am(error: klang_audiomuse::Error) -> Error {
 pub(crate) enum Miss {
     /// No usable answer: not reachable, too late, the server failed.
     Away(String),
+    /// Surely never reached the server.
+    Unsent(String),
     /// The sign-in was not accepted.
     Refused(String),
     /// Asking again changes nothing: the server has no such song.
@@ -54,6 +56,15 @@ impl From<klang_navidrome::Error> for Miss {
             Nd::NotFound => Miss::Lost(why),
             // Anything else may be over tomorrow: a proxy, a limit, a full disk.
             _ => Miss::Away(why),
+        }
+    }
+}
+
+impl From<klang_navidrome::Undelivered> for Miss {
+    fn from(failed: klang_navidrome::Undelivered) -> Miss {
+        match failed.arrival {
+            klang_navidrome::Arrival::Never => Miss::Unsent(failed.error.to_string()),
+            klang_navidrome::Arrival::Maybe => failed.error.into(),
         }
     }
 }
@@ -476,8 +487,15 @@ impl Source for Servers {
         if self.navidrome.login_needs_yes()?.is_some() {
             return Ok(None);
         }
-        match self.navidrome.scrobbled(at, at) {
-            Ok(plays) => Ok(Some(plays.iter().any(|p| p.song_id == id && p.at == at))),
+        let listed = self.navidrome.scrobbled(at, at).and_then(|plays| {
+            if plays.iter().any(|p| p.song_id == id && p.at == at) {
+                return Ok(Some(true));
+            }
+            // An empty list may be a history switched off: it proves nothing.
+            Ok(self.navidrome.has_scrobbles()?.then_some(false))
+        });
+        match listed {
+            Ok(listed) => Ok(listed),
             // Navidrome before 0.64, or its way /api closed.
             Err(Nd::NotFound | Nd::NoLogin | Nd::PlainLogin | Nd::LedAway) => Ok(None),
             Err(why) => Err(why.into()),

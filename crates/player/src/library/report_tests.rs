@@ -3,19 +3,29 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use klang_navidrome::{PlayState, Playback, Scrobble};
 
 use super::Library;
 use crate::Settings;
-use crate::core::{Outcome, Unsent};
+use crate::core::{Outbox, Outcome, Unsent};
 use crate::source::Servers;
 
 const LISTED: &str = r#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[{"name":"playbackReport","versions":[1]}]}}"#;
 const PLAIN: &str = r#"{"subsonic-response":{"status":"ok"}}"#;
 
-/// Reads one request and answers it: the extensions with `status` and `body`.
-fn answer(mut socket: TcpStream, asked: &Mutex<Vec<String>>, status: u16, body: &str) {
+const TOKEN: &str = r#"{"token":"t"}"#;
+
+/// Reads one request and answers it: the extensions with `status` and `body`, Navidrome's
+/// own list of plays with `listed`.
+fn answer(
+    mut socket: TcpStream,
+    asked: &Mutex<Vec<String>>,
+    status: u16,
+    body: &str,
+    listed: &str,
+) {
     let mut reader = BufReader::new(socket.try_clone().unwrap());
     let (mut path, mut length) = (String::new(), 0);
     loop {
@@ -38,6 +48,8 @@ fn answer(mut socket: TcpStream, asked: &Mutex<Vec<String>>, status: u16, body: 
     let extensions = path.ends_with("getOpenSubsonicExtensions");
     let (status, body) = match extensions {
         true => (status, body),
+        false if path.starts_with("/auth/") => (200, TOKEN),
+        false if path.starts_with("/api/scrobble") => (200, listed),
         false => (200, PLAIN),
     };
     asked.lock().unwrap().push(path);
@@ -54,6 +66,17 @@ fn library(
     status: u16,
     body: &'static str,
 ) -> (Library, Arc<Mutex<Vec<String>>>, tempfile::TempDir) {
+    let (library, asked, _, dir) = serve(status, body, "[]");
+
+    (library, asked, dir)
+}
+
+/// As `library`, the server's list of plays being `listed`, and its address.
+fn serve(
+    status: u16,
+    body: &'static str,
+    listed: &'static str,
+) -> (Library, Arc<Mutex<Vec<String>>>, String, tempfile::TempDir) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut settings = Settings::default();
     settings.navidrome.url = format!("http://{}", listener.local_addr().unwrap());
@@ -61,7 +84,7 @@ fn library(
     let seen = asked.clone();
     std::thread::spawn(move || {
         for socket in listener.incoming().flatten() {
-            answer(socket, &seen, status, body);
+            answer(socket, &seen, status, body, listed);
         }
     });
 
@@ -70,7 +93,7 @@ fn library(
     let history = dir.path().join("history.yaml");
     let library = Library::with(Ok(Arc::new(servers)), dir.path(), u64::MAX, history).unwrap();
 
-    (library, asked, dir)
+    (library, asked, settings.navidrome.url, dir)
 }
 
 fn calls(asked: &Mutex<Vec<String>>, name: &str) -> usize {
@@ -122,6 +145,60 @@ fn a_play_that_cannot_be_looked_up_is_not_sent_twice() {
     assert_eq!(calls(&asked, "/scrobble"), 0);
     assert_eq!(library.tell(&play(false)), Outcome::Done);
     assert_eq!(calls(&asked, "/scrobble"), 1);
+}
+
+/// An empty list may mean that the server keeps none: it is no proof.
+#[test]
+fn an_empty_list_of_plays_proves_nothing() {
+    let (library, asked, url, _dir) = serve(200, PLAIN, "[]");
+    library.allow_plain_login(&url);
+    let play = Unsent {
+        song_id: "a".into(),
+        at: 100,
+        tried: true,
+        ..Unsent::default()
+    };
+
+    assert_eq!(library.tell(&play), Outcome::Done);
+    assert_eq!(calls(&asked, "/scrobble"), 0);
+}
+
+/// Other plays listed, this one not: it did not arrive.
+#[test]
+fn a_play_missing_from_a_list_with_plays_is_sent() {
+    let other = r#"[{"mediaFileId":"b","submissionTime":50}]"#;
+    let (library, asked, url, _dir) = serve(200, PLAIN, other);
+    library.allow_plain_login(&url);
+    let play = Unsent {
+        song_id: "a".into(),
+        at: 100,
+        tried: true,
+        ..Unsent::default()
+    };
+
+    assert_eq!(library.tell(&play), Outcome::Done);
+    assert_eq!(calls(&asked, "/scrobble"), 1);
+}
+
+/// Nothing listened: the play did not arrive, and no list need say so.
+#[test]
+fn a_try_that_never_reached_the_server_stays_untried() {
+    // Nothing listens on port 1.
+    let mut settings = Settings::default();
+    settings.navidrome.url = "http://127.0.0.1:1".into();
+    let dir = tempfile::tempdir().unwrap();
+    let servers = Servers::open(&settings).unwrap();
+    let history = dir.path().join("history.yaml");
+    let library = Library::with(Ok(Arc::new(servers)), dir.path(), u64::MAX, history).unwrap();
+    let mut outbox = Outbox::new(library.account().unwrap(), Vec::new());
+    outbox.add("a".into(), 100);
+    let now = Instant::now();
+
+    let play = outbox.next(now).unwrap();
+    outbox.done(library.tell(&play), now);
+    outbox.heard();
+
+    assert!(!outbox.next(now).unwrap().tried);
 }
 
 /// The sender logs it and tries again.

@@ -53,8 +53,10 @@ impl Unsent {
 pub(crate) enum Outcome {
     /// Counted, or never to be: it leaves the list.
     Done,
-    /// No usable answer.
+    /// No usable answer: it may have arrived.
     Away,
+    /// It never reached the server.
+    Unsent,
     /// The sign-in was not accepted: it did not arrive.
     Refused,
 }
@@ -105,6 +107,11 @@ impl Outbox {
         self.heard();
     }
 
+    fn put_off(&mut self, now: Instant) {
+        self.state = State::Until(now + self.wait);
+        self.wait = (self.wait * 2).min(MOST_WAIT);
+    }
+
     /// The server answered something: no need to wait.
     pub(crate) fn heard(&mut self) {
         if matches!(self.state, State::Until(_) | State::Halted) {
@@ -140,15 +147,16 @@ impl Outbox {
                 }
                 self.wait = FIRST_WAIT;
             }
-            Outcome::Away => {
-                self.state = State::Until(now + self.wait);
-                self.wait = (self.wait * 2).min(MOST_WAIT);
-            }
-            Outcome::Refused => {
+            Outcome::Away => self.put_off(now),
+            // This try says nothing of the play: it is as before.
+            Outcome::Unsent | Outcome::Refused => {
                 if let Some(at) = kept {
                     self.plays[at].tried = sent.tried;
                 }
-                self.state = State::Halted;
+                match outcome {
+                    Outcome::Refused => self.state = State::Halted,
+                    _ => self.put_off(now),
+                }
             }
         }
     }
@@ -215,6 +223,27 @@ mod tests {
 
         assert_eq!(waits, [30, 60, 120, 240, 480, 960, 1800, 1800, 1800]);
         assert!(outbox.plays()[0].tried, "it may have arrived");
+    }
+
+    /// A try before may have arrived: one that never did changes nothing about that.
+    #[test]
+    fn a_try_that_never_left_leaves_the_play_as_it_was() {
+        let mut outbox = outbox(&["a"]);
+        let now = Instant::now();
+        outbox.next(now);
+        outbox.done(Outcome::Unsent, now);
+        assert!(!outbox.plays()[0].tried);
+        assert_eq!(sends(&mut outbox, now), None, "waits");
+
+        assert_eq!(
+            sends(&mut outbox, now + FIRST_WAIT),
+            Some(("a".into(), false))
+        );
+        outbox.done(Outcome::Away, now);
+        outbox.heard();
+        outbox.next(now);
+        outbox.done(Outcome::Unsent, now);
+        assert!(outbox.plays()[0].tried);
     }
 
     #[test]

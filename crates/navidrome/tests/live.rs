@@ -487,6 +487,7 @@ fn a_play_told_later_keeps_its_time() {
 
     let plays = plays_of(&client, &[mine], at, at);
     assert_eq!(plays.len(), 1, "{plays:?}");
+    assert_eq!(client.has_scrobbles(), Ok(true));
     assert_eq!(client.scrobble_at("no-such-song", at), Ok(()));
 }
 
