@@ -24,6 +24,7 @@ mod known;
 pub mod layout;
 pub mod limiter;
 pub mod loudness;
+pub mod magic;
 pub mod mix;
 pub mod place;
 pub mod settings;
