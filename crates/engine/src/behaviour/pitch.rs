@@ -352,6 +352,41 @@ fn a_bent_song_ends_when_it_has_been_heard() {
     }
 }
 
+/// A file that ends while its song is stretched ends without a click, and the next one
+/// follows without a gap.
+#[test]
+fn a_bent_songs_end_is_smooth_and_its_follower_on_time() {
+    /// The steepest step of these tones, with room.
+    const SEAM_STEP: f32 = 0.025;
+    let dir = tempfile::tempdir().unwrap();
+    for (hz, speed) in [(A_HZ, 1.06), (550.0, 1.06), (230.0, 0.94)] {
+        let a = tone_at(dir.path(), "a", 3, hz);
+        let b = tone_at(dir.path(), "b", 3, hz);
+        // Its curve counts from its own start: the file ends long before it.
+        let ramp = Ramp {
+            plan: plan((0.0, 0.0, 6.0), |_| speed, |_| 1.0),
+            side: Side::Outgoing,
+            clock: "a".into(),
+        };
+        let first = Source {
+            ramps: vec![ramp],
+            ..Source::new("a", track(&a, "a"))
+        };
+        let then = Source {
+            begin: Begin::AfterEnd("a".into()),
+            ..Source::new("b", track(&b, "b"))
+        };
+        let engine = engine();
+        sing(&engine, vec![first, then], 0.0);
+        let end = 3.0 / speed;
+        let out = render(&engine, end + 0.5);
+
+        let (step, lowest) = smooth(&out, end - 0.1, end + 0.1);
+        assert!(step < SEAM_STEP, "{hz} Hz at {speed}: a step of {step}");
+        assert!(lowest > 0.1, "{hz} Hz at {speed}: a gap, down to {lowest}");
+    }
+}
+
 #[test]
 fn a_seek_in_a_transition_leaves_the_stretcher() {
     let dir = tempfile::tempdir().unwrap();
