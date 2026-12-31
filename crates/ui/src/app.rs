@@ -406,7 +406,7 @@ pub mod qobject {
         fn load_grid(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
         /// A load ended, once per load. `kind`: catalog, shelf, album, history, heard, onDay, describe, find,
-        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, waveFine, grid, radio, stations, tune, radios, outputs, way, findHeadphones.
+        /// albums, genres, artist, playlists, playlist, rules, smooth, suggestions, toPlaylist, picks, lately, later, unheard, lyrics, albumNotes, wave, waveFine, grid, radio, stations, tune, radios, outputs, way, places, place, findPlaces, findHeadphones, kept.
         /// `outcome`: ok, empty (ok, nothing came), failed (`reason` says why), replaced (a
         /// newer load of the same kind took its place). The property of the load
         /// is set before this is emitted.
