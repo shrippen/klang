@@ -13,10 +13,12 @@ mod analysis;
 mod beat;
 mod grid;
 mod key;
+mod onbeat;
 mod phrase;
 mod plan;
 mod record;
 mod style;
+mod way_back;
 
 use std::fmt;
 
@@ -25,6 +27,7 @@ use log::info;
 
 pub use analysis::{Clip, EXCERPT_SECONDS, SongBeats, Untrusted, analyse, whole};
 pub use key::{Key, Mode};
+pub use onbeat::plan_from;
 pub use record::EndBeats;
 pub use style::Style;
 

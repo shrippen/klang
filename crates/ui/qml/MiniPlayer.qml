@@ -209,6 +209,7 @@ Item {
             app: mini.app
             running: mini.heard.running
             live: mini.air !== null
+            waiting: mini.status.skipWaits === true
         }
         VolumeRow {
             visible: mini.on

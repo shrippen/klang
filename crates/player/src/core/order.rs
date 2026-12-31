@@ -6,7 +6,7 @@ use std::time::Instant;
 use super::ambience::BACK_S;
 use super::begun::LOOKED_INTO_S;
 use super::piece::ScenePart;
-use super::{Before, Core, Edit, Effect, Home, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
+use super::{Before, Core, Edit, Home, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
 use crate::settings::Dj;
 use crate::{Event, Song, Start};
 
@@ -384,7 +384,7 @@ impl Core {
             Some(key) if !begun => self.jump(key),
             _ if self.lead.is_some() => {
                 self.sought(0.0);
-                self.effects.push(Effect::Seek(0.0));
+                self.rewind = true;
             }
             _ => {}
         }
@@ -392,6 +392,10 @@ impl Core {
 
     fn skip(&mut self) {
         if matches!(self.want, Want::Live) {
+            return;
+        }
+        // Pressed again while it waits for its bar: at once.
+        if !self.beats.settle() && self.skip_on_beat() {
             return;
         }
         self.wake = true;
@@ -417,9 +421,21 @@ impl Core {
     }
 
     fn edit(&mut self, edit: Edit) {
-        self.before_edit(&edit);
-        self.queue_mut().edit(edit);
-        self.recheck();
+        self.keeping_skip(|core| {
+            core.before_edit(&edit);
+            core.queue_mut().edit(edit);
+            core.recheck();
+        });
+    }
+
+    /// Makes a `change`; a skip that waited for its bar and lost it by that (another song
+    /// comes next, the bar will not come) goes on at once.
+    pub(super) fn keeping_skip(&mut self, change: impl FnOnce(&mut Self)) {
+        let waited = self.beats.waits();
+        change(self);
+        if waited && !self.beats.waits() {
+            self.skip();
+        }
     }
 
     /// `song` could not be fetched or played. Only the queue's current entry is marked: the

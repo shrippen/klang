@@ -8,10 +8,11 @@
 //! ```
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use klang_audiomuse::{FadeStyle, ServerPlan};
 use klang_dsp::End;
-use klang_dsp::Plan;
+use klang_dsp::{Plan, WayBack};
 use klang_engine::Begin;
 use klang_navidrome::Song;
 use klang_smartmix::EndBeats;
@@ -36,6 +37,8 @@ pub(crate) enum Transition {
     Crossfade(f64),
     /// A full plan, e.g. a beat-matched smart mix.
     Plan(Plan),
+    /// A skip's plan from a bar on, and the way back of the song coming in to its tempo.
+    OnBeat(Plan, Option<WayBack>),
 }
 
 impl Transition {
@@ -52,7 +55,7 @@ impl Transition {
                 Some(Plan::crossfade(*seconds, *seconds)),
                 0.0,
             ),
-            Transition::Plan(plan) => (
+            Transition::Plan(plan) | Transition::OnBeat(plan, _) => (
                 Begin::At {
                     source: lead,
                     at_s: plan.start,
@@ -143,12 +146,18 @@ fn from_server(planned: ServerPlan) -> (Transition, Made) {
 pub(crate) struct Mixer {
     library: Library,
     beats_dir: PathBuf,
+    /// Held while an end is analysed.
+    turn: Mutex<()>,
 }
 
 impl Mixer {
     pub(crate) fn new(library: Library, cache: &Path) -> Mixer {
         let beats_dir = kept::folder(cache, "beats", BEATS_VERSION);
-        Mixer { library, beats_dir }
+        Mixer {
+            library,
+            beats_dir,
+            turn: Mutex::default(),
+        }
     }
 
     /// The transition from `a` into `b`; both files are local. Blocking, can take a minute
@@ -184,8 +193,18 @@ impl Mixer {
         smart((&a.0.title, tail), (&b.0.title, head), mix)
     }
 
+    /// The beats of the start of `song`, for a skip on the beat; `None` without any.
+    pub(crate) fn head(&self, song: &Song, path: &Path) -> Option<EndBeats> {
+        let beats = self.beats((song, path), End::Head);
+        beats
+            .inspect_err(|why| log::info!("start of {}: {why}", song.title))
+            .ok()
+    }
+
     /// One end's beats, from the cache or analysed now and cached.
     fn beats(&self, (song, path): (&Song, &Path), end: End) -> Result<EndBeats, String> {
+        // One at a time: the plan and the skip ask for the same start at once.
+        let _turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
         let slot = Slot::part(&self.beats_dir, &song.id, end_name(end));
         let verdict = match slot.read().filter(is_whole) {
             Some(kept) => kept,

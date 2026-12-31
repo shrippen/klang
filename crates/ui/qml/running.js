@@ -101,7 +101,12 @@ function scene(status, back, ahead) {
 function after(mixed, position, back) {
     var path = mixed.path
     var start = path[0]
-    var end = path[path.length - 1]
+    // The mix ends where the song going out stands still: a tempo gliding back adds points.
+    var over = path.length - 1
+    while (over > 0 && path[over - 1][1] === path[over][1]) {
+        over--
+    }
+    var end = path[over]
     var incoming = lane(mixed.to, side(path, 2, 0), start[2], Infinity)
     // Not the 0 before the engine has said where the song is.
     var now = axisOf(incoming, Math.max(position, start[2]))

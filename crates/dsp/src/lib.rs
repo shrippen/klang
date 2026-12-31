@@ -31,6 +31,7 @@ pub mod place;
 pub mod settings;
 pub mod strip;
 pub mod upmix;
+pub mod way_back;
 
 pub use known::{Loose, known, known_some, left_aside};
 mod util;
@@ -47,6 +48,7 @@ pub use settings::DspSettings;
 pub use settings::Hearing;
 pub use settings::MagicSettings;
 pub use strip::{Strip, StripFilter};
+pub use way_back::WayBack;
 
 /// Stereo, the layout of everything before the upmix.
 pub const STEREO: usize = 2;

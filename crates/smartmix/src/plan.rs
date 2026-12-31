@@ -289,6 +289,38 @@ fn curves(mix: &Mix, style: &Style) -> Plan {
     }
 }
 
+/// A mix out of A at its own tempo, B's bars on A's: the plan, and the speed B plays at to
+/// keep them there. `a` are the seconds A's bar lines are heard, `b` B's downbeats, as many;
+/// `start` is A's second of the first.
+pub fn onto(a: &[f64], b: &[f64], start: f64, style: &Style) -> Option<(Plan, f64)> {
+    let mut speeds: Vec<f64> = Vec::with_capacity(a.len());
+    for (a_bar, b_bar) in a.windows(2).zip(b.windows(2)) {
+        // B's speed: its bar played in the time of A's.
+        let speed = (b_bar[1] - b_bar[0]) / (a_bar[1] - a_bar[0]);
+        let jumps = |last: &f64| (speed - last).abs() > MAX_BAR_STEP;
+        if (speed - 1.).abs() > MAX_TEMPO_SHIFT || speeds.last().is_some_and(jumps) {
+            return None;
+        }
+        speeds.push(speed);
+    }
+    // One speed over the mix, though bars may differ by MAX_BAR_STEP: the middle bar line is
+    // then up to about 1 % of a bar off (21 ms at 2 s a bar, 42 ms at 4 s; 6 ms where bars
+    // differ by 1 % at most).
+    let bars = speeds.len();
+    let speed = (b[bars] - b[0]) / (a[bars] - a[0]);
+
+    let mix = Mix {
+        start,
+        entry: b[0],
+        ramp: 0.,
+        speeds,
+        edges: a.iter().map(|at| at - a[0]).collect(),
+    };
+    let mut plan = curves(&mix, style);
+    plan.outgoing.speed.fill(1.);
+    Some((plan, speed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

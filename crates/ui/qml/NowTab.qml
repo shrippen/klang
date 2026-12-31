@@ -490,6 +490,7 @@ FocusScope {
                     running: page.running
                     repeat: page.repeat
                     live: page.air !== null
+                    waiting: page.status.skipWaits === true
                 }
                 VolumeRow {
                     objectName: "volumeRow"
