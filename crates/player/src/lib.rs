@@ -386,7 +386,6 @@ impl Player {
             let named = settings.output.device.take();
             settings.output.device = output_device(named);
         });
-        // No demo and no test of it films anybody: a made-up head looks ahead.
         Player::with_cameras(settings.clone(), library, cache, runner::made_up())
     }
 
