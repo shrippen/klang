@@ -44,10 +44,11 @@ Read the file of what you touch, under `docs/player/`.
 ## Loads
 
 Every `load…` call, `find` and `describe` return an integer id. When that load ends, the signal
-`loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is `catalog`,
-`shelf`, `album`, `history`, `heard`, `onDay`, `diary`, `describe`, `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `smooth`, `suggestions`, `toPlaylist`, `picks`, `lately`, `later`, `unheard`, `lyrics`, `albumNotes`, `wave`, `waveFine`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places`, `place`, `findPlaces`, `findHeadphones` or `kept`. `outcome` is `ok`, `empty` (ok, nothing came),
+`loaded(id, kind, outcome, reason)` fires once, after the property is set. `kind` is a name in
+the table of `crates/wire/src/word.rs`. `outcome` is `ok`, `empty` (ok, nothing came),
 `failed` (`reason` is the error text) or `replaced` (a newer load of the same kind took its
-place while it still waited for the player; for `find`, `albums`, `genres`, `artist`, `playlists`, `playlist`, `rules`, `smooth`, `suggestions`, `picks`, `lately`, `later`, `unheard`, `heard`, `onDay`, `diary`, `lyrics`, `albumNotes`, `wave`, `grid`, `radio`, `stations`, `tune`, `radios`, `outputs`, `way`, `places`, `place`, `findPlaces` and `findHeadphones` also while it ran). `outputs` never waits. Every other load asked for before `ready` waits for the
+place while it still waited for the player; for a kind marked `Last` there also while it
+ran). `outputs` never waits. Every other load asked for before `ready` waits for the
 server check and runs once the player is open and Navidrome answered. The player opens after
 the check whatever its outcome, but `ready` is true only when it is open and Navidrome answered
 (`muse` likewise): if Navidrome did not

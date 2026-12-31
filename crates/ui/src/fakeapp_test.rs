@@ -1,6 +1,6 @@
 //! The stand-in the QML mode tests use (`qml/tests/FakeApp.qml`) must say what `KlangApp`
-//! says: every command, property and signal it has, with the same inputs. It may have
-//! fewer, and the helpers between its `test-only` markers.
+//! says: every command, property and signal of it, with the same inputs, and nothing more
+//! but the helpers between its `test-only` markers.
 
 use std::collections::BTreeMap;
 
@@ -182,6 +182,33 @@ fn fake_matches_klangapp() {
     assert!(
         found.is_empty(),
         "FakeApp.qml differs from app.rs:\n{}",
+        found.join("\n")
+    );
+}
+
+/// One line per entry of the real app that the fake lacks.
+fn lacking(what: &str, real: &Shape, fake: &Shape) -> Vec<String> {
+    let names = real.keys().filter(|name| !fake.contains_key(*name));
+    names.map(|name| format!("{what} {name}")).collect()
+}
+
+/// A command or property forgotten in the fake would only show once a mode test asks it.
+#[test]
+fn fake_lacks_nothing_of_klangapp() {
+    let mut found = lacking(
+        "command",
+        &real_calls("#[qinvokable]"),
+        &fake_calls("function "),
+    );
+    found.extend(lacking(
+        "signal",
+        &real_calls("#[qsignal]"),
+        &fake_calls("signal "),
+    ));
+    found.extend(lacking("property", &real_properties(), &fake_properties()));
+    assert!(
+        found.is_empty(),
+        "FakeApp.qml lacks what app.rs has:\n{}",
         found.join("\n")
     );
 }
