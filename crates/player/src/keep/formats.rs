@@ -19,11 +19,11 @@
 
 use std::fmt::Debug;
 
+use klang_dsp::magic::Variant;
 use klang_dsp::settings::{
     Band, CompressorSettings, Crossfeed, EqSettings, FilterKind, LimiterSettings, UpmixMethod,
     UpmixSettings,
 };
-use klang_dsp::magic::Variant;
 use klang_dsp::{DspSettings, Hearing, Layout, MagicSettings};
 use klang_navidrome::{
     Album, Artist, Contributor, DiscTitle, Movement, Person, Release, ReplayGain, Song,
@@ -620,7 +620,10 @@ const SETTINGS_WORDS: &Choices = &[
     ("output: { rates: ? }", "follow fixed"),
     ("dsp: { crossfeed: ? }", "off light medium strong"),
     ("dsp: { hearing: ? }", "speakers headphones"),
-    ("dsp: { magic: { variant: ? } }", "room hall old-record dream"),
+    (
+        "dsp: { magic: { variant: ? } }",
+        "room hall old-record dream",
+    ),
     ("dsp: { upmix: { layout: ? } }", LAYOUTS),
     ("dsp: { upmix: { method: ? } }", "matrix spectral"),
     (

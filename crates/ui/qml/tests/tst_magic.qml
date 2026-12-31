@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Kante
 
 // Klangzauber: the page's cards and its one control, the button beside the song that leads
 // there, and the ways from the settings and the palette.
@@ -65,6 +66,28 @@ Item {
             var parts = asked(t.app)[0].split(" ")
             compare(parts[0], "dsp.magic.hall")
             fuzzyCompare(Number(parts[1]), 0.3, 0.001)
+            t.window.destroy()
+        }
+
+        // Plasma's style marks no button that cannot be toggled: a tick says it.
+        function test_off_is_marked_while_chosen() {
+            var t = open(null)
+            var off = part(t, "magicOff")
+            verify(off.icon.name !== "", "no mark")
+            if (!KanteStyle.themed) {
+                compare(off.icon.color, KanteStyle.accentColor)
+            }
+            t.app.settings = magic("hall")
+            compare(off.icon.name, "")
+            t.window.destroy()
+        }
+
+        function test_an_amount_out_of_range_is_shown_within() {
+            var t = open("hall")
+            t.app.settings = JSON.stringify({ dsp: { magic: { variant: "hall", hall: 5 } } })
+            compare(part(t, "magicPercent").text, "100 %")
+            t.app.settings = JSON.stringify({ dsp: { magic: { variant: "hall", hall: -1 } } })
+            compare(part(t, "magicPercent").text, "0 %")
             t.window.destroy()
         }
 

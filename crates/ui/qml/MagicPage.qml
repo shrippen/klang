@@ -153,6 +153,10 @@ Kirigami.Page {
                 checked: page.chosen === null
                 // `checked` only shows the mark: a click does not toggle it.
                 checkable: false
+                // Plasma's style marks no button that cannot be toggled: a tick in the
+                // accent says it. In Kante the button itself does, and the tick keeps its ink.
+                icon.name: checked ? "checkmark" : ""
+                icon.color: checked && !KanteStyle.themed ? KanteStyle.accentColor : "transparent"
                 Accessible.name: page.chosen === null ? page.t("Aus, gewählt", "Off, chosen") : text
                 onClicked: page.set("variant", null)
             }

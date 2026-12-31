@@ -39,6 +39,9 @@ const SILENCE: f32 = 1e-4;
 const REST_SECONDS: f32 = 0.2;
 /// Steepness of the soft clipper: a full-scale sample comes out at about half.
 const CLIP: f32 = 2.0;
+/// The largest sample taken in (+24 dBFS): a broken file's huge value would overflow the
+/// loudness measure for good.
+const MOST_INPUT: f32 = 16.0;
 
 pub struct Magic {
     rate: u32,
@@ -123,6 +126,10 @@ impl Magic {
         if variant == self.variant && amount == self.amount {
             return;
         }
+        // The make-up of one sound is wrong for another.
+        if variant != self.variant {
+            self.level.renew();
+        }
         self.variant = variant;
         self.amount = amount;
         // Off, nothing rings: another room is taken at once.
@@ -186,7 +193,10 @@ impl Magic {
 
     fn tick(&mut self, frame: &mut [f32; 2]) {
         // A sample that is no number would stay in the filters and the reverb for good.
-        let dry = frame.map(|s| if s.is_finite() { s } else { 0.0 });
+        let dry = frame.map(|s| match s.is_finite() {
+            true => s.clamp(-MOST_INPUT, MOST_INPUT),
+            false => 0.0,
+        });
         let mut x = dry;
         for filter in &mut self.bands {
             x = filter.tick(x);

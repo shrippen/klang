@@ -7,7 +7,7 @@
 //! ```
 //! A fixed gain per variant cannot do this: taking the highs away costs a bright song
 //! several dB and a bass-heavy one hardly any. Held still while nothing goes in, or far less
-//! than before, so a tail keeps its level.
+//! than before, so a tail keeps its level; music that stays that quiet is followed anew.
 
 use crate::loudness::Weighting;
 
@@ -18,6 +18,11 @@ const FOLLOW_SECONDS: f32 = 2.0;
 const SILENT_POWER: f32 = 1e-6;
 const SILENT_SHARE: f32 = 0.05;
 const NEAR_SECONDS: f32 = 0.05;
+/// Far less than before for this long, yet not silent: it is quieter music, not a tail.
+const QUIET_SECONDS: f32 = 3.0;
+/// What is left of the powers when they are to be found anew: the gain they give stays, and
+/// what comes next outweighs them within a tenth of a second.
+const KEPT_SHARE: f32 = 0.02;
 /// Both powers start here, so the gain starts at 1 and soon follows.
 const START_POWER: f32 = 1e-5;
 /// The furthest the gain goes, about ±18 dB.
@@ -32,6 +37,9 @@ pub(super) struct Level {
     power_in: f32,
     power_out: f32,
     gain: f32,
+    /// Frames of quieter music since the last as loud as before.
+    quiet: u32,
+    most_quiet: u32,
 }
 
 impl Level {
@@ -46,6 +54,8 @@ impl Level {
             power_in: START_POWER,
             power_out: START_POWER,
             gain: 1.0,
+            quiet: 0,
+            most_quiet: (QUIET_SECONDS * rate as f32) as u32,
         }
     }
 
@@ -56,6 +66,12 @@ impl Level {
         self.power_in = START_POWER;
         self.power_out = START_POWER;
         self.gain = 1.0;
+        self.quiet = 0;
+    }
+
+    /// Holds the gain for now and lets what comes next decide: for another sound.
+    pub(super) fn renew(&mut self) {
+        self.weigh_down(KEPT_SHARE);
     }
 
     /// Takes one frame before and after; gives the gain that makes them equally loud.
@@ -63,14 +79,28 @@ impl Level {
         let heard = self.weigh_in.power(input);
         let made = self.weigh_out.power(output);
         self.near += self.near_step * (heard - self.near);
-        if self.near < SILENT_POWER.max(SILENT_SHARE * self.power_in) {
+        if self.near < SILENT_POWER {
             return self.gain;
         }
+        if self.near < SILENT_SHARE * self.power_in {
+            self.quiet += 1;
+            if self.quiet < self.most_quiet {
+                return self.gain;
+            }
+            self.weigh_down(KEPT_SHARE * self.near / self.power_in);
+        }
+        self.quiet = 0;
         self.power_in += self.step * (heard - self.power_in);
         self.power_out += self.step * (made - self.power_out);
-        let gain = (self.power_in / self.power_out.max(SILENT_POWER)).sqrt();
+        let gain = (self.power_in / self.power_out.max(f32::MIN_POSITIVE)).sqrt();
         self.gain = gain.clamp(1.0 / MOST_GAIN, MOST_GAIN);
         self.gain
+    }
+
+    /// Less weight for what was measured, at the same ratio.
+    fn weigh_down(&mut self, share: f32) {
+        self.power_in *= share;
+        self.power_out *= share;
     }
 }
 

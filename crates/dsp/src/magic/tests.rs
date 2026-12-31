@@ -418,6 +418,76 @@ fn it_rings_only_while_something_is_heard() {
     assert!(!magic.rings(), "rests");
 }
 
+/// Noise of one colour, long enough for the follower to settle on it.
+fn coloured(kind: FilterKind, seconds: f32, amp: f32) -> Vec<f32> {
+    let mut x = pink(seconds, amp);
+    Biquad::<2>::with(design(kind, RATE, 500.0, 0.0, 0.707)).run(&mut x);
+    x
+}
+
+/// How far `out` is from `input` in loudness between the two times.
+fn moved(input: &[f32], out: &[f32], from: f32, to: f32) -> f32 {
+    let part =
+        |x: &[f32]| lufs(&x[(RATE as f32 * from) as usize * 2..(RATE as f32 * to) as usize * 2]);
+    part(out) - part(input)
+}
+
+#[test]
+fn the_make_up_lets_go_after_loud_music() {
+    let colours = [FilterKind::HighPass, FilterKind::LowPass];
+    let mut worst = Vec::new();
+    for variant in Variant::ALL {
+        for (loud, quiet) in [(colours[0], colours[1]), (colours[1], colours[0])] {
+            for amp in [0.05, 0.01] {
+                let mut input = coloured(loud, 10.0, 0.5);
+                input.extend(coloured(quiet, 12.0, amp));
+                let off = moved(&input, &played(variant, 1.0, &input), 17.0, 22.0);
+                println!("{variant:?} after {loud:?} at {amp}: {off:+.2} LU");
+                if off.abs() > 1.0 {
+                    worst.push((variant, loud, amp, off));
+                }
+            }
+        }
+    }
+    assert!(worst.is_empty(), "{worst:?}");
+}
+
+#[test]
+fn another_variant_does_not_start_with_the_old_make_up() {
+    let materials = [FilterKind::HighPass, FilterKind::LowPass];
+    let mut worst = Vec::new();
+    for material in materials {
+        let input = coloured(material, 11.0, 0.2);
+        let at = RATE as usize * 10 * 2;
+        for old in Variant::ALL {
+            for new in Variant::ALL.into_iter().filter(|v| *v != old) {
+                let mut out = input.clone();
+                let mut magic = Magic::new(RATE, old, 1.0);
+                run(&mut magic, &mut out[..at]);
+                magic.set(new, 1.0);
+                run(&mut magic, &mut out[at..]);
+                let off = moved(&input, &out, 10.0, 11.0);
+                if off.abs() > 3.0 {
+                    worst.push((material, old, new, off));
+                }
+            }
+        }
+    }
+    assert!(worst.is_empty(), "{worst:?}");
+}
+
+#[test]
+fn a_huge_sample_does_not_stay() {
+    for variant in Variant::ALL {
+        let mut magic = Magic::new(RATE, variant, 1.0);
+        let mut bad = vec![1e20, -1e30, 0.0, 0.0];
+        magic.process(&mut bad);
+        let mut out = pink(1.0, 0.3);
+        run(&mut magic, &mut out);
+        assert!(out.iter().all(|x| x.is_finite()), "{variant:?}");
+    }
+}
+
 /// Cost per block: `cargo test --release -p klang-dsp magic::tests::cost -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement, not a check"]

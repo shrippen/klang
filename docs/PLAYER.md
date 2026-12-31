@@ -533,7 +533,8 @@ limiter): four fixed sounds over all klang plays. Settings `dsp.magic.variant` (
 `"hall"`, `"old-record"`, `"dream"`, or null: off) and one amount 0 to 1 per variant
 (`dsp.magic.room`, `.hall`, `.old-record`, `.dream`; default 0.5), whatever the output
 device. Off or at 0 no bit changes. The loudness stays about the same (a follower, settling
-within seconds), no latency. Pause, stop and a song's end: the tail rings out (below -80 dB
+within seconds; it holds in silence, follows much quieter music after 3 s and another
+variant at once), no latency. Pause, stop and a song's end: the tail rings out (below -80 dB
 the engine rests again); a seek or another song only cuts what goes in; a card following
 rates fades a tail out in 0.3 s and changes, so no song waits longer for it. A change of the
 output's rate or layout cuts it. The page

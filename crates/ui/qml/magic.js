@@ -24,7 +24,7 @@ function chosen(dsp) {
 /** The amount, 0 to 1, the variant `id` keeps. */
 function amount(dsp, id) {
     var kept = dsp.magic ? dsp.magic[id] : undefined
-    return typeof kept === "number" ? kept : AMOUNT
+    return typeof kept === "number" ? Math.min(1, Math.max(0, kept)) : AMOUNT
 }
 
 /** "Klangzauber: Zimmer" while one is heard, else "". */
