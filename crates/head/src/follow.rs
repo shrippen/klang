@@ -1,9 +1,15 @@
 //! From what a source sees to what is heard: the middle, a steady hand, a look ahead, and a
 //! gentle way back to the front when the head is gone. No thread and no clock: time comes in.
 //!
-//! What is heard never jumps. A camera reads a head far aside unsurely: where its values
-//! shake, they are followed sluggishly; a head lost there is held long, since one looks
-//! aside for longer than a hand stays before the face.
+//! What is heard never jumps. A camera reads a head far aside unsurely, and a head lost there
+//! is held long: one looks aside for longer than a hand stays before the face. One rule for
+//! unsure values:
+//!
+//! ```text
+//!  the two looks before ─▶ where this one should lie ─▶ how far off ─▶ doubt 0 … 1
+//!                          (by their real times)                      │
+//!                             more doubt: more sluggish, and a lower top speed
+//! ```
 //!
 //! ```text
 //!  Turn (source's frame) ─▶ against the middle ─▶ One Euro filter ─▶ a little ahead ─▶ trust ─▶ Head
@@ -33,19 +39,24 @@ const BACK_S: f32 = 0.4;
 const AHEAD_S: f32 = 0.05;
 /// Radians per second from which on the look ahead counts in full; slower is mostly noise.
 const FAST: f32 = 1.0;
-/// Radians per second the music turns at most (300°), and while the measure is unsure or
-/// comes back after a gap (60°).
+/// Radians per second the music turns at most: 300°, gliding down to 60° in full doubt and
+/// on the way back after a gap. One step counts for no more than 0.2 s (a lost picture of a
+/// slow camera), on the way back for no more than 0.1 s.
 const MOST: f32 = 5.24;
 const GENTLE: f32 = 1.05;
-/// Radians a value jumps against its own course from one look to the next: from the first
-/// (4°) it is doubted, from the second (8°) in full. A turn of the head stays under 2°.
-const SHAKY: [f32; 2] = [0.07, 0.14];
-/// Seconds after which half of a shake is forgotten.
-const SHAKE_HALF_S: f32 = 0.5;
+const LONGEST_STEP_S: f32 = 0.2;
+const BACK_STEP_S: f32 = 0.1;
+/// A value may lie off its course by what a head can do, speeding up by 1800°/s², and by no
+/// less than the camera's noise, 4°. Doubt begins there and is full 40 % further off.
+const SPEEDING_UP: f32 = 31.4;
+const NOISE: f32 = 0.07;
+const DOUBT_SPAN: f32 = 0.4;
+/// A wilder jump is remembered longer: up to this many full doubts, half of which are
+/// forgotten after so many seconds.
+const DOUBT_KEPT: f32 = 3.0;
+const DOUBT_HALF_S: f32 = 0.5;
 /// Hertz let through while in full doubt.
 const DOUBT_HZ: f32 = 0.6;
-/// What one look takes, for the first one after a gap.
-const FRAME_S: f64 = 1.0 / 30.0;
 /// Radians from where it should be at which the music has come back (1°).
 const ARRIVED: f32 = 0.017;
 
@@ -147,15 +158,27 @@ impl Follow {
 
     /// Moves what is heard towards `wanted`, never faster than the music may turn.
     fn turn_to(&mut self, wanted: Head, passed: f32) -> Head {
-        let gentle = self.returning || self.angles.iter().any(|angle| angle.doubt() > 0.0);
-        let most = passed * if gentle { GENTLE } else { MOST };
+        let doubt = self.angles.iter().map(Angle::doubt).fold(0.0, f32::max);
+        let (gentle, longest) = match self.returning {
+            true => (1.0, BACK_STEP_S),
+            false => (doubt, LONGEST_STEP_S),
+        };
+        let most = passed.min(longest) * (MOST + (GENTLE - MOST) * gentle);
         let towards = |is: f32, to: f32| is + (to - is).clamp(-most, most);
         self.heard = Head {
             yaw: towards(self.heard.yaw, wanted.yaw),
             pitch: towards(self.heard.pitch, wanted.pitch),
             roll: towards(self.heard.roll, wanted.roll),
         };
-        if self.trust >= 1.0 && (wanted.yaw - self.heard.yaw).abs() < ARRIVED {
+
+        let off = [
+            wanted.yaw - self.heard.yaw,
+            wanted.pitch - self.heard.pitch,
+            wanted.roll - self.heard.roll,
+        ];
+        // Not before doubt is possible again: it takes two looks before this one.
+        let judged = self.angles.iter().all(|a| a.raw[1].is_some());
+        if judged && self.trust >= 1.0 && off.iter().all(|off| off.abs() < ARRIVED) {
             self.returning = false;
         }
         self.heard
@@ -175,13 +198,11 @@ impl Follow {
             self.middle = Some(turn);
             self.angles = Default::default();
         }
+        // After a gap the filter begins anew, with no speed to overshoot by; what is heard
+        // glides there. How unsure the measure was still counts.
         if fresh {
             self.returning = true;
-            // Still turned aside: on from there, not anew from what this one look says.
-            match self.trust > 0.0 {
-                true => self.angles.iter_mut().for_each(|angle| angle.resume(now)),
-                false => self.angles = Default::default(),
-            }
+            self.angles.iter_mut().for_each(Angle::restart);
         }
 
         let Some(middle) = self.middle else {
@@ -215,10 +236,10 @@ struct Angle {
     /// The time and the value of the last look, and the speed then.
     last: Option<(f64, f32)>,
     speed: f32,
-    /// The last two values as measured.
-    raw: [Option<f32>; 2],
-    /// How far they lately jumped against their course.
-    shake: f32,
+    /// The last two looks as measured, the newer first.
+    raw: [Option<(f64, f32)>; 2],
+    /// How much the measure was lately off its course; see `doubt`.
+    unsure: f32,
 }
 
 impl Angle {
@@ -226,7 +247,7 @@ impl Angle {
     fn next(&mut self, now: f64, value: f32) -> f32 {
         let Some((at, was)) = self.last else {
             self.last = Some((now, value));
-            self.raw = [Some(value), None];
+            self.raw = [Some((now, value)), None];
             return value;
         };
         let passed = (now - at) as f32;
@@ -234,7 +255,7 @@ impl Angle {
             return was;
         }
 
-        self.weigh(value, passed);
+        self.weigh(now, value, passed);
         let doubt = self.doubt();
         let way = (value - was + PI).rem_euclid(TAU) - PI;
         self.speed += (way / passed - self.speed) * share(SPEED_HZ, passed);
@@ -246,26 +267,34 @@ impl Angle {
         is + self.speed * trust * AHEAD_S * (1.0 - doubt)
     }
 
-    /// Notes how far `value` lies off the course of the two before it.
-    fn weigh(&mut self, value: f32, passed: f32) {
-        self.shake *= 0.5f32.powf(passed / SHAKE_HALF_S);
-        if let [Some(one), Some(two)] = self.raw {
-            self.shake = self.shake.max((value - 2.0 * one + two).abs());
+    /// Doubts `value` as far as it lies off the course of the two looks before it, by their
+    /// times: a slow camera or a lost picture is no shake.
+    fn weigh(&mut self, now: f64, value: f32, passed: f32) {
+        self.unsure *= 0.5f32.powf(passed / DOUBT_HALF_S);
+        if let [Some((at, one)), Some((earlier, two))] = self.raw {
+            let step = (now - at) as f32;
+            let before = (at - earlier) as f32;
+            // Two pictures handed on at once say little about a speed.
+            let on = (step / before.max(step / 2.0)).min(2.0);
+            let predicted = one + (one - two) * on;
+            let allowed = NOISE.max(SPEEDING_UP * step * (step + before) / 2.0);
+            let off = ((value - predicted).abs() / allowed - 1.0) / DOUBT_SPAN;
+            self.unsure = self.unsure.max(off.min(DOUBT_KEPT));
         }
-        self.raw = [Some(value), self.raw[0]];
+        self.raw = [Some((now, value)), self.raw[0]];
+    }
+
+    /// Forgets the looks before, not the doubt.
+    fn restart(&mut self) {
+        *self = Angle {
+            unsure: self.unsure,
+            ..Angle::default()
+        };
     }
 
     /// 0 for a steady measure, 1 for one that cannot be trusted.
     fn doubt(&self) -> f32 {
-        let [from, full] = SHAKY;
-        ((self.shake - from) / (full - from)).clamp(0.0, 1.0)
-    }
-
-    /// Goes on from the last value after a gap, as if it were one look old.
-    fn resume(&mut self, now: f64) {
-        self.last = self.last.map(|(_, was)| (now - FRAME_S, was));
-        self.speed = 0.0;
-        self.raw = [None; 2];
+        self.unsure.min(1.0)
     }
 }
 
@@ -279,6 +308,8 @@ fn share(hz: f32, passed: f32) -> f32 {
 mod tests {
     use super::*;
     use crate::turn::tests::{degrees, near, turned};
+
+    const FRAME_S: f64 = 1.0 / 30.0;
 
     /// Looks every frame for `seconds` from `from` on; the last head.
     fn watch(
@@ -425,6 +456,145 @@ mod tests {
         let gone = watch(&mut follow, 14.0, 10.0, |_| None);
         assert_eq!(gone.last().unwrap()[0], 0.0);
         assert!(largest_step(&gone) <= 2.01);
+    }
+
+    /// Looks `fps` times a second for `seconds`, but not at the frames `dropped`: the time
+    /// since the start and the head heard then.
+    fn watch_at(
+        follow: &mut Follow,
+        from: f64,
+        fps: u32,
+        seconds: f64,
+        dropped: Option<usize>,
+        mut turn: impl FnMut(f64) -> Option<Turn>,
+    ) -> Vec<(f64, [f32; 3])> {
+        let frames = (seconds * f64::from(fps)).round() as usize;
+        (0..frames)
+            .filter(|frame| dropped != Some(*frame))
+            .map(|frame| {
+                let passed = frame as f64 / f64::from(fps);
+                (passed, degrees(follow.step(from + passed, turn(passed))))
+            })
+            .collect()
+    }
+
+    /// The yaw of a smooth turn by `by` degrees in `over` seconds.
+    fn swung(passed: f64, by: f32, over: f64) -> f32 {
+        let part = (passed / over).clamp(0.0, 1.0);
+        by * (10.0 * part.powi(3) - 15.0 * part.powi(4) + 6.0 * part.powi(5)) as f32
+    }
+
+    /// Slow cameras and a lost picture: a smooth quick turn is no shaking.
+    #[test]
+    fn a_quick_turn_is_no_shake_at_any_rate() {
+        let turns = [(60.0, 0.5), (80.0, 0.5), (45.0, 0.6)];
+        let mut behind = Vec::new();
+        for fps in [10u32, 15, 20, 30, 60] {
+            for (by, over) in turns {
+                let frames = (over * f64::from(fps)) as usize;
+                for dropped in std::iter::once(None).chain((1..frames).map(Some)) {
+                    let mut follow = settled();
+                    let at =
+                        |passed| Some(front().after(turned(swung(passed, by, over), 0.0, 0.0)));
+                    let heads = watch_at(&mut follow, 2.0, fps, over + 0.4, dropped, at);
+                    let lag = heads
+                        .iter()
+                        .map(|(passed, head)| swung(*passed, by, over) - head[0])
+                        .fold(0.0f32, f32::max);
+                    if lag > 3.0 {
+                        behind.push(format!(
+                            "{by}° in {over} s, {fps} fps, without {dropped:?}: {lag:.0}°"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            behind.is_empty(),
+            "{} lag: {:#?}",
+            behind.len(),
+            &behind[..behind.len().min(8)]
+        );
+    }
+
+    #[test]
+    fn a_shake_is_seen_at_every_rate() {
+        for fps in [10u32, 15, 20, 30, 60] {
+            let mut follow = settled();
+            let mut frame = 0;
+            let at = |_| {
+                frame += 1;
+                let jump = if frame % 2 == 0 { 8.0 } else { -8.0 };
+                Some(front().after(turned(25.0 + jump, 0.0, 0.0)))
+            };
+            let heads = watch_at(&mut follow, 2.0, fps, 4.0, None, at);
+            let late = &heads[heads.len() / 2..];
+            let step = late
+                .windows(2)
+                .map(|pair| (pair[0].1[0] - pair[1].1[0]).abs())
+                .fold(0.0, f32::max);
+            assert!(step <= 61.0 / fps as f32, "{fps} fps: {step}° in one frame");
+            assert!(
+                late.iter().all(|(_, head)| (head[0] - 25.0).abs() < 7.0),
+                "{fps} fps"
+            );
+        }
+    }
+
+    /// The camera stalls, or fails and comes back: no step to the other side.
+    #[test]
+    fn after_a_stall_the_music_neither_leaps_nor_overshoots() {
+        for stall in [0.6, 1.0, 3.0] {
+            let mut follow = settled();
+            let aside = front().after(turned(38.0, 0.0, 0.0));
+            let mut heads = watch(&mut follow, 2.0, 3.0, |_| Some(aside));
+            heads.extend(watch(&mut follow, 5.0 + stall, 2.0, |_| Some(front())));
+            assert!(
+                least(&heads) > -0.5,
+                "{stall} s: over to {}°",
+                least(&heads)
+            );
+            let step = largest_step(&heads);
+            let most = largest_step(&heads[..89]);
+            assert!(step <= most.max(6.05), "{stall} s: {step}° in one step");
+            assert!(heads.last().unwrap()[0].abs() < 1.0);
+        }
+    }
+
+    #[test]
+    fn every_axis_comes_back_gently() {
+        let mut follow = settled();
+        let aside = front().after(turned(35.0, 0.0, 0.0));
+        watch(&mut follow, 2.0, 3.0, |_| Some(aside));
+        watch(&mut follow, 5.0, 2.0, |_| None);
+        let lower = front().after(turned(35.0, -25.0, 0.0));
+        let heads = watch(&mut follow, 7.0, 1.5, |_| Some(lower));
+        let step = heads
+            .windows(2)
+            .map(|pair| (pair[0][1] - pair[1][1]).abs())
+            .fold(0.0, f32::max);
+        assert!(step <= 2.01, "pitch moves {step}° in one frame");
+    }
+
+    /// The pace allowed glides with the doubt: it does not hang and then race.
+    #[test]
+    fn a_shake_that_ends_in_a_turn_does_not_race_to_catch_up() {
+        let mut follow = settled();
+        let shake = |passed: f64| {
+            let jump = if ((passed * 30.0).round() as u32).is_multiple_of(2) {
+                3.0
+            } else {
+                -3.0
+            };
+            Some(front().after(turned(35.0 + jump, 0.0, 0.0)))
+        };
+        let mut heads = watch(&mut follow, 2.0, 3.0, shake);
+        let before = heads.len();
+        heads.extend(watch(&mut follow, 5.0, 2.0, |passed| {
+            Some(front().after(turned(35.0 - swung(passed, 70.0, 0.7), 0.0, 0.0)))
+        }));
+        let step = largest_step(&heads[before..]);
+        assert!(step <= 7.0, "{step}° in one frame");
     }
 
     #[test]

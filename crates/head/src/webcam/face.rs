@@ -25,10 +25,10 @@ const ANSWER: usize = 16;
 const SURE: f32 = 0.5;
 /// How much more than the face the piece shows, as the models were trained.
 const ROOM: f32 = 1.5;
-/// A face turned far aside is often made out only in a tighter piece: below this sureness
-/// that one is asked too, and the surer answer counts. A rendered head turned by 54° is 0.54
-/// sure in the piece of the last picture and 0.04 in the detector's; tighter, over 0.85.
-const STEADY: f32 = 0.9;
+/// A face turned far aside is often made out only in a tighter piece. The one that was sure
+/// last stays; a second run in the same picture only when it first fails, so that a face
+/// neither reads costs one run a picture. A rendered head turned by 54° is 0.04 sure in the
+/// detector's piece, over 0.85 in one 15 % tighter.
 const TIGHT: f32 = 0.85;
 /// The outer corners of the eyes, of the person's right and left one.
 const EYES: [usize; 2] = [33, 263];
@@ -40,7 +40,14 @@ pub(super) struct Faces {
     landmarks: Model,
     /// Where the face is expected in the next picture.
     expected: Option<Piece>,
+    /// Which piece is asked: the one that was sure last, else by turns.
+    tight: bool,
+    /// The last answer was unsure.
+    missed: bool,
     pixels: Vec<f32>,
+    /// How often the points model ran.
+    #[cfg(test)]
+    asked: usize,
 }
 
 impl Faces {
@@ -50,7 +57,11 @@ impl Faces {
             detector: load(DETECTOR, DETECTOR_SIDE).map_err(|why| why.to_string())?,
             landmarks: load(LANDMARKS, LANDMARKS_SIDE).map_err(|why| why.to_string())?,
             expected: None,
+            tight: false,
+            missed: false,
             pixels: Vec::new(),
+            #[cfg(test)]
+            asked: 0,
         })
     }
 
@@ -104,19 +115,26 @@ impl Faces {
 
     /// The points of the face in `piece`; none if there is none.
     fn trace(&mut self, picture: Picture, piece: Piece) -> TractResult<Option<Vec<Point>>> {
-        let (mut sure, mut points) = self.ask(picture, piece)?;
-        if sure < STEADY {
-            let side = piece.side * TIGHT;
-            let (again, tighter) = self.ask(picture, Piece { side, ..piece })?;
-            if again > sure {
-                (sure, points) = (again, tighter);
+        let mut runs = if self.missed { 1 } else { 2 };
+        while runs > 0 {
+            runs -= 1;
+            let side = piece.side * if self.tight { TIGHT } else { 1.0 };
+            let (sure, points) = self.ask(picture, Piece { side, ..piece })?;
+            self.missed = sure < SURE;
+            if !self.missed {
+                return Ok(Some(points));
             }
+            self.tight = !self.tight;
         }
-        Ok((sure >= SURE).then_some(points))
+        Ok(None)
     }
 
     /// How sure the points model is of a face in `piece`, and the points it makes out.
     fn ask(&mut self, picture: Picture, piece: Piece) -> TractResult<(f32, Vec<Point>)> {
+        #[cfg(test)]
+        {
+            self.asked += 1;
+        }
         picture.cut(piece, LANDMARKS_SIDE, &mut self.pixels);
         let answers = run(&self.landmarks, &self.pixels, LANDMARKS_SIDE)?;
         let sure = answers[1].to_plain_array_view::<f32>()?;
@@ -215,6 +233,20 @@ mod tests {
         let picture = image::load_from_memory(bytes).expect("a picture").to_rgb8();
         let [yaw, ..] = read(&picture).expect("a face");
         assert!(yaw.abs() > 30.0, "{yaw}");
+    }
+
+    /// One run a picture, and one more only where the piece changes: two every time would miss the
+    /// camera's pace where the face is hard to make out.
+    #[test]
+    fn the_points_model_runs_once_a_picture() {
+        let bytes = include_bytes!("../../tests/aside.jpg");
+        let picture = image::load_from_memory(bytes).expect("a picture").to_rgb8();
+        let bytes = yuyv(WIDTH, HEIGHT, picture.as_raw());
+        let mut faces = Faces::new().expect("the models load");
+        for _ in 0..20 {
+            faces.find(shown(&bytes)).expect("the models run");
+        }
+        assert!(faces.asked <= 22, "{} runs for 20 pictures", faces.asked);
     }
 
     fn shown(bytes: &[u8]) -> Picture<'_> {
