@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 const MIN_FIT: f32 = 0.6;
 /// How often each pitch class sounds in a major and a minor key, the tonic first
 /// (Temperley's counts of the Kostka-Payne corpus). Values as in music21's
-/// `TemperleyKostkaPayne` and essentia's `temperley2005`. Unlike the Krumhansl-Kessler
-/// ratings before, they do not take a long dominant for the tonic.
+/// `TemperleyKostkaPayne` and essentia's `temperley2005`. They take a long
+/// dominant for the tonic less often than the Krumhansl-Kessler ratings before.
 const MAJOR_PROFILE: [f32; PITCH_CLASSES] = [
     0.748, 0.060, 0.488, 0.082, 0.670, 0.460, 0.096, 0.715, 0.104, 0.366, 0.057, 0.400,
 ];
