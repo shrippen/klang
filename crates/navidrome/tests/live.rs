@@ -654,11 +654,12 @@ fn the_cover_of_a_song_from_the_native_api_is_a_picture() {
     for (name, title) in [(ODD_ALBUM, TAGGED), ("Neon Harbour", "Night Drive")] {
         let songs = album(&client, name).1;
         let song = songs.iter().find(|song| song.title == title).expect(title);
-        // The server hashes pictures for some seconds after a scan.
+        // The server hashes an album's picture some seconds after a scan; a song's own
+        // picture is named without one.
         let end = Instant::now() + SCAN_WAIT;
         let subsonic = loop {
             let cover = client.song(&song.id).unwrap().cover.expect("a cover");
-            if cover.contains('_') {
+            if title == TAGGED || cover.contains('_') {
                 break cover;
             }
             assert!(Instant::now() < end, "{title}: {cover} never got a hash");
