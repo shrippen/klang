@@ -237,7 +237,7 @@ fn the_next_song_starting_becomes_the_lead_and_the_old_one_is_logged() {
     let b = run.id_of("b");
 
     // Gapless as the engine reports it: the next one begins, then the old one ends.
-    let effects = run.engine(EngineEvent::Started { id: b });
+    let effects = run.engine(EngineEvent::Started { id: b.clone() });
     assert_eq!(emitted(&effects), [&Event::Playing(song("b"))]);
     assert_eq!(run.core.playing(None), Some(song("b")));
     assert_eq!(run.asks.len(), 2, "what follows b was not asked");
@@ -250,10 +250,8 @@ fn the_next_song_starting_becomes_the_lead_and_the_old_one_is_logged() {
             .iter()
             .any(|e| matches!(e, Effect::Listen(song, _) if song.id == "a"))
     );
-    assert!(
-        !effects.iter().any(|e| matches!(e, Effect::Scene(_))),
-        "{effects:?}"
-    );
+    // A scene sent meanwhile may have started "a" again: the engine is told what is left.
+    assert_eq!(run.ids(), [b]);
 }
 
 /// The library's answer comes after the quick crossfade: an album goes on without one.

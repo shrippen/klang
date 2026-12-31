@@ -258,6 +258,7 @@ impl Core {
             let old = std::mem::replace(&mut next.id, id.clone());
             self.scene.retain(|source| source.id != old);
             self.beats.renamed(&old, &id);
+            self.taken_back = true;
         }
         id
     }

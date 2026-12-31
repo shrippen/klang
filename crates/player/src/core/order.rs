@@ -6,7 +6,7 @@ use std::time::Instant;
 use super::ambience::BACK_S;
 use super::begun::LOOKED_INTO_S;
 use super::piece::ScenePart;
-use super::{Before, Core, Edit, Effect, Home, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
+use super::{Before, Core, Edit, Home, Input, Kept, Lead, Owed, Pause, Pick, Queue, Want};
 use crate::settings::Dj;
 use crate::{Event, Song, Start};
 
@@ -384,7 +384,7 @@ impl Core {
             Some(key) if !begun => self.jump(key),
             _ if self.lead.is_some() => {
                 self.sought(0.0);
-                self.effects.push(Effect::Seek(0.0));
+                self.rewind = true;
             }
             _ => {}
         }

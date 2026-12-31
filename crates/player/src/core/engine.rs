@@ -206,12 +206,9 @@ impl Core {
         if self.air_over(id) {
             return;
         }
-        // Mixed out, or cut from a mix by a seek. A scene sent before that was heard here may
-        // have started it again: told anew.
-        self.dirty |= self.scene.iter().any(|source| {
-            let out = source.ramps.iter().any(|ramp| ramp.side == Side::Outgoing);
-            source.id == id && out
-        });
+        // A scene sent before this was heard here may have started it again: told anew. The
+        // engine says nothing of a source left out, so no further end follows.
+        self.dirty |= self.scene.iter().any(|source| source.id == id);
         self.leave(id);
         self.part_ended(id);
         match self.song(id) {
