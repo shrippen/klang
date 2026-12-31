@@ -13,7 +13,8 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use klang_navidrome::{PlayState, Playback};
 
-use crate::library::{Error, Library};
+use super::outbox::News;
+use crate::library::{Asked, Error, Library};
 use crate::serverqueue;
 use crate::{Status, Tempo};
 
@@ -127,14 +128,21 @@ pub(super) struct Reports {
 }
 
 impl Reports {
-    pub(super) fn new(library: Library) -> Reports {
+    /// `answers` hears of every report the server took.
+    pub(super) fn new(library: Library, answers: Sender<News>) -> Reports {
         let (send, take) = crossbeam_channel::unbounded();
         let (ending, ended) = crossbeam_channel::bounded(0);
         thread::Builder::new()
             .name("klang-report".into())
             .spawn(move || {
                 let device = serverqueue::device();
-                let send = |playback: &Playback| library.report_playback(playback, &device);
+                let send = |playback: &Playback| {
+                    let asked = library.report_playback(playback, &device)?;
+                    if asked == Asked::Server {
+                        let _ = answers.send(News::Answers);
+                    }
+                    Ok(())
+                };
                 sender(&take, send, RETRY_EVERY);
                 drop::<Sender<()>>(ending);
             })

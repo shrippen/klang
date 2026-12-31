@@ -141,7 +141,7 @@ fn no_later_address_leads_in_either() {
     };
 
     let answer = Agent::reaching(Reach::Outside).ask(&home, &[], &call, None);
-    assert_eq!(answer.err(), Some(Failure::BadUrl));
+    assert_eq!(answer.err(), Some((Failure::BadUrl, crate::Arrival::Never)));
     assert!(seen.try_recv().is_err(), "asked");
 }
 

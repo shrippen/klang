@@ -1,7 +1,13 @@
+use std::io::ErrorKind;
+
+use ureq::unversioned::transport::{Buffers, ConnectionDetails, LazyBuffers, Transport};
+
 use super::testing::{Answer, ok, redirect, server};
 use super::*;
 
 const NO_WAIT: Duration = Duration::ZERO;
+/// Room for the request of a fake connection.
+const BUFFER: usize = 4096;
 
 fn form() -> Vec<(String, String)> {
     vec![("t".to_string(), "token&salt".to_string())]
@@ -294,4 +300,164 @@ fn a_download_does_not_follow_a_redirect_to_http() {
     assert_eq!(reply.status().as_u16(), 302);
     assert_eq!(end, url);
     assert!(elsewhere.try_recv().is_err());
+}
+
+/// What a POST to `url` that brought no answer says of where it got.
+fn lost(url: &str, timeout: Option<Duration>) -> (Failure, Arrival) {
+    let call = Call {
+        url,
+        query: &[],
+        body: Body::Form(&form()),
+        bearer: "",
+        header: None,
+        timeout,
+    };
+
+    Agent::new().deliver(&call).map(drop).unwrap_err()
+}
+
+#[test]
+fn a_refused_connection_or_an_unknown_name_never_arrived() {
+    let never = (Failure::Unreachable, Arrival::Never);
+    // Nothing listens on port 1; `.invalid` names nothing (RFC 2606).
+    assert_eq!(lost("http://127.0.0.1:1/x", None), never);
+    assert_eq!(lost("http://klang.invalid/x", None), never);
+    assert_eq!(lost("http://klang.invalid/x", Some(IDLE_TIMEOUT)), never);
+    assert_eq!(
+        lost("http://127.0.0.1:1/x", Some(NO_WAIT)),
+        (Failure::TimedOut, Arrival::Never)
+    );
+}
+
+/// The server read the request, or may have.
+#[test]
+fn a_request_without_its_answer_may_have_arrived() {
+    let (port, _seen) = server(IDLE_TIMEOUT, vec![ok("{}")]);
+    let url = format!("http://127.0.0.1:{port}/x");
+    let late = lost(&url, Some(Duration::from_millis(200)));
+    assert_eq!(late, (Failure::TimedOut, Arrival::Maybe));
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/x", listener.local_addr().unwrap());
+    // Hangs up without a word.
+    std::thread::spawn(move || drop(listener.accept()));
+    assert_eq!(lost(&url, None), (Failure::Unreachable, Arrival::Maybe));
+}
+
+/// The first request reached a server, whatever becomes of the one it was sent on to.
+#[test]
+fn after_a_redirect_nothing_counts_as_never_arrived() {
+    let (port, _seen) = answers(vec![redirect(307, "https://127.0.0.1:1/x")]);
+    let url = format!("http://127.0.0.1:{port}/x");
+
+    assert_eq!(lost(&url, None), (Failure::Unreachable, Arrival::Maybe));
+}
+
+/// Stands for the network: fails while connecting, or once the connection stands.
+#[derive(Debug, Clone, Copy)]
+enum Fails {
+    Connecting(Cause),
+    Standing(Cause),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Cause {
+    Io(ErrorKind),
+    Late,
+}
+
+impl From<Cause> for ureq::Error {
+    fn from(cause: Cause) -> ureq::Error {
+        match cause {
+            Cause::Io(kind) => ureq::Error::Io(kind.into()),
+            Cause::Late => ureq::Error::Timeout(ureq::Timeout::Global),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Broken {
+    cause: Cause,
+    buffers: LazyBuffers,
+}
+
+impl Connector for Fails {
+    type Out = Broken;
+
+    fn connect(&self, _: &ConnectionDetails, _: Option<()>) -> Result<Option<Broken>, ureq::Error> {
+        match *self {
+            Fails::Connecting(cause) => Err(cause.into()),
+            Fails::Standing(cause) => Ok(Some(Broken {
+                cause,
+                buffers: LazyBuffers::new(BUFFER, BUFFER),
+            })),
+        }
+    }
+}
+
+impl Transport for Broken {
+    fn buffers(&mut self) -> &mut dyn Buffers {
+        &mut self.buffers
+    }
+
+    fn transmit_output(&mut self, _: usize, _: NextTimeout) -> Result<(), ureq::Error> {
+        Err(self.cause.into())
+    }
+
+    fn await_input(&mut self, _: NextTimeout) -> Result<bool, ureq::Error> {
+        Err(self.cause.into())
+    }
+
+    fn is_open(&mut self) -> bool {
+        false
+    }
+}
+
+/// What a POST over `network` says.
+fn over(network: Fails) -> (Failure, Arrival) {
+    let call = Call {
+        url: "http://127.0.0.1:1/x",
+        query: &[],
+        body: Body::Form(&form()),
+        bearer: "",
+        header: None,
+        timeout: None,
+    };
+    let agent = Agent::connecting(Reach::Anywhere, DefaultResolver::default(), network);
+
+    agent.deliver(&call).map(drop).unwrap_err()
+}
+
+/// A computer that is off answers no connect with "host unreachable"; the same words on a
+/// connection that stood say nothing of what already went out.
+#[test]
+fn only_what_fails_before_a_connection_stands_never_arrived() {
+    for kind in [
+        ErrorKind::HostUnreachable,
+        ErrorKind::NetworkUnreachable,
+        ErrorKind::ConnectionRefused,
+        ErrorKind::ConnectionReset,
+    ] {
+        let cause = Cause::Io(kind);
+        let never = (Failure::Unreachable, Arrival::Never);
+        let maybe = (Failure::Unreachable, Arrival::Maybe);
+        assert_eq!(over(Fails::Connecting(cause)), never, "{kind}");
+        assert_eq!(over(Fails::Standing(cause)), maybe, "{kind}");
+    }
+
+    let late = over(Fails::Connecting(Cause::Late));
+    assert_eq!(late, (Failure::TimedOut, Arrival::Never));
+    let late = over(Fails::Standing(Cause::Late));
+    assert_eq!(late, (Failure::TimedOut, Arrival::Maybe));
+}
+
+/// The handshake of TLS is part of connecting: no request left.
+#[test]
+fn a_failed_handshake_never_arrived() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("https://{}/x", listener.local_addr().unwrap());
+    // Hangs up without a word.
+    std::thread::spawn(move || drop(listener.accept()));
+
+    assert_eq!(lost(&url, None), (Failure::Unreachable, Arrival::Never));
 }

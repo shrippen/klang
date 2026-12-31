@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use klang_http::{Agent, Body, Call};
 
-use crate::error::Error;
+use crate::error::Undelivered;
 
 pub(crate) struct Request {
     /// Without query.
@@ -26,12 +26,12 @@ pub(crate) struct Reply {
 
 pub(crate) trait Transport: Send + Sync {
     /// A POST of `request.form`.
-    fn send(&self, request: &Request) -> Result<Reply, Error>;
+    fn send(&self, request: &Request) -> Result<Reply, Undelivered>;
 }
 
 impl Transport for Agent {
-    fn send(&self, request: &Request) -> Result<Reply, Error> {
-        let reply = Agent::send(
+    fn send(&self, request: &Request) -> Result<Reply, Undelivered> {
+        let reply = Agent::deliver(
             self,
             &Call {
                 url: &request.url,
@@ -41,7 +41,11 @@ impl Transport for Agent {
                 header: None,
                 timeout: request.timeout,
             },
-        )?;
+        )
+        .map_err(|(failure, arrival)| Undelivered {
+            error: failure.into(),
+            arrival,
+        })?;
 
         let content_type = reply
             .headers()

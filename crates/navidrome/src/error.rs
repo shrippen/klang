@@ -1,6 +1,6 @@
 use std::fmt;
 
-use klang_http::Failure;
+use klang_http::{Arrival, Failure};
 
 /// Display texts never carry the address, password, token or salt.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +67,29 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// A call that failed, and whether the server may have got it all the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undelivered {
+    pub error: Error,
+    pub arrival: Arrival,
+}
+
+/// An error that says nothing of the way there.
+impl From<Error> for Undelivered {
+    fn from(error: Error) -> Self {
+        Undelivered {
+            error,
+            arrival: Arrival::Maybe,
+        }
+    }
+}
+
+impl From<Undelivered> for Error {
+    fn from(undelivered: Undelivered) -> Self {
+        undelivered.error
+    }
+}
 
 impl From<std::io::Error> for Error {
     fn from(error: std::io::Error) -> Self {

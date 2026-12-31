@@ -9,7 +9,7 @@ use klang_http::Agent;
 use serde_json::Value;
 
 use crate::auth;
-use crate::error::Error;
+use crate::error::{Error, Undelivered};
 use crate::html;
 use crate::http::{Reply, Request, Transport};
 use crate::model::{
@@ -20,6 +20,7 @@ use crate::wire::{
     self, RawAlbum, RawAlbumInfo, RawArtist, RawArtistInfo, RawInternetRadio, RawInternetRadios,
     RawLibraryGenre, RawLyrics, RawPlayQueue, RawPlaylist, RawSong, SonicMatch,
 };
+use klang_http::Arrival;
 
 mod native;
 mod report;
@@ -429,6 +430,7 @@ impl Client {
     pub fn cover(&self, id: &str, size_px: u32, to: &Path) -> Result<(), Error> {
         let params = [("id", id.to_string()), ("size", size_px.to_string())];
         let reply = self.send("getCoverArt", &params, Kind::File);
+        let reply = reply.map_err(Error::from);
 
         self.store(reply.map(|reply| reply.body), to)
     }
@@ -446,6 +448,18 @@ impl Client {
             let _ = fs::remove_file(&part);
             Error::from(error)
         })
+    }
+
+    /// Counts a play of song `id` heard at `at` (Unix seconds): one told later keeps its
+    /// time.
+    pub fn scrobble_at(&self, id: &str, at: i64) -> Result<(), Undelivered> {
+        let params = [
+            ("id", id.to_string()),
+            ("submission", "true".to_string()),
+            ("time", ((at as f64 * MS_PER_S) as i64).to_string()),
+        ];
+
+        self.attempt("scrobble", &params).map(|_| ())
     }
 
     pub fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
@@ -491,19 +505,20 @@ impl Client {
                 ("maxBitRate", max_kbps.to_string()),
             ];
 
-            return self
-                .send("stream", &params, Kind::File)
-                .map(|reply| reply.body);
+            let reply = self.send("stream", &params, Kind::File)?;
+
+            return Ok(reply.body);
         }
 
         let params = [("id", id.to_string())];
         let first = self.send("download", &params, Kind::File);
+        let first = first.map_err(Error::from);
         let fallback = [("id", id.to_string()), ("format", "raw".to_string())];
 
         let reply = match first {
-            Err(Error::Status(_) | Error::NotFound | Error::Server { .. }) => {
-                self.send("stream", &fallback, Kind::File)
-            }
+            Err(Error::Status(_) | Error::NotFound | Error::Server { .. }) => self
+                .send("stream", &fallback, Kind::File)
+                .map_err(Error::from),
             other => other,
         };
 
@@ -512,6 +527,11 @@ impl Client {
 
     /// A call whose answer is JSON; the `subsonic-response` object.
     fn call(&self, endpoint: &str, params: &[(&str, String)]) -> Result<Value, Error> {
+        Ok(self.attempt(endpoint, params)?)
+    }
+
+    /// As `call`, saying of a failure whether the server may have got it.
+    fn attempt(&self, endpoint: &str, params: &[(&str, String)]) -> Result<Value, Undelivered> {
         let reply = self.send(endpoint, params, Kind::Json)?;
         let mut body = Vec::new();
         reply
@@ -520,12 +540,17 @@ impl Client {
             .read_to_end(&mut body)
             .map_err(|_| Error::Unreachable)?;
 
-        wire::response(&body).map_err(|error| self.scrub(error))
+        Ok(wire::response(&body).map_err(|error| self.scrub(error))?)
     }
 
     /// Sends one request and checks its status. A file call that gets JSON or
     /// text back got an error document: that is read as one.
-    fn send(&self, endpoint: &str, params: &[(&str, String)], kind: Kind) -> Result<Reply, Error> {
+    fn send(
+        &self,
+        endpoint: &str,
+        params: &[(&str, String)],
+        kind: Kind,
+    ) -> Result<Reply, Undelivered> {
         let inner = &self.inner;
         let mut form = auth::params(&inner.user, &inner.password, &auth::salt());
         // A call that names the program itself does so in place of the plain name.
@@ -549,19 +574,27 @@ impl Client {
         let reply = inner.transport.send(&request)?;
 
         match reply.status {
-            HTTP_UNAUTHORIZED | HTTP_FORBIDDEN => return Err(Error::Auth),
-            HTTP_NOT_FOUND => return Err(Error::NotFound),
+            HTTP_UNAUTHORIZED | HTTP_FORBIDDEN => return Err(Error::Auth.into()),
+            // No handler ran, or a proxy whose server is down: nothing was done. An item
+            // the server does not have is code 70 in a good answer.
+            HTTP_NOT_FOUND => {
+                return Err(Undelivered {
+                    error: Error::NotFound,
+                    arrival: Arrival::Never,
+                });
+            }
             HTTP_OK_FIRST..=HTTP_OK_LAST => {}
-            status => return Err(Error::Status(status)),
+            status => return Err(Error::Status(status).into()),
         }
 
         match kind {
             Kind::File if is_document(&reply.content_type) => {
                 let mut body = Vec::new();
-                reply.body.take(MAX_ANSWER).read_to_end(&mut body)?;
+                let document = reply.body.take(MAX_ANSWER).read_to_end(&mut body);
+                document.map_err(Error::from)?;
                 // An "ok" document instead of a file is no file either.
                 let error = wire::response(&body).err().map(|error| self.scrub(error));
-                Err(error.unwrap_or(Error::Malformed))
+                Err(error.unwrap_or(Error::Malformed).into())
             }
             _ => Ok(reply),
         }
