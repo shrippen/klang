@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender, select};
 use klang_dsp::Levels;
 use klang_engine::{Engine, Event as EngineEvent};
-use klang_navidrome::{Scrobble, Song};
+use klang_navidrome::Song;
 
 use crate::ambience::{self, Kept};
 use crate::chooser::{Chooser, Radio, Shuffle};
@@ -26,7 +26,7 @@ use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
-use crate::library::{Asked, Library};
+use crate::library::Library;
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
 use crate::serverqueue::Sound;
@@ -50,8 +50,8 @@ mod sync;
 use device::Devices;
 use next::NextJob;
 use openings::Openings;
-use origin::{Choice, Origin};
-use outbox::{Mail, News};
+use origin::Origin;
+use outbox::Mail;
 use refusal::Refusal;
 use reopen::Change;
 use report::Reports;
@@ -434,28 +434,6 @@ impl Runner {
                 history::append(self.parts.library.history_file(), listen);
             }
         }
-    }
-
-    /// Tells the server; a song that begins is also noted for the history. A play is kept
-    /// until the server took it.
-    fn scrobble(&mut self, song: Song, kind: Scrobble) {
-        if kind == Scrobble::Played {
-            return self.mail.counted(song.id, clock_now());
-        }
-        let choice = match self.core.brought() {
-            true => Choice::Brought,
-            false => Choice::Person,
-        };
-        self.origin.started(&song.id, choice);
-        let (library, news) = (self.parts.library.clone(), self.mail.news());
-        self.pool
-            .run(move || match library.scrobble(&song.id, kind) {
-                Ok(Asked::Server) => {
-                    let _ = news.send(News::Answers);
-                }
-                Ok(Asked::Nobody) => {}
-                Err(why) => log::warn!("scrobble: {why}"),
-            });
     }
 
     /// What the engine takes as it is.

@@ -16,9 +16,9 @@ use klang_navidrome::Song;
 
 use super::super::{Effect, Input, Run};
 use super::{grid, head, smart};
-use crate::{Settings, Start};
 use crate::core::{Edit, Found, Pause, Repeat, Tempo, Wanted};
 use crate::mixer::{Made, Transition};
+use crate::{Settings, Start};
 
 /// Low, to render fast.
 const RATE: u32 = 8_000;
@@ -95,7 +95,7 @@ fn tone(dir: &Path, n: usize) -> PathBuf {
 fn level(out: &[f32], hz: f64) -> f64 {
     let turn = 2.0 * (TAU * hz / f64::from(RATE)).cos();
     let (mut last, mut before) = (0.0, 0.0);
-    for frame in out.chunks_exact(2) {
+    for frame in out.as_chunks::<2>().0 {
         (last, before) = (f64::from(frame[0]) + turn * last - before, last);
     }
     let power = last * last + before * before - turn * last * before;
@@ -208,9 +208,17 @@ impl Room {
             .filter(|&&hz| BENT.iter().any(|bent| level(&out, hz * bent) > HEARD))
             .count();
         let two = if heard > 1 { self.two_s + BLOCK_S } else { 0.0 };
-        let silent = if heard == 0 { self.silent_s + BLOCK_S } else { 0.0 };
+        let silent = if heard == 0 {
+            self.silent_s + BLOCK_S
+        } else {
+            0.0
+        };
         (self.two_s, self.silent_s) = (two, silent);
-        assert!(two < TWO_MOST_S, "two songs on and on: {:?}", self.run.scene);
+        assert!(
+            two < TWO_MOST_S,
+            "two songs on and on: {:?}",
+            self.run.scene
+        );
         assert!(silent <= SILENT_MOST_S, "silence: {:?}", self.run.scene);
     }
 
@@ -238,7 +246,7 @@ impl Room {
 
     /// Renders until the engine has begun another song, the core not told; false where
     /// none came within a few seconds.
-    fn into_window(&mut self) -> bool {
+    fn reach_window(&mut self) -> bool {
         let was = self.engine.status().playing;
         for _ in 0..(5.0 / BLOCK_S) as usize {
             self.render();
@@ -315,7 +323,7 @@ fn what_is_done_as_the_next_song_begins_leaves_one_song() {
             room.play(1.0);
             room.step(Input::Skip);
             assert!(room.run.core.skip_waits(), "{what}: the skip did not wait");
-            assert!(room.into_window(), "{what}: nothing began");
+            assert!(room.reach_window(), "{what}: nothing began");
 
             deed(&mut room);
             room.play(20.0);
@@ -331,7 +339,7 @@ fn a_scene_crossing_the_report_of_a_seek_leaves_one_song() {
     let mut room = Room::new(dir.path());
     room.seek(f64::from(SONG_S) - 8.0);
     room.play(1.0);
-    assert!(room.into_window(), "nothing began");
+    assert!(room.reach_window(), "nothing began");
 
     room.seek(30.0);
     // The core hears that the next song began, and picks the one after.
@@ -371,7 +379,9 @@ fn deed(room: &mut Room, dice: &mut Dice) {
         6 if room.paused => room.resume(),
         6 => room.pause(),
         7 => room.step(Input::Tempo(Tempo::of(90 + 5 * dice.below(5) as u16))),
-        8 => room.step(Input::Edit(Edit::Shuffle { seed: dice.below(99) })),
+        8 => room.step(Input::Edit(Edit::Shuffle {
+            seed: dice.below(99),
+        })),
         9 => room.plan_late(transition),
         10 => room.smart_mix(!room.smart),
         _ => room.choose(transition),
@@ -392,7 +402,7 @@ fn whatever_is_done_one_song_is_left_after_each_mix() {
         // Half of the skips are followed into the window.
         let windowed = room.run.core.skip_waits() && dice.below(2) == 0;
         if windowed && !room.paused {
-            room.into_window();
+            room.reach_window();
         }
         deed(&mut room, &mut dice);
         room.tell();
