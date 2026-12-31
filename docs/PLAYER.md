@@ -889,6 +889,17 @@ bytes are there, waits (silent) when decoding catches up with the download, and 
 once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
 it.
 
+**A plan's tempo keeps the pitch.** While a curve of a mix plan plays a song faster or
+slower, the song goes through the tempo's stretcher (`engine/src/stage/bend.rs`): the deck is
+read as it is, ahead by what the stretcher holds, and the curve is given to it that much
+early, so beats, `position`, events and `AfterEnd`/`BeforeEnd` count what is heard. A song
+that goes into it or out of it while heard fades over 20 ms, at most 5 ms times the tempo off
+its beat; the incoming song starts on its entry. A plan at normal tempo leaves the music bit
+for bit. Four stretchers are made with the stage (an outgoing and an incoming song, and a mix
+still fading); with none free, or a deck too empty to fill one, the song is read faster or
+slower, pitch and all, until there is one. A seek leaves the stretcher; a change of output
+rate reads the song anew from the second heard.
+
 AAC-LC is decoded by symphonia. HE-AAC (v1, v2) and more than two channels need the
 system's `libfdk-aac.so.2` (`engine/src/fdk.rs`, loaded if there); AAC at a core rate of
 24 kHz or less goes to it too, as HE-AAC in ADTS or in an M4A whose header begins with
@@ -1071,8 +1082,10 @@ else null. `file` is what arrived and was decoded, `transfer` what the server wa
 `crates/player/src/path.rs` from what the engine reports (`Status::signal`), the settings and
 the output. Names: `transcoded` (asked converted, or another codec, rate, depth or channels
 than listed), `unknown`, `mode`, `channels` (mono, or folded to stereo), `precision` (above 24
-bit integer or 32 bit float), `resampled`, `interpolated` (after a mix at another speed or a
-change of output rate), `tempo`, `mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
+bit integer or 32 bit float), `resampled`, `interpolated` (after a change of output rate, or a
+mix that found no free stretcher), `tempo` (the tempo control, or a transition that changes a
+song's tempo),
+`mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
 bands), `width`, `crossfeed`, `compressor`, `upmix`, `limiter` (it turned peaks of this song
 down, also while still recovering from the song before; held until another song or a jump, or
 until it is switched off; a peak in the few milliseconds of a change of song is not counted), `volume`, `sleep`, `shared` (a sound server: what it

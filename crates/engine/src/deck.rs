@@ -4,8 +4,9 @@
 //!  decode pool ──stereo frames──▶ ring (≈1 s) ──▶ read(speed) ──▶ cubic interpolation
 //!  (offline: the read decodes what it needs itself, no thread, no timing)
 //! ```
-//! Speed 1 passes frames through unchanged; a plan's 0.98 or 1.03 bends pitch with tempo,
-//! like a turntable.
+//! Speed 1 passes frames through unchanged. A plan's tempo keeps the pitch: then the stage
+//! reads at 1 and stretches (`stage::bend`); only without a free stretcher is the deck read
+//! at that speed, pitch bent with it.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};

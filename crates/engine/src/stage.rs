@@ -17,9 +17,11 @@ use crate::scene::{Begin, Ending, Ramp, Scene, Side, Source};
 use crate::spatial::Spatial;
 use crate::{Event, Signal};
 
+mod bend;
 mod live;
 mod retune;
 
+use bend::Bend;
 use live::{Live, Run, State};
 
 /// Sources at most; one more drops the least heard. Those that cannot be heard are
@@ -38,6 +40,9 @@ pub(crate) struct Stage {
     opener: Opener,
     spatial: Spatial,
     lives: Vec<Live>,
+    /// The stretchers of the songs a plan bends, made ahead: a source holds one by its
+    /// place here.
+    bends: Vec<Bend>,
     /// Frames rendered so far: the time triggers and plans are measured in.
     clock: u64,
     /// Frames of the current block mixed so far.
@@ -53,6 +58,7 @@ impl Stage {
             opener,
             spatial: Spatial::new(opener.rate, hearing),
             lives: Vec::new(),
+            bends: bend::pool(opener.rate),
             clock: 0,
             in_block: 0,
             outbox: Vec::new(),
@@ -69,6 +75,7 @@ impl Stage {
     pub(crate) fn move_to(&mut self, rate: u32) {
         let was = self.opener.rate;
         self.opener.rate = rate;
+        self.bends = bend::pool(rate);
         self.spatial = Spatial::new(rate, self.spatial.wanted());
         self.clock = rescaled(self.clock, was, rate);
         for live in &mut self.lives {
@@ -308,6 +315,7 @@ impl Stage {
                     continue;
                 }
                 run.start = Some(clock);
+                run.stretched_s = bend::needed_s(ramp);
                 run.filter = Some(DeckFilter::new(rate, ramp.plan.bands));
                 if ramp.side == Side::Outgoing {
                     from = Some((other.source.id.clone(), at_s));
@@ -379,17 +387,31 @@ impl Stage {
         let (clock, opener) = (self.clock + at as u64, self.opener);
         let out = &mut out[at * 2..];
         let scratch = &mut scratch[..out.len()];
+        let free = self.free_slot(index);
         let live = &mut self.lives[index];
         live.ended_at = None;
         if live.failure().is_some() {
             return;
         }
         self.spatial.seek(self.in_block + at);
-        let read = live.mix(opener, &mut self.spatial, clock, out, scratch);
+        if let Some(slot) = free {
+            live.bend(slot, &mut self.bends[slot], clock, opener.rate);
+        }
+        let bend = live.slot().map(|slot| &mut self.bends[slot]);
+        let read = live.mix(opener, &mut self.spatial, clock, bend, out, scratch);
         let once = live.source.ending == Ending::Once;
         if read < out.len() / 2 && once && !live.is_virtual() && live.finished() {
             live.ended_at = Some(at + read);
         }
+    }
+
+    /// A stretcher nobody holds, for source `index` if a plan may still ask for one.
+    fn free_slot(&self, index: usize) -> Option<usize> {
+        let live = &self.lives[index];
+        if live.source.ramps.is_empty() || live.slot().is_some() {
+            return None;
+        }
+        (0..self.bends.len()).find(|slot| self.lives.iter().all(|live| live.slot() != Some(*slot)))
     }
 
     /// A source waiting gapless for one that ran out inside this segment of `frames`, and
@@ -501,12 +523,15 @@ impl Stage {
     /// What becomes of the source the player follows; `joined` while another sounds too.
     pub(crate) fn signal(&self) -> Option<Signal> {
         let signal = self.lead_live()?.signal(self.clock, self.opener.rate)?;
+        // Any song of the mix through its stretcher counts, not only the one followed.
+        let stretched = self.lives.iter().any(|live| live.slot().is_some());
         let sounding = self
             .lives
             .iter()
             .filter(|live| live.state != State::Waiting);
         Some(Signal {
             joined: signal.joined || sounding.count() > 1,
+            stretched,
             ..signal
         })
     }

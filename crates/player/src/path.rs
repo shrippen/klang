@@ -43,7 +43,7 @@ pub enum Change {
     /// Finer than the mix computes with.
     Precision,
     Resampled,
-    /// Read between decoded frames: after a mix at another speed, or a new output rate.
+    /// Read between decoded frames: after a new output rate, or a mix that had no stretcher.
     Interpolated,
     Tempo,
     /// A transition, or another sound beside it.
