@@ -90,9 +90,6 @@ const PLAYED_MAX_S: f64 = 240.0;
 const PICK_TRIES: u32 = 3;
 /// A single song after the voices, gapless, still fades this long: the voices do not end.
 const GAPLESS_FADE_S: f64 = 0.05;
-/// A next song taken back after the engine began it fades this long: cut at once, the
-/// engine would drop with it what it still holds of the song playing.
-const TAKEN_BACK_S: f32 = 0.05;
 
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -376,8 +373,6 @@ pub(crate) struct Core {
     /// The song is sought to its start, once the scene is sent: before it, the engine would
     /// seek in whatever led there by now.
     rewind: bool,
-    /// The scene to send takes back what followed.
-    taken_back: bool,
     /// The person or the timer paused the music.
     paused: bool,
     /// How the music was as the first of the modes opened; none outside of them.
@@ -448,7 +443,6 @@ impl Core {
             wake: false,
             resume: false,
             rewind: false,
-            taken_back: false,
             paused: false,
             before: None,
             wakes: false,
@@ -494,10 +488,9 @@ impl Core {
         self.settle_tempo();
         self.relevel_waiting();
         if std::mem::take(&mut self.dirty) {
-            let soft = std::mem::take(&mut self.taken_back);
             let scene = Scene {
                 sources: self.scene.clone(),
-                glide_s: self.glide_s.max(if soft { TAKEN_BACK_S } else { 0.0 }),
+                glide_s: self.glide_s,
             };
             self.effects.push(Effect::Scene(scene));
         }

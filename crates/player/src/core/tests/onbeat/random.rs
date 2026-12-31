@@ -52,9 +52,6 @@ struct Room {
     paused: bool,
     two_s: f64,
     silent_s: f64,
-    /// The last two left samples, and the sharpest bend in the output since it was reset.
-    last: [f32; 2],
-    sharpest: f32,
 }
 
 fn number(n: usize) -> Song {
@@ -119,8 +116,6 @@ impl Room {
             paused: false,
             two_s: 0.0,
             silent_s: 0.0,
-            last: [0.0; 2],
-            sharpest: 0.0,
         };
         room.step(Input::Settings(smart(true)));
         room.step(Input::List {
@@ -203,7 +198,6 @@ impl Room {
     fn render(&mut self) {
         let out = self.engine.render(BLOCK).expect("offline");
         self.held.extend(self.engine.events().try_iter());
-        self.listen(&out);
         // A pause fades out and in.
         if self.paused {
             return;
@@ -226,15 +220,6 @@ impl Room {
             self.run.scene
         );
         assert!(silent <= SILENT_MOST_S, "silence: {:?}", self.run.scene);
-    }
-
-    /// A click bends the output sharply: the second difference of the left channel.
-    fn listen(&mut self, out: &[f32]) {
-        for frame in out.as_chunks::<2>().0 {
-            let [before, last] = self.last;
-            self.sharpest = self.sharpest.max((frame[0] - 2.0 * last + before).abs());
-            self.last = [last, frame[0]];
-        }
     }
 
     /// The core hears what the engine said, and where it is.
@@ -361,36 +346,6 @@ fn a_scene_crossing_the_report_of_a_seek_leaves_one_song() {
     room.tell();
     room.choose(Transition::Crossfade(CROSSFADE_S));
     room.play(20.0);
-}
-
-/// Over what the two tones bend by themselves, under what a cut into them does.
-const CLICK: f32 = 0.05;
-
-/// The next song is taken back just after it began: the song playing goes on unbroken, at
-/// another tempo too, where the stretcher holds some of it.
-#[test]
-fn taking_the_next_song_back_in_the_window_does_not_click() {
-    let deeds: [(&str, Deed); 2] = [IN_THE_WINDOW[0], IN_THE_WINDOW[3]];
-    for (what, deed) in deeds {
-        for percent in [90, 110] {
-            let dir = tempfile::tempdir().unwrap();
-            let mut room = Room::new(dir.path());
-            room.step(Input::Tempo(Tempo::of(percent)));
-            room.play(1.0);
-            room.step(Input::Skip);
-            assert!(room.reach_window(), "{what}: nothing began");
-
-            room.sharpest = 0.0;
-            deed(&mut room);
-            room.play(1.0);
-
-            assert!(
-                room.sharpest < CLICK,
-                "{what} at {percent} %: {}",
-                room.sharpest
-            );
-        }
-    }
 }
 
 /// "Back" just after the next song began, pressed well into the song before: that one
