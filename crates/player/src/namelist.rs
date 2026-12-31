@@ -118,21 +118,29 @@ impl Listed for Artist {
 struct Part {
     rows: Vec<Box<RawValue>>,
     index: Index,
+    /// Where each record lies, by its id.
+    places: HashMap<String, usize>,
 }
 
 impl Part {
     /// None: a row does not read as a `T`.
     fn new<T: Listed>(rows: Vec<Box<RawValue>>) -> Option<Part> {
         let mut unread = false;
-        let index = Index::new(rows.iter().map(|row| {
+        let mut places = HashMap::new();
+        let index = Index::new(rows.iter().enumerate().map(|(place, row)| {
             let Ok(record) = serde_json::from_str::<T>(row.get()) else {
                 unread = true;
                 return Default::default();
             };
+            places.insert(record.id().to_string(), place);
             record.fields().map(str::to_string)
         }));
 
-        (!unread).then_some(Part { rows, index })
+        (!unread).then_some(Part {
+            rows,
+            index,
+            places,
+        })
     }
 
     fn find<T: Listed>(&self, query: &Query, most: usize) -> Vec<T> {
@@ -298,6 +306,24 @@ impl Names {
         lay_over(&since, &mut hits.artists);
 
         Some(hits)
+    }
+
+    /// The songs of `ids` the list holds, by id; none without a list.
+    pub(crate) fn songs(&self, ids: &[&str]) -> HashMap<String, Song> {
+        let Some(list) = self.state().list.clone() else {
+            return HashMap::new();
+        };
+        let mut songs: Vec<Song> = ids
+            .iter()
+            .filter_map(|id| list.songs.places.get(*id))
+            .filter_map(|place| serde_json::from_str(list.songs.rows[*place].get()).ok())
+            .collect();
+        lay_over(&self.since(), &mut songs);
+
+        songs
+            .into_iter()
+            .map(|song| (song.id.clone(), song))
+            .collect()
     }
 
     /// The server just said this of these: newer than the list.

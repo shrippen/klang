@@ -522,3 +522,32 @@ fn the_demo_has_two_internet_radios() {
         assert!(radio.stream_url.starts_with("http://radio.invalid/"));
     }
 }
+
+/// The history day by day has 90 days behind it, with songs, radio and albums.
+#[test]
+fn the_diary_has_songs_radio_and_albums() {
+    let demo = demo();
+    let night = (TODAY + 1) * 86_400 - 1;
+    let log = demo.diary(night);
+
+    assert_eq!(log, demo.diary(night));
+    assert!(log.windows(2).all(|pair| pair[0].at < pair[1].at));
+    let day = |listen: &crate::history::Listen| listen.at.map_or(0, |at| at / 86_400);
+    assert_eq!(log.first().map(day), Some(TODAY - 88));
+    assert_eq!(log.last().map(day), Some(TODAY));
+    assert!(log.iter().any(|listen| listen.radio));
+    let album = |run: &[crate::history::Listen]| {
+        run.iter()
+            .all(|l| !l.radio && l.album_id == run[0].album_id)
+    };
+    assert!(log.windows(3).any(album));
+}
+
+/// Nothing of today was heard later than now.
+#[test]
+fn the_diarys_today_ends_now() {
+    let morning = TODAY * 86_400 + 10 * 3600;
+    let log = demo().diary(morning);
+    let ends = |listen: &crate::history::Listen| listen.at.unwrap_or(0) + listen.seconds as i64;
+    assert!(log.iter().all(|listen| ends(listen) <= morning));
+}

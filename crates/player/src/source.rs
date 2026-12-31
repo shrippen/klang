@@ -13,7 +13,7 @@ use std::time::Duration;
 use klang_audiomuse::{Neighbour, Score};
 use klang_navidrome::{
     Album, AlbumOrder, Artist, ArtistInfo, Delivery, Genre, Hits, InternetRadio, Lyrics, Mark,
-    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, SmartList, Song,
+    Markable, PlayQueue, Playback, Playlist, Rules, Scrobble, Scrobbled, SmartList, Song,
 };
 
 mod company;
@@ -63,6 +63,20 @@ pub(crate) trait Source: Send + Sync {
     fn has_audiomuse(&self) -> bool;
 
     fn song(&self, id: &str) -> Result<Song, Error>;
+
+    /// The songs of many ids, in any order; an id without a song is left out. A server
+    /// that can takes them in one request.
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        let mut songs = Vec::new();
+        for id in ids {
+            match self.song(id) {
+                Ok(song) => songs.push(song),
+                Err(Error::NotFound) => {}
+                Err(why) => return Err(why),
+            }
+        }
+        Ok(songs)
+    }
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error>;
 
@@ -144,6 +158,15 @@ pub(crate) trait Source: Send + Sync {
         Ok(None)
     }
 
+    /// The plays the server counted from `from` to `to` (Unix seconds). `NotFound`: it does
+    /// not tell them (Navidrome before 0.64).
+    fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error>;
+
+    /// The version the server names; none if it names none.
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
+
     /// Fails if smart playlists cannot be written (no sign-in).
     fn check_rules_access(&self) -> Result<(), Error>;
 
@@ -191,6 +214,12 @@ pub(crate) trait Source: Send + Sync {
 
     /// A past to look back on in place of klang's own log: only the demo has one.
     fn made_past(&self) -> Option<Vec<Listen>> {
+        None
+    }
+
+    /// The log that goes with made-up plays, in place of klang's own, to say which a radio
+    /// chose: only the demo has one.
+    fn made_diary(&self) -> Option<Vec<Listen>> {
         None
     }
 
@@ -261,6 +290,10 @@ impl Source for Servers {
 
     fn song(&self, id: &str) -> Result<Song, Error> {
         self.navidrome.song(id).map_err(nd)
+    }
+
+    fn songs_by_id(&self, ids: &[&str]) -> Result<Vec<Song>, Error> {
+        self.navidrome.songs_by_id(ids).map_err(nd)
     }
 
     fn search(&self, query: &str, limit: usize) -> Result<Hits, Error> {
@@ -372,6 +405,14 @@ impl Source for Servers {
 
     fn login_needs_yes(&self) -> Result<Option<String>, Error> {
         self.navidrome.login_needs_yes().map_err(nd)
+    }
+
+    fn scrobbled(&self, from: i64, to: i64) -> Result<Vec<Scrobbled>, Error> {
+        self.navidrome.scrobbled(from, to).map_err(nd)
+    }
+
+    fn server_version(&self) -> Result<Option<String>, Error> {
+        self.navidrome.server_version().map_err(nd)
     }
 
     fn check_rules_access(&self) -> Result<(), Error> {

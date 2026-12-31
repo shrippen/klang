@@ -18,6 +18,9 @@ use super::{Brought, Loaded};
 use crate::lang::Lang;
 use crate::views::{self, ArtistPage};
 
+mod diary;
+use diary::diary_case;
+
 const WHY: &str = "no such luck";
 const SONGS: [&str; 2] = ["s1", "s2"];
 /// Every id the cases name; each is kept without a heart before a load.
@@ -619,6 +622,7 @@ fn cases() -> Vec<Case> {
         history_case(),
         heard_case(),
         on_day_case(),
+        diary_case(),
         described_case(),
         found_case(),
         genres_case(),

@@ -16,6 +16,7 @@ fn listen(song: &str, album: &str, artist: &str, at: i64, seconds: f64) -> Liste
         song_id: Some(song.into()),
         artist: Some(artist.into()),
         at: Some(at),
+        radio: false,
     }
 }
 
@@ -27,6 +28,7 @@ fn old(album: &str) -> Listen {
         song_id: None,
         artist: None,
         at: None,
+        radio: false,
     }
 }
 

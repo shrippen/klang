@@ -198,7 +198,8 @@ pub struct Navidrome {
     pub url: String,
     pub user: String,
     /// The address for which the person said yes to a sign-in over http, which others in the
-    /// network can read (rules of smart playlists); another address asks anew.
+    /// network can read (rules of smart playlists, the listening history); another address
+    /// asks anew.
     pub plain_login: String,
     /// Whose password the key store holds, as [`Navidrome::account`] says it, from a change
     /// of `url` or `user` until one is stored for them. Else empty.

@@ -633,6 +633,7 @@ fn from_log(core: &mut Core, wanted: Past) -> i32 {
         Past::History => core.load_history(),
         Past::Heard { from, to, named } => core.load_heard(from, to, named),
         Past::OnDay { spans, named } => core.load_on_day(spans, named),
+        Past::Diary { spans } => core.load_diary(spans),
     }
 }
 

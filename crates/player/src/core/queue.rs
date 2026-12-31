@@ -283,6 +283,14 @@ impl Queue {
         self.at
     }
 
+    /// Whether the song playing was not lined up by hand: a chooser brought it, or it is the
+    /// one the queue was put on at (a station's first).
+    pub(super) fn brought(&self) -> bool {
+        let entry = self.at.and_then(|key| self.index(key));
+        let alike = entry.is_some_and(|index| self.entries[index].alike);
+        alike || (self.at.is_some() && self.at == self.first)
+    }
+
     /// The second the silent queue's song goes on at; none while the queue plays.
     pub fn waits(&self) -> Option<f64> {
         self.waits
