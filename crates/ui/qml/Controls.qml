@@ -22,6 +22,8 @@ RowLayout {
     property bool running: false
     /** An internet radio is on: only play and pause. */
     property bool live: false
+    /** The next song waits for the bar line: pressed again, it comes at once. */
+    property bool waiting: false
     /** What happens at the end: "off", "one" (the song again) or "all" (the queue again). */
     property string repeat: "off"
     /** The next mode in the repeat button's round. */
@@ -79,7 +81,9 @@ RowLayout {
         objectName: "skip"
         enabled: !controls.live
         icon.name: "media-skip-forward"
-        text: Lang.t("Nächster Song", "Next song")
+        checked: controls.waiting
+        text: controls.waiting ? Lang.t("Wartet auf den Takt, nochmal: sofort", "Waiting for the bar, again: at once")
+            : Lang.t("Nächster Song", "Next song")
         key: Commands.keys("skip", controls.lang)
         onClicked: controls.app.skip()
     }

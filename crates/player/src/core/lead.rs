@@ -85,6 +85,10 @@ impl Core {
         if matches!(self.want, Want::Live) {
             return self.air_sought(seconds);
         }
+        self.call_off();
+        if let Some(id) = self.lead.as_ref().map(|lead| lead.id.clone()) {
+            self.end_way_back(&id);
+        }
         self.mixed = None;
         let Some(lead) = self.lead.as_mut() else {
             return;

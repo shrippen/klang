@@ -98,6 +98,8 @@ impl Core {
             source.ending = part.ending;
             source.place = part.place;
             source.strip = part.strip;
+            // Taken over on its way back to its tempo: it goes on with that.
+            source.way_back = self.way_back(&id).map(|(_, back)| back);
             sources.push(source);
         }
         if sources.is_empty() {
@@ -144,6 +146,7 @@ impl Core {
     /// The person paused: what was asked for before that waits in the pause.
     pub(super) fn paused(&mut self) {
         self.paused = true;
+        self.call_off();
         self.hold_air();
         self.wakes = false;
         self.wake = false;

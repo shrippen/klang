@@ -292,6 +292,7 @@ mod tests {
             dj: settings::Dj::Off,
             dj_mode: Default::default(),
             tempo_button: false,
+            skip: None,
         });
         let kept = Kept {
             at: Some(0),

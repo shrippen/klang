@@ -29,6 +29,11 @@ impl Losses {
         self.back = Some(now);
     }
 
+    /// Whether the output is gone and none has opened since: nothing is rendered.
+    pub(super) fn deaf(&self) -> bool {
+        self.lost && self.back.is_none()
+    }
+
     /// Opened anew: the chosen device, then the default one (a card just pulled out may still
     /// be listed), then no more. In a row are losses with no output open in between, or one
     /// that held less than [`LOST_AGAIN`]. A card given up is not asked for.
@@ -86,6 +91,10 @@ impl Core {
         if let Some(outlet) = self.losses.next(cause, now) {
             self.effects.push(Effect::Output(outlet));
         }
+        // No bar comes without an output.
+        self.keeping_skip(|core| {
+            core.beats.settle();
+        });
     }
 
     /// Whether an output opened since the last loss.
@@ -129,6 +138,7 @@ impl Core {
     /// What follows is the lead from now on, not begun yet.
     fn take_over(&mut self) {
         self.note_mixed();
+        self.beats.settle();
         let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
             return;
         };
@@ -196,6 +206,9 @@ impl Core {
         if self.air_over(id) {
             return;
         }
+        // A scene sent before this was heard here may have started it again: told anew. The
+        // engine says nothing of a source left out, so no further end follows.
+        self.dirty |= self.scene.iter().any(|source| source.id == id);
         self.leave(id);
         self.part_ended(id);
         match self.song(id) {
@@ -298,6 +311,8 @@ impl Core {
             self.queue_mut().mark(key, true);
         }
         self.emit(Event::Failed { song, why });
+        // A skip that waited for its bar goes on to what comes instead.
+        self.skip |= self.beats.settle();
         let over = self
             .lead
             .as_ref()

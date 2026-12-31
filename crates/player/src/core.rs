@@ -27,6 +27,7 @@ use crate::tape::{Gone, TapeSpot};
 use crate::{Event, Part, Start};
 
 mod ambience;
+mod beat;
 mod begun;
 mod device;
 mod dj;
@@ -49,6 +50,8 @@ mod tuning;
 mod undo;
 
 use ambience::Before;
+use beat::Beats;
+pub(crate) use beat::{Found, Wanted};
 use begun::Aside;
 pub use begun::{Begun, What};
 pub(crate) use device::{Sync as SoundSync, follow as follow_device_sound};
@@ -123,6 +126,8 @@ pub(crate) enum Input {
     /// Plays the queue's entry with this key.
     Jump(u32),
     Skip,
+    /// The bars asked for, for a skip on the beat.
+    Beats(Found),
     /// `position_s`: where the song playing is.
     Back {
         position_s: f64,
@@ -250,6 +255,8 @@ pub(crate) enum Effect {
         history: Vec<Song>,
     },
     Emit(Event),
+    /// Analyse the bars a skip on the beat needs.
+    Beats(Wanted),
     /// Look for a guest, for the DJ.
     Company {
         ask: u64,
@@ -355,6 +362,7 @@ pub(crate) struct Core {
     asked_for: Option<(Option<u32>, String)>,
     queue: Arc<Queue>,
     booth: Booth,
+    beats: Beats,
     aside: Aside,
     /// The queue's entry the pick stands for; none: the chooser's.
     follows: Option<u32>,
@@ -362,6 +370,9 @@ pub(crate) struct Core {
     wake: bool,
     /// It was placed: the pause ends once the scene is sent.
     resume: bool,
+    /// The song is sought to its start, once the scene is sent: before it, the engine would
+    /// seek in whatever led there by now.
+    rewind: bool,
     /// The person or the timer paused the music.
     paused: bool,
     /// How the music was as the first of the modes opened; none outside of them.
@@ -426,10 +437,12 @@ impl Core {
             asked_for: None,
             queue: Arc::default(),
             booth: Booth::default(),
+            beats: Beats::default(),
             aside: Aside::default(),
             follows: None,
             wake: false,
             resume: false,
+            rewind: false,
             paused: false,
             before: None,
             wakes: false,
@@ -470,6 +483,7 @@ impl Core {
         }
         self.settle_air();
         self.invite();
+        self.want_beats();
         // Before the scene: its first sound is at its own tempo.
         self.settle_tempo();
         self.relevel_waiting();
@@ -479,6 +493,9 @@ impl Core {
                 glide_s: self.glide_s,
             };
             self.effects.push(Effect::Scene(scene));
+        }
+        if std::mem::take(&mut self.rewind) {
+            self.effects.push(Effect::Seek(0.0));
         }
         // After the scene: before it, the old song would sound for a moment.
         if std::mem::take(&mut self.resume) {
@@ -531,7 +548,8 @@ impl Core {
             }
             pick @ (Input::PickFailed { .. }
             | Input::NothingMore { .. }
-            | Input::AlbumPair { .. }) => self.pick_fact(pick),
+            | Input::AlbumPair { .. }
+            | Input::Beats(_)) => self.pick_fact(pick),
             Input::Position { id, seconds } => self.position(id, seconds),
             station @ (Input::OnAir { .. } | Input::Found { .. } | Input::Tape { .. }) => {
                 self.air_fact(station)
@@ -585,6 +603,7 @@ impl Core {
         self.want = Want::Nothing;
         self.lead = None;
         self.pick = Pick::None;
+        self.beats.settle();
         self.skip = false;
         self.wake = false;
         self.parts.clear();

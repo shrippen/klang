@@ -6,7 +6,7 @@
 //!  inaudible ─▶ no deck: the time runs on, the level glides; audible again: reopened there
 //! ```
 
-use klang_dsp::{DeckFilter, DeckState, Place, Strip, StripFilter, db};
+use klang_dsp::{DeckFilter, DeckState, Place, Strip, StripFilter, WayBack, db};
 
 use crate::Signal;
 use crate::deck::{Deck, Opener};
@@ -315,6 +315,11 @@ impl Live {
         curve_at(&self.source.ramps, &self.runs, clock, rate)
     }
 
+    /// Its way back to its own tempo and the frame it counts from.
+    fn way_back(&self) -> Option<(WayBack, u64)> {
+        self.source.way_back.zip(self.began)
+    }
+
     /// The level heard now, curves included.
     pub(super) fn heard(&self, clock: u64, rate: u32) -> f32 {
         self.now * self.curve(clock, rate).map_or(1.0, |state| state.volume)
@@ -393,7 +398,14 @@ impl Live {
 
     /// What its plans ask of a stretcher that is `ahead` frames late.
     pub(super) fn want(&self, clock: u64, rate: u32, ahead: usize) -> Option<Want> {
-        want(&self.source.ramps, &self.runs, clock, rate, ahead)
+        want(
+            &self.source.ramps,
+            &self.runs,
+            self.way_back(),
+            clock,
+            rate,
+            ahead,
+        )
     }
 
     /// Takes the stretcher `slot` if a plan asks for one from `clock` on and its deck can
@@ -432,7 +444,7 @@ impl Live {
     ) -> usize {
         let rate = opener.rate;
         let curve = self.curve(clock, rate);
-        let speed = curve.map_or(1.0, |state| f64::from(state.speed));
+        let speed = speed_at(&self.source.ramps, &self.runs, self.way_back(), clock, rate);
         let frames = out.len() / 2;
         if self.deck.is_none() || self.catching_up {
             self.pass(frames, speed, rate);
@@ -472,6 +484,7 @@ impl Live {
         speed: f64,
         scratch: &mut [f32],
     ) -> usize {
+        let back = self.way_back();
         let Some(deck) = self.deck.as_mut() else {
             return 0;
         };
@@ -479,9 +492,8 @@ impl Live {
         let ahead = bend.ahead();
         let played = bend.play(deck, scratch, |from| {
             let clock = clock + from as u64;
-            let now = curve_at(ramps, runs, clock, rate);
-            let now = now.map_or(1.0, |state| f64::from(state.speed));
-            (now, want(ramps, runs, clock, rate, ahead))
+            let now = speed_at(ramps, runs, back, clock, rate);
+            (now, want(ramps, runs, back, clock, rate, ahead))
         });
         self.at_s += played.moved / f64::from(rate);
 
@@ -641,16 +653,41 @@ fn curve_at(ramps: &[Ramp], runs: &[Run], clock: u64, rate: u32) -> Option<DeckS
         })
 }
 
-/// What the plans ask of the stretcher at frame `clock`, its values as `ahead` frames on;
-/// none once no running ramp needs it any more.
-fn want(ramps: &[Ramp], runs: &[Run], clock: u64, rate: u32, ahead: usize) -> Option<Want> {
-    let needed = running(ramps, runs, clock, rate).any(|(at, _, t)| t < runs[at].stretched_s);
-    if !needed {
+/// The song seconds heard in a second at frame `clock`: the curves' speeds and the way back's.
+fn speed_at(
+    ramps: &[Ramp],
+    runs: &[Run],
+    back: Option<(WayBack, u64)>,
+    clock: u64,
+    rate: u32,
+) -> f64 {
+    let curve = curve_at(ramps, runs, clock, rate);
+    let curves = curve.map_or(1.0, |state| f64::from(state.speed));
+    let back = back.map_or(1.0, |(back, began)| back.speed(since(began, clock, rate)));
+    curves * back
+}
+
+fn since(began: u64, clock: u64, rate: u32) -> f64 {
+    clock.saturating_sub(began) as f64 / f64::from(rate)
+}
+
+/// What the plans and the way back ask of the stretcher at frame `clock`, their values as
+/// `ahead` frames on; none once neither needs it any more.
+fn want(
+    ramps: &[Ramp],
+    runs: &[Run],
+    back: Option<(WayBack, u64)>,
+    clock: u64,
+    rate: u32,
+    ahead: usize,
+) -> Option<Want> {
+    let ramped = running(ramps, runs, clock, rate).any(|(at, _, t)| t < runs[at].stretched_s);
+    let returning = back.is_some_and(|(back, began)| since(began, clock, rate) < back.end_s());
+    if !ramped && !returning {
         return None;
     }
-    let then = curve_at(ramps, runs, clock + ahead as u64, rate);
     Some(Want {
-        tempo: then.map_or(1.0, |state| f64::from(state.speed)),
+        tempo: speed_at(ramps, runs, back, clock + ahead as u64, rate),
     })
 }
 

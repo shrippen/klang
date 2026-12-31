@@ -78,7 +78,7 @@ pub enum KeyRule {
     Match,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct Style {
     /// Where A's high-pass ends, `None` for no sweep.
