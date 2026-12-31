@@ -165,7 +165,7 @@ Item {
             var t = opened(heard({ by: "plain" }))
             var says = part(t, "plainAsk").text
             verify(says.indexOf(Lang.t("Nachmelden", "reported again")) > 0, says)
-            compare(says.indexOf(Lang.t("Modi", "modes")), -1, says)
+            verify(says.indexOf("Echolot, Bohrkern, Flur") > 0, says)
         }
 
         // The yes given in the listening history counts when one comes back.
