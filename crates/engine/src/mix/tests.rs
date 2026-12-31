@@ -1,8 +1,8 @@
 use klang_dsp::settings::{Band, FilterKind};
 
 use super::*;
+use crate::counting::allocations;
 use crate::deck::Decoding;
-use crate::testalloc::allocations;
 
 /// The render thread follows the head: a copy of the settings, with the EQ's bands, would
 /// allocate there.

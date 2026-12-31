@@ -250,10 +250,7 @@ fn a_sharp_turn_is_no_jump() {
         let lag = behind(|at| way(at, 0.5, 0.3, 0.0, 45.0), rate, 0.1);
         assert!(lag <= 10.0, "45° in 0.3 s, {rate} fps: {lag}° behind");
     }
-    let to_and_fro = |at: f64| {
-        let time = (at - 0.5).clamp(0.0, 1.0);
-        20.0 * (time * std::f64::consts::TAU * 2.0).sin() as f32
-    };
+    let to_and_fro = |at| through(at, &[(0.25, 20.0), (0.3, -20.0), (0.3, 20.0), (0.3, 0.0)]);
     for rate in [20.0, 30.0] {
         let lag = behind(to_and_fro, rate, 0.1);
         assert!(lag <= 10.0, "to and fro, {rate} fps: {lag}° behind");

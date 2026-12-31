@@ -13,6 +13,7 @@ use crate::deck::{Deck, Opener};
 use crate::scene::{Ending, Ramp, Side, Source};
 use crate::spatial::{Spatial, Spot};
 
+use super::bend::{self, Bend, Bent, Want};
 use super::retune::Held;
 use super::{CORRECT_S, glide, rescaled};
 
@@ -23,6 +24,9 @@ const UNHEARD: f32 = 1e-5;
 const AUDIBLE: f32 = 1e-3;
 /// A loop opens its next round this long before the end, so the seam has frames ready.
 const LOOP_AHEAD_S: f64 = 1.0;
+/// Seconds a second the position gives up of what a stretcher's joins left it off the
+/// deck's: too little to be a tempo.
+const SKEW_PER_S: f64 = 0.001;
 /// Seconds the level it sounds at takes to fall to 1/e after the signal drops.
 const RELEASE_S: f32 = 0.3;
 
@@ -40,6 +44,8 @@ pub(super) enum State {
 pub(super) struct Run {
     pub(super) start: Option<u64>,
     pub(super) filter: Option<DeckFilter>,
+    /// Seconds into the plan the ramp needs the stretcher.
+    pub(super) stretched_s: f64,
 }
 
 pub(super) struct Live {
@@ -82,6 +88,10 @@ pub(super) struct Live {
     strip: Option<(StripFilter, Strip)>,
     /// Its state in the spatial renderer while it sounds at a point.
     spot: Spot,
+    /// The stretcher it is played through while a plan bends it.
+    bent: Option<Bent>,
+    /// Seconds the position told lies from the deck's after a stretcher let go.
+    skew_s: f64,
 }
 
 impl Live {
@@ -113,6 +123,8 @@ impl Live {
             ended_at: None,
             strip,
             spot,
+            bent: None,
+            skew_s: 0.0,
         }
     }
 
@@ -150,6 +162,8 @@ impl Live {
         self.deck = Some(deck_at(&self.source, opener, self.at_s));
         self.next = None;
         self.fresh = None;
+        self.bent = None;
+        self.skew_s = 0.0;
     }
 
     /// Plays on at the rate of `opener` after the rate `was`; `clock` is the frame it is
@@ -239,7 +253,7 @@ impl Live {
     /// Seconds into the track of the frame heard next.
     pub(super) fn position(&self) -> f64 {
         match &self.deck {
-            Some(deck) if !self.catching_up => deck.position(),
+            Some(deck) if !self.catching_up && self.bent.is_none() => deck.position() + self.skew_s,
             _ => self.at_s,
         }
     }
@@ -273,6 +287,9 @@ impl Live {
 
     /// Played to its end: every frame read, or, virtual, its time past the length.
     pub(super) fn finished(&self) -> bool {
+        if let Some(bent) = self.bent {
+            return bent.over;
+        }
         match &self.deck {
             Some(deck) => deck.finished(),
             None => self.length().is_some_and(|length| self.at_s >= length),
@@ -289,27 +306,13 @@ impl Live {
         clock: u64,
         rate: u32,
     ) -> impl Iterator<Item = (usize, &Ramp, f64)> {
-        self.source
-            .ramps
-            .iter()
-            .zip(&self.runs)
-            .enumerate()
-            .filter_map(move |(index, (ramp, run))| {
-                let t = clock.saturating_sub(run.start?) as f64 / f64::from(rate);
-                Some((index, ramp, t))
-            })
+        running(&self.source.ramps, &self.runs, clock, rate)
     }
 
     /// The curves' values at `clock`: levels and speeds multiply (each EQ runs in turn in
     /// `filter`). None while no plan runs.
     pub(super) fn curve(&self, clock: u64, rate: u32) -> Option<DeckState> {
-        self.running(clock, rate)
-            .map(|(_, ramp, t)| side_at(ramp, t))
-            .reduce(|a, b| DeckState {
-                volume: a.volume * b.volume,
-                speed: a.speed * b.speed,
-                ..b
-            })
+        curve_at(&self.source.ramps, &self.runs, clock, rate)
     }
 
     /// The level heard now, curves included.
@@ -330,7 +333,7 @@ impl Live {
             correction: self.correction,
             joined: ramped || self.strip.is_some() || self.source.place != Place::Flat,
             room: false,
-            stretched: false,
+            stretched: self.bent.is_some(),
             limited: false,
         })
     }
@@ -357,6 +360,10 @@ impl Live {
         }
         // It began before that one was there.
         self.fresh = None;
+        // What the stretcher holds is still to be heard.
+        if self.bent.is_some() {
+            return;
+        }
         let scale = self.curve(clock, rate).map_or(1.0, |state| state.volume);
         let audible = self.now.max(self.target()) * scale >= AUDIBLE;
         match (&self.deck, audible) {
@@ -374,9 +381,43 @@ impl Live {
             (None, true) => {
                 self.deck = Some(deck_at(&self.source, opener, self.at_s));
                 self.catching_up = true;
+                self.skew_s = 0.0;
             }
             _ => {}
         }
+    }
+
+    /// The stretcher it holds, if it does.
+    pub(super) fn slot(&self) -> Option<usize> {
+        self.bent.map(|bent| bent.slot)
+    }
+
+    /// What its plans ask of a stretcher that is `ahead` frames late.
+    pub(super) fn want(&self, clock: u64, rate: u32, ahead: usize) -> Option<Want> {
+        want(&self.source.ramps, &self.runs, clock, rate, ahead)
+    }
+
+    /// Takes the stretcher `slot` if a plan asks for one from `clock` on and its deck can
+    /// fill it. Without one the deck alone is read at the plan's speed, pitch and all.
+    pub(super) fn bend(&mut self, slot: usize, bend: &mut Bend, clock: u64, rate: u32) {
+        let once = self.source.ending == Ending::Once;
+        let want = self.want(clock, rate, bend.ahead());
+        let Some(want) = want.filter(|_| once && self.bent.is_none() && !self.catching_up) else {
+            return;
+        };
+        let Some(deck) = self.deck.as_ref() else {
+            return;
+        };
+        if !deck.stocked(bend.takes(want)) {
+            return;
+        }
+        match self.began == Some(clock) {
+            true => bend.start(want),
+            false => bend.join(),
+        }
+        self.at_s = self.position();
+        self.skew_s = 0.0;
+        self.bent = Some(Bent { slot, over: false });
     }
 
     /// Mixes its next `out.len() / 2` frames into `out` through `scratch`, from frame
@@ -386,6 +427,7 @@ impl Live {
         opener: Opener,
         spatial: &mut Spatial,
         clock: u64,
+        bend: Option<&mut Bend>,
         out: &mut [f32],
         scratch: &mut [f32],
     ) -> usize {
@@ -401,7 +443,12 @@ impl Live {
         }
 
         scratch.fill(0.0);
-        let read = self.read(opener, speed, scratch);
+        let read = match bend {
+            Some(bend) => self.read_bent(bend, opener, clock, speed, scratch),
+            None => self.read(opener, speed, scratch),
+        };
+        let settled = SKEW_PER_S * read as f64 / f64::from(rate);
+        self.skew_s -= self.skew_s.clamp(-settled, settled);
         self.dry = read < frames;
         if let Some(stream) = self.source.track.stream.as_ref().filter(|_| read > 0) {
             stream.heard();
@@ -414,6 +461,46 @@ impl Live {
         self.measure(rate, scratch);
         spatial.place(&mut self.spot, self.source.place, scratch, out);
         read
+    }
+
+    /// Reads through the stretcher; once it holds nothing more, the deck goes on alone
+    /// at `speed`.
+    fn read_bent(
+        &mut self,
+        bend: &mut Bend,
+        opener: Opener,
+        clock: u64,
+        speed: f64,
+        scratch: &mut [f32],
+    ) -> usize {
+        let Some(deck) = self.deck.as_mut() else {
+            return 0;
+        };
+        let (ramps, runs, rate) = (&self.source.ramps, &self.runs, opener.rate);
+        let ahead = bend.ahead();
+        let played = bend.play(deck, scratch, |from| {
+            let clock = clock + from as u64;
+            let now = curve_at(ramps, runs, clock, rate);
+            let now = now.map_or(1.0, |state| f64::from(state.speed));
+            (now, want(ramps, runs, clock, rate, ahead))
+        });
+        self.at_s += played.moved / f64::from(rate);
+
+        match played.end {
+            bend::End::Goes => played.frames,
+            bend::End::Over => {
+                if let Some(bent) = self.bent.as_mut() {
+                    bent.over = true;
+                }
+                played.frames
+            }
+            bend::End::Released => {
+                self.bent = None;
+                self.skew_s = self.at_s - deck.position();
+                let rest = &mut scratch[played.frames * 2..];
+                played.frames + self.read(opener, speed, rest)
+            }
+        }
     }
 
     /// Its strip over `stereo`, set anew when the scene changed it. One put on later
@@ -526,6 +613,46 @@ impl Live {
         let keep = (1.0 - self.glide).powi(frames as i32);
         self.now = self.target() + (self.now - self.target()) * keep;
     }
+}
+
+/// Each running ramp with its index and its seconds into the plan at frame `clock`.
+fn running<'a>(
+    ramps: &'a [Ramp],
+    runs: &'a [Run],
+    clock: u64,
+    rate: u32,
+) -> impl Iterator<Item = (usize, &'a Ramp, f64)> {
+    ramps
+        .iter()
+        .zip(runs)
+        .enumerate()
+        .filter_map(move |(index, (ramp, run))| {
+            let t = clock.saturating_sub(run.start?) as f64 / f64::from(rate);
+            Some((index, ramp, t))
+        })
+}
+
+fn curve_at(ramps: &[Ramp], runs: &[Run], clock: u64, rate: u32) -> Option<DeckState> {
+    running(ramps, runs, clock, rate)
+        .map(|(_, ramp, t)| side_at(ramp, t))
+        .reduce(|a, b| DeckState {
+            volume: a.volume * b.volume,
+            speed: a.speed * b.speed,
+            ..b
+        })
+}
+
+/// What the plans ask of the stretcher at frame `clock`, its values as `ahead` frames on;
+/// none once no running ramp needs it any more.
+fn want(ramps: &[Ramp], runs: &[Run], clock: u64, rate: u32, ahead: usize) -> Option<Want> {
+    let needed = running(ramps, runs, clock, rate).any(|(at, _, t)| t < runs[at].stretched_s);
+    if !needed {
+        return None;
+    }
+    let then = curve_at(ramps, runs, clock + ahead as u64, rate);
+    Some(Want {
+        tempo: then.map_or(1.0, |state| f64::from(state.speed)),
+    })
 }
 
 /// `now` one frame nearer `target`, closing `share` of the gap; there once the rest cannot

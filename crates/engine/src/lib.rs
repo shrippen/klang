@@ -5,7 +5,7 @@
 //! ```text
 //!   Engine (handle) ──set(scene), commands──▶ render thread ──▶ output ring ──▶ cpal callback
 //!                                   │  Stage: sources ◀─ decoders (file → stereo @ device rate)
-//!                                   │    levels gliding, plan curves, varispeed, deck EQ
+//!                                   │    levels gliding, plan curves, tempo, deck EQ
 //!                                   │  Analyzer ─▶ levels, released when they are heard
 //!                                   └  Chain (EQ, upmix, limiter, …)
 //!   Engine ◀──events, levels, status──┘
@@ -16,6 +16,8 @@
 
 #[cfg(test)]
 mod behaviour;
+#[cfg(test)]
+mod counting;
 mod deck;
 mod decode;
 mod decoders;
@@ -36,8 +38,6 @@ mod spatial;
 mod stage;
 mod stream;
 mod tempo;
-#[cfg(test)]
-mod testalloc;
 #[cfg(test)]
 mod testwav;
 
@@ -91,7 +91,7 @@ pub enum Event {
         to: String,
         from_s: f64,
     },
-    /// A track played to its end (or was mixed out).
+    /// A track played to its end, was mixed out, or a seek in the next one cut its mix off.
     Ended { id: String },
     /// A track could not be played. A voice drops out; a single track stops what was
     /// queued after it too, and `Idle` follows.

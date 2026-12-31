@@ -473,6 +473,24 @@ fn now_s() -> i64 {
     since.as_secs() as i64
 }
 
+/// A play told later keeps the time it was heard; one of a song there is not is taken
+/// without a word, so it is not asked again.
+#[test]
+#[ignore = "needs the local Navidrome: tools/navidrome.sh test"]
+fn a_play_told_later_keeps_its_time() {
+    let client = client();
+    let songs = ids(&album(&client, LONG_ALBUM).1);
+    let mine = songs[COUNTED.end].as_str();
+    let at = now_s() - 3600;
+
+    client.scrobble_at(mine, at).unwrap();
+
+    let plays = plays_of(&client, &[mine], at, at);
+    assert_eq!(plays.len(), 1, "{plays:?}");
+    assert_eq!(client.has_scrobbles(), Ok(true));
+    assert_eq!(client.scrobble_at("no-such-song", at), Ok(()));
+}
+
 /// The counted plays of `songs` between `from` and `to`, oldest first. Other tests play
 /// other songs at the same time.
 fn plays_of(client: &Client, songs: &[&str], from: i64, to: i64) -> Vec<Scrobbled> {

@@ -1,5 +1,5 @@
-//! Counts this thread's heap allocations, to show that code of the render thread makes
-//! none. What a C library does inside this does not see.
+//! Counts this thread's heap allocations, to show rendering makes none on the Rust side;
+//! what the C++ libraries do inside this does not see.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -25,6 +25,7 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static COUNTING: Counting = Counting;
 
+/// Allocations of this thread so far.
 pub(crate) fn allocations() -> usize {
     ALLOCATIONS.with(Cell::get)
 }

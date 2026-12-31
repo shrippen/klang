@@ -34,6 +34,52 @@ fn am(error: klang_audiomuse::Error) -> Error {
     Error::AudioMuse(error.to_string())
 }
 
+/// Why a play was not told, or its list not read.
+#[derive(Debug)]
+pub(crate) enum Miss {
+    /// No usable answer: not reachable, too late, the server failed.
+    Away(String),
+    /// Surely did nothing: never reached the server, or it is not there to answer.
+    Unsent(String),
+    /// The sign-in was not accepted.
+    Refused(String),
+    /// Asking again changes nothing: the server has no such song.
+    Lost(String),
+}
+
+impl From<klang_navidrome::Error> for Miss {
+    fn from(error: klang_navidrome::Error) -> Miss {
+        use klang_navidrome::Error as Nd;
+        let why = error.to_string();
+        match error {
+            Nd::Auth => Miss::Refused(why),
+            Nd::NotFound => Miss::Lost(why),
+            // Anything else may be over tomorrow: a proxy, a limit, a full disk.
+            _ => Miss::Away(why),
+        }
+    }
+}
+
+impl From<klang_navidrome::Undelivered> for Miss {
+    fn from(failed: klang_navidrome::Undelivered) -> Miss {
+        match failed.arrival {
+            klang_navidrome::Arrival::Never => Miss::Unsent(failed.error.to_string()),
+            klang_navidrome::Arrival::Maybe => failed.error.into(),
+        }
+    }
+}
+
+/// What the server's list says of a play that may have arrived.
+#[derive(Debug)]
+pub(crate) enum Listed {
+    Yes,
+    No,
+    /// This server cannot ever say.
+    Untold,
+    /// The list fails while the server answers; the text says why.
+    Broken(String),
+}
+
 /// Why the calls for the names brought nothing.
 #[derive(Debug)]
 pub(crate) enum NoNames {
@@ -179,6 +225,13 @@ pub(crate) trait Source: Send + Sync {
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error>;
 
+    /// Counts a play heard at `at` (Unix seconds).
+    fn scrobble_at(&self, id: &str, at: i64) -> Result<(), Miss>;
+
+    /// Whether the server has the play of `id` at `at`. Fails only where the server as a
+    /// whole does not answer.
+    fn counted(&self, id: &str, at: i64) -> Result<Listed, Miss>;
+
     /// Whether the server takes [`Source::report_playback`].
     fn reports_playback(&self) -> Result<bool, Error> {
         Ok(false)
@@ -270,6 +323,21 @@ impl Servers {
             audiomuse,
             owner: format!("{url}\n{}", settings.navidrome.user),
             reports: OnceLock::new(),
+        })
+    }
+
+    fn looked_up(&self, id: &str, at: i64) -> Result<Listed, klang_navidrome::Error> {
+        if self.navidrome.login_needs_yes()?.is_some() {
+            return Err(klang_navidrome::Error::PlainLogin);
+        }
+        let plays = self.navidrome.scrobbled(at, at)?;
+        if plays.iter().any(|play| play.song_id == id && play.at == at) {
+            return Ok(Listed::Yes);
+        }
+        // An empty list may be a history switched off: it proves nothing.
+        Ok(match self.navidrome.has_scrobbles()? {
+            true => Listed::No,
+            false => Listed::Untold,
         })
     }
 
@@ -435,6 +503,31 @@ impl Source for Servers {
 
     fn scrobble(&self, id: &str, kind: Scrobble) -> Result<(), Error> {
         self.navidrome.scrobble(id, kind).map_err(nd)
+    }
+
+    fn scrobble_at(&self, id: &str, at: i64) -> Result<(), Miss> {
+        Ok(self.navidrome.scrobble_at(id, at)?)
+    }
+
+    fn counted(&self, id: &str, at: i64) -> Result<Listed, Miss> {
+        use klang_navidrome::Error as Nd;
+        let why = match self.looked_up(id, at) {
+            Ok(listed) => return Ok(listed),
+            Err(why) => why,
+        };
+
+        // Whether only the list fails, or the server as a whole: then nothing is learnt, and
+        // a proxy's 404 is not taken for an old server.
+        match self.navidrome.ping() {
+            Ok(()) => {}
+            Err(Nd::Auth) => return Err(Miss::Refused(Nd::Auth.to_string())),
+            Err(down) => return Err(Miss::Unsent(down.to_string())),
+        }
+        Ok(match why {
+            // Navidrome before 0.64, or its way /api closed.
+            Nd::NotFound | Nd::NoLogin | Nd::PlainLogin | Nd::LedAway => Listed::Untold,
+            _ => Listed::Broken(why.to_string()),
+        })
     }
 
     fn play_queue(&self) -> Result<Option<PlayQueue>, Error> {

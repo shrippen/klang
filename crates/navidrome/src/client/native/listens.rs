@@ -41,8 +41,7 @@ impl Client {
             let path =
                 format!("{PATH}?from={from}&to={to}&_start={start}&_end={end}&_sort=id&_order=ASC");
             let body = self.api(&path, Way::Get)?;
-            let rows: Vec<Scrobbled> =
-                serde_json::from_slice(&body).map_err(|_| Error::Malformed)?;
+            let rows = rows(&body)?;
             let full = rows.len() >= PAGE;
             all.extend(rows);
             if !full {
@@ -52,4 +51,17 @@ impl Client {
 
         Ok(all)
     }
+
+    /// Whether the server lists any play of this account at all: none where there was none
+    /// yet, or where it keeps no history.
+    pub fn has_scrobbles(&self) -> Result<bool, Error> {
+        let path = format!("{PATH}?_start=0&_end=1&_sort=id&_order=ASC");
+        let body = self.api(&path, Way::Get)?;
+
+        Ok(!rows(&body)?.is_empty())
+    }
+}
+
+fn rows(body: &[u8]) -> Result<Vec<Scrobbled>, Error> {
+    serde_json::from_slice(body).map_err(|_| Error::Malformed)
 }
