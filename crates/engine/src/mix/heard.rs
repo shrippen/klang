@@ -9,9 +9,9 @@
 
 use std::collections::VecDeque;
 
-/// Changes of tempo remembered while their frames are on their way; beyond, the oldest
-/// kept stands for what is older.
-const TEMPOS: usize = 64;
+/// Changes of tempo remembered while their frames are on their way: one a block for 10 s
+/// at 48 kHz. Beyond, the oldest kept stands for what is older.
+const TEMPOS: usize = 1024;
 
 /// The stage going back further than this began anew (a loop's next round), it did not
 /// only settle.
@@ -107,5 +107,25 @@ impl Heard {
         self.stage_s = place.stage_s;
         self.jumped = false;
         self.told_s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const BLOCK: usize = 512;
+
+    /// A tempo slider pulled for seconds on a slow device: every block its own tempo.
+    #[test]
+    fn every_change_within_the_longest_way_is_remembered() {
+        const WAY: usize = 3 * 48_000 / BLOCK;
+        let mut tempos = Tempos::new();
+        let ratio = |block: usize| 0.5 + block as f64 / WAY as f64;
+        (0..WAY).for_each(|block| tempos.rendered(BLOCK, ratio(block)));
+
+        let want: f64 = (0..WAY).map(|block| ratio(block) * BLOCK as f64).sum();
+        let got = tempos.song_frames(WAY * BLOCK, 0, 1.0);
+        assert!((got - want).abs() < 1.0, "{got}, not {want}");
     }
 }

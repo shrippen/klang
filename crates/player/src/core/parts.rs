@@ -92,6 +92,8 @@ impl Core {
                 .sounding_id(part.piece.id())
                 .unwrap_or_else(|| part.piece.id().to_string());
             self.names.insert(id.clone(), part.piece.clone());
+            // What lies before its start is not heard.
+            self.begun.entry(id.clone()).or_insert(part.start_s);
             let mut source = self.source(&id, &part.piece, &path);
             source.gain = part.gain;
             source.start_s = part.start_s;

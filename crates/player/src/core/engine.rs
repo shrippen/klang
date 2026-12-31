@@ -6,12 +6,13 @@ use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Ramp, Side, Source
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
-use super::{
-    Core, Effect, Input, LOST_AGAIN, Lead, Onset, Outlet, PLAYED_MAX_S, PLAYED_SHARE, Pick, Piece,
-    Want,
-};
+use super::{Core, Effect, Input, LOST_AGAIN, Lead, Onset, Outlet, Pick, Piece, TICK, Tempo, Want};
 use crate::Event;
 use crate::fetches::Unplayable;
+
+/// A song counts as played after this much of it (Last.fm's rule: half, or 4 minutes).
+const PLAYED_SHARE: f64 = 0.5;
+const PLAYED_MAX_S: f64 = 240.0;
 
 /// Losses of the output, and what may be asked for after the next.
 #[derive(Default)]
@@ -206,24 +207,33 @@ impl Core {
         ramps.any(|ramp| ramp.side == Side::Outgoing && runs(ramp))
     }
 
+    /// Heard to `second`; nothing of a source gone from the scene, logged already.
     fn heard_to(&mut self, id: &str, second: f64) {
+        if self.scene.iter().all(|source| source.id != id) {
+            return;
+        }
         let heard = self.heard.entry(id.to_string()).or_insert(0.0);
         *heard = heard.max(second);
     }
 
-    /// `id` ended. By itself, neither cut nor mixed out, all of it is heard: the last
-    /// place told lags behind, a short song's never moved.
+    /// `id` ended. By itself, neither cut nor mixed out, all that was rendered of it is
+    /// heard: the place told lags behind. No further than the last look saw it and a tick:
+    /// a file cut short ends long before its length. Only of a source the engine followed.
     fn heard_out(&mut self, id: &str) {
         let source = self.scene.iter().find(|source| source.id == id);
         if source.is_none_or(|source| self.leads_out(source)) {
             return;
         }
+        let Some(rendered_s) = self.rendered.get(id) else {
+            return;
+        };
+        let ratio = self.tempo().map_or(1.0, Tempo::ratio);
+        let end_s = rendered_s + TICK.as_secs_f64() * ratio;
         let lead = self.lead.as_ref().filter(|lead| lead.id == id);
         let measured = lead.and_then(|lead| lead.length_s);
         let told = || self.song(id).map(|song| f64::from(song.duration_s));
-        if let Some(length_s) = measured.or_else(told) {
-            self.heard_to(id, length_s);
-        }
+        let length_s = measured.or_else(told).filter(|length| *length > 0.0);
+        self.heard_to(id, length_s.map_or(end_s, |length| end_s.min(length)));
     }
 
     fn ended(&mut self, id: &str) {
@@ -240,7 +250,10 @@ impl Core {
         match self.song(id) {
             Some(song) => self.listen(id, song),
             // A sound counts for nothing: what was heard of it goes.
-            None => drop(self.heard.remove(id)),
+            None => {
+                self.heard.remove(id);
+                self.rendered.remove(id);
+            }
         }
         if self.own_lead().is_some_and(|lead| lead.id == id) {
             self.queue_mut().end();
@@ -388,6 +401,7 @@ impl Core {
         if let Some(lead) = self.lead.as_mut().filter(|lead| lead.id == id) {
             lead.position_s = seconds;
         }
+        self.rendered.insert(id.clone(), seconds + self.ahead_s);
         // Gone back before where it began: from there on it is heard.
         if let Some(begun) = self.begun.get_mut(&id) {
             *begun = begun.min(seconds);
@@ -435,6 +449,7 @@ impl Core {
         let (_, heard) = self.heard(id);
         let counts = self.counts(id, &song);
         self.heard.remove(id);
+        self.rendered.remove(id);
         self.begun.remove(id);
         let before = self.recounted.remove(id);
         if counts || before {
