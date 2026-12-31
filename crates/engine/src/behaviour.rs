@@ -776,6 +776,7 @@ fn a_volume_change_glides_without_a_jump() {
     assert!(at(&high, A_HZ, 0.25) > THERE, "silence after the change");
 }
 
+mod glide;
 mod handover;
 mod level;
 mod magic;

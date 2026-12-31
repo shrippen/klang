@@ -9,9 +9,16 @@
 
 use std::collections::HashSet;
 
+use klang_navidrome::{Scrobble, Song};
+
+use super::Runner;
+use super::outbox::News;
+use crate::date::clock_now;
+use crate::library::Asked;
+
 /// Who put the song that starts into the queue.
 #[derive(Clone, Copy)]
-pub(super) enum Choice {
+enum Choice {
     /// A chooser brought it, or it is the one the queue was put on at.
     Brought,
     /// The person lined it up.
@@ -32,7 +39,7 @@ impl Origin {
         self.on_radio = radio;
     }
 
-    pub(super) fn started(&mut self, id: &str, choice: Choice) {
+    fn started(&mut self, id: &str, choice: Choice) {
         match self.on_radio && matches!(choice, Choice::Brought) {
             true => self.songs.insert(id.to_string()),
             false => self.songs.remove(id),
@@ -42,6 +49,30 @@ impl Origin {
     /// Whether the song `id` started on a radio.
     pub(super) fn radio(&self, id: &str) -> bool {
         self.songs.contains(id)
+    }
+}
+
+impl Runner {
+    /// Tells the server; a song that begins is also noted for the history. A play is kept
+    /// until the server took it.
+    pub(super) fn scrobble(&mut self, song: Song, kind: Scrobble) {
+        if kind == Scrobble::Played {
+            return self.mail.counted(song.id, clock_now());
+        }
+        let choice = match self.core.brought() {
+            true => Choice::Brought,
+            false => Choice::Person,
+        };
+        self.origin.started(&song.id, choice);
+        let (library, news) = (self.parts.library.clone(), self.mail.news());
+        self.pool
+            .run(move || match library.scrobble(&song.id, kind) {
+                Ok(Asked::Server) => {
+                    let _ = news.send(News::Answers);
+                }
+                Ok(Asked::Nobody) => {}
+                Err(why) => log::warn!("scrobble: {why}"),
+            });
     }
 }
 

@@ -68,6 +68,18 @@ TestCase {
         compare(scene.now, 30)
     }
 
+    // The song coming in glides back to its tempo for long after the mix: the one gone out
+    // leaves with the mix, not with the glide.
+    function test_the_song_before_leaves_with_the_mix_not_with_the_glide() {
+        var glide = mix()
+        glide.path = [[0, 182, 4], [8, 190, 12], [40, 190, 46]]
+        var after = { song: { id: "b", title: "B", duration: 180 }, position: 30, mixed: glide }
+
+        var scene = Running.scene(after, 4, 8)
+
+        compare(scene.lanes.length, 1)
+    }
+
     function test_an_arrow_goes_to_the_next_bar_line() {
         var bars = [0, 2, 4, 6]
 

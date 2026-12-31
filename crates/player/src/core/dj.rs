@@ -204,9 +204,11 @@ impl Core {
         if self.tuning.dj != Dj::Off && self.tuning.dj_mode == was {
             return;
         }
-        self.queue_mut().drop_guests();
-        self.aside.drop_guests();
-        self.recheck();
+        self.keeping_skip(|core| {
+            core.queue_mut().drop_guests();
+            core.aside.drop_guests();
+            core.recheck();
+        });
     }
 
     /// Before the person's `edit`: a guest taken out is not replaced at once; after a
