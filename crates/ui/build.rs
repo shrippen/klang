@@ -368,7 +368,28 @@ const SHELL: &[&str] = &[
     "qml/modes/labels.js",
 ];
 
+/// cxx-qt's note for the QML language server. The first build of a checkout writes it here.
+const QMLLS: &str = ".qmlls.ini";
+
+/// cxx-qt has Cargo watch this whole folder, and then writes `QMLLS` into it: the second build
+/// of a fresh checkout would compile the window anew. Gives the note the age of this script,
+/// and the folder, if the note is new, the age it had `before`.
+fn age_note(before: Option<SystemTime>) {
+    let time = Path::new("build.rs")
+        .metadata()
+        .unwrap()
+        .modified()
+        .unwrap();
+    let note = File::options().append(true).open(QMLLS).unwrap();
+    note.set_modified(time).unwrap();
+    if let Some(before) = before {
+        File::open(".").unwrap().set_modified(before).unwrap();
+    }
+}
+
 fn main() {
+    let folder = Path::new(".").metadata().unwrap().modified().unwrap();
+    let before = (!Path::new(QMLLS).exists()).then_some(folder);
     let shaders = shaders();
     let (modes_qrc, pages) = modes();
     let shell = SHELL.iter().map(|file| file.to_string());
@@ -401,4 +422,6 @@ fn main() {
     .cpp_file("src/preset_folder.cpp")
     .cpp_file("src/stage.cpp")
     .build();
+
+    age_note(before);
 }
