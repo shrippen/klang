@@ -1,4 +1,4 @@
-use super::{CONFIDENT, Edge, analyze};
+use super::{CONFIDENT, Edge, analyze, tempo};
 
 const BPM_TOLERANCE: f32 = 0.001;
 const BEAT_TOLERANCE_S: f64 = 0.015;
@@ -635,5 +635,25 @@ fn chords_mark_the_first_beat_where_the_drums_cannot() {
             err < BEAT_TOLERANCE_S,
             "{seconds} s window: downbeat off by {err:.3} s"
         );
+    }
+}
+
+/// A swell slower than the slowest tempo still rises at the edge of the search: there is no
+/// peak to find there, and none may be guessed far outside.
+#[test]
+fn a_swell_slower_than_any_tempo_is_no_crash() {
+    const RATE: f32 = 150.0;
+    // The slowest tempo's beat in frames, and what `refine` may add.
+    const LONGEST: f32 = (60.0 * RATE / 70.0 + 2.0) * 1.03;
+
+    for step in 0..400 {
+        let period = 130.0 + step as f32 * 0.5;
+        let env: Vec<f32> = (0..1800)
+            .map(|i| 1.0 + (std::f32::consts::TAU * i as f32 / period).cos())
+            .collect();
+
+        let found = tempo::estimate(&env, RATE).map_or(0.0, |tempo| tempo.period);
+
+        assert!(found <= LONGEST, "{period}: {found}");
     }
 }
