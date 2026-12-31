@@ -5,24 +5,23 @@
 //!  Recipe: Room + colour (4 EQ bands) + width + drive + levels of direct sound and reverb
 //! ```
 
+use serde::{Deserialize, Serialize};
+
 use crate::settings::{Band, FilterKind};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Variant {
     Room,
     Hall,
-    Cathedral,
-    NextDoor,
     OldRecord,
     Dream,
 }
 
 impl Variant {
-    pub const ALL: [Variant; 6] = [
+    pub const ALL: [Variant; 4] = [
         Variant::Room,
         Variant::Hall,
-        Variant::Cathedral,
-        Variant::NextDoor,
         Variant::OldRecord,
         Variant::Dream,
     ];
@@ -115,45 +114,6 @@ static HALL: Recipe = Recipe {
     wet_db: -6.0,
 };
 
-static CATHEDRAL: Recipe = Recipe {
-    room: Room {
-        pre_ms: 45.0,
-        early_scale: 2.2,
-        early: 0.35,
-        line_ms: [53.0, 149.0],
-        t60: [6.0, 5.0, 2.0],
-        wobble_ms: 0.25,
-        wobble_hz: 0.35,
-    },
-    bands: [high(3000.0, -4.0), low(120.0, -2.0), FLAT, FLAT],
-    width: 1.15,
-    drive: 0.0,
-    direct_db: -2.0,
-    wet_db: -4.0,
-};
-
-static NEXT_DOOR: Recipe = Recipe {
-    room: Room {
-        pre_ms: 2.0,
-        early_scale: 0.7,
-        early: 0.8,
-        line_ms: [13.0, 41.0],
-        t60: [0.7, 0.5, 0.25],
-        wobble_ms: 0.08,
-        wobble_hz: 0.6,
-    },
-    bands: [
-        high(700.0, -15.0),
-        high(2200.0, -14.0),
-        peak(220.0, 3.0, 0.8),
-        low(60.0, -3.0),
-    ],
-    width: 0.35,
-    drive: 0.0,
-    direct_db: 0.0,
-    wet_db: -9.0,
-};
-
 static OLD_RECORD: Recipe = Recipe {
     room: Room {
         pre_ms: 1.0,
@@ -198,8 +158,6 @@ impl Variant {
         match self {
             Variant::Room => &ROOM,
             Variant::Hall => &HALL,
-            Variant::Cathedral => &CATHEDRAL,
-            Variant::NextDoor => &NEXT_DOOR,
             Variant::OldRecord => &OLD_RECORD,
             Variant::Dream => &DREAM,
         }

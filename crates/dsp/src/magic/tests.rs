@@ -364,8 +364,8 @@ fn turning_and_switching_does_not_click() {
     };
     let wishes = [
         (Variant::Room, 1.0),
-        (Variant::Cathedral, 1.0),
-        (Variant::NextDoor, 0.5),
+        (Variant::Dream, 1.0),
+        (Variant::OldRecord, 0.5),
         (Variant::OldRecord, 1.0),
         (Variant::Dream, 1.0),
         (Variant::Dream, 0.0),
@@ -394,6 +394,28 @@ fn turning_and_switching_does_not_click() {
     let own = peak * 2.0 * PI * 220.0 / RATE as f32;
     println!("largest step {worst:.4}, sine of the peak {own:.4}");
     assert!(worst < own * 2.0, "{worst} against {own}");
+}
+
+#[test]
+fn it_rings_only_while_something_is_heard() {
+    let mut magic = Magic::new(RATE, Variant::Hall, 0.0);
+    let mut buf = pink(0.5, 0.3);
+    run(&mut magic, &mut buf);
+    assert!(!magic.rings(), "off");
+
+    magic.set(Variant::Hall, 1.0);
+    let mut buf = pink(0.5, 0.3);
+    run(&mut magic, &mut buf);
+    assert!(magic.rings(), "playing");
+
+    // The song is over: the tail rings on, then it rests.
+    let silence = |magic: &mut Magic, seconds: f32| {
+        run(magic, &mut vec![0.0; (RATE as f32 * seconds) as usize * 2]);
+    };
+    silence(&mut magic, 0.5);
+    assert!(magic.rings(), "tail");
+    silence(&mut magic, 4.0);
+    assert!(!magic.rings(), "rests");
 }
 
 /// Cost per block: `cargo test --release -p klang-dsp magic::tests::cost -- --ignored --nocapture`.

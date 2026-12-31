@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
+import "magic.js" as Magic
 import "comingqueue.js" as Coming
 import "time.js" as Time
 import "commands.js" as Commands
@@ -33,6 +34,8 @@ FocusScope {
     signal albumsWanted()
     /** The booklet of this song is asked for. */
     signal bookletWanted(var song)
+    /** The page "Klangzauber" is asked for. */
+    signal magicWanted()
     /** Room beside the card: only then there is a place for the booklet. */
     property bool wide: false
     /** The display over the seek slider, of displays.js NAMES; and another one chosen. */
@@ -408,6 +411,8 @@ FocusScope {
                         nextFace: page.nextFace
                         onTurn: page.turn()
                         onBookletWanted: page.bookletWanted(page.song)
+                        magic: Magic.said(page.app ? JSON.parse(page.app.settings).dsp || {} : {})
+                        onMagicWanted: page.magicWanted()
                     }
                 }
                 // The stars, and whether it arrives unchanged. A station has no row for them:

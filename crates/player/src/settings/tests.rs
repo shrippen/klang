@@ -577,6 +577,7 @@ const CHOICES: &[(&str, &str)] = &[
     ("output: { rates: ? }", "follow"),
     ("dsp: { crossfeed: ? }", "off"),
     ("dsp: { hearing: ? }", "speakers"),
+    ("dsp: { magic: { variant: ? } }", "~"),
     ("dsp: { upmix: { layout: ? } }", "stereo"),
     ("dsp: { upmix: { method: ? } }", "spectral"),
     (

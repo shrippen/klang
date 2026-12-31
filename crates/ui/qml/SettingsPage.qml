@@ -42,6 +42,14 @@ Kirigami.ScrollablePage {
         }
     }
     function setSound(device, changes) { app.setSound(device, JSON.stringify(changes)) }
+
+    // Scrolls to the card `name`, once the page is in and laid out.
+    function show(name) {
+        if (name === "equalizer") {
+            toEqualizer.restart()
+        }
+    }
+    property ScrollLater toEqualizer: ScrollLater { view: page.flickable; item: equalizer }
     function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
     function get(path, fallback) {
         var node = settings
@@ -495,6 +503,9 @@ Kirigami.ScrollablePage {
                     checked: page.get("dsp.eq.enabled", false)
                     onToggled: page.setSound(page.soundDevice, { "dsp.eq.enabled": checked })
                 }
+            }
+            MagicRow {
+                onWanted: page.window.openMagic()
             }
             EqDeviceRow {
                 Layout.fillWidth: true

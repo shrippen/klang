@@ -32,6 +32,11 @@ const GLIDE_SECONDS: f32 = 0.05;
 const SWAP_SECONDS: f32 = 0.03;
 /// From this amount on the make-up counts in full; below, it fades out to nothing.
 const FULL_MAKE_UP: f32 = 0.125;
+/// Output below this counts as silence (-80 dB).
+const SILENCE: f32 = 1e-4;
+/// This long silent and nothing rings any more: longer than any pre-delay and the gap
+/// between two echoes.
+const REST_SECONDS: f32 = 0.2;
 /// Steepness of the soft clipper: a full-scale sample comes out at about half.
 const CLIP: f32 = 2.0;
 
@@ -54,6 +59,8 @@ pub struct Magic {
     reverb: Reverb,
     /// Nothing to do and nothing ringing.
     off: bool,
+    /// Frames of silent output in a row.
+    silent: usize,
 }
 
 /// What the amount makes of a recipe.
@@ -95,6 +102,7 @@ impl Magic {
             gate: Glide::new(1.0),
             reverb: Reverb::new(rate),
             off: true,
+            silent: usize::MAX,
         };
         magic.reverb.load(&variant.recipe().room);
         magic.aim(variant, amount, 0);
@@ -143,6 +151,11 @@ impl Magic {
         self.makeup.set(levels.makeup, frames);
     }
 
+    /// Whether something is heard of it: the music through it, or its tail after.
+    pub fn rings(&self) -> bool {
+        !self.off && self.silent < (self.rate as f32 * REST_SECONDS) as usize
+    }
+
     /// Processes interleaved stereo frames in place.
     pub fn process(&mut self, stereo: &mut [f32]) {
         if self.off {
@@ -188,6 +201,10 @@ impl Magic {
         let gain = self.level.tick(dry, out);
         let gain = 1.0 + self.makeup.next() * (gain - 1.0);
         *frame = out.map(|s| s * gain);
+        self.silent = match frame.iter().any(|s| s.abs() > SILENCE) {
+            true => 0,
+            false => self.silent.saturating_add(1),
+        };
     }
 
     /// The soft clipper's share: warmer, the loud parts rounded.
@@ -214,5 +231,6 @@ impl Magic {
         self.reverb.clear();
         self.level.reset();
         self.gate.set(1.0, 0);
+        self.silent = usize::MAX;
     }
 }

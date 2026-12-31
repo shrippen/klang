@@ -101,7 +101,7 @@ type Off = (fn(&mut Case), Change);
 
 #[test]
 fn every_step_off_neutral_is_named() {
-    let off: [Off; 22] = [
+    let off: [Off; 23] = [
         (|c| c.signal.rate = 48_000, Change::Resampled),
         (|c| c.output.rate = 48_000, Change::Resampled),
         (|c| c.signal.between = true, Change::Interpolated),
@@ -125,6 +125,10 @@ fn every_step_off_neutral_is_named() {
         (|c| c.dsp.width = 1.1, Change::Width),
         (|c| c.dsp.crossfeed = Crossfeed::Light, Change::Crossfeed),
         (|c| c.dsp.compressor.enabled = true, Change::Compressor),
+        (
+            |c| c.dsp.magic.variant = Some(klang_dsp::magic::Variant::Hall),
+            Change::Magic,
+        ),
         (|c| c.layout = Layout::Surround51, Change::Upmix),
         (|c| c.signal.limited = true, Change::Limiter),
         (|c| c.volume = 0.99, Change::Volume),

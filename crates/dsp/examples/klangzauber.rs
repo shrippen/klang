@@ -44,8 +44,6 @@ fn name(variant: Variant) -> &'static str {
     match variant {
         Variant::Room => "room",
         Variant::Hall => "hall",
-        Variant::Cathedral => "cathedral",
-        Variant::NextDoor => "next-door",
         Variant::OldRecord => "old-record",
         Variant::Dream => "dream",
     }

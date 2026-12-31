@@ -45,6 +45,12 @@ dsp:
     enabled: false
     ceiling-db: -2.0
     release-ms: 120.0
+  magic:
+    variant: dream
+    room: 0.25
+    hall: 0.75
+    old-record: 1.0
+    dream: 0.35
 mix:
   mode: crossfade
   crossfade-s: 9.5
