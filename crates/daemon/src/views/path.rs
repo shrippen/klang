@@ -44,7 +44,7 @@ fn file(file: FileFormat) -> Value {
 }
 
 /// The names `signalpath.js` has words for.
-const NAMES: [(Change, &str); 23] = [
+const NAMES: [(Change, &str); 24] = [
     (Change::Transcoded, "transcoded"),
     (Change::Unknown, "unknown"),
     (Change::Mode, "mode"),
@@ -61,6 +61,7 @@ const NAMES: [(Change, &str); 23] = [
     (Change::Width, "width"),
     (Change::Crossfeed, "crossfeed"),
     (Change::Compressor, "compressor"),
+    (Change::Magic, "magic"),
     (Change::Upmix, "upmix"),
     (Change::Limiter, "limiter"),
     (Change::Volume, "volume"),

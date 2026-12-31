@@ -2,8 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::known;
 use crate::layout::Layout;
+use crate::magic::Variant;
+use crate::{known, known_some};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -20,6 +21,7 @@ pub struct DspSettings {
     pub hearing: Hearing,
     pub upmix: UpmixSettings,
     pub limiter: LimiterSettings,
+    pub magic: MagicSettings,
 }
 
 impl Default for DspSettings {
@@ -33,7 +35,55 @@ impl Default for DspSettings {
             hearing: Hearing::Speakers,
             upmix: UpmixSettings::default(),
             limiter: LimiterSettings::default(),
+            magic: MagicSettings::default(),
         }
+    }
+}
+
+/// Where each variant's control starts.
+const MAGIC_AMOUNT: f32 = 0.5;
+
+/// Klangzauber: one of the fixed sounds over everything, or none. Each keeps its own
+/// amount, 0 to 1.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct MagicSettings {
+    /// None: off.
+    #[serde(deserialize_with = "known_some")]
+    pub variant: Option<Variant>,
+    pub room: f32,
+    pub hall: f32,
+    pub old_record: f32,
+    pub dream: f32,
+}
+
+impl Default for MagicSettings {
+    fn default() -> Self {
+        MagicSettings {
+            variant: None,
+            room: MAGIC_AMOUNT,
+            hall: MAGIC_AMOUNT,
+            old_record: MAGIC_AMOUNT,
+            dream: MAGIC_AMOUNT,
+        }
+    }
+}
+
+impl MagicSettings {
+    /// The variant and amount that are heard: amount 0 while off.
+    pub fn heard(&self) -> (Variant, f32) {
+        match self.variant {
+            None => (Variant::Room, 0.0),
+            Some(Variant::Room) => (Variant::Room, self.room),
+            Some(Variant::Hall) => (Variant::Hall, self.hall),
+            Some(Variant::OldRecord) => (Variant::OldRecord, self.old_record),
+            Some(Variant::Dream) => (Variant::Dream, self.dream),
+        }
+    }
+
+    /// Whether it changes the sound.
+    pub fn on(&self) -> bool {
+        self.heard().1 > 0.0
     }
 }
 

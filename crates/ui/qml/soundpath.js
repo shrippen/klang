@@ -1,5 +1,6 @@
 .pragma library
 .import "lang.js" as Lang
+.import "magic.js" as Magic
 
 // The steps of the sound path of a song, from its JSON, the settings and the status. A step is
 // {key, label, text}; a step with nothing known is left out. Only the song playing has the
@@ -150,6 +151,10 @@ function backParts(dsp, status) {
     var parts = []
     if (dsp.compressor && dsp.compressor.enabled) {
         parts.push(Lang.t("Kompressor", "Compressor"))
+    }
+    var magic = Magic.said(dsp)
+    if (magic !== "") {
+        parts.push(magic)
     }
     if (status.layout && status.layout !== "stereo") {
         parts.push("Upmix " + (LAYOUT_NAMES[status.layout] || status.layout))
