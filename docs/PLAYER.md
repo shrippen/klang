@@ -83,6 +83,9 @@ AudioMuse-AI.
   `tools/modes-check.sh` opens every mode (and `ride`: Linie's 3D ride on Vulkan with a song, which
   must come up) and fails, naming the ones that do not load
   (a QML error shows on the page, in the log, and ends `--shot`/`--perf` runs with exit 1).
+  With `--changed` it opens only what the branch may have broken. It needs
+  `cargo build --profile quick -p klang-ui -p klang-daemon --features demo`; when to run which:
+  `agent.md`.
 - **Service:** `crates/daemon/tests/process.rs` starts the real `klangd` (feature `demo`):
   `cargo test -p klang-daemon --features demo --test process`. A `klangd` or `klang`
   started by hand for a test takes `--demo`, a `KLANG_SOCKET` of its own and

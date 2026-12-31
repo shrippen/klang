@@ -22,7 +22,8 @@ the player offers updates the file of that topic.
 
 - CI (owner, 30.12.2026): GitHub Actions on the mirror test every push (clippy, all Rust and
   QML tests, structure limits) and report to Gitea as `github / test`; a PR merges when that
-  is green. What needs a graphics card or a sound device they cannot run.
+  is green. What needs a graphics card or a sound device they cannot run: run it locally, the
+  card at the latest in the full check, a sound device before the review.
 - Before a review (owner, 31.12.2026): clippy and the tests of the crates and QML files you
   changed, `tools/structure-check.py`, and the modes you touched:
   `cargo build --profile quick -p klang-ui -p klang-daemon --features demo`, then
@@ -33,7 +34,15 @@ the player offers updates the file of that topic.
     switch features on and load QML from its folder, a break of the app alone they do not
     see (#119);
   - the quick build above, then every mode with `tools/modes-check.sh`;
-  - where the PRs touch `crates/buehne`, `crates/milkdrop` or `crates/ui/src/stage*`: the tests
-    of `klang-buehne`, `klang-milkdrop` and `klang-ui`, on a graphics card.
+  - where the PRs touch `crates/buehne`, `crates/milkdrop`, anything in `crates/ui/src` but
+    `app*`, or a QML file named `*Stage.qml` or `*Ride.qml`, the tests that need a graphics card
+    (the mode check draws the globe without its 3D, the QML tests take a fake one). `unseen`
+    needs the package `vulkan-validation-layers`; a test that measures time wants a free machine:
+
+    ```bash
+    cargo test -p klang-buehne -p klang-milkdrop
+    cargo test -p klang-ui -- --ignored stage::
+    KLANG_RHI=vulkan tools/headless.sh cargo test -p klang-ui -- --ignored unseen globe
+    ```
 
   One such run at a time.
