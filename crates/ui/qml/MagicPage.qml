@@ -34,7 +34,7 @@ Kirigami.Page {
     KanteScope { target: page }
 
     function t(de, en) { return Lang.t(de, en) }
-    function set(key, value) { app.setSetting("dsp.magic." + key, JSON.stringify(value)) }
+    function set(key, value) { app.setSetting(key, JSON.stringify(value)) }
 
     header: RowLayout {
         BackButton {
@@ -78,7 +78,7 @@ Kirigami.Page {
         Accessible.checked: current
         Keys.onReturnPressed: clicked()
         Keys.onEnterPressed: clicked()
-        onClicked: page.set("variant", variant.id)
+        onClicked: page.set("dsp.magic.variant", variant.id)
 
         background: KanteCard {
             barColor: card.current ? KanteStyle.accentColor : "transparent"
@@ -111,6 +111,8 @@ Kirigami.Page {
             }
         }
     }
+
+    property Wheel pager: Wheel { target: flickable }
 
     Flickable {
         id: flickable
@@ -158,7 +160,7 @@ Kirigami.Page {
                 icon.name: checked ? "checkmark" : ""
                 icon.color: checked && !KanteStyle.themed ? KanteStyle.accentColor : "transparent"
                 Accessible.name: page.chosen === null ? page.t("Aus, gewählt", "Off, chosen") : text
-                onClicked: page.set("variant", null)
+                onClicked: page.set("dsp.magic.variant", null)
             }
 
             RowLayout {
@@ -169,8 +171,9 @@ Kirigami.Page {
                     text: page.t("Stärke", "Amount")
                     opacity: slider.enabled ? 1 : 0.5
                 }
-                QQC2.Slider {
+                PageSlider {
                     id: slider
+                    pager: page.pager
                     objectName: "magicAmount"
                     Layout.fillWidth: true
                     enabled: page.chosen !== null
@@ -179,8 +182,7 @@ Kirigami.Page {
                     stepSize: sizes.step
                     value: page.amount
                     Accessible.name: page.t("Stärke", "Amount")
-                    onMoved: page.set(page.chosen.id, value)
-                    KanteSliderSkin { control: slider }
+                    onMoved: page.set(Magic.key(page.chosen.id), value)
                 }
                 QQC2.Label {
                     id: percent

@@ -91,6 +91,17 @@ Item {
             t.window.destroy()
         }
 
+        // The wheel scrolls the page, also over the slider.
+        function test_the_wheel_leaves_the_amount() {
+            var t = open("hall")
+            var slider = part(t, "magicAmount")
+            mouseWheel(slider, slider.width / 2, slider.height / 2, 0, -120)
+            wait(50)
+            compare(slider.value, 0.25)
+            compare(asked(t.app).length, 0)
+            t.window.destroy()
+        }
+
         function test_keys_reach_and_choose_a_card() {
             var t = open(null)
             var card = part(t, "magic-dream")

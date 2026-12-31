@@ -25,7 +25,7 @@ KanteSettingGroup {
         if (look.page.get("theme.scheme", "") !== "") {
             look.page.set("theme.scheme", "")
         }
-        look.page.set("theme." + key, value)
+        look.page.set(key, value)
     }
 
     title: look.page.t("Darstellung", "Look")
@@ -88,7 +88,7 @@ KanteSettingGroup {
             objectName: "themeBrightness"
             model: [look.page.t("Dunkel", "Dark"), look.page.t("Hell", "Light")]
             currentIndex: look.light ? 1 : 0
-            onActivated: function (index) { look.retint("brightness", index === 1 ? "light" : "dark") }
+            onActivated: function (index) { look.retint("theme.brightness", index === 1 ? "light" : "dark") }
         }
     }
     KanteSettingRow {
@@ -119,7 +119,7 @@ KanteSettingGroup {
             // A scheme has its own grounds: none is chosen then.
             currentIndex: look.page.get("theme.scheme", "") === ""
                 ? KanteStyle.toneNames.indexOf(look.page.get("theme.tone", "warm")) : -1
-            onActivated: function (index) { look.retint("tone", KanteStyle.toneNames[index]) }
+            onActivated: function (index) { look.retint("theme.tone", KanteStyle.toneNames[index]) }
         }
     }
     LastRow {
