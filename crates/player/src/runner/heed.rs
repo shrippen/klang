@@ -20,7 +20,7 @@ mod middle;
 
 #[cfg(any(test, feature = "demo"))]
 pub(crate) use eyes::made_up;
-pub(crate) use eyes::{cameras, Cameras, Turned, Watching};
+pub(crate) use eyes::{Cameras, Turned, Watching, cameras};
 pub use middle::Calibrating;
 use middle::{Calibration, Step, Way};
 
@@ -164,7 +164,8 @@ fn wanted(settings: &Settings, engine: &EngineStatus) -> Wanted {
 }
 
 impl Heeding {
-    pub(super) fn new(listener: Listener, turned: Turned, cameras: Cameras) -> Heeding {
+    pub(super) fn new(listener: Listener, taps: Taps) -> Heeding {
+        let Taps { turned, cameras } = taps;
         Heeding {
             listener,
             turned,
@@ -428,7 +429,17 @@ impl crate::Player {
 
 impl super::Runner {
     /// Puts a camera's new middle into the settings, and has them saved.
-    pub(super) fn keep_middle(&mut self, change: Option<Change>) {
+    pub(super) fn head_wish(&mut self, wish: HeadWish) {
+        let change = self.heeding.wish(wish, Instant::now());
+        self.keep_middle(change);
+    }
+
+    pub(super) fn head_tick(&mut self, engine: &EngineStatus) {
+        let change = self.heeding.tick(&self.applied, engine, Instant::now());
+        self.keep_middle(change);
+    }
+
+    fn keep_middle(&mut self, change: Option<Change>) {
         let Some(change) = change else {
             return;
         };
@@ -437,6 +448,23 @@ impl super::Runner {
             .settings
             .edit(|settings| change.make(&mut settings.head));
         let _ = self.wires.events.send(Event::HeadMiddle);
+    }
+}
+
+/// What the head is followed with: where its turn is written, for who reads it fast, and
+/// the cameras.
+#[derive(Clone)]
+pub(crate) struct Taps {
+    pub(crate) turned: Turned,
+    pub(crate) cameras: Cameras,
+}
+
+impl Taps {
+    pub(crate) fn new(cameras: Cameras) -> Taps {
+        Taps {
+            turned: Turned::default(),
+            cameras,
+        }
     }
 }
 
@@ -520,7 +548,7 @@ mod tests {
     /// Ends as a tracker for `asked` does, with the front there.
     fn once_followed(asked: &HeadTracking) -> Heeding {
         let engine = klang_engine::Engine::offline(Default::default(), 48_000);
-        let mut heeding = Heeding::new(engine.listener(), Turned::default(), made_up());
+        let mut heeding = Heeding::new(engine.listener(), Taps::new(made_up()));
         heeding.front = Some((asked.clone(), Turn::NONE));
         heeding
     }
@@ -556,7 +584,7 @@ mod tests {
     #[test]
     fn in_silence_the_camera_is_off() {
         let engine = klang_engine::Engine::offline(Default::default(), 48_000);
-        let mut heeding = Heeding::new(engine.listener(), Turned::default(), made_up());
+        let mut heeding = Heeding::new(engine.listener(), Taps::new(made_up()));
         let paused = EngineStatus {
             paused: true,
             ..playing()

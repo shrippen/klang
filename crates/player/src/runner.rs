@@ -4,7 +4,7 @@
 //!  mode ── commands ─┐                         ┌─▶ engine.set(scene)
 //!  engine ─ events ──┼─▶ runner ─▶ Core::step ─┼─▶ pools: fetch, ask, scrobble; plans apart
 //!  pool ─── facts ───┤      ▲                  ├─▶ events to the mode
-//!  clock ── tick ────┘      └── status ◀───────┴─▶ listening log
+//!  clock ── tick ────┘      └── status ◀───────┴─▶ listening log, plays to tell
 //! ```
 //! The runner decides nothing about what plays; it owns the clock, the threads and I/O.
 
@@ -26,7 +26,7 @@ use crate::core::{Core, Effect, Input, Outlet, Piece, Tuning, Wish, find_song};
 use crate::date::clock_now;
 use crate::history::{self, Listen};
 use crate::keep::Keeper;
-use crate::library::Library;
+use crate::library::{Asked, Library};
 use crate::mixer::Mixer;
 use crate::pool::{Lane, Pool};
 use crate::serverqueue::Sound;
@@ -40,6 +40,7 @@ mod heed;
 mod next;
 mod openings;
 mod origin;
+mod outbox;
 mod radio;
 mod refusal;
 mod reopen;
@@ -51,10 +52,11 @@ use heed::Heeding;
 #[cfg(feature = "demo")]
 pub(crate) use heed::made_up;
 pub use heed::{Calibrating, HeadStatus, HeadWish, Heed};
-pub(crate) use heed::{Cameras, Turned, cameras};
+pub(crate) use heed::{Cameras, Taps, Turned, cameras};
 use next::NextJob;
 use openings::Openings;
 use origin::{Choice, Origin};
+use outbox::{Mail, News};
 use refusal::Refusal;
 use reopen::Change;
 use report::Reports;
@@ -84,9 +86,7 @@ pub(crate) struct Parts {
     pub(crate) haptik: crate::HaptikSlot,
     pub(crate) settings: SettingsCell,
     pub(crate) cache: PathBuf,
-    /// Where the head's turn is written, for who reads it fast.
-    pub(crate) turned: Turned,
-    pub(crate) cameras: Cameras,
+    pub(crate) taps: Taps,
 }
 
 struct Runner {
@@ -115,6 +115,8 @@ struct Runner {
     sync: Option<Sync>,
     /// What plays, told to the server.
     reports: Reports,
+    /// The plays the server still has to hear of.
+    mail: Mail,
     pool: Pool,
     plans: Pool,
     /// The DJ's questions, one at a time: a slow server holds up nothing else.
@@ -163,13 +165,10 @@ impl Runner {
         let shuffle: Box<dyn Chooser> = Box::new(Shuffle);
         let applied = parts.settings.get();
         let tuning = tuning(&applied);
-        let reports = Reports::new(parts.library.clone());
+        let mail = Mail::new(parts.library.clone());
+        let reports = Reports::new(parts.library.clone(), mail.news());
         Runner {
-            heeding: Heeding::new(
-                parts.engine.listener(),
-                parts.turned.clone(),
-                parts.cameras.clone(),
-            ),
+            heeding: Heeding::new(parts.engine.listener(), parts.taps.clone()),
             parts,
             haptics: Haptics::Follow,
             applied,
@@ -184,6 +183,7 @@ impl Runner {
             keeper: None,
             sync: None,
             reports,
+            mail,
             pool: Pool::new(Lane::Downloads),
             plans: Pool::new(Lane::Plans),
             guests: Pool::new(Lane::Guests),
@@ -327,10 +327,7 @@ impl Runner {
             }
             Transport::Reopen => self.output_asked(),
             Transport::CentreHead => self.heeding.centre(),
-            Transport::Head(wish) => {
-                let change = self.heeding.wish(wish, Instant::now());
-                self.keep_middle(change);
-            }
+            Transport::Head(wish) => self.head_wish(wish),
         }
     }
 
@@ -453,21 +450,26 @@ impl Runner {
         }
     }
 
-    /// Tells the server; a song that begins is also noted for the history.
+    /// Tells the server; a song that begins is also noted for the history. A play is kept
+    /// until the server took it.
     fn scrobble(&mut self, song: Song, kind: Scrobble) {
-        if kind == Scrobble::NowPlaying {
-            let choice = match self.core.brought() {
-                true => Choice::Brought,
-                false => Choice::Person,
-            };
-            self.origin.started(&song.id, choice);
+        if kind == Scrobble::Played {
+            return self.mail.counted(song.id, clock_now());
         }
-        let library = self.parts.library.clone();
-        self.pool.run(move || {
-            if let Err(why) = library.scrobble(&song.id, kind) {
-                log::warn!("scrobble: {why}");
-            }
-        });
+        let choice = match self.core.brought() {
+            true => Choice::Brought,
+            false => Choice::Person,
+        };
+        self.origin.started(&song.id, choice);
+        let (library, news) = (self.parts.library.clone(), self.mail.news());
+        self.pool
+            .run(move || match library.scrobble(&song.id, kind) {
+                Ok(Asked::Server) => {
+                    let _ = news.send(News::Answers);
+                }
+                Ok(Asked::Nobody) => {}
+                Err(why) => log::warn!("scrobble: {why}"),
+            });
     }
 
     /// What the engine takes as it is.
@@ -676,9 +678,9 @@ impl Runner {
             self.step(Input::OutputOpened);
         }
         self.heard_at(&engine);
-        let change = self.heeding.tick(&self.applied, &engine, Instant::now());
-        self.keep_middle(change);
+        self.head_tick(&engine);
         self.keep_due();
+        self.mail.tick(&self.pool, &self.parts.settings);
         self.sync_tick(match engine.paused {
             true => Sound::Off,
             false => Sound::On,

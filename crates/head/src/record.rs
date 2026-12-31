@@ -73,16 +73,17 @@ impl Glance {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::follow::Follow;
     use crate::turn::tests::turned;
 
     /// A look as read back: its times and the head before the camera.
-    struct Look {
-        taken: f64,
-        done: f64,
-        camera: Option<[f32; 3]>,
+    pub(crate) struct Look {
+        pub(crate) taken: f64,
+        pub(crate) done: f64,
+        pub(crate) camera: Option<[f32; 3]>,
+        pub(crate) sure: f32,
     }
 
     /// How a section went when played through `follow.rs`, in degrees of yaw.
@@ -120,11 +121,12 @@ mod tests {
             done: number("done")?,
             // "camera: " stands for the angles; a lost look has none.
             camera: field(line, "camera").and_then(angles),
+            sure: number("sure")? as f32,
         })
     }
 
     /// The sections of a recording, each with its looks.
-    fn sections(text: &str) -> Vec<(String, Vec<Look>)> {
+    pub(crate) fn sections(text: &str) -> Vec<(String, Vec<Look>)> {
         let mut sections: Vec<(String, Vec<Look>)> = Vec::new();
         for line in text.lines() {
             if let Some(name) = line.strip_prefix("- name: ") {
@@ -158,7 +160,10 @@ mod tests {
                 for look in looks {
                     let turn = look.camera.map(|[y, p, r]| turned(y, p, r));
                     let age = look.done - look.taken;
-                    let heard = follow.step_aged(look.done, age, turn).yaw.to_degrees();
+                    let heard = follow
+                        .step_aged(look.done, age, turn, look.sure)
+                        .yaw
+                        .to_degrees();
                     told.lost += usize::from(turn.is_none());
                     told.step = told.step.max((heard - was).abs());
                     was = heard;

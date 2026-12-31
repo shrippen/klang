@@ -431,15 +431,14 @@ impl Player {
             levels: level_tx,
             status: status.clone(),
         };
-        let turned = runner::Turned::default();
+        let taps = runner::Taps::new(cameras);
         let parts = runner::Parts {
             engine,
             library: library.clone(),
             haptik: haptik.clone(),
             settings: settings.clone(),
             cache,
-            turned: turned.clone(),
-            cameras,
+            taps: taps.clone(),
         };
         let worker = runner::spawn(parts, wires);
         library.keep_names();
@@ -448,7 +447,7 @@ impl Player {
             commands,
             events,
             levels,
-            turned,
+            turned: taps.turned,
             status,
             settings,
             library,

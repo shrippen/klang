@@ -1,5 +1,6 @@
-//! Faster or slower at the same pitch (Signalsmith Stretch), over all that sounds. The stage
-//! goes on in the sources' own time, so begins, plans and seams stay where they are.
+//! Faster or slower at the same pitch (Signalsmith Stretch): over all that sounds (the tempo
+//! control; the stage goes on in the sources' own time, so begins, plans and seams stay where
+//! they are), and over one song while a plan bends its tempo (`stage::bend`).
 //!
 //! ```text
 //!  stage ─ song blocks ─▶ queue ─▶ stretcher ─▶ output blocks
@@ -61,6 +62,9 @@ pub(crate) struct Tempo {
     pushed: u64,
     /// Every how many frames the rough search for a join looks.
     rough: usize,
+    /// Frames the new side of a join starts before the frame heard: 0 lets it lag behind
+    /// by up to the whole search, half of it centres the error.
+    early: usize,
     /// The share of a song frame still owed.
     owed: f64,
     /// What priming renders and nobody hears.
@@ -99,6 +103,7 @@ impl Tempo {
             spread: 0.0,
             pushed: 0,
             rough: (rate / ROUGH_HZ).max(1) as usize,
+            early: 0,
             owed: 0.0,
             discard,
             old: vec![0.0; fade * 2],
@@ -110,6 +115,30 @@ impl Tempo {
             waited: 0,
             patience: (PATIENCE_S * f64::from(rate)) as usize,
         }
+    }
+
+    /// Its joins keep the song within half the search of where it was: for a song that
+    /// must stay on another's beat.
+    pub(crate) fn on_the_beat(mut self) -> Tempo {
+        self.early = self.history() / 2;
+        self
+    }
+
+    /// Frames that must have gone out at [`NORMAL`] before a join can go back on them.
+    pub(crate) fn history(&self) -> usize {
+        (self.new.len() - self.old.len()) / 2
+    }
+
+    /// Frames from a tempo going in to it being heard.
+    pub(crate) fn ahead(&self) -> usize {
+        self.stretch.output_latency()
+    }
+
+    /// Song frames a start at `ratio` takes for a block of `frames`, or going into the
+    /// stretcher from [`NORMAL`].
+    pub(crate) fn takes_to_start(&self, ratio: f64, frames: usize) -> usize {
+        let start = lag_at(&self.stretch, ratio) + (frames as f64 * FASTEST) as usize;
+        start.max(self.join_takes(frames))
     }
 
     /// The same tempo at another rate, with nothing held.
@@ -139,6 +168,13 @@ impl Tempo {
         self.ratio = self.wanted;
         self.held_back = false;
         self.waited = 0;
+    }
+
+    /// The song frames not heard yet, `outputs` frames of what it gave out still among
+    /// them: for another stretcher to go on with.
+    pub(crate) fn unheard(&self, outputs: usize) -> &[f32] {
+        let back = self.held() + (outputs as f64 * self.ratio).round() as usize;
+        &self.queue[self.queue.len().saturating_sub(back * 2)..]
     }
 
     /// Normal and empty: the music goes past it.
@@ -305,7 +341,7 @@ impl Tempo {
         let mut old = std::mem::take(&mut self.old);
         self.play(&mut old);
 
-        self.read = heard;
+        self.read = heard.saturating_sub(self.early);
         self.primed = false;
         self.ratio = self.aim();
         let mut new = std::mem::take(&mut self.new);

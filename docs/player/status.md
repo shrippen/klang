@@ -8,8 +8,34 @@ than 3 s from what the server works out (a seek, a stall). No heartbeat. A threa
 sends; only the latest goes. A failure (also of the question for the extension) is one line
 in the log; the report goes again every 30 s, the place worked out anew, 5 times at most. Always `ignoreScrobble`: plays
 are counted by klang's scrobble alone. The "now playing" scrobble is then left out. Other
-servers get that scrobble as before. Code: `player/src/runner/report.rs`. A play
-whose scrobble fails because the server is away is not sent later (#365).
+servers get that scrobble as before. Code: `player/src/runner/report.rs`.
+
+**Plays told later.** A play is written to `unsent.yaml` beside `history.yaml` (server, user,
+song id, when it was heard, `sent`; 500 at most, the oldest drop out) until Navidrome took it,
+and is sent with that time (`scrobble` with `time`). One at a time, oldest first, also after a
+restart and across players opened anew (a closed player's waiting job sends nothing). No
+answer or an error: again after 30 s, doubling to 30 min, at once when the server answers
+something else or another song counts. A refused sign-in keeps the list and waits for such a
+sign. Only code 70 ("no such song") drops a play. A list that cannot be written is not sent
+from; the song just heard is then told once and not kept.
+
+A try that surely did nothing (it failed before a connection stood: name, TCP refused,
+unreachable or too late, proxy, TLS; or HTTP 404; `klang_http::Arrival`) is simply sent
+again. One that may have arrived
+(`sent: maybe`) is first looked up in Navidrome's list (`/api/scrobble`, from 0.64; over http
+only with the yes of `navidrome.plain-login`):
+
+- A missing entry proves something only if the list holds any play of this account (history
+  may be switched off, which Navidrome does not tell); else it is dropped, never sent twice.
+- Where there is no list but `ping` answers (before 0.64, `/api` answering 404, no yes): dropped.
+- Where the list fails otherwise but `ping` answers (401, 403, 405, a page, a 5xx): the play
+  steps aside, those never sent go on. It is looked up again after 30 s, doubling to 6 h,
+  whatever else the server answers, and dropped after 16 failures (over a day and a half).
+- Where `ping` fails too: the server is away, nothing is learnt.
+
+History switched off after it had been on can still count such a play twice. Another account or
+address leaves the plays of the first one waiting. Code: `player/src/core/outbox.rs`,
+`runner/outbox.rs`, `library/unsent.rs`.
 
 ## Know what plays
 
@@ -71,7 +97,7 @@ words in `headtracking.js`), the headphones button in "Jetzt", over a mode and i
 miniplayer (`HeadphoneButton.qml`, its panel `HeadphonePanel.qml`), and the palette
 ("Headtracking on or off", "Front is here", "Set up headphones").
 
-`headWish(wish)`: `test` switches the camera on, also in silence and with `follow` false (on
+`headWish(wish)`: `front` (below); `test` switches the camera on, also in silence and with `follow` false (on
 headphones the music follows meanwhile); `calibrate` finds the middle: 3 s countdown from the
 camera's first look, then the mean of 1 s of looks, taken only if a face was in most of them
 and held still (within 5°); `reset` forgets the camera's middle; `done` ends test and
@@ -84,26 +110,28 @@ camera stands from it (degrees to the right, up). A camera without one takes the
 look. However a camera stands, turning the head about the upright it had then reads as pure yaw.
 
 Without a kept middle the front is the first way the head looks calmly for 0.7 s.
-`centreHead()` ("Front is here") makes the next look with a face the camera's middle and keeps
+`headWish("front")` ("Front is here") makes the next look with a face the camera's middle and keeps
 it as calibrating does. A head out of sight is held for 0.5 s, then the music
 goes to the front over 1.5 s. A head lost more than 30° aside of the camera is held for 5 s:
 there the camera loses a face that is still there.
-The music never jumps (but to "Front is here"): it turns 300° a second at most. Where a measured
-angle lies further off the course of the two before it than a head can move in that time (at
-least 4°), it is doubted: followed sluggishly, and the top speed glides down to 60° a second,
-which also holds on the way back after a gap. A slow camera or a lost picture is no doubt. The
-points model reads a turned head as turned less than it is, and is unsure from about 50° (tried
-on a rendered head; a face there is also sought in a tighter piece). A look counts from when
-its picture was taken (the driver's stamps), not from when it was worked out, and is looked
-ahead by that age too.
+The music never jumps (but to "Front is here"): it turns 300° a second at most, and 60° to a
+head found again far from what is heard after 0.6 s or more. A measure is doubted when it lies
+further off the course of the two before it than a head can get (speeding up by 6500° a second
+each second, at least 6°), for 1.8 s, and while the points model is not sure of the face (below
+0.97): then the music follows sluggishly, at 60° a second at most, without looking ahead. The
+model reads a turned head as turned less than it is, and is unsure from about 50° (tried on a
+rendered head; a face there is also sought in a tighter piece). A look counts from when its
+picture was taken (the driver's stamps), not from when it was worked out; the look ahead counts
+that age and stops at 3°. The limits are set by a recording of a real head
+(`crates/head/fixtures/aufnahme.yaml`, its owner's consent; tests `follow/recorded.rs`).
 `status.head` is `{state, yaw, trouble, detail, cameras, camera, middle: {yaw, pitch} | null,
 test, heard, calibration: {step, left} | null}` (`step`: `countdown`, `hold`, `done`, `moved`,
 `unseen`, `failed`; `heard`: the head turns the music): `state` `off`, `unheard` (speakers,
 surround or the rate), `rests` (no music: camera off), `opens`, `seen` (`yaw` in degrees to the
 right), `lost`, `failed` (`trouble`: `no-camera`, `gone` (the chosen one; no other stands in), `busy`, `denied`, `unfit`, `failed`; tried
 again every 3 s). While the camera is on, the symbol in the panel says so too, and so does the
-headphones button. A page that draws the head calls `watchHead()`: `headYaw` (degrees to the
-right, as the music gets it) then follows about thirty times a second, until `unwatchHead()`. Try it without
+headphones button. A page that draws the head asks `headWish("watch")`: `headYaw` (degrees to the
+right, as the music gets it) then follows about thirty times a second, until `headWish("unwatch")`. Try it without
 klang: `cargo run --release -p klang-head --example head`; with `--record FILE` it leads
 through a minute of moves and writes every look as numbers (YAML, never a picture), which
 `KLANG_HEAD_RECORD=FILE cargo test -p klang-head replay_a_recording -- --nocapture` plays

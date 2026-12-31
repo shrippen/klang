@@ -1,0 +1,14 @@
+- server: http://music.example:4533
+  user: mira
+  song-id: so-1
+  at: 1793650000
+  sent:
+    state: maybe
+    failed: 2
+- server: http://music.example:4533
+  user: mira
+  song-id: so-2
+  at: 1793650000
+  sent:
+    state: maybe
+    failed: 1

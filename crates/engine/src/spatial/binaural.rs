@@ -127,6 +127,7 @@ fn listener(head: Head) -> CoordinateSystem {
 
 #[cfg(test)]
 mod tests {
+    use crate::counting::allocations;
     use audionimbus::{
         AmbisonicsEncodeEffect, AmbisonicsEncodeEffectParams, AmbisonicsEncodeEffectSettings,
         Direction,
@@ -134,7 +135,6 @@ mod tests {
     use klang_dsp::ambisonics::encode;
 
     use super::*;
-    use crate::testalloc::allocations;
 
     /// Steam Audio's own encoding of a steady 1 from `direction` (its frame), settled.
     fn encoded(direction: [f32; 3]) -> [f32; CHANNELS] {

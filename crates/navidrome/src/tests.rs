@@ -120,9 +120,9 @@ impl Fake {
 }
 
 impl Transport for Fake {
-    fn send(&self, request: &Request) -> Result<Reply, Error> {
+    fn send(&self, request: &Request) -> Result<Reply, Undelivered> {
         if let Some(error) = &self.down {
-            return Err(error.clone());
+            return Err(error.clone().into());
         }
 
         let endpoint = request.url.rsplit('/').next().unwrap().to_string();

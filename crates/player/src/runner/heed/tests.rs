@@ -73,7 +73,7 @@ fn rig() -> Rig {
     let mut settings = Settings::default();
     settings.dsp.hearing = Hearing::Headphones;
     Rig {
-        heeding: Heeding::new(engine.listener(), Turned::default(), cameras),
+        heeding: Heeding::new(engine.listener(), Taps::new(cameras)),
         room,
         settings,
         // Silence.

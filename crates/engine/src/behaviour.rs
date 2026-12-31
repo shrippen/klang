@@ -318,7 +318,12 @@ fn a_mix_names_the_second_it_began_at() {
         let mut lineup = solo(&engine, track(&a, "a"));
         let mut out = render(&engine, before);
 
-        follow(&engine, &mut lineup, track(&b, "b"), Join::Crossfade(FADE_S));
+        follow(
+            &engine,
+            &mut lineup,
+            track(&b, "b"),
+            Join::Crossfade(FADE_S),
+        );
         out.extend(render(&engine, 3.5));
 
         let named = events(&engine).into_iter().find_map(|event| match event {
@@ -328,7 +333,10 @@ fn a_mix_names_the_second_it_began_at() {
         let named = named.expect("a mix");
         let heard = onset(&out, B_HZ, 0).expect("B never entered") as f64 / f64::from(RATE);
         assert!((named - begins).abs() < 0.02, "named {named}, not {begins}");
-        assert!((heard - named).abs() < NEAR_S, "heard at {heard}, named {named}");
+        assert!(
+            (heard - named).abs() < NEAR_S,
+            "heard at {heard}, named {named}"
+        );
     }
 }
 
@@ -773,6 +781,7 @@ mod head;
 mod level;
 mod magic;
 mod output;
+mod pitch;
 mod place;
 mod rates;
 mod scale;
