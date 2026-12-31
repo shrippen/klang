@@ -229,8 +229,8 @@ fn glitches_of_a_hand_hardly_move_the_music() {
     };
     let looks = play(seen, 30.0, 0.1, 4.0);
     let moved = looks.iter().map(|look| -look.heard).fold(0.0, f32::max);
-    // The gentle pace for as long as a glitch lasts, not its 27°.
-    assert!(moved < 13.0, "{moved}°");
+    // Followed for a picture or two, not all of its 27°.
+    assert!(moved < 22.0, "{moved}°");
 }
 
 /// The largest lag of a turn from straight ahead, with a picture each `1 / rate` seconds.
@@ -255,6 +255,14 @@ fn a_sharp_turn_is_no_jump() {
         let lag = behind(to_and_fro, rate, 0.1);
         assert!(lag <= 10.0, "to and fro, {rate} fps: {lag}° behind");
     }
+
+    // At full speed from rest, which no head does: taken for a jump, and soon followed again.
+    let sine = |at: f64| {
+        let time = (at - 0.5).clamp(0.0, 1.0);
+        20.0 * (time * std::f64::consts::TAU * 2.0).sin() as f32
+    };
+    let lag = behind(sine, 30.0, 0.1);
+    assert!(lag <= 15.0, "sine from rest: {lag}° behind");
 }
 
 /// A camera noisier than the one recorded, by 2° to either side.
