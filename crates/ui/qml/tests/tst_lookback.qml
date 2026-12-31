@@ -130,6 +130,15 @@ Item {
             compare(part(none, "reckoned").text, from)
         }
 
+        function test_missing_plays_can_be_asked_again() {
+            var t = opened(heard({ by: "navidrome", unread: 0 }))
+            verify(!part(t, "retryUnread").visible)
+            var missing = opened(heard({ by: "navidrome", unread: 2 }))
+            var asked = missing.app.count("heard")
+            mouseClick(part(missing, "retryUnread"))
+            compare(missing.app.count("heard"), asked + 1)
+        }
+
         function test_no_sentence_before_an_answer() {
             var app = createTemporaryObject(fakeMaker, root)
             var view = createTemporaryObject(viewMaker, root, { app: app, width: root.width, height: root.height })

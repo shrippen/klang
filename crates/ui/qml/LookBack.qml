@@ -180,6 +180,14 @@ ColumnLayout {
         font: KanteStyle.smallFont
         text: view.reckoned(view.heard)
     }
+    KanteButton {
+        objectName: "retryUnread"
+        Layout.leftMargin: sizes.margin
+        visible: view.heard.unread > 0
+        enabled: !load.running
+        text: Lang.t("Erneut versuchen", "Try again")
+        onClicked: view.show(view.spanName)
+    }
 
     Item {
         Layout.fillWidth: true

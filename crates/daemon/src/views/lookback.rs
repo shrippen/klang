@@ -3,7 +3,7 @@
 use klang_player::{HeardAlbum, HeardArtist, HeardBy, HeardHour, HeardSong, LookBack};
 use serde_json::{Value, json};
 
-/// {by, from, to, first, before, songCount, songs: [{id, title, artist, albumId, album, cover,
+/// {by, unread, from, to, first, before, songCount, songs: [{id, title, artist, albumId, album, cover,
 /// duration, plays, seconds}], artists: [{id, name, plays, seconds}], albums: [{id, name,
 /// artist, cover, plays, seconds}], hours: [{at, seconds}]}. Times are Unix seconds; `first` and `before` may be null.
 pub(crate) fn look_back(back: &LookBack) -> Value {
@@ -14,6 +14,7 @@ pub(crate) fn look_back(back: &LookBack) -> Value {
 
     json!({
         "by": by(back.by),
+        "unread": back.unread,
         "from": back.from,
         "to": back.to,
         "first": back.first,

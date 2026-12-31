@@ -184,6 +184,17 @@ fn heard_case() -> Case {
     }
 }
 
+/// The page says how many plays are missing.
+#[test]
+fn the_missing_plays_reach_the_page() {
+    let back = LookBack {
+        unread: 50,
+        ..LookBack::default()
+    };
+
+    assert_eq!(views::look_back(&back)["unread"], 50);
+}
+
 fn on_day_case() -> Case {
     let back = LookBack {
         from: 3600,
