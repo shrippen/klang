@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Side};
+use klang_engine::{Begin, Ending, Event as EngineEvent, Loss, Ramp, Side};
 use klang_navidrome::{Scrobble, Song};
 
 use super::next::{waiting, waits_on};
@@ -164,6 +164,30 @@ impl Core {
             source
                 .ramps
                 .retain(|ramp| ramp.side != Side::Incoming || ramp.clock != clock);
+        }
+    }
+
+    /// A jump in `lead`, which sounds, cuts its mix off: what leads out leaves, as in the
+    /// engine. At once, so that no scene sent before the engine says so brings it back;
+    /// it is logged when the engine does.
+    pub(super) fn leave_behind(&mut self, lead: &str) {
+        // A curve runs from when the source it counts by has begun.
+        let runs = |ramp: &Ramp| {
+            let clock = self.scene.iter().find(|source| source.id == ramp.clock);
+            clock.is_none_or(|source| !waiting(source))
+        };
+        let out: Vec<String> = self
+            .scene
+            .iter()
+            .filter(|source| source.id != lead)
+            .filter(|source| {
+                let mut ramps = source.ramps.iter();
+                ramps.any(|ramp| ramp.side == Side::Outgoing && runs(ramp))
+            })
+            .map(|source| source.id.clone())
+            .collect();
+        for id in out {
+            self.leave(&id);
         }
     }
 

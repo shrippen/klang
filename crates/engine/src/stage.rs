@@ -578,6 +578,9 @@ impl Stage {
 
     /// The lead plays on from `seconds`, out of any mix: what led out into it stops, its own
     /// curves in end. A mix it waits to lead out of stays prepared.
+    ///
+    /// Whoever holds the scene is told of each source gone, or its next one would start it
+    /// again from the beginning.
     pub(crate) fn seek(&mut self, seconds: f64) {
         let Some(id) = self.lead_id().map(str::to_string) else {
             self.seek_held(seconds);
@@ -588,11 +591,18 @@ impl Stage {
         if self.lives.iter().any(streams) {
             return;
         }
+        let outbox = &mut self.outbox;
         self.lives.retain(|live| {
-            live.source.id == id
+            let stays = live.source.id == id
                 || !live
                     .running(clock, rate)
-                    .any(|(_, ramp, _)| ramp.side == Side::Outgoing)
+                    .any(|(_, ramp, _)| ramp.side == Side::Outgoing);
+            // One left out of the scene already is nobody's news.
+            if !stays && live.state != State::Leaving {
+                let id = live.source.id.clone();
+                outbox.push(Event::Ended { id });
+            }
+            stays
         });
         let Some(live) = self.lives.iter_mut().find(|live| live.source.id == id) else {
             return;

@@ -29,6 +29,24 @@ fn a_seek_with_a_crossfade_waiting_stays_on_the_track() {
     assert!(!events(&engine).contains(&Event::Started { id: "b".into() }));
 }
 
+/// The song leading out goes with the seek: the caller, who holds the scene, is told.
+#[test]
+fn a_seek_mid_mix_tells_of_the_song_it_left_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 5, A_HZ);
+    let b = tone_at(dir.path(), "b", 5, B_HZ);
+    let engine = engine();
+
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Now(2.0));
+    let _ = render(&engine, 0.5);
+    events(&engine);
+    engine.seek(1.0);
+    let _ = render(&engine, 0.1);
+
+    assert_eq!(events(&engine), [Event::Ended { id: "a".into() }]);
+}
+
 #[test]
 fn the_next_track_asked_for_mid_mix_lets_the_mix_finish() {
     let dir = tempfile::tempdir().unwrap();
