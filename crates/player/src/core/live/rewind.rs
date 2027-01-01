@@ -79,9 +79,10 @@ impl Rewind {
         if self.titles.back().is_some_and(|(_, last)| *last == title) {
             return;
         }
-        let at = self.held.map_or(0.0, |(_, to)| to);
-        self.titles
-            .pop_back_if(|(last, _)| at - *last < TITLE_STEP_S);
+        let now = self.held.map_or(0.0, |(_, to)| to);
+        let close = |(last, _): &mut (f64, String)| now - *last < TITLE_STEP_S;
+        // The newer one takes the place of the older: so the next may come a second later.
+        let at = self.titles.pop_back_if(close).map_or(now, |(at, _)| at);
         if self.titles.back().is_some_and(|(_, last)| *last == title) {
             return;
         }
