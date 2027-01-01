@@ -17,8 +17,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use klang_dsp::Plan;
-use klang_engine::{Event as EngineEvent, Growing, Ramp, Scene, Side, Source, Stream};
+use klang_engine::{Event as EngineEvent, Growing, Scene, Source, Stream};
 use klang_navidrome::{InternetRadio, Scrobble, Song};
 
 use crate::fetches::Fetches;
@@ -65,7 +64,6 @@ use lead::{Lead, Onset};
 use live::Air;
 pub use live::{AirState, OnAir, RadioOrigin, Taped, TitleMark};
 pub(crate) use live::{Heard, News, find_song};
-use next::waiting;
 pub(crate) use outbox::{Account, Outbox, Outcome, Sent, Unsent};
 pub(crate) use outlet::{Outlet, heard_on};
 use parts::{Home, Owed};
@@ -730,11 +728,13 @@ impl Core {
         self.begun.insert(id.clone(), position_s);
         let how = std::mem::replace(&mut self.how, Start::Cut);
         let voices = self.parts_sound();
+        let blend = self.takes_blend(&song.id);
         // The song takes over: the parts glide out and are parts no more.
         self.parts.clear();
         self.leave_scene();
 
         match how {
+            _ if blend => self.blend_over(lead),
             Start::Fade(seconds) if voices => self.set_scene(vec![lead], seconds as f32),
             Start::Fade(seconds) => self.fade_in(lead, seconds),
             Start::Cut => {
@@ -758,28 +758,6 @@ impl Core {
             onset,
         });
         self.resume = std::mem::take(&mut self.wake);
-    }
-
-    /// `lead` comes in over `seconds` while every single song sounding leads out.
-    fn fade_in(&mut self, mut lead: Source, seconds: f64) {
-        let plan = Plan::crossfade(seconds, seconds);
-        let ramp = |side| Ramp {
-            plan: plan.clone(),
-            side,
-            clock: lead.id.clone(),
-        };
-        let mut sources: Vec<Source> = Vec::new();
-        for mut source in std::mem::take(&mut self.scene) {
-            if waiting(&source) {
-                continue;
-            }
-            source.ramps.retain(|ramp| ramp.side == Side::Incoming);
-            source.ramps.push(ramp(Side::Outgoing));
-            sources.push(source);
-        }
-        lead.ramps.push(ramp(Side::Incoming));
-        sources.push(lead);
-        self.set_scene(sources, 0.0);
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────────────

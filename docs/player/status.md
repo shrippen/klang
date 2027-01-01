@@ -39,24 +39,35 @@ address leaves the plays of the first one waiting. Code: `player/src/core/outbox
 `runner/outbox.rs`, `library/unsent.rs`.
 
 **Next on the beat** (smart mix only; `player/src/core/beat.rs`, `smartmix/src/onbeat.rs`).
-`skip()` out of a song of the queue lets it play to its next bar line, at least 0.5 s ahead
-(so at most about a bar and a quarter more), where the next song enters on its first bar and
-takes over in 2 bars. `status.skipWaits` is true until then; queue, `status.song`, history and
-scrobble change when the next song begins, as at any transition, and `next.mix` shows it.
-Needed: the bars of the whole song playing (the grid of `loadGrid`) and of the next one's
-start, asked ahead, with tempos within the smart mix's limits. A skip never waits for an
-analysis: without all that it cuts at once, as with other `mix.mode`s, out of a pause, under a
-mode or station, with repeat one, the sleep timer's "end of song", while a mix runs, while the
-next song is still being chosen, and near the end of a song. A second `skip()` while it waits
-goes at once. A pause (the timer's too), a seek, going to the start, a jump or other music
-call the mix off: the next song then comes as it would have. A queue edit that puts another
-song next skips to that one at once.
+`skip()` never cuts. Out of a song of the queue it lets it play to its next bar line, at least
+0.5 s ahead (so at most about a bar and a quarter more), where the next song enters on its first
+bar and takes over in 2 bars. `status.skipWaits` is true until then; queue, `status.song`,
+history and scrobble change when the next song begins, as at any transition, and `next.mix`
+shows it. Needed for that: the bars of the whole song playing (the grid of `loadGrid`) and of the
+next one's start, asked ahead, with tempos within the smart mix's limits.
+
+Where the bar is known but no such mix fits (tempos too far apart, the next song's start without
+bars or not analysed yet, too short for its way back), both keep tempo and pitch and blend over
+in 1 s, equal power, on that bar line; the next song's first beat lies on it, or its start where
+that is not known.
+
+A skip never waits for an analysis: without the bars of the song playing it blends over in 1 s
+at once. So it does with repeat one, the sleep timer's "end of song", while a mix runs, near the
+end of a song, and while the next song is still being chosen or fetched (once it is there, if the
+old one still plays). A second `skip()` while it waits does too. Pressed again and again, one song
+goes out and one comes in (the louder of a blend under way goes out, the other is gone in 0.1 s).
+It cuts as with other `mix.mode`s out of a pause, under a mode or station and without an open
+output.
+
+A pause (the timer's too), a seek, going to the start, a jump or other music call the mix off:
+the next song then comes as it would have. A queue edit that puts another song next skips to
+that one at once.
 
 The song playing keeps its tempo (ratio 1). The next one comes in at it, its bars on the
 other's, and after the mix glides back to its own, at most 0.4 % per bar (6 % take 16 bars).
 `mixing` ends with the mix. A second skip during the glide brings the song after in at the
-tempo heard; a seek ends the glide. It cuts at once also where
-the next song is too short (30 s must be left after the glide) and without an open output.
+tempo heard; a seek ends the glide. No mix on the beat either where the next song is too short
+(30 s must be left after the glide).
 Smart mix off, stop and the sleep timer's "end of song" end the wait (the song then runs out);
 the DJ off or of another mode takes a waiting guest out and skips to what comes instead.
 A mix planned for the song's end (by klang or the server) that would begin before the glide is

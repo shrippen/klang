@@ -180,6 +180,10 @@ impl Core {
             }
             (Transition::Gapless, true) => Start::Fade(GAPLESS_FADE_S),
         };
+        // Over a song heard alone, only a skip comes here: it blends instead.
+        if !voices {
+            self.beats.blend_to(&next.song.id);
+        }
         self.advance(&next);
         self.drop_next();
         self.want = Want::Single(next.song.clone());

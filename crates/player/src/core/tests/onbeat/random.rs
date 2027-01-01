@@ -21,6 +21,8 @@ use crate::core::{Edit, Found, Pause, Repeat, Tempo, Wanted};
 use crate::mixer::{Made, Transition};
 use crate::{Settings, Start};
 
+mod blend;
+
 /// Low, to render fast.
 const RATE: u32 = 8_000;
 /// The engine renders whole blocks of these frames.
