@@ -22,7 +22,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_norway::Mapping;
+use serde_norway::{Mapping, Value};
 
 use crate::core::{Begun, Kept, Queue, Unsent};
 use crate::favourites::Document;
@@ -122,9 +122,16 @@ pub(crate) fn write_list(file: &Path, list: &[Noted]) -> Result<(), String> {
     write(file, &list)
 }
 
-/// `unsent.yaml`; none kept yet is empty.
+/// `unsent.yaml`; none kept yet is empty. An entry that cannot be read is dropped alone:
+/// the others are still told.
 pub(crate) fn read_unsent(file: &Path) -> Vec<Unsent> {
-    read(file).unwrap_or_default()
+    let entries: Vec<Value> = read(file).unwrap_or_default();
+    let readable = |entry| {
+        serde_norway::from_value(entry)
+            .inspect_err(|why| log::warn!("{}: a play dropped: {why}", file.display()))
+            .ok()
+    };
+    entries.into_iter().filter_map(readable).collect()
 }
 
 pub(crate) fn write_unsent(file: &Path, plays: &[Unsent]) -> Result<(), String> {
@@ -246,7 +253,7 @@ mod formats;
 mod tests {
     use super::*;
     use crate::Song;
-    use crate::core::Input;
+    use crate::core::{Input, Sent};
 
     /// In a folder that is not there yet, as after installing.
     fn file() -> (tempfile::TempDir, PathBuf) {
@@ -315,6 +322,36 @@ mod tests {
         std::fs::write(&file, "at: [not, a, number").unwrap();
         let (kept, _) = Keeper::open(file.clone(), Arc::default());
         assert_eq!(kept.queue, None);
+    }
+
+    /// A later klang's words and one broken entry cost that much, not every play.
+    #[test]
+    fn plays_not_understood_do_not_lose_the_others() {
+        let (_dir, queue) = file();
+        let file = queue.with_file_name(UNSENT_FILE);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let play = |id: &str, more: &str| {
+            format!("- {{ server: s, user: u, song-id: {id}, at: 1{more} }}\n")
+        };
+        let text = [
+            play("a", ", later: 1, sent: { state: a-later-one, more: 2 }"),
+            play("b", ", sent: a-later-one"),
+            play("c", ", sent: { state: maybe }"),
+            "- { song-id: broken }\n".into(),
+            "- a-later-one\n".into(),
+            play("d", ""),
+        ];
+        std::fs::write(&file, text.concat()).unwrap();
+
+        let read = read_unsent(&file);
+        let read: Vec<_> = read.iter().map(|p| (p.song_id.as_str(), p.sent)).collect();
+        let maybe = Sent::Maybe { failed: 0 };
+        let never = Sent::Never;
+        assert_eq!(
+            read,
+            [("a", maybe), ("b", maybe), ("c", maybe), ("d", never)]
+        );
+        assert!(file.exists(), "set aside");
     }
 
     /// What a later klang writes and this one does not know: the queue is still there.
