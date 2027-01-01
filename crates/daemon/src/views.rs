@@ -351,6 +351,7 @@ fn made(made: &Made) -> Value {
             "tempoTo": tempo_to,
         }),
         Made::Here => json!({"by": "here"}),
+        Made::HereShifted { semitones } => json!({"by": "here", "semitones": semitones}),
     }
 }
 

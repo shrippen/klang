@@ -31,17 +31,18 @@ fn goertzel(block: &[f32], frequency: f32, rate: f32) -> f32 {
     (s1 * s1 + s2 * s2 - coefficient * s1 * s2).max(0.).sqrt()
 }
 
-/// Energy per pitch class (index 0 is C) of `mono` at `rate` Hz, each
-/// 4096-sample block weighted alike so loud passages do not outvote the
-/// rest; a shorter excerpt has none.
-pub(crate) fn chroma(mono: &[f32], rate: f32) -> [f32; PITCH_CLASSES] {
+/// Samples each entry of [`chroma_blocks`] stands for.
+pub(crate) const CHROMA_BLOCK: usize = BLOCK;
+
+/// Energy per pitch class (index 0 is C) of each 4096-sample block of `mono` at `rate` Hz,
+/// each block weighted alike so loud passages do not outvote the rest; silence has none.
+pub(crate) fn chroma_blocks(mono: &[f32], rate: f32) -> Vec<[f32; PITCH_CLASSES]> {
     let window: Vec<f32> = (0..BLOCK)
         .map(|n| 0.5 - 0.5 * (2. * PI * n as f32 / BLOCK as f32).cos())
         .collect();
-    let mut sum = [0f32; PITCH_CLASSES];
     let mut block = vec![0f32; BLOCK];
 
-    for chunk in mono.as_chunks::<BLOCK>().0 {
+    let one = |chunk: &[f32; BLOCK]| {
         for ((out, sample), weight) in block.iter_mut().zip(chunk).zip(&window) {
             *out = sample * weight;
         }
@@ -52,11 +53,25 @@ pub(crate) fn chroma(mono: &[f32], rate: f32) -> [f32; PITCH_CLASSES] {
         }
         let total: f32 = classes.iter().sum();
         if total <= f32::EPSILON {
-            continue;
+            return [0f32; PITCH_CLASSES];
         }
-        for (sum, class) in sum.iter_mut().zip(classes) {
-            *sum += class / total;
+        classes.map(|class| class / total)
+    };
+    mono.as_chunks::<BLOCK>().0.iter().map(one).collect()
+}
+
+/// The energies of `blocks` together.
+pub(crate) fn chroma_sum(blocks: &[[f32; PITCH_CLASSES]]) -> [f32; PITCH_CLASSES] {
+    let mut sum = [0f32; PITCH_CLASSES];
+    for block in blocks {
+        for (sum, class) in sum.iter_mut().zip(block) {
+            *sum += class;
         }
     }
     sum
+}
+
+/// Energy per pitch class of all of `mono`; an excerpt shorter than a block has none.
+pub(crate) fn chroma(mono: &[f32], rate: f32) -> [f32; PITCH_CLASSES] {
+    chroma_sum(&chroma_blocks(mono, rate))
 }

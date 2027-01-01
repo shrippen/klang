@@ -29,10 +29,10 @@ const CHAIN_S: f64 = 0.005;
 /// Seconds between two click beats as heard.
 const BEAT_S: f64 = 0.5;
 /// How far a pitch may be off.
-const CENTS: f64 = 4.0;
+pub(super) const CENTS: f64 = 4.0;
 
 /// Curves of `length` seconds: a level, and a speed over the plan's seconds.
-fn deck(length: f64, level: f32, speed: impl Fn(f64) -> f64) -> DeckCurves {
+pub(super) fn deck(length: f64, level: f32, speed: impl Fn(f64) -> f64) -> DeckCurves {
     let points = (length / STEP_S).round() as usize + 1;
     DeckCurves {
         volume: vec![level; points],
@@ -47,7 +47,7 @@ fn deck(length: f64, level: f32, speed: impl Fn(f64) -> f64) -> DeckCurves {
 }
 
 /// Both songs at full level, each at its speed, from A's second `start` into B's `entry`.
-fn plan(
+pub(super) fn plan(
     (start, entry, length): (f64, f64, f64),
     a: impl Fn(f64) -> f64,
     b: impl Fn(f64) -> f64,
@@ -72,7 +72,7 @@ fn played(speed: &dyn Fn(f64) -> f64, t: f64) -> f64 {
 }
 
 /// A, then B along `plan`; B's level and A's as the plan says.
-fn mixing(engine: &Engine, a: &Path, b: &Path, plan: Plan) -> Vec<Source> {
+pub(super) fn mixing(engine: &Engine, a: &Path, b: &Path, plan: Plan) -> Vec<Source> {
     let mut lineup = solo(engine, track(a, "a"));
     follow(engine, &mut lineup, track(b, "b"), Join::Plan(plan));
     lineup
@@ -90,7 +90,7 @@ fn phase(out: &[f32], hz: f32, from: usize) -> f64 {
 }
 
 /// How far the tone near `hz` is off it, in cents, between two seconds.
-fn off_cents(out: &[f32], hz: f32, from_s: f64, to_s: f64) -> f64 {
+pub(super) fn off_cents(out: &[f32], hz: f32, from_s: f64, to_s: f64) -> f64 {
     const HOP: usize = 240;
     let mut last = phase(out, hz, frames(from_s));
     let mut turned = 0.0;
@@ -194,7 +194,7 @@ fn the_beats_meet_while_a_song_eases_into_its_tempo() {
 
 /// The largest step between two frames from `from` seconds on, and the lowest level a
 /// stretch of two periods reads.
-fn smooth(out: &[f32], from: f64, to: f64) -> (f32, f32) {
+pub(super) fn smooth(out: &[f32], from: f64, to: f64) -> (f32, f32) {
     let left: Vec<f32> = out[frames(from) * 2..frames(to) * 2]
         .iter()
         .step_by(2)
@@ -281,7 +281,11 @@ fn a_plan_at_normal_tempo_is_the_music_bit_for_bit() {
 }
 
 /// Renders block by block, `what` seeing the seconds heard after each.
-fn block_by_block(engine: &Engine, seconds: f64, mut what: impl FnMut(&Engine, f64)) -> Vec<f32> {
+pub(super) fn block_by_block(
+    engine: &Engine,
+    seconds: f64,
+    mut what: impl FnMut(&Engine, f64),
+) -> Vec<f32> {
     let mut out = Vec::new();
     while out.len() / 2 < frames(seconds) {
         out.extend(engine.render(BLOCK).expect("offline"));
