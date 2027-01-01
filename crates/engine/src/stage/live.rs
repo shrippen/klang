@@ -593,7 +593,9 @@ impl Live {
             *deck = deck_at(&self.source, opener, self.at_s);
             return;
         }
-        if deck.skip_to(self.at_s) {
+        // Only with stock beyond its time: heard with the last frames the pool had brought,
+        // it runs dry at the next stall and stays behind from then on.
+        if deck.skip_to(self.at_s) && deck.ready() {
             self.catching_up = false;
         }
     }
@@ -753,13 +755,4 @@ fn filter(live: &mut Live, clock: u64, rate: u32, samples: &mut [f32]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_loop_of_unknown_length_opens_its_next_round_at_once() {
-        assert!(opens_next(None));
-        assert!(opens_next(Some(LOOP_AHEAD_S / 2.0)));
-        assert!(!opens_next(Some(LOOP_AHEAD_S * 2.0)));
-    }
-}
+mod tests;
