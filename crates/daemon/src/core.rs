@@ -97,8 +97,8 @@ enum Arrived {
     Read(Box<Found>),
     /// Of which `connect`, and what it found.
     Checked(u32, Checks),
-    /// Of which `connect`: Navidrome finds ways by listening habits.
-    HabitWays(u32),
+    /// Of which `connect`: Navidrome finds ways itself.
+    ServerWays(u32),
     Cover(covers::Done),
     Marked(marks::Done),
     /// klang's own answer to a search whose server is away, and why it is.
@@ -160,8 +160,8 @@ pub(crate) struct Core {
     herald: Herald,
     /// Server checks started so far; only the newest counts.
     checks: u32,
-    /// Navidrome finds ways by listening habits, as the last check found.
-    habit_ways: bool,
+    /// What the last checks said of the servers, as told to the window.
+    servers: Value,
     reach: Reach,
     last_status: Instant,
     /// Whether a song was heard when the status was last read.
@@ -237,7 +237,7 @@ impl Core {
             panel: None,
             herald: Herald::default(),
             checks: 0,
-            habit_ways: false,
+            servers: Value::Null,
             reach: Reach::No,
             loads,
             pending,
@@ -272,7 +272,7 @@ impl Core {
             self.tune_in_again();
         }
         let mut told = views::demo_checks(opened.as_ref().err());
-        told["habitWays"] = true.into();
+        told["serverWays"] = true.into();
         let told = self.connection(told);
         self.pending.push(told);
         self.reach = match opened {
@@ -288,10 +288,10 @@ impl Core {
     /// Closes the player and what was asked with it.
     fn leave(&mut self) {
         self.player = None;
-        self.habit_ways = false;
         self.book.hope();
         // An order on its way asks the old server, and would find no player to play on.
         self.book.drop_order();
+        self.book.drop_running(Kind::Way);
         self.covers.reset();
         self.marks.reset();
         self.refreshed = None;
@@ -314,11 +314,12 @@ impl Core {
         let check = self.checks;
         std::thread::spawn(move || {
             let checks = connect::check(&settings);
-            // Before the checks, so that it is known as they are told.
-            if checks.navidrome == Check::Ok && connect::habit_ways(&settings) {
-                let _ = results.send(Arrived::HabitWays(check));
-            }
+            let reached = checks.navidrome == Check::Ok;
             let _ = results.send(Arrived::Checked(check, checks));
+            // After the checks: the player's opening does not wait for it.
+            if reached && connect::server_ways(&settings) {
+                let _ = results.send(Arrived::ServerWays(check));
+            }
         });
     }
 
@@ -330,9 +331,8 @@ impl Core {
             _ => Muse::Skip,
         };
         let opened = self.open(muse);
-        let mut told = views::checks(&checks, opened.as_ref().err());
-        told["habitWays"] = self.habit_ways.into();
-        let mut updates = vec![self.connection(told)];
+        self.servers = views::checks(&checks, opened.as_ref().err());
+        let mut updates = vec![self.connection(self.servers.clone())];
         // Ready means the player is open and Navidrome answered, as it always has.
         let ready = opened.is_ok() && checks.navidrome == Check::Ok;
         self.reach = match ready {
@@ -617,9 +617,10 @@ impl Core {
             // An earlier start asked; its answer may be about another address.
             Arrived::Checked(check, _) if check != self.checks => Vec::new(),
             Arrived::Checked(_, checks) => self.checked(checks),
-            Arrived::HabitWays(check) => {
-                self.habit_ways |= check == self.checks;
-                Vec::new()
+            Arrived::ServerWays(check) if check != self.checks => Vec::new(),
+            Arrived::ServerWays(_) => {
+                self.servers["serverWays"] = true.into();
+                vec![self.connection(self.servers.clone())]
             }
             Arrived::Cover(done) => self.covers.arrived(done).into_iter().collect(),
             Arrived::Marked(done) => {

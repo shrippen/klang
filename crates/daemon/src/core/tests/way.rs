@@ -16,7 +16,7 @@ fn end(what: What, id: &str) -> WayEnd {
 
 /// The way's song ids and whether both ends are one song.
 fn way(core: &mut Core, from: WayEnd, to: WayEnd) -> (Vec<String>, bool) {
-    way_by(core, from, to, WayBy::Sound)
+    way_by(core, from, to, WayBy::AudioMuse)
 }
 
 fn way_by(core: &mut Core, from: WayEnd, to: WayEnd, by: WayBy) -> (Vec<String>, bool) {
@@ -102,21 +102,49 @@ fn the_same_song_at_both_ends_has_no_way() {
 }
 
 #[test]
-fn a_way_by_listening_habits_keeps_its_ends_and_is_another_one() {
+fn a_way_of_navidrome_keeps_its_ends_and_is_another_one() {
     let (_dir, mut core) = demo_core();
     let (from, (to, _)) = two_songs(&core);
     let ends = || (end(What::Song, &from.id), end(What::Song, &to.id));
 
     let (a, b) = ends();
-    let (habit, same) = way_by(&mut core, a, b, WayBy::Habit);
+    let (theirs, same) = way_by(&mut core, a, b, WayBy::Navidrome);
     let (a, b) = ends();
     let (sound, _) = way(&mut core, a, b);
 
     assert!(!same);
-    assert_eq!(habit.len(), LENGTH);
+    assert_eq!(theirs.len(), LENGTH);
     assert_eq!(
-        (habit.first(), habit.last()),
+        (theirs.first(), theirs.last()),
         (Some(&from.id), Some(&to.id))
     );
-    assert_ne!(habit, sound);
+    assert_ne!(theirs, sound);
+}
+
+/// What the old server answers is no way through the new one's library.
+#[test]
+fn a_way_on_its_way_ends_with_the_server_it_was_asked_of() {
+    let (_dir, mut core) = demo_core();
+    let (from, (to, _)) = two_songs(&core);
+    let id = core.load_way(
+        end(What::Song, &from.id),
+        end(What::Song, &to.id),
+        LENGTH,
+        WayBy::Navidrome,
+    );
+
+    core.connect();
+    let updates = poll_reports(&mut core, 1);
+
+    assert!(
+        updates.iter().all(|u| value_of(u, WAY).is_none()),
+        "{updates:?}"
+    );
+    assert!(updates.contains(&tell::loaded(
+        Ticket {
+            id,
+            kind: Kind::Way
+        },
+        Outcome::Replaced
+    )));
 }

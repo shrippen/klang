@@ -32,6 +32,7 @@ mod radio;
 mod reread;
 #[cfg(feature = "demo")]
 mod rules;
+mod server_ways;
 mod told;
 #[cfg(feature = "demo")]
 mod way;
@@ -232,29 +233,6 @@ fn servers_not_answering_are_trouble() {
     let updates = core.checked(checks);
 
     assert!(updates.iter().any(|u| matches!(u, Update::Trouble(_))));
-}
-
-/// What the check found of ways by listening habits reaches the window; an earlier check's
-/// answer does not.
-#[test]
-fn ways_by_listening_habits_are_told_with_the_connection() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
-    let told = |core: &mut Core| {
-        let updates = core.checked(Checks {
-            navidrome: Check::Failed(connect::Problem::Missing),
-            audiomuse: Check::Off,
-        });
-        let wanted = klang_wire::Property::Player(klang_wire::Live::Connection);
-        let json = updates.iter().find_map(|u| value_of(u, wanted)).unwrap();
-        serde_json::from_str::<Value>(json).unwrap()["habitWays"].clone()
-    };
-
-    core.take(Arrived::HabitWays(core.checks + 1));
-    assert_eq!(told(&mut core), false);
-
-    core.take(Arrived::HabitWays(core.checks));
-    assert_eq!(told(&mut core), true);
 }
 
 /// Of two loads of one kind asked for before the player opened, only the newer runs: the

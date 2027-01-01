@@ -47,8 +47,8 @@ fn way(
     }
 
     let found = match by {
-        WayBy::Sound => library.path(&from.id, &to.id, count.saturating_sub(1)),
-        WayBy::Habit => library.habit_path(&from.id, &to.id, count),
+        WayBy::AudioMuse => library.path(&from.id, &to.id, count.saturating_sub(1)),
+        WayBy::Navidrome => library.server_path(&from.id, &to.id, count),
     };
     let mut songs = match found {
         Err(LibraryError::SameSong) => return Ok(Way::Same),
@@ -183,7 +183,7 @@ mod tests {
 
     /// The way from "from" to "to" against such servers.
     fn asked(status: &'static str, body: &'static str) -> Result<Way, String> {
-        asked_by(WayBy::Sound, status, body)
+        asked_by(WayBy::AudioMuse, status, body)
     }
 
     fn asked_by(by: WayBy, status: &'static str, body: &'static str) -> Result<Way, String> {
@@ -224,10 +224,10 @@ mod tests {
 
     /// The plugin may leave an end out or put it elsewhere.
     #[test]
-    fn a_way_by_habits_begins_and_ends_on_the_ends_asked_for() {
+    fn a_way_of_navidrome_begins_and_ends_on_the_ends_asked_for() {
         let body = r#"{"subsonic-response":{"status":"ok","sonicMatch":[
             {"entry":{"id":"to","title":"to"}},{"entry":{"id":"b","title":"b"}}]}}"#;
-        let Ok(Way::Songs(songs)) = asked_by(WayBy::Habit, "200 OK", body) else {
+        let Ok(Way::Songs(songs)) = asked_by(WayBy::Navidrome, "200 OK", body) else {
             panic!("no way");
         };
         let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
@@ -236,12 +236,12 @@ mod tests {
     }
 
     #[test]
-    fn habits_without_a_way_give_none_and_a_failing_server_says_so() {
+    fn navidrome_without_a_way_gives_none_and_a_failing_server_says_so() {
         let none = r#"{"subsonic-response":{"status":"ok"}}"#;
-        let found = asked_by(WayBy::Habit, "200 OK", none);
+        let found = asked_by(WayBy::Navidrome, "200 OK", none);
         assert!(matches!(found, Ok(Way::Songs(songs)) if songs.is_empty()));
 
-        let failed = asked_by(WayBy::Habit, "500 Internal Server Error", "");
+        let failed = asked_by(WayBy::Navidrome, "500 Internal Server Error", "");
         assert!(failed.is_err());
     }
 

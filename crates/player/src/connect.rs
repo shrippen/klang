@@ -56,9 +56,9 @@ pub(crate) fn navidrome_client(
     })
 }
 
-/// Whether Navidrome finds ways by listening habits (`findSonicPath`, from a plugin); no
-/// answer is a no. Blocking.
-pub fn habit_ways(settings: &Settings) -> bool {
+/// Whether Navidrome finds ways itself (`findSonicPath`, from a plugin); no answer is a no.
+/// Blocking.
+pub fn server_ways(settings: &Settings) -> bool {
     let answer = navidrome_client(settings).and_then(|client| client.finds_sonic_paths());
     answer.unwrap_or_else(|why| {
         log::warn!("could not ask for Navidrome's extensions: {why}");
@@ -176,13 +176,13 @@ mod tests {
     }
 
     #[test]
-    fn ways_by_habits_are_where_navidrome_lists_the_extension() {
+    fn the_server_has_ways_where_navidrome_lists_the_extension() {
         let listed = r#"{"subsonic-response":{"status":"ok",
             "openSubsonicExtensions":[{"name":"sonicSimilarity","versions":[1]}]}}"#;
-        assert!(habit_ways(&answering(listed)));
+        assert!(server_ways(&answering(listed)));
 
         let none = r#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[]}}"#;
-        assert!(!habit_ways(&answering(none)));
-        assert!(!habit_ways(&Settings::default()));
+        assert!(!server_ways(&answering(none)));
+        assert!(!server_ways(&Settings::default()));
     }
 }

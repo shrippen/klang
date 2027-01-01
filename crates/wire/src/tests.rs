@@ -191,7 +191,7 @@ fn loads() -> Vec<Load> {
                 id: id(),
             },
             count: 2,
-            by: WayBy::Habit,
+            by: WayBy::Navidrome,
         },
         Load::Lyrics { id: id() },
         Load::WorkedOut(WorkedOut::Wave { id: id() }),

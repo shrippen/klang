@@ -250,8 +250,8 @@ pub enum Load {
         from: WayEnd,
         to: WayEnd,
         count: usize,
-        /// Left out for sound, as before there was a choice.
-        #[serde(default, skip_serializing_if = "WayBy::is_sound")]
+        /// Left out for AudioMuse, as before there was a choice.
+        #[serde(default, skip_serializing_if = "WayBy::is_audiomuse")]
         by: WayBy,
     },
     Lyrics {

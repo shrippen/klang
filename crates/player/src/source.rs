@@ -272,9 +272,9 @@ pub(crate) trait Source: Send + Sync {
 
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error>;
 
-    /// Up to `count` songs on a way by listening habits, as Navidrome's plugin finds it;
+    /// Up to `count` songs on a way as Navidrome's plugin finds it;
     /// none: there is no way.
-    fn habit_path(&self, _from: &str, _to: &str, _count: usize) -> Result<Vec<Song>, Error> {
+    fn server_path(&self, _from: &str, _to: &str, _count: usize) -> Result<Vec<Song>, Error> {
         Ok(Vec::new())
     }
 
@@ -633,7 +633,7 @@ impl Source for Servers {
         Ok(self.songs(&ids))
     }
 
-    fn habit_path(&self, from: &str, to: &str, count: usize) -> Result<Vec<Song>, Error> {
+    fn server_path(&self, from: &str, to: &str, count: usize) -> Result<Vec<Song>, Error> {
         self.navidrome.sonic_path(from, to, count).map_err(nd)
     }
 

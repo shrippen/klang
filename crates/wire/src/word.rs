@@ -56,27 +56,27 @@ impl Spot {
     }
 }
 
-/// What a way from one song to another goes by.
+/// Who is asked for a way from one song to another.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum WayBy {
-    /// How the songs sound (AudioMuse-AI).
+    /// AudioMuse-AI itself: by how the songs sound.
     #[default]
-    Sound,
-    /// What is heard together (Navidrome's `findSonicPath`).
-    Habit,
+    AudioMuse,
+    /// Navidrome's `findSonicPath`: what it goes by is its plugin's choice.
+    Navidrome,
 }
 
 impl WayBy {
-    /// QML's word; anything but "habit" is "sound".
+    /// QML's word; anything but "navidrome" is "audiomuse".
     pub fn parse(word: &str) -> WayBy {
         match word {
-            "habit" => WayBy::Habit,
-            _ => WayBy::Sound,
+            "navidrome" => WayBy::Navidrome,
+            _ => WayBy::AudioMuse,
         }
     }
 
-    pub(crate) fn is_sound(&self) -> bool {
-        *self == WayBy::Sound
+    pub(crate) fn is_audiomuse(&self) -> bool {
+        *self == WayBy::AudioMuse
     }
 }
 

@@ -206,7 +206,8 @@ impl Client {
         songs_in(&answer, "similarSongs2")
     }
 
-    /// Songs on a way by sound from `from` to `to`, up to `count`, both ends among them
+    /// Songs on a way from `from` to `to`, by what the server's plugin goes by (sound,
+    /// listening habits), up to `count`, both ends among them
     /// (OpenSubsonic `findSonicPath`; Navidrome needs a plugin for it).
     pub fn sonic_path(&self, from: &str, to: &str, count: usize) -> Result<Vec<Song>, Error> {
         let params = [

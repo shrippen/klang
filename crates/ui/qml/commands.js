@@ -116,15 +116,14 @@ function tabEntries() {
 }
 
 function findsWays(context) {
-    return !!context && !!(context.muse || context.habitWays)
+    return !!context && !!(context.muse || context.serverWays)
 }
 
 /**
  * All commands. `context.modes`: [{id, de, en}], the modes the page can open;
  * `context.stations`: the same of the stations there are;
  * `context.radios`: [{id, name}], the internet radios; `context.live`: one is on;
- * `context.muse`: AudioMuse-AI is set up; `context.habitWays`: the server finds ways by
- * listening habits; `context.tempo`: the tempo can be changed.
+ * `context.muse`: AudioMuse-AI is set up; `context.serverWays`: the server finds ways itself; `context.tempo`: the tempo can be changed.
  */
 function entries(context) {
     var live = !!(context && context.live)

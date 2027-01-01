@@ -601,9 +601,9 @@ impl Demo {
             .collect()
     }
 
-    /// A stand-in for a way by listening habits: from `from` to `to` over songs whose play
+    /// A stand-in for a way of a server's plugin: from `from` to `to` over songs whose play
     /// counts step from the one's to the other's.
-    pub(crate) fn habit_path(&self, from: &str, to: &str, count: usize) -> Vec<Song> {
+    pub(crate) fn server_path(&self, from: &str, to: &str, count: usize) -> Vec<Song> {
         let (Some(first), Some(last)) = (self.track(from), self.track(to)) else {
             return Vec::new();
         };

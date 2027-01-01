@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../lang.js" as Lang
 import "../commands.js" as Commands
+import "../troubles.js" as Troubles
 
 // "Mischung": two ends chosen, a way looked over, played or saved; and the ways in.
 Item {
@@ -75,7 +76,7 @@ Item {
             ends(t)
             mouseClick(part(t, "length 20"))
             mouseClick(part(t, "search"))
-            compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 20, "sound"])
+            compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 20, "audiomuse"])
         }
 
         function test_the_way_is_looked_over_before_it_plays() {
@@ -214,28 +215,30 @@ Item {
             verify(part(t, "search").enabled)
         }
 
-        function habits(muse) {
+        function offered(muse) {
             var t = opened()
             t.app.muse = muse
-            t.app.connection = JSON.stringify({ habitWays: true })
+            t.app.connection = JSON.stringify({ serverWays: true })
             wait(50)
             return t
         }
 
-        function test_the_way_by_is_offered_only_where_the_server_finds_habits() {
+        function test_the_way_by_is_offered_only_where_navidrome_finds_ways() {
             var t = opened()
             verify(!part(t, "wayBy").visible)
 
-            t = habits(true)
+            t = offered(true)
             verify(part(t, "wayBy").visible)
-            verify(part(t, "by sound").checked)
-            compare(part(t, "by habit").Accessible.name, Lang.t("Weg nach Hörgewohnheit", "Way by listening habits"))
+            verify(part(t, "by audiomuse").checked)
+            compare(part(t, "by navidrome").Accessible.name, Lang.t("Weg suchen mit Navidrome", "Find the way with Navidrome"))
+            verify(!part(t, "bySays").visible)
             ends(t)
-            part(t, "by habit").forceActiveFocus()
+            part(t, "by navidrome").forceActiveFocus()
             keyClick(Qt.Key_Space)
-            verify(part(t, "by habit").checked)
+            verify(part(t, "by navidrome").checked)
+            verify(part(t, "bySays").visible)
             mouseClick(part(t, "search"))
-            compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 10, "habit"])
+            compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 10, "navidrome"])
 
             t.app.way = way([])
             t.app.end("way", "empty")
@@ -243,29 +246,43 @@ Item {
             verify(part(t, "mixStatus").text.indexOf(Lang.t("Kein Weg gefunden", "No way found")) === 0)
         }
 
-        function test_without_audiomuse_the_habits_are_the_way() {
-            var t = habits(false)
-            verify(!part(t, "by sound").enabled)
-            verify(part(t, "by habit").checked)
+        function test_without_audiomuse_navidrome_finds_the_way() {
+            var t = offered(false)
+            verify(!part(t, "by audiomuse").enabled)
+            verify(!part(t, "by audiomuse").interactive)
+            verify(part(t, "bySays").text.indexOf(Lang.t("nicht verbunden", "not connected")) > 0)
+            verify(part(t, "by navidrome").checked)
             ends(t)
             mouseClick(part(t, "search"))
-            compare(asked(t.app, "way").pop().args[5], "habit")
+            compare(asked(t.app, "way").pop().args[5], "navidrome")
 
             var start = createTemporaryObject(startMaker, root, { app: t.app, width: 600, height: 700 })
             verify(findChild(start, "mixRow").visible)
-            verify(Commands.commands({ muse: false, habitWays: true }, "en").some(function (c) { return c.id === "mix" }))
+            verify(Commands.commands({ muse: false, serverWays: true }, "en").some(function (c) { return c.id === "mix" }))
         }
 
         function test_the_way_by_fits_a_phone_width() {
-            var t = habits(true)
+            var t = offered(true)
             t.view.width = 360
             wait(50)
-            var names = ["by sound", "by habit", "search"]
+            var names = ["by audiomuse", "by navidrome", "search"]
             names.forEach(function (name) {
                 var item = part(t, name)
                 var x = item.mapToItem(t.view, 0, 0).x
                 verify(item.width > 0 && x >= 0 && x + item.width <= 360, name + " at " + x + ", " + item.width)
             })
+        }
+
+        // The service's English reason is worded for the person.
+        function test_a_slow_navidrome_is_said_in_the_person_s_language() {
+            var t = opened()
+            ends(t)
+            mouseClick(part(t, "search"))
+            var said = "Navidrome: Navidrome took too long to answer"
+            t.app.end("way", "failed", said)
+            var worded = Lang.t("Navidrome hat zu lange für die Antwort gebraucht.", said)
+            compare(part(t, "mixStatus").text, Lang.t("Weg suchen fehlgeschlagen: ", "Looking for a way failed: ") + worded)
+            compare(Troubles.told(said, "{}", true), "Navidrome hat zu lange für die Antwort gebraucht.")
         }
 
         function test_without_audiomuse_there_is_no_way_in() {

@@ -254,7 +254,7 @@ pub mod qobject {
         #[qinvokable]
         fn find(self: Pin<&mut KlangApp>, text: &QString, count: i32) -> i32;
 
-        /// Up to `count` songs from one end to the other into `way`, `by` "sound" or "habit". An
+        /// Up to `count` songs from one end to the other into `way`, `by` "audiomuse" or "navidrome". An
         /// end is a `what` ("song", "album", "artist") and its id, else its most played song.
         #[qinvokable]
         #[cxx_name = "loadWay"]
