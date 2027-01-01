@@ -443,9 +443,10 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
-        Command::SetWindow(_) | Command::Wave(_) | Command::DropHistory { .. } => {
-            shown(core, command)
-        }
+        Command::SetWindow(_)
+        | Command::SetFullScreen(_)
+        | Command::Wave(_)
+        | Command::DropHistory { .. } => shown(core, command),
         Command::Cover { id, size } => return cover(core, id, size),
         Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
         Command::NoteLater { .. }
@@ -469,6 +470,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
 fn shown(core: &mut Core, command: Command) {
     match command {
         Command::SetWindow(window) => core.set_window(window),
+        Command::SetFullScreen(full) => core.set_full_screen(full),
         Command::Wave(feed) => core.send_wave(feed),
         Command::DropHistory { id } => core.drop_history(id),
         _ => {}

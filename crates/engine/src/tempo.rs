@@ -35,6 +35,9 @@ const ROUGH_HZ: u32 = 12_000;
 /// The longest a start or a change waits for the decks, in seconds: a song still loading
 /// plays with what there is.
 const PATIENCE_S: f64 = 0.3;
+/// Above this a moved pitch moves by as many Hz as here, not by the whole factor: cymbals
+/// and hisses sound closer to what they were (owner, after listening, 01.01.2027).
+const TONAL_HZ: f64 = 8_000.0;
 
 /// What the next block does.
 #[derive(PartialEq)]
@@ -46,6 +49,8 @@ pub(crate) enum Turn {
 
 pub(crate) struct Tempo {
     stretch: Stretch,
+    /// `TONAL_HZ` as a share of the rate.
+    tonal: f32,
     /// Song seconds per second heard, as it plays and as it was asked for.
     ratio: f64,
     wanted: f64,
@@ -95,6 +100,7 @@ impl Tempo {
         let frames = 2 * lag + 2 * (2 * fade + joined) + 4 * block;
         Tempo {
             stretch,
+            tonal: (TONAL_HZ / f64::from(rate)) as f32,
             ratio: NORMAL,
             wanted: NORMAL,
             queue: Vec::with_capacity(frames * 2),
@@ -155,6 +161,13 @@ impl Tempo {
             true => ratio.clamp(SLOWEST, FASTEST),
             false => NORMAL,
         };
+    }
+
+    /// Its pitch from what is made next on, apart from the tempo: a factor on the
+    /// frequencies. Only what the stretcher plays has it.
+    pub(crate) fn set_pitch(&mut self, factor: f64) {
+        self.stretch
+            .set_transpose_factor(factor as f32, Some(self.tonal));
     }
 
     /// Drops what it holds: something else is heard next.

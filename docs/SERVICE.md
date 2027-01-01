@@ -52,10 +52,11 @@ commands, receives updates, and keeps no player state of its own.
   ends, the window starts the one beside it. With a window open nothing is replaced; then a
   further window of the new build only has to understand the old one's `Taken`.
 - Protocol versions: `Welcome` carries `klang_wire::PROTOCOL`. It goes up when a message
-  changes so that a side of the version before would misread or reject it. What any two
-  versions share never changes: `{"Welcome":{"protocol":N}}` (fields may join), `"MakeWay"`,
+  changes so that a side of the version before would misread or reject it (a new variant is
+  rejected; an added field that is read over there and has a default here is not). What any
+  two versions share never changes: `{"Welcome":{"protocol":N}}` (fields may join), `"MakeWay"`,
   `"Taken"`, and the note's `playing`, `sleep` (`off`, `!left <seconds>`, `song-end`) and
-  `on_air` (where a klangd cannot read it or `sleep`, nothing plays by itself). A window that hears an
+  `on-air` (where a klangd cannot read it or `sleep`, nothing plays by itself). A window that hears an
   older number (a klangd of another folder, or one that did not notice its new build) sends
   `MakeWay`: klangd ends as for a new build, with its note, and the window starts the one
   beside it, once. A greeting it cannot read is a klangd from before protocols: it does not
@@ -66,7 +67,7 @@ commands, receives updates, and keeps no player state of its own.
 - The music goes on: a replaced klangd that was heard leaves `<socket>.next` (`playing`, the
   sleep timer). The next one reads and deletes it, and takes it only if it is this user's
   plain file, younger than 30 s. Queue and second come from the queue's file, so the demo,
-  which keeps none, stays silent. Of an internet radio it holds the id (`on_air`), never the
+  which keeps none, stays silent. Of an internet radio it holds the id (`on-air`), never the
   address: the next klangd asks the server for the list, else looks in the kept list of Radio
   Browser (with the person's yes; from disk, however old), and tunes in, or stays silent
   (`docs/player/radio.md`). No note while the sleep timer fades the song out.

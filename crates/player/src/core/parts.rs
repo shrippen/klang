@@ -105,8 +105,10 @@ impl Core {
             source.ending = part.ending;
             source.place = part.place;
             source.strip = part.strip;
-            // Taken over on its way back to its tempo: it goes on with that.
-            source.way_back = self.way_back(&id).map(|(_, back)| back);
+            // Taken over on its way back to its tempo or pitch: it goes on with that.
+            let sounding = self.scene.iter().find(|sounding| sounding.id == id);
+            source.way_back = sounding.and_then(|sounding| sounding.way_back);
+            source.pitch_back = sounding.and_then(|sounding| sounding.pitch_back);
             sources.push(source);
         }
         if sources.is_empty() {

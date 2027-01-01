@@ -26,7 +26,7 @@ const MIN_SECONDS: f32 = 8.0;
 /// Fewer tracked beats than this give no tempo.
 const MIN_BEATS: usize = 4;
 use bars::BEATS_PER_BAR;
-pub(crate) use chroma::{PITCH_CLASSES, chroma};
+pub(crate) use chroma::{CHROMA_BLOCK, PITCH_CLASSES, chroma, chroma_blocks, chroma_sum};
 /// Confidence factor for music that is not in 4/4.
 const OFF_METER: f32 = 0.3;
 /// `Beats::confidence` at or above this is a steady tempo.

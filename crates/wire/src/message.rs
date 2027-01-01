@@ -5,7 +5,8 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::word::{
-    After, Feed, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, WayBy, What, Window,
+    After, Feed, FullScreen, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, WayBy,
+    What, Window,
 };
 
 /// JSON that is finished text already: embedded as it is, not escaped again.
@@ -93,6 +94,7 @@ pub enum Command {
         changes: Vec<(String, String)>,
     },
     SetWindow(Window),
+    SetFullScreen(FullScreen),
     /// A display wants `Update::Wave`, or none does any more.
     Wave(Feed),
     /// Answered by `Update::Cover`, at once if the picture is there.

@@ -444,3 +444,39 @@ fn what_is_shown_of_a_taped_station() {
         }
     }
 }
+
+/// A station that changes its title without end fills neither memory nor the window.
+#[test]
+fn a_flood_of_titles_is_held_in_bounds() {
+    let (mut run, take) = taped_station();
+    for n in 0..100 {
+        title(&mut run, take, &format!("at once {n}"));
+    }
+    // The newest of one second counts.
+    assert_eq!(taped(&run).marks.len(), 1);
+    assert_eq!(taped(&run).marks[0].title, "at once 99");
+
+    for n in 1..=1_000 {
+        holds(&mut run, take, 0.0, HELD + f64::from(n) * 2.0);
+        title(&mut run, take, &format!("later {n}"));
+    }
+    let marks = taped(&run).marks;
+    assert_eq!(marks.len(), 500);
+    assert_eq!(marks[499].title, "later 1000");
+}
+
+/// Winding back into a flood finds its titles, not the one before it.
+#[test]
+fn a_flood_of_titles_leaves_marks_all_along() {
+    let (mut run, take) = taped_station();
+    title(&mut run, take, "before");
+    for n in 1..=40 {
+        holds(&mut run, take, 0.0, HELD + f64::from(n) * 0.5);
+        title(&mut run, take, &format!("running {n}"));
+    }
+
+    let marks = taped(&run).marks;
+    assert_eq!(marks.len(), 21, "{marks:?}");
+    let apart = marks.windows(2).map(|two| two[1].at_s - two[0].at_s);
+    assert!(apart.into_iter().all(|apart| apart <= 1.0), "{marks:?}");
+}
