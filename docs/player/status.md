@@ -60,7 +60,7 @@ use beats.
 
 **Next during a transition** (smart mix or crossfade) that began by itself: nothing further is
 skipped. The old song goes within about 1 s, along its curves, the new one is at its level within
-0.1 s and stays the song playing; its way back to its tempo goes on as before. It is logged as
+about a third of a second (both together stay about as loud as one) and stays the song playing; its way back to its tempo goes on as before. It is logged as
 heard at once. The next `skip()` goes on. No beat is waited for: the new song already runs. A
 transition a skip asked for (the blend, the mix on the bar) is not shortened: there `skip()` goes
 on as below, so pressing again and again pages through; a second press takes the old song out

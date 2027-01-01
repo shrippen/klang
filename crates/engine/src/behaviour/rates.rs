@@ -426,6 +426,7 @@ fn a_scene_emptied_while_its_source_waits_is_idle() {
     engine.set(Scene {
         sources: Vec::new(),
         glide_s: 0.2,
+        hurry: None,
     });
     let _ = render(&engine, 0.5);
 

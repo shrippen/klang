@@ -248,6 +248,7 @@ fn nothing_is_skipped_while_the_decks_open() {
     let _ = mixer.handle(Command::Set(Scene {
         sources: vec![Source::new("a", track(&a, "a"))],
         glide_s: 0.0,
+        hurry: None,
     }));
     let mut status = crate::Status::default();
     while status.position_s < 1.0 {

@@ -497,6 +497,7 @@ impl Core {
                 sources: self.scene.clone(),
                 // For this scene alone: later ones open their songs at once.
                 glide_s: std::mem::take(&mut self.glide_s),
+                hurry: self.beats.take_hurry(),
             };
             self.effects.push(Effect::Scene(scene));
         }

@@ -18,7 +18,9 @@ fn shortened(run: &Run) -> bool {
     let b = source(run, "b");
     let gone = scene.sources.iter().all(|source| source.track.id != "a");
     let full = b.ramps.iter().all(|ramp| ramp.side != Side::Incoming);
-    gone && full && f64::from(scene.glide_s) == BLEND_S
+    let times =
+        |hurry: klang_engine::Hurry| f64::from(hurry.out_s) == BLEND_S && hurry.in_s.is_some();
+    gone && full && scene.hurry.is_some_and(times)
 }
 
 #[test]

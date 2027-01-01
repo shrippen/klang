@@ -413,3 +413,39 @@ fn a_second_quick_skip_takes_the_hurried_song_out_at_once() {
         no_click(&out[pressed - WINDOW..], MOST_BEND_OF_THREE);
     }
 }
+
+/// Seconds after the skip the level of both songs together is watched, and how often.
+const WATCH_S: f64 = 1.2;
+const LOOK: usize = WINDOW / 8;
+/// The power of both songs together, against one alone: no hole, no bump.
+const TOGETHER: std::ops::RangeInclusive<f64> = 0.85..=1.1;
+
+/// Wherever in the mix "next" comes, the two songs together stay as loud as one.
+#[test]
+fn a_hurried_mix_has_no_hole_and_no_bump() {
+    for into_s in [0.3, INTO_S, 4.0, 7.0] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut room = Room::new(dir.path());
+        let mut plan = klang_dsp::Plan::crossfade(MIX_S, MIX_S);
+        plan.start = SKIP_S + 1.0;
+        room.plan_late(Transition::Plan(plan));
+        let mut out = playing(&mut room);
+        let full = tone_at(&out, out.len() - WINDOW, TONES_HZ[0]);
+        hear(&mut room, &mut out, 1.0 + into_s);
+        let pressed = out.len();
+
+        room.step(Input::Skip);
+        hear(&mut room, &mut out, WATCH_S + 0.2);
+
+        let end = pressed + (WATCH_S * f64::from(RATE)) as usize;
+        for at in (pressed - WINDOW..end).step_by(LOOK) {
+            let squares = [0, 1].map(|n| (tone_at(&out, at, TONES_HZ[n]) / full).powi(2));
+            let power = (squares[0] + squares[1]).sqrt();
+            let since_s = (at as f64 - pressed as f64) / f64::from(RATE);
+            assert!(
+                TOGETHER.contains(&power),
+                "{into_s} s into the mix, {since_s:.2} s on: {power:.3}"
+            );
+        }
+    }
+}

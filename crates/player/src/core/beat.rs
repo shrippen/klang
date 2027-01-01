@@ -16,13 +16,13 @@
 //!
 //!  skip in a transition of the player's own: nothing new comes, the old song just goes
 //!  old   ▇▇▆▅▄▂▁ skip ▶▂▁           1 s
-//!  new   ▁▂▃▄▅▆  skip ▶█████         full at once, its way back as before
+//!  new   ▁▂▃▄▅▆  skip ▶▇████         full within a third of a second, way back as before
 //! ```
 
 use std::path::PathBuf;
 
 use klang_dsp::{Plan, WayBack};
-use klang_engine::{Side, Source};
+use klang_engine::{Hurry, Side, Source};
 use klang_navidrome::Song;
 use klang_smartmix::{END_ROOM_S, EndBeats, SongBeats, Style};
 
@@ -38,6 +38,9 @@ const BLEND_S: f64 = 1.0;
 /// How fast a song already on its way out goes when another skip comes: without a click. No
 /// blend is shorter.
 const STALE_S: f32 = 0.1;
+/// How fast the song that stays reaches its level when "next" hurries a mix: three times as
+/// fast as the other goes, so the two together stay about as loud as one.
+const RISE_S: f32 = BLEND_S as f32 / 3.0;
 
 /// What a job analyses for a skip to come.
 #[derive(Debug)]
@@ -66,6 +69,8 @@ pub(super) struct Beats {
     pulse: Option<(String, Option<SongBeats>)>,
     /// The song a transition of the player's own brought, not a skip.
     own: Option<String>,
+    /// For the next scene alone: how fast "next" wants it.
+    hurry: Option<Hurry>,
     /// How the next song would have come, while it waits for a bar instead.
     waiting: Option<Waiting>,
     /// The song a skip goes to: it blends over what sounds as it is placed.
@@ -97,6 +102,18 @@ impl Beats {
     /// The source `id` came in by a transition no skip asked for, or (`None`) by one.
     pub(super) fn came_by_itself(&mut self, id: Option<String>) {
         self.own = id;
+    }
+
+    pub(super) fn take_hurry(&mut self) -> Option<Hurry> {
+        self.hurry.take()
+    }
+
+    /// A song hurried out before does not stay for this press.
+    fn drop_leaving(&mut self) {
+        self.hurry = Some(Hurry {
+            out_s: STALE_S,
+            in_s: None,
+        });
     }
 
     /// The skip goes to `song`.
@@ -198,8 +215,7 @@ impl Core {
             transition: std::mem::replace(&mut next.transition, Transition::OnBeat(plan, back)),
             made: std::mem::replace(&mut next.made, here),
         });
-        // A song hurried out just before does not stay for this press.
-        self.glide_s = STALE_S;
+        self.beats.drop_leaving();
         self.queue_next();
         true
     }
@@ -271,7 +287,7 @@ impl Core {
     }
 
     /// "Next" while a transition of the player's own runs: nothing further is skipped, the
-    /// old song goes within `BLEND_S` and the new one is at its level at once. The engine
+    /// old song goes within `BLEND_S`, the new one is at its level within `RISE_S`. The engine
     /// glides out what leaves the scene, along its curves, and says nothing of its end.
     pub(super) fn hurry_mix(&mut self) -> bool {
         let Some(lead) = self.mixing_by_itself() else {
@@ -291,7 +307,10 @@ impl Core {
         }
         // What is shown of the mix no longer runs.
         self.mixed = None;
-        self.glide_s = BLEND_S as f32;
+        self.beats.hurry = Some(Hurry {
+            out_s: BLEND_S as f32,
+            in_s: Some(RISE_S),
+        });
         self.dirty = true;
         true
     }
@@ -402,6 +421,7 @@ impl Core {
         let blend_s = self.blend_s(self.rendered_s());
         self.fade_in(lead, blend_s);
         self.glide_s = STALE_S;
+        self.beats.drop_leaving();
     }
 
     /// The source that blends out: the lead, but in the first half of its way in, where it
