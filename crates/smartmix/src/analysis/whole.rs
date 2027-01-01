@@ -10,7 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{ANALYSIS_SECONDS, Clip, Untrusted, bar_loudness, music_span, trusted};
+use super::{ANALYSIS_SECONDS, Clip, Doubt, Untrusted, bar_loudness, doubt, music_span, unsure};
 use crate::beat::{self, CHROMA_BLOCK, chroma_blocks, chroma_sum};
 use crate::grid;
 use crate::key::{self, Key};
@@ -82,11 +82,9 @@ pub fn whole(clip: &Clip, tempo_tag: Option<f32>) -> Result<SongBeats, Untrusted
         downbeats: found.downbeats.iter().map(|t| origin + t).collect(),
         loudness_db: vec![],
     };
-    if !trusted(&beats, tempo_tag) || beats.downbeats.len() < 2 {
-        return Err(Untrusted::Unsure {
-            bpm: beats.bpm,
-            confidence: beats.confidence,
-        });
+    let too_few = (beats.downbeats.len() < 2).then_some(Doubt::Meter);
+    if let Some(why) = doubt(&beats, tempo_tag).or(too_few) {
+        return Err(unsure(&beats, why));
     }
 
     let mut edges = grid::steady(&beats);
