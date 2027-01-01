@@ -1,165 +1,180 @@
 //! Which tracked beat starts a bar, and how sure that is.
 //!
 //! ```text
-//! parity   bass on even beats vs odd   minus   highs on even beats vs odd
-//!          (kick on 1 and 3)                   (snare on 2 and 4)
-//!          -> the bar starts on an even or an odd beat
-//! 1 or 3   within that parity, the beat where the chord changes more,
-//!          or with more bass when the harmony does not tell
+//! per beat   kick, snare, chord change, bass note change, change of the sound
+//! per stretch of four bars   a score for each of the four beats a bar may start on
+//!            kick on 1 and 3, snare on 2 and 4   -> which two beats
+//!            chords, bass, new parts on 1        -> which of them
+//! all stretches   the best start, and its lead over the second best
 //! ```
-//! A wrong parity puts kick on snare, so it is decided on its own, from two
-//! features that agree in most 4/4 music. Each half of the excerpt votes
-//! separately: a bar of 3 or a skipped beat flips the count past it, and
-//! then the half at the edge the mix plays wins and the answer counts as
-//! unsure.
+//! Sure only when the lead is large and nearly every stretch sees it: a song in which
+//! nothing tells beat 1 from beat 3, or whose count slips on the way, is unsure.
 
 use super::Edge;
-use super::chroma::{PITCH_CLASSES, chroma};
 use super::envelope::Envelope;
-use super::peaks::peak_near;
+use super::features::{Features, KINDS, Kind};
 
 pub(crate) const BEATS_PER_BAR: usize = 4;
-/// Accent lookup window around a beat, as a share of the period.
-const ACCENT_SHARE: f64 = 0.1;
-/// A parity score this far from 0 is certain: one feature fully one-sided.
-const CERTAIN_SCORE: f32 = 1.0;
-/// Below this score a half has no opinion, so it cannot disagree.
-const OPINION_SCORE: f32 = 0.1;
-/// Confidence kept when the far half counts the bar the other way.
-const SPLIT_KEEP: f32 = 0.5;
-/// Beats of harmony compared on each side of a beat.
-const HARMONY_BEATS: usize = 2;
-/// The chord must change this much more, as a share, on one of beat 1 and
-/// beat 3 to decide between them.
-const HARMONY_MARGIN: f32 = 0.2;
+/// Beats of a stretch that votes: four bars, a common phrase.
+const STRETCH: usize = 4 * BEATS_PER_BAR;
+/// A value this many deviations from the song's usual says no more than this.
+const CLIP: f32 = 3.;
+/// What each feature weighs in a start's score.
+const WEIGHTS: [(Kind, f32); KINDS] = [
+    (Kind::Kick, 0.6),
+    (Kind::Snare, 1.8),
+    (Kind::Chord, 1.5),
+    (Kind::Bass, 1.0),
+    (Kind::Sound, 1.0),
+    (Kind::Loud, 0.4),
+];
+/// The least a feature must usually vary, so that noise in one that never does stays small.
+const LEAST_DEVIATION: [f32; KINDS] = [0.5, 0.5, 0.05, 0.05, 0.3, 0.3];
+/// The lead over the second best start that counts as sure.
+const SURE_LEAD: f32 = 0.5;
+/// The lead must be this many times its own standard error.
+const SURE_ERRORS: f32 = 2.5;
+/// The share of the stretches that must put the best start before the second best.
+const SURE_SHARE: f32 = 0.8;
+/// Stretches needed to say anything at all.
+const MIN_STRETCHES: usize = 3;
+/// `BarStart::confidence` of a lead that is just enough.
+pub(crate) const SURE: f32 = 0.5;
 
 pub(crate) struct BarStart {
     /// Index (0..4) of the first tracked beat that starts a bar.
     pub first: usize,
-    /// 0..=1, how clearly the bar's first beat stands apart from its second.
+    /// 0..=1, how clearly it leads every other beat of the bar; `SURE` and above is sure.
     pub confidence: f32,
 }
 
-/// Onset strength at each tracked beat; 0 where there is none.
-fn accents(band: &[f32], frames: &[f64], period: f64) -> Vec<f32> {
-    let half = (period * ACCENT_SHARE).max(2.0);
-    frames
-        .iter()
-        .map(|&f| peak_near(band, f, half).map_or(0.0, |(_, v)| v))
-        .collect()
+type Scores = [f32; BEATS_PER_BAR];
+
+/// Each value in deviations from the usual one of the `sounding` beats; silent ones say
+/// nothing.
+fn standard(values: &[f32], sounding: &[bool], least: f32) -> Vec<f32> {
+    let heard = || {
+        values
+            .iter()
+            .zip(sounding)
+            .filter(|(_, s)| **s)
+            .map(|(v, _)| *v)
+    };
+    let n = heard().count().max(1) as f32;
+    let mean = heard().sum::<f32>() / n;
+    let deviation = (heard().map(|v| (v - mean).powi(2)).sum::<f32>() / n).sqrt();
+    let deviation = deviation.max(least);
+
+    let of = |(v, sounding): (&f32, &bool)| {
+        if !sounding {
+            return 0.;
+        }
+        ((v - mean) / deviation).clamp(-CLIP, CLIP)
+    };
+    values.iter().zip(sounding).map(of).collect()
 }
 
-/// (even - odd) / (even + odd) over beats `range`, counted from beat 0.
-fn contrast(accents: &[f32], range: std::ops::Range<usize>) -> f32 {
-    let (mut even, mut odd) = (0f32, 0f32);
+/// The mean of `values` on each beat of the bar, within `range`.
+fn by_beat(values: &[f32], range: std::ops::Range<usize>) -> Scores {
+    let mut sum = [0.; BEATS_PER_BAR];
+    let mut count = [0u32; BEATS_PER_BAR];
     for k in range {
-        if k % 2 == 0 {
-            even += accents[k];
-        } else {
-            odd += accents[k];
+        sum[k % BEATS_PER_BAR] += values[k];
+        count[k % BEATS_PER_BAR] += 1;
+    }
+    std::array::from_fn(|i| sum[i] / count[i].max(1) as f32)
+}
+
+/// How well each start explains one feature's `mean` on each beat.
+fn fit(kind: Kind, mean: Scores) -> Scores {
+    let usual = mean.iter().sum::<f32>() / BEATS_PER_BAR as f32;
+    let at = |i: usize| mean[i % BEATS_PER_BAR];
+    // Beats 1 and 3 of a bar starting at `p`, against its beats 2 and 4.
+    let pairs = |p: usize| (at(p) + at(p + 2) - at(p + 1) - at(p + 3)) / 2.;
+
+    std::array::from_fn(|p| match kind {
+        Kind::Kick => pairs(p),
+        // Both backbeats above both others: one loud beat is an accent, no snare.
+        Kind::Snare => (at(p + 1).min(at(p + 3)) - at(p).max(at(p + 2))).max(0.),
+        Kind::Chord | Kind::Bass | Kind::Sound | Kind::Loud => at(p) - usual,
+    })
+}
+
+/// The score of each start over the beats of `range`.
+fn scores(features: &[Vec<f32>; KINDS], range: std::ops::Range<usize>) -> Scores {
+    let mut total = [0.; BEATS_PER_BAR];
+    for (kind, weight) in WEIGHTS {
+        let mean = by_beat(&features[kind as usize], range.clone());
+        for (total, fit) in total.iter_mut().zip(fit(kind, mean)) {
+            *total += weight * fit;
         }
     }
-    let total = even + odd;
-    if total <= f32::EPSILON {
-        return 0.0;
+    total
+}
+
+/// The best and the second best start.
+fn leading(total: Scores) -> (usize, usize) {
+    let mut order: [usize; BEATS_PER_BAR] = std::array::from_fn(|i| i);
+    order.sort_by(|&a, &b| total[b].total_cmp(&total[a]));
+    (order[0], order[1])
+}
+
+fn mean(stretches: &[Scores]) -> Scores {
+    let n = stretches.len().max(1) as f32;
+    std::array::from_fn(|p| stretches.iter().map(|s| s[p]).sum::<f32>() / n)
+}
+
+/// How clearly the start that leads over all stretches leads in each of them. `near` is
+/// the half a mix plays: where it counts otherwise (a bar of three on the way), it has the
+/// say, unsure.
+fn verdict(stretches: &[Scores], near: &[Scores]) -> BarStart {
+    let n = stretches.len().max(1) as f32;
+    let total = mean(stretches);
+    let (best, second) = leading(total);
+    let (there, _) = leading(mean(near));
+    if stretches.len() < MIN_STRETCHES || there != best {
+        return BarStart {
+            first: there,
+            confidence: 0.,
+        };
     }
-    (even - odd) / total
-}
 
-/// Above 0 when bars start on even beats: bass there, highs on the others.
-fn parity_score(bass: &[f32], high: &[f32], range: std::ops::Range<usize>) -> f32 {
-    contrast(bass, range.clone()) - contrast(high, range)
-}
-
-/// Mean of `accents` at beats `phase`, `phase + 4`, ... within `range`.
-fn phase_mean(accents: &[f32], range: std::ops::Range<usize>, phase: usize) -> f32 {
-    let picked: Vec<f32> = range
-        .filter(|k| k % BEATS_PER_BAR == phase)
-        .map(|k| accents[k])
-        .collect();
-    picked.iter().sum::<f32>() / picked.len().max(1) as f32
-}
-
-fn cosine(a: &[f32; PITCH_CLASSES], b: &[f32; PITCH_CLASSES]) -> f32 {
-    let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
-    let norms =
-        a.iter().map(|x| x * x).sum::<f32>().sqrt() * b.iter().map(|y| y * y).sum::<f32>().sqrt();
-    if norms <= f32::EPSILON {
-        return 1.0;
-    }
-    dot / norms
-}
-
-/// How much the harmony changes at each tracked beat: the pitch classes of
-/// the two beats before it against the two from it; 0 at the edges.
-fn harmony_change(env: &Envelope, frames: &[f64]) -> Vec<f32> {
-    let at = |frame: f64| ((frame * env.hop as f64) as usize).min(env.samples.len());
-    let spans: Vec<[f32; PITCH_CLASSES]> = frames
-        .windows(HARMONY_BEATS + 1)
-        .map(|beats| {
-            chroma(
-                &env.samples[at(beats[0])..at(beats[HARMONY_BEATS])],
-                env.sample_rate,
-            )
-        })
-        .collect();
-
-    (0..frames.len())
-        .map(|k| {
-            let (Some(before), Some(after)) = (
-                k.checked_sub(HARMONY_BEATS).and_then(|i| spans.get(i)),
-                spans.get(k),
-            ) else {
-                return 0.0;
-            };
-            1.0 - cosine(before, after)
-        })
-        .collect()
-}
-
-/// Of the two beats of `parity` in a bar, the one that starts it: where the
-/// chord changes clearly more, else where the bass is stronger.
-fn first_of(
-    env: &Envelope,
-    frames: &[f64],
-    bass: &[f32],
-    near: std::ops::Range<usize>,
-    parity: usize,
-) -> usize {
-    let other = parity + 2;
-    let change = harmony_change(env, frames);
-    let (here, there) = (
-        phase_mean(&change, near.clone(), parity),
-        phase_mean(&change, near.clone(), other),
-    );
-    if (here - there).abs() >= HARMONY_MARGIN * here.max(there) {
-        return if there > here { other } else { parity };
-    }
-    if phase_mean(bass, near.clone(), other) > phase_mean(bass, near, parity) {
-        other
-    } else {
-        parity
+    let lead = total[best] - total[second];
+    let spread = stretches
+        .iter()
+        .map(|s| (s[best] - s[second] - lead).powi(2))
+        .sum::<f32>()
+        / (n - 1.);
+    let errors = lead / (spread / n).sqrt().max(f32::EPSILON);
+    let share = stretches.iter().filter(|s| s[best] > s[second]).count() as f32 / n;
+    let enough = (lead / SURE_LEAD)
+        .min(errors / SURE_ERRORS)
+        .min(share / SURE_SHARE);
+    BarStart {
+        first: best,
+        confidence: (enough * SURE).clamp(0., 1.),
     }
 }
 
-/// The first beat of the bars nearest `edge`.
+/// The first beat of the bars.
 pub(crate) fn bar_start(env: &Envelope, frames: &[f64], period: f64, edge: Edge) -> BarStart {
-    let bass = accents(&env.bass, frames, period);
-    let high = accents(&env.high, frames, period);
-    let half = frames.len() / 2;
-    let (near, far) = match edge {
-        Edge::Start => (0..half, half..frames.len()),
-        Edge::End => (half..frames.len(), 0..half),
+    let raw = Features::of(env, frames, period);
+    let features =
+        std::array::from_fn(|i| standard(&raw.values[i], &raw.sounding, LEAST_DEVIATION[i]));
+
+    // Stretches counted from the edge, so that what is left over lies far from it.
+    let count = frames.len() / STRETCH;
+    let skip = match edge {
+        Edge::Start => 0,
+        Edge::End => frames.len() - count * STRETCH,
     };
-
-    let score = parity_score(&bass, &high, near.clone());
-    let parity = usize::from(score < 0.0);
-    let first = first_of(env, frames, &bass, near, parity);
-
-    let mut confidence = (score.abs() / CERTAIN_SCORE).min(1.0);
-    let far_score = parity_score(&bass, &high, far);
-    if far_score.abs() >= OPINION_SCORE && far_score.signum() != score.signum() {
-        confidence *= SPLIT_KEEP;
-    }
-    BarStart { first, confidence }
+    let stretches: Vec<Scores> = (0..count)
+        .map(|at| scores(&features, skip + at * STRETCH..skip + (at + 1) * STRETCH))
+        .collect();
+    let half = count.div_ceil(2);
+    let near = match edge {
+        Edge::Start => &stretches[..half],
+        Edge::End => &stretches[count - half..],
+    };
+    verdict(&stretches, near)
 }

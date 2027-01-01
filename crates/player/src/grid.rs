@@ -18,7 +18,7 @@ pub(crate) fn too_long(song: &Song) -> bool {
 
 /// Of the kept grids. It goes up when `klang_smartmix::whole` hears bars otherwise, or
 /// what is kept means something else.
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 4;
 
 /// What was kept of song `id`, if anything.
 pub(crate) fn read(dir: &Path, id: &str) -> Option<Verdict<SongBeats>> {
