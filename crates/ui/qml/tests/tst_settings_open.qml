@@ -86,12 +86,13 @@ Item {
 
         function test_no_card_moves_while_the_others_come_data() {
             return [ { tag: "wide", width: 1400, height: 900 }, { tag: "narrow", width: 700, height: 900 },
+                     { tag: "nearly as high", width: 1400, height: 1900 },
+                     { tag: "a little lower than the page", width: 1400, height: 2150 },
                      { tag: "higher than the page", width: 1400, height: 2600 },
                      { tag: "far higher", width: 1400, height: 3200 } ]
         }
         function test_no_card_moves_while_the_others_come(data) {
             var t = open({ width: data.width, height: data.height })
-            settings(t)
             stays(t, function () { return places(page(t)) })
         }
 

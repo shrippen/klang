@@ -109,8 +109,6 @@ Kirigami.ScrollablePage {
 
     objectName: "settings"
     title: t("Einstellungen", "Settings")
-    // Its room is held from the start: the columns keep their width while the cards come.
-    verticalScrollBarPolicy: QQC2.ScrollBar.AlwaysOn
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     background: Rectangle { color: KanteStyle.backgroundColor }
     KanteScope { target: page }
@@ -171,7 +169,11 @@ Kirigami.ScrollablePage {
 
         readonly property bool two: page.width > Kirigami.Units.gridUnit * 56
         readonly property real gap: Kirigami.Units.gridUnit
-        readonly property real column: two ? (width - gap) / 2 : width
+        // Plasma's scroll bar takes its width from the view once it shows: its room is held from
+        // the start, so the columns keep their width while the cards come.
+        readonly property real bar: page.contentItem.QQC2.ScrollBar.vertical.width
+        readonly property real room: page.width - page.leftPadding - page.rightPadding - bar
+        readonly property real column: two ? (room - gap) / 2 : room
         readonly property real second: two ? column + gap : 0
         function under(card) { return card ? card.y + card.height + gap : 0 }
 
@@ -710,7 +712,7 @@ Kirigami.ScrollablePage {
         ColumnLayout {
             id: quitting
             visible: cards.complete
-            width: cards.width
+            width: cards.room
             y: Math.max(cards.under(milkdrop), cards.under(look))
             KanteButton {
                 objectName: "quit"
