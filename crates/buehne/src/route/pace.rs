@@ -83,29 +83,6 @@ fn wave(bars: &[f64], bar: f64, t: f64) -> f64 {
     share * (std::f64::consts::PI * rate * (at - (phrase * PHRASE) as f64)).sin()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_waves_differ_from_phrase_to_phrase_without_a_step() {
-        let bars: Vec<f64> = (0..200).map(f64::from).collect();
-        let at = |t: f64| wave(&bars, 1.0, t);
-        let phrase = |n: usize| -> Vec<f64> {
-            (0..PHRASE * 10)
-                .map(|i| at((n * PHRASE) as f64 + i as f64 / 10.0))
-                .collect()
-        };
-        for n in 0..SWELLS.len() - 1 {
-            assert_ne!(phrase(n), phrase(n + 1), "phrase {n}");
-        }
-        for i in 1..1900 {
-            let (a, b) = (at((i - 1) as f64 / 10.0), at(i as f64 / 10.0));
-            assert!((a - b).abs() < 0.5, "a step at {i}: {a} to {b}");
-        }
-    }
-}
-
 fn speed(heard: &Heard, script: &Script, energy: f64, from: &End) -> Vec<f64> {
     let slow = mix(SLOW_CALM, SLOW_WILD, energy);
     let fast = mix(FAST_CALM, FAST_WILD, energy);
@@ -173,4 +150,27 @@ pub fn pace(heard: &Heard, script: &Script, energy: f64, from: &End) -> Pace {
     let speed = speed(heard, script, energy, from);
     let grade = grade(heard, script, energy, &speed);
     Pace { speed, grade }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_waves_differ_from_phrase_to_phrase_without_a_step() {
+        let bars: Vec<f64> = (0..200).map(f64::from).collect();
+        let at = |t: f64| wave(&bars, 1.0, t);
+        let phrase = |n: usize| -> Vec<f64> {
+            (0..PHRASE * 10)
+                .map(|i| at((n * PHRASE) as f64 + i as f64 / 10.0))
+                .collect()
+        };
+        for n in 0..SWELLS.len() - 1 {
+            assert_ne!(phrase(n), phrase(n + 1), "phrase {n}");
+        }
+        for i in 1..1900 {
+            let (a, b) = (at((i - 1) as f64 / 10.0), at(i as f64 / 10.0));
+            assert!((a - b).abs() < 0.5, "a step at {i}: {a} to {b}");
+        }
+    }
 }

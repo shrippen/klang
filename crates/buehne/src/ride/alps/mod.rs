@@ -1,0 +1,348 @@
+//! The alps: the train on the way planned for one song (`route`), through a land that
+//! wanders with it, seen out of the carriage's window or from outside.
+//!
+//! ```text
+//!  Leg ─► Way (nodes, what is at each) ─┬─► terrain ─► Land::roaming (ground, plants)
+//!                                       ├─► track ───► rails, bridges, tunnels ─┐
+//!  seek(t) ──► where the train is ──────┴─► carriage and train moved there ─────┴─► Props
+//! ```
+
+mod terrain;
+#[cfg(test)]
+mod tests;
+mod track;
+mod train;
+mod way;
+
+use std::borrow::Cow;
+use std::sync::Arc;
+
+use glam::{Affine3A, EulerRot, Mat3, Quat, Vec2, Vec3, Vec4, vec2, vec3, vec4};
+
+use self::train::Train;
+use self::way::Way;
+use super::carriage;
+use super::shader::looks;
+use super::world::CARRIAGE;
+use crate::land::Land;
+use crate::light::{Fog, Lamp, Sun, kelvin};
+use crate::props::{Id, Props, Thing};
+use crate::route::{Kind, Leg};
+use crate::scene::{OWN, Scene, Setting};
+use crate::sound::{self, Sound};
+use crate::view::{Lens, View};
+
+/// Metres the eyes of a seated rider are above the rails.
+const EYE: f32 = 2.62;
+/// The picture on the carriage's wall (none here).
+const COVER: u32 = super::COVER;
+/// Where the sun stands: behind the passenger, on the faces that the window shows.
+const SUN: Vec3 = vec3(0.45, 0.42, 0.72);
+
+/// The surfaces of what is built outside (`Thing::kind`, `alps.wgsl`).
+#[derive(Clone, Copy, Debug)]
+enum Surface {
+    Plain = 60,
+    Gravel = 61,
+    Stone = 62,
+    Rock = 63,
+    Glow = 64,
+    Lining = 65,
+    Paint = 66,
+}
+
+/// Where the ride is looked at from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Camera {
+    /// Out of the passenger's window.
+    Seat,
+    /// From beside the way, at a place that suits what is going on.
+    Outside,
+}
+
+/// Where an outside eye stands from the passenger's coach, metres, and where it looks.
+#[derive(Clone, Copy)]
+struct Stand {
+    /// Ahead, to the right, up.
+    at: Vec3,
+    /// Ahead and up of the coach.
+    to: Vec2,
+}
+
+const fn stand(ahead: f32, right: f32, up: f32, to_ahead: f32, to_up: f32) -> Stand {
+    Stand {
+        at: vec3(ahead, right, up),
+        to: vec2(to_ahead, to_up),
+    }
+}
+
+pub struct Alps {
+    leg: Leg,
+    way: Arc<Way>,
+    land: Land,
+    props: Props,
+    /// The carriage's things as it was built, around the passenger's eyes.
+    cabin: Vec<(Id, Thing)>,
+    train: Train,
+    camera: Camera,
+    /// How much of the way's lean and slope the window shows, 0..1.
+    tilt: f32,
+    /// Seconds into the song.
+    t: f32,
+    /// Seconds ridden, for what shakes and blows.
+    clock: f32,
+    gusts: f32,
+}
+
+impl Alps {
+    /// The ride of one song along `leg`. `tilt`: how much of the way's lean and slope the
+    /// passenger sees, 0 (a level head) to 1.
+    pub fn new(leg: Leg, tilt: f32) -> Self {
+        let way = Arc::new(Way::new(&leg));
+        let mut props = Props::default();
+        carriage::props(&mut props);
+        let cabin = props
+            .groups()
+            .iter()
+            .enumerate()
+            .flat_map(|(g, group)| {
+                let things = group.things().iter().enumerate();
+                things.map(move |(i, t)| (Id::new(g, group.number(i)), *t))
+            })
+            .collect();
+        track::props(&mut props, &way);
+        let train = Train::new(&mut props);
+        Self {
+            land: terrain::land(&way),
+            way,
+            leg,
+            props,
+            cabin,
+            train,
+            camera: Camera::Seat,
+            tilt: tilt.clamp(0.0, 1.0),
+            t: 0.0,
+            clock: 0.0,
+            gusts: 0.0,
+        }
+    }
+
+    pub fn seconds(&self) -> f32 {
+        self.way.seconds
+    }
+
+    pub fn camera(&mut self, camera: Camera) {
+        self.camera = camera;
+    }
+
+    /// Goes to `t` seconds into the song; the next step says how it looks there.
+    pub fn seek(&mut self, t: f32) {
+        // Not `sound::sane`: that bounds a step, and a song is longer.
+        if t.is_finite() {
+            self.t = t.clamp(0.0, self.way.seconds);
+        }
+    }
+
+    /// The top of the rails where the passenger is, full lean and slope.
+    fn rails(&self) -> (Vec3, f32, f32, f32) {
+        let now = self.leg.at(f64::from(self.t));
+        (now.at.as_vec3(), now.heading, now.pitch, now.bank)
+    }
+
+    /// The carriage around the eyes, leaning only as far as `tilt` says.
+    fn carriage_frame(&self) -> Affine3A {
+        let (at, heading, pitch, bank) = self.rails();
+        let car = track::frame(at, heading, pitch * self.tilt, bank * self.tilt);
+        let eyes = car.transform_point3(vec3(0.0, EYE, 0.0));
+        // The carriage's own axes are those of the track's frame: x ahead, z to the right.
+        Affine3A::from_mat3_translation(Mat3::from(car.matrix3), eyes)
+    }
+
+    fn jolt(&self) -> f32 {
+        let shake = (self.leg.at(f64::from(self.t)).speed / 14.0).min(1.5);
+        ((self.clock * 9.3).sin() * 0.0014 + (self.clock * 5.1).sin() * 0.0018) * shake
+    }
+
+    fn event(&self) -> Option<Kind> {
+        let t = f64::from(self.t);
+        let during = |e: &&crate::route::Event| (e.from..e.to).contains(&t);
+        // A leap or a tunnel says more than the plateau or turn around it.
+        let mut all = self.leg.events().iter().filter(during);
+        all.next().map(|e| e.kind)
+    }
+
+    fn outside(&self, aspect: f32) -> View {
+        let (at, heading, ..) = self.rails();
+        let ahead = vec3(heading.cos(), 0.0, heading.sin());
+        let right = vec3(-heading.sin(), 0.0, heading.cos());
+        // Trees keep 20 m off the track: nearer than that, or far out over a valley.
+        let spot = match self.event() {
+            Some(Kind::Gorge) => stand(-42.0, 1.0, 12.0, 10.0, 2.0),
+            Some(Kind::Turn { .. }) => stand(-44.0, 16.0, 17.0, 30.0, 6.0),
+            Some(Kind::Plateau) => stand(30.0, 15.0, 5.0, -10.0, 2.5),
+            Some(Kind::Leap) => stand(6.0, 55.0, 2.0, 0.0, 0.0),
+            Some(Kind::Lookout) => stand(-46.0, 12.0, 20.0, 30.0, -4.0),
+            Some(Kind::Tunnel) => stand(-55.0, 5.0, 9.0, 10.0, 4.0),
+            Some(Kind::Bridge) => stand(10.0, 70.0, -4.0, -6.0, -8.0),
+            None => stand(-40.0, 16.0, 12.0, 12.0, 2.0),
+        };
+        let mut eye = at + ahead * spot.at.x + right * spot.at.y + Vec3::Y * spot.at.z;
+        let floor = terrain::ground(&self.way, vec2(eye.x, eye.z)).y + 2.5;
+        eye.y = eye.y.max(floor);
+        let target = at + ahead * spot.to.x + Vec3::Y * spot.to.y;
+        let look = (target - eye).normalize_or(ahead);
+        let side = look.cross(Vec3::Y).normalize_or(right);
+        let turned = Quat::from_mat3(&Mat3::from_cols(side, side.cross(look), -look));
+        View {
+            at: eye,
+            turned,
+            lens: Lens::even(0.85, aspect),
+        }
+    }
+
+    fn seat(&self, aspect: f32) -> View {
+        let car = self.carriage_frame();
+        let jolt = self.jolt();
+        // The whole window is seen, or as many of them as fit beside each other.
+        let half = (1.12_f32).max(1.95 / aspect);
+        let turned = Quat::from_mat3a(&car.matrix3)
+            * Quat::from_euler(EulerRot::YXZ, 0.0, -0.045, jolt * 0.5);
+        View {
+            at: car.transform_point3(vec3(0.0, 0.04 + jolt, 0.0)),
+            turned,
+            lens: Lens::even(2.0 * (half / -carriage::WALL).atan(), aspect),
+        }
+    }
+
+    pub fn view(&self, aspect: f32) -> View {
+        match self.camera {
+            Camera::Seat => self.seat(aspect),
+            Camera::Outside => self.outside(aspect),
+        }
+    }
+
+    /// 0 in the open, 1 deep in a tunnel.
+    fn dark(&self) -> f32 {
+        let (i, _) = self.way.at_time(self.t);
+        let around = i.saturating_sub(6)..(i + 7).min(self.way.nodes().len());
+        let inside = self.way.nodes()[around.clone()]
+            .iter()
+            .filter(|n| n.tunnel)
+            .count();
+        inside as f32 / around.len().max(1) as f32
+    }
+
+    /// The tunnel's lamps near the train.
+    fn tunnel_lamps(&self, lamps: &mut Vec<Lamp>) {
+        let (i, _) = self.way.at_time(self.t);
+        let from = i.saturating_sub(12) / 6 * 6;
+        let nodes = self.way.nodes().iter().enumerate().skip(from).take(36);
+        for (k, node) in nodes.filter(|(k, n)| n.tunnel && k % 6 == 0) {
+            let at = track::frame(node.at, node.heading, node.pitch, node.bank);
+            let side = if k % 12 == 0 { 3.4 } else { -3.4 };
+            let lamp = Lamp::bulb(
+                at.transform_point3(vec3(0.0, 3.4, side)),
+                13.0,
+                kelvin(2400.0) * 2.5,
+            );
+            lamps.push(lamp);
+        }
+    }
+
+    /// Puts the carriage around the eyes and the train on the rails.
+    fn place(&mut self) {
+        let car = self.carriage_frame();
+        for &(id, thing) in &self.cabin {
+            self.props.set(id, thing.moved(car));
+        }
+        self.train
+            .place(&mut self.props, &self.way, &self.leg, self.t);
+    }
+}
+
+/// What the shader shares with Rust.
+fn measures() -> String {
+    use Surface::*;
+    let cup = carriage::CUP;
+    let mut code = format!(
+        "const CUP = vec3f({:?}, {:?}, {:?});\nconst COVER = {COVER}u;\n",
+        cup.x, cup.y, cup.z
+    );
+    code.push_str(&looks());
+    for surface in [Plain, Gravel, Stone, Rock, Glow, Lining, Paint] {
+        let name = format!("{surface:?}").to_uppercase();
+        code.push_str(&format!("const ALPS_{name} = {}u;\n", surface as u32));
+    }
+    code
+}
+
+impl Scene for Alps {
+    fn shader(&self) -> Cow<'static, str> {
+        [
+            include_str!("../../../shaders/aboard.wgsl"),
+            include_str!("../../../shaders/alps.wgsl"),
+            &measures(),
+        ]
+        .join("\n")
+        .into()
+    }
+
+    fn props(&self) -> &Props {
+        &self.props
+    }
+
+    fn land(&self) -> Option<&Land> {
+        Some(&self.land)
+    }
+
+    fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
+        let seconds = sound::sane(seconds);
+        self.clock = (self.clock + seconds) % 3600.0;
+        self.gusts += seconds * (2.0 + 6.0 * sound.level);
+        self.seek(self.t + seconds);
+        self.place();
+
+        let car = self.carriage_frame();
+        let dark = self.dark();
+        let open = 1.0 - 0.93 * dark;
+        let mut lamps = Vec::new();
+        carriage::lamps(sound, 0.0, kelvin(5200.0) * 0.5 * open, 0.0, &mut lamps);
+        for lamp in &mut lamps {
+            lamp.at = car.transform_point3(lamp.at);
+            lamp.way = car.transform_vector3(lamp.way);
+        }
+        self.tunnel_lamps(&mut lamps);
+
+        let mut own = [Vec4::ZERO; OWN];
+        own[0] = vec4(self.clock, self.gusts, sound.low, sound.high);
+        own[1] = vec4(sound.beat, sound.swell, sound.mid, sound.count);
+        let hidden = match self.camera {
+            Camera::Seat => 1 << train::PART,
+            Camera::Outside => 1 << CARRIAGE,
+        };
+        Setting {
+            sun: Sun {
+                way: SUN.normalize(),
+                colour: kelvin(3900.0) * 5.0,
+                beams: 0.0,
+                about: car.translation.into(),
+                radius: 30.0,
+            },
+            sky: vec3(0.28, 0.4, 0.66) * open,
+            ground: vec3(0.12, 0.11, 0.09) * open,
+            fog: Fog {
+                colour: vec3(0.6, 0.63, 0.73) * (0.1 + 0.9 * open),
+                density: 0.00014,
+                height: 160.0,
+            },
+            lamps,
+            own,
+            hidden,
+            dry: 0,
+            sparks: 0,
+            close: Vec::new(),
+            exposure: 1.0,
+            bloom: 0.16,
+        }
+    }
+}

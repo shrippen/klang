@@ -25,7 +25,7 @@ mod lay;
 mod pace;
 mod script;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod turns;
 
 use curve::{Rng, sample, smooth_step};

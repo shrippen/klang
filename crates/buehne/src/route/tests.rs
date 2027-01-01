@@ -9,7 +9,7 @@ use super::turns::{RADIUS, SIDE_CALM, SIDE_WILD};
 use super::*;
 
 #[path = "../../examples/route/courses.rs"]
-mod courses;
+pub(crate) mod courses;
 
 const SEEDS: u64 = 20;
 /// Between two looks at a way, in seconds.
