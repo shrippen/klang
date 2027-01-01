@@ -46,6 +46,8 @@ pub(crate) struct Limits {
     segment: u64,
     /// The bytes kept where no file can be written.
     memory: u64,
+    /// The memory for headers: a station may send hardly anything else.
+    heads: u64,
 }
 
 impl Limits {
@@ -54,6 +56,7 @@ impl Limits {
         bytes: 1024 * 1024 * 1024,
         segment: 16 * 1024 * 1024,
         memory: 1024 * 1024,
+        heads: 8 * 1024 * 1024,
     };
 }
 
@@ -289,7 +292,8 @@ impl Tape {
             Store::Disk { .. } => self.limits.bytes,
             Store::Memory(_) => self.limits.memory,
         };
-        let least = self.end.saturating_sub(most).max(self.base);
+        let least = self.end.saturating_sub(most);
+        let least = least.max(self.base).max(self.heads_from());
         while self.marks.len() > 1
             && (self.edge_s - self.marks[1].second >= span || self.marks[0].at < least)
         {
@@ -302,6 +306,23 @@ impl Tape {
         let base = first.at;
 
         self.forget(base);
+    }
+
+    /// The place of the oldest head there is memory for; 0 while all fit. Before it nothing
+    /// can be joined, so nothing is held.
+    fn heads_from(&self) -> u64 {
+        let heads = || self.connections.iter().flat_map(|one| &one.heads);
+        let mut size: u64 = heads().map(Head::cost).sum();
+        let mut from = 0;
+        for (head, next) in heads().zip(heads().skip(1)) {
+            if size <= self.limits.heads {
+                break;
+            }
+            size -= head.cost();
+            from = next.at;
+        }
+
+        from
     }
 
     /// Lets go of the bytes, connections and heads before `base`.
