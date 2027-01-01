@@ -510,7 +510,65 @@ fn tunnels(props: &mut Props, way: &Way) {
     }
 }
 
+/// Kinds of boulders, and places tried for one at each node.
+const BOULDERS: usize = 3;
+const TRIES: usize = 3;
+/// Metres off the track where loose stones lie, and the slopes (rise over run) that have
+/// them: what is too steep for grass and not a sheer wall.
+const STONY: [f32; 2] = [7.0, 60.0];
+const SLOPES: [f32; 2] = [0.45, 1.9];
+
+/// Stones that broke off and lie on the bare slopes by the way.
+fn boulders(props: &mut Props, way: &Way) {
+    let mut kinds: [Vec<Thing>; BOULDERS] = Default::default();
+    let open = |n: &&Node| !n.tunnel && n.deck < 0.05 && n.air < 0.05;
+    for (i, node) in way.nodes().iter().enumerate().filter(|(_, n)| open(n)) {
+        for k in 0..TRIES {
+            let roll =
+                |salt: usize| mesh::hash((i * TRIES + k) as f32 * 0.731 + salt as f32 * 17.3);
+            let off = STONY[0] + (STONY[1] - STONY[0]) * roll(1) * roll(1);
+            let off = if roll(2) < 0.5 { -off } else { off };
+            let right = node.ahead().perp();
+            let along = node.ahead() * (roll(3) * 2.0);
+            let place = vec2(node.at.x, node.at.z) + right * off + along;
+            let at = ground(way, place);
+            let rise = |step: Vec2| (ground(way, place + step).y - at.y) / step.length();
+            let slope = vec2(rise(Vec2::X * 2.0), rise(Vec2::Y * 2.0)).length();
+            if !(SLOPES[0]..SLOPES[1]).contains(&slope) || way.clear(place) < STONY[0] - 1.0 {
+                continue;
+            }
+            let size = 0.3 + 1.7 * roll(4).powi(3);
+            let turn = glam::Quat::from_euler(
+                glam::EulerRot::YXZ,
+                roll(5) * 6.3,
+                roll(6) - 0.5,
+                roll(7) - 0.5,
+            );
+            let by = Affine3A::from_scale_rotation_translation(
+                vec3(size, size * 0.7, size),
+                turn,
+                at - Vec3::Y * (size * 0.12),
+            );
+            let tone = STONE * (0.45 + 0.6 * roll(8));
+            let stone = Thing::new(by, tone).rough(0.95).seed(roll(9));
+            kinds[k % BOULDERS].push(stone.kind(Surface::Boulder as u32 as f32));
+        }
+    }
+    for (kind, things) in kinds.into_iter().enumerate() {
+        if !things.is_empty() {
+            let group = props.add(
+                PART,
+                Layer::Bare,
+                mesh::boulder(kind as f32 + 1.0, 4),
+                things,
+            );
+            props.sift(group);
+        }
+    }
+}
+
 pub fn props(props: &mut Props, way: &Way) {
+    boulders(props, way);
     rails(props, way.nodes());
     sleepers(props, way.nodes());
     bridges(props, way);

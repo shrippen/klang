@@ -51,6 +51,7 @@ enum Surface {
     Glow = 64,
     Lining = 65,
     Paint = 66,
+    Boulder = 67,
 }
 
 /// Where the ride is looked at from.
@@ -302,7 +303,7 @@ fn measures() -> String {
         cup.x, cup.y, cup.z
     );
     code.push_str(&looks());
-    for surface in [Plain, Gravel, Stone, Rock, Glow, Lining, Paint] {
+    for surface in [Plain, Gravel, Stone, Rock, Glow, Lining, Paint, Boulder] {
         let name = format!("{surface:?}").to_uppercase();
         code.push_str(&format!("const ALPS_{name} = {}u;\n", surface as u32));
     }

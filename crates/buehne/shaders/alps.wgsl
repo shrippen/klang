@@ -32,17 +32,112 @@ fn drifting(way: vec3f, cover: f32) -> f32 {
     return smoothstep(cover, cover + .28, n) * smoothstep(.0, .12, way.y);
 }
 
-// The rock's colour in its strata.
-fn crag(p: vec3f, fine: f32) -> vec3f {
-    let strata = noise(vec3f(p.y * .09 + fbm(p * .02) * 3., p.x * .004, p.z * .004));
-    // Beds with sharp edges, seen from far too.
-    let bed = fract(p.y * .045 + noise(vec3f(p.x * .007, 0., p.z * .007)) * 2.4);
-    let edge = smoothstep(.0, .12, bed) * smoothstep(.62, .5, bed);
-    return mix(vec3f(.09, .08, .075), vec3f(.27, .23, .2), strata) * (.7 + .6 * fine) * (.89 + .2 * edge);
+// ---- rock -----------------------------------------------------------------------------------
+
+struct Crag { colour: vec3f, normal: vec3f }
+
+// How much of a pattern that repeats `often` times a metre still shows at `p`: finer than
+// a few pixels it is gone before it flickers.
+fn shows(p: vec3f, often: f32) -> f32 { return saturate(1.6 - pixel(p) * often * 3.); }
+
+// A wall broken into blocks: cells around points scattered one to each square. x: from the
+// nearest crack, in squares; yzw: what is this block's own, -0.5..0.5 each. One hash a cell,
+// for this runs for every pixel of rock.
+fn blocks(q: vec2f, layer: f32) -> vec4f {
+    let base = floor(q - .5);
+    var near = vec2f(9.);
+    var own = vec3f(0.);
+    for (var c = 0u; c < 4u; c++) {
+        let cell = base + vec2f(f32(c & 1u), f32(c >> 1u));
+        let roll = fract(hash3(vec3f(cell, layer)) * vec3f(1., 37.3, 1531.7)) - .5;
+        let away = cell + .5 + roll.xy * .7 - q;
+        let d = dot(away, away);
+        if d < near.x {
+            near = vec2f(d, near.x);
+            own = roll;
+        } else if d < near.y {
+            near.y = d;
+        }
+    }
+    return vec4f(sqrt(near.y) - sqrt(near.x), own);
+}
+
+// The crack around a block seen `often` to a metre: 1 in it. Never thinner than a pixel.
+fn cleft(p: vec3f, edge: f32, often: f32) -> f32 {
+    return 1. - smoothstep(0., max(.045, pixel(p) * often * 1.5), edge);
+}
+
+// Bare rock and scree. Beds one above the other, broken into blocks of three sizes with
+// dark cracks between; moss, lichen and loose stones where it lies flat.
+//
+//   ░░░╱╲░░░░│░░╱  <- a bed, its own tone
+//   ▁▁╱▁▁╲▁▁▁▁▁╱  <- its shaded foot
+//   ▓▓▓▓│▓▓▓╲▓▓▓     cracks cross it: edges of the blocks
+fn crag(p: vec3f, n: vec3f) -> Crag {
+    // Along the wall and up it: seen from the side it faces most. Bent, so no crack is ruled.
+    let sideways = abs(n.x) > abs(n.z);
+    let level = select(p.x, p.z, sideways);
+    let bent = vec2f(level, p.y) + (grain(vec2f(level, p.y) * .7, 20.) - .5) * vec2f(.8, .5);
+    let a = shows(p, .3);
+    let b = shows(p, 1.);
+    var big = vec4f(1., 0., 0., 0.);
+    var mid = big;
+    if a > 0. { big = blocks(bent * vec2f(.22, .55), 1.); }
+    if b > 0. { mid = blocks(bent * vec2f(.75, 1.8), 2.); }
+    let wall = vec2f(p.x * .8 + p.z * .6, p.y);
+    let high = p.y + grain(wall * vec2f(.03, .02), 1.) * 11. + grain(wall * vec2f(.3, .25), 2.) * 1.7;
+    let id = floor(high / 5.);
+    let up = fract(high / 5.);
+    let beds = shows(p, .2);
+    // One bed goes over into the next without a jagged step.
+    let soft = max(.1, pixel(p) * .4);
+    var colour = mix(bed(id - 1.), bed(id), smoothstep(0., soft, up));
+    colour = mix(vec3f(.17, .148, .128), colour, beds);
+    // Broad patches, seen from far off.
+    colour *= .72 + .56 * grain(wall * vec2f(.011, .019), 3.);
+    let foot = (1. - smoothstep(soft, .34, up)) * smoothstep(0., soft, up) * beds;
+    colour *= 1. - .3 * foot;
+    // Every block its own tone, dark down in the cracks; grit on its face.
+    let fine = shows(p, 2.8);
+    colour *= 1. + big.y * .22 * a + mid.y * .22 * b;
+    if fine > 0. { colour *= 1. + fine * (.4 * grain(wall * 3.1, 14.) + .25 * grain(wall * 9., 15.) - .33); }
+    let cracked = max(cleft(p, big.x, .35) * a, cleft(p, mid.x, 1.3) * b * smoothstep(-.2, .2, big.y + mid.z));
+    colour *= 1. - .6 * cracked;
+    // Rust and damp in blotches.
+    colour = mix(colour, colour * vec3f(1.28, .96, .74), smoothstep(.55, .75, grain(wall * vec2f(.21, .34), 5.)));
+    // Each block leans its own way, along the wall and up.
+    let lean = big.yz * a * .6 + mid.yz * b * .5;
+    let along = select(vec3f(1., 0., 0.), vec3f(0., 0., 1.), sideways);
+    let relief = along * lean.x + vec3f(0., lean.y, 0.);
+    var normal = normalize(n - (relief - n * dot(relief, n)) + vec3f(0., -foot * .25, 0.));
+    // Where it lies flat: scree, then moss and lichen.
+    let scree = smoothstep(.07, .15, 1. - n.y) * (1. - smoothstep(.3, .42, 1. - n.y));
+    let stones = shows(p, 2.1);
+    if scree > 0. && stones > 0. {
+        let one = grain(p.xz * 2.1, 8.);
+        colour *= 1. + 1.5 * (one - .5) * scree * stones;
+        normal += vec3f(one - .5, 0., grain(p.xz * 2.1 + 17., 8.) - .5) * 1.6 * scree * stones;
+    }
+    // Moss sits on the ledges and in the cracks that face up.
+    let flat_ = smoothstep(.55, .85, normal.y);
+    let moss = flat_ * smoothstep(.45, .68, grain(p.xz * .3, 9.) + .25 * cracked);
+    colour = mix(colour, vec3f(.065, .1, .022) * (.7 + .6 * grain(p.xz * 1.3, 10.)), moss);
+    let patches = smoothstep(.72, .84, grain(wall * 1.9 + p.xz * .7, 11.)) * shows(p, 1.9);
+    colour = mix(colour, vec3f(.25, .24, .13), patches * (.12 + .5 * flat_));
+    return Crag(colour, normalize(normal));
+}
+
+// The tone of a bed of rock: greys and browns, some of them rusty.
+fn bed(id: f32) -> vec3f {
+    let tone = mix(vec3f(.1, .094, .09), vec3f(.25, .218, .18), hash1(id));
+    if hash1(id + 9.) > .72 { return mix(tone, vec3f(.22, .14, .09), .6); }
+    return tone;
 }
 
 // How much snow lies: high up, and where it is not steep.
 fn snowed(p: vec3f, slope: f32, hollow: f32, fine: f32) -> f32 {
+    // No snow down in the valleys, and no noise asked there.
+    if p.y + hollow * 40. < 100. { return 0.; }
     return smoothstep(200., 320., p.y + (fbm(p * .03) - .5) * 190. + hollow * 40.)
         * smoothstep(.62, .35, slope + (fine - .5) * .25);
 }
@@ -55,15 +150,21 @@ fn ground(s: Soil) -> Stuff {
     // Little light comes down between the blades.
     var colour = turf * (.75 + .5 * fine) * mix(.5, 1., smoothstep(20., 60., s.far));
     let bare = smoothstep(.22, .38, s.slope + (fine - .5) * .2 + smoothstep(110., 260., p.y) * .3);
-    colour = mix(colour, crag(p, fine), bare);
+    var face = s.normal;
+    if bare > .004 {
+        let rock = crag(p, s.normal);
+        colour = mix(colour, rock.colour, bare);
+        face = normalize(mix(s.normal, rock.normal, bare));
+    }
     let snow = snowed(p, s.slope, s.hollow, fine);
     colour = mix(colour, vec3f(.6, .64, .74), snow);
     // Woods too far off to be drawn tree by tree.
     let wood = s.cover * smoothstep(600., 900., s.far);
     colour = mix(colour, vec3f(.018, .05, .035) * (.6 + .8 * noise(p * .13)), wood);
-    var n = s.normal;
+    // Snow covers what is under it.
+    var n = normalize(mix(face, s.normal, snow));
     let near = 1. - smoothstep(150., 700., s.far);
-    let rough_ = vec3f(fbm(p * .09 + 7.) - .5, 0., fbm(p * .09 + 19.) - .5);
+    let rough_ = vec3f(noise(p * .13 + 7.) - .5, 0., noise(p * .13 + 19.) - .5);
     n = normalize(n + rough_ * (bare * 1.6 * near + .25));
     return Stuff(colour, mix(.95, .55, snow), 0., vec3f(0.), n);
 }
@@ -112,11 +213,19 @@ fn surface(p: Point) -> Stuff {
             let n = normalize(s.normal);
             let fine = fbm(p.at * .55);
             let lumps = vec3f(fbm(p.at * .4 + 3.), fbm(p.at * .4 + 11.), fbm(p.at * .4 + 23.)) - .5;
-            s.normal = normalize(n + lumps * 1.5);
+            let rock = crag(p.at, n);
+            s.normal = normalize(rock.normal + lumps);
             let turf = vec3f(.1, .15, .035) * (.7 + .6 * fine);
-            var colour = mix(crag(p.at, fine), turf, smoothstep(.75, .92, s.normal.y));
+            var colour = mix(rock.colour, turf, smoothstep(.8, .95, s.normal.y));
             colour = mix(colour, vec3f(.6, .64, .74), snowed(p.at, 1. - n.y, 0., fine));
             s.colour = colour;
+            return s;
+        }
+        case ALPS_BOULDER: {
+            let mottle = fbm(p.raw * 5. + p.stuff.w * 40.);
+            s.colour *= .55 + .9 * mottle;
+            let moss = smoothstep(.6, .9, s.normal.y) * smoothstep(.45, .65, fbm(p.at * .8));
+            s.colour = mix(s.colour, vec3f(.065, .1, .022), moss);
             return s;
         }
         case ALPS_LINING: {
