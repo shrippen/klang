@@ -272,12 +272,12 @@ FocusScope {
     ListModel { id: rows }
     ListModel { id: earlier }
 
-    ListView {
+    KanteListView {
         id: list
         objectName: "coming"
         anchors.fill: parent
-        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-        clip: true
+        // A row made anew while scrolling costs a frame.
+        reuseItems: true
         model: page.showsPast ? earlier : rows
         HoverHandler {
             id: pointer
@@ -692,13 +692,23 @@ FocusScope {
         // [song][play next]. A guest of the DJ's has "✦" before its title and says why; it is
         // not `selected`, which a screen reader would say. The drag handle needs what it drags as
         // a child of the delegate.
-        delegate: Item {
+        delegate: FocusScope {
             id: slot
             objectName: "row"
             width: list.inner
             height: row.implicitHeight
 
             readonly property int key: model.key
+
+            // The next song in this row gets neither the keys nor the tick.
+            ListView.onPooled: {
+                told.stop()
+                var held = activeFocus
+                focus = false
+                if (held) {
+                    list.forceActiveFocus()
+                }
+            }
 
             function takeKeys() {
                 songRow.forceActiveFocus(Qt.TabFocusReason)

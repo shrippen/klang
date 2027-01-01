@@ -94,15 +94,14 @@ Item {
         readonly property int coverPixels: 300
     }
 
-    ListView {
+    KanteListView {
         id: list
         objectName: "songs"
         anchors.fill: parent
-        clip: true
+        reuseItems: true
         leftMargin: sizes.margin
         rightMargin: sizes.margin
         readonly property real inner: width - leftMargin - rightMargin
-        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
         Wheel { target: list }
 
         model: view.playlist.songs
@@ -123,6 +122,17 @@ Item {
             id: row
             required property int index
             required property var modelData
+            // The next song in this row gets neither the keys, the menu nor a tick.
+            ListView.onPooled: {
+                songMenu.close()
+                add.forget()
+                toPlaylist.forget()
+                var held = activeFocus
+                focus = false
+                if (held) {
+                    list.forceActiveFocus()
+                }
+            }
             objectName: "song"
             width: list.inner
             text: modelData.title
@@ -138,10 +148,12 @@ Item {
                     item: row.modelData
                 }
                 AddButton {
+                    id: add
                     app: view.app
                     songs: [row.modelData]
                 }
                 PlaylistButton {
+                    id: toPlaylist
                     app: view.app
                     songs: [row.modelData]
                 }

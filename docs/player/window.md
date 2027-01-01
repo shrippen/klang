@@ -59,6 +59,11 @@ Line's map) are turned sideways by the wheel (`SideWheel.qml`). Exceptions: the 
 Die Eine, Bohrkern and Garten use Kante's scroll area (its own glide, no finger scrolling, no
 paging with Ctrl or Shift), and the command palette's list is Kante's own.
 
+The lists that grow long (queue, playlist, listening history, search, albums) keep Kante's bar
+at the right while they are longer than the view: its handle shows length and place, dragging it
+goes anywhere, a click beside it pages. Home and End, with the keys in the list, go to its top
+and end. Their rows are reused while scrolling (`tst_long_lists.qml`).
+
 ## One window
 
 The window keeps what it remembers (last mode, visualizer, lyrics lines, album filters, Milkdrop's choices,
