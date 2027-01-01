@@ -48,8 +48,6 @@ Flickable {
                 removable: true
                 onClicked: kept.picked(modelData)
                 onRemoveRequested: kept.removed(modelData.name)
-                // Space presses the chip, not the player's pause.
-                Keys.onShortcutOverride: function (event) { event.accepted = event.key === Qt.Key_Space }
             }
         }
     }
