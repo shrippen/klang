@@ -22,6 +22,9 @@ const MIX_BARS: usize = 2;
 /// The bar line it starts on lies at most this many bar lengths ahead; further, a break
 /// without bars lies between.
 const WAIT_BARS: f64 = 1.25;
+const BEATS_PER_BAR: f64 = 4.0;
+/// Rounding of a sum of beats.
+const SLACK_S: f64 = 1e-6;
 /// Bars on either side that steady the ones mixed over.
 const AROUND: usize = 4;
 
@@ -60,6 +63,22 @@ pub fn next_bar(song: &SongBeats, from_s: f64) -> Option<f64> {
         .or_else(before)?;
     let at = steadied(song, first).map_or(raw, |tail| tail.downbeats[0]);
     (at - from_s <= bar * WAIT_BARS).then_some(at)
+}
+
+/// The first beat of `song` at or after `from_s`, where only its beats are sure.
+pub fn next_beat(song: &SongBeats, from_s: f64) -> Option<f64> {
+    let lines = &song.downbeats;
+    let after = lines.partition_point(|&at| at < from_s);
+    let before = after.saturating_sub(1);
+    // The bar `from_s` lies in, or the one next to it.
+    let k = before.min(lines.len().checked_sub(2)?);
+    let bar = lines[k + 1] - lines[k];
+    let usual = f64::from(240.0 / song.bpm);
+
+    let beat = bar / BEATS_PER_BAR;
+    let from_line = ((from_s - lines[before]) / beat).ceil() * beat;
+    let near = from_line.abs() <= bar + SLACK_S && lines[before] - from_s < bar;
+    (near && bar <= usual * WAIT_BARS).then(|| lines[before] + from_line)
 }
 
 /// The plan for mixing out of `song` into `head_b`, starting on the first bar of `song` at or
@@ -202,6 +221,27 @@ mod tests {
         let mut broken = song(40);
         broken.downbeats.drain(6..12);
         assert_eq!(next_bar(&broken, 10.3), None);
+    }
+
+    #[test]
+    fn the_next_beat_lies_a_quarter_of_a_bar_on() {
+        let on = |song: &SongBeats, from_s, at: f64| {
+            let found = next_beat(song, from_s).expect("a beat");
+            assert!((found - at).abs() < 1e-9, "{from_s}: {found}");
+        };
+        on(&song(40), 10.3, 10.5);
+        on(&song(40), 12., 12.);
+        // Before the first line and after the last, within a bar.
+        let late = SongBeats {
+            downbeats: vec![8.1, 10.1],
+            ..song(0)
+        };
+        on(&late, 7.9, 8.1);
+        on(&late, 11.2, 11.6);
+        assert_eq!(next_beat(&late, 12.3), None);
+        let mut broken = song(40);
+        broken.downbeats.drain(6..12);
+        assert_eq!(next_beat(&broken, 15.), None);
     }
 
     #[test]

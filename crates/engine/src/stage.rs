@@ -9,7 +9,7 @@
 //! ```
 //! Events go to an outbox the mixer empties, so it can name sources as its caller does.
 
-use klang_dsp::{DeckFilter, Head, Hearing};
+use klang_dsp::{DeckFilter, DeckState, Head, Hearing};
 
 use crate::deck::Opener;
 use crate::rates::Offered;
@@ -239,6 +239,11 @@ impl Stage {
             })
             .collect();
         live.source = source;
+        // Snapped back to flat, what a dropped curve held back would click.
+        if let Some(mut eq) = old.iter_mut().find_map(|(_, run)| run.filter.take()) {
+            eq.set(&DeckState::PLAIN);
+            live.released = Some(eq);
+        }
         if live.state == State::Waiting {
             live.correct_at_once();
             live.replace(rate, self.spatial.spot(rate, live.source.place));

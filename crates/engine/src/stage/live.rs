@@ -86,6 +86,8 @@ pub(super) struct Live {
     pub(super) glide: f32,
     /// One run per ramp of `source`, in the same order.
     pub(super) runs: Vec<Run>,
+    /// The EQ of a ramp dropped while it ran, on its way to flat.
+    pub(super) released: Option<DeckFilter>,
     /// Its peak after strip, gain and curve, released slowly; before the place's fall-off.
     sounding: f32,
     /// The frame it began to sound.
@@ -130,6 +132,7 @@ impl Live {
             glide,
             sounding: 0.0,
             runs,
+            released: None,
             began: None,
             ended_at: None,
             strip,
@@ -200,6 +203,7 @@ impl Live {
             self.glide = (self.glide * was as f32 / rate as f32).min(1.0);
         }
         self.began = self.began.map(|frame| rescaled(frame, was, rate));
+        self.released = None;
         for (ramp, run) in self.source.ramps.iter().zip(&mut self.runs) {
             run.start = run.start.map(|frame| rescaled(frame, was, rate));
             // On its curve at once: from flat, a bass taken down would come through.
@@ -774,6 +778,9 @@ fn filter(live: &mut Live, clock: u64, rate: u32, samples: &mut [f32]) {
         let t = clock.saturating_sub(start) as f64 / f64::from(rate);
         filter.set(&side_at(ramp, t));
         filter.process(samples);
+    }
+    if let Some(released) = &mut live.released {
+        released.process(samples);
     }
 }
 

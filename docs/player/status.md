@@ -54,9 +54,20 @@ that is not known.
 A blend lasts no longer than the song going out has left (0.1 s at least). Should that song end
 earlier than said, the one coming in reaches its level within 0.1 s.
 
-A skip never waits for an analysis: without the bars of the song playing it blends over in 1 s
-at once. So it does with repeat one, the sleep timer's "end of song", while a mix runs, near the
-end of a song, and while the next song is still being chosen or fetched (once it is there, if the
+Where only the beats of the song playing are sure, not which is a bar's first, the same 1 s
+blend begins on its next beat (`smartmix::next_beat`). A transition at the song's end does not
+use beats.
+
+**Next during a transition** (smart mix or crossfade) that began by itself: nothing further is
+skipped. The old song goes within about 1 s, along its curves, the new one is at its level within
+0.1 s and stays the song playing; its way back to its tempo goes on as before. It is logged as
+heard at once. The next `skip()` goes on. No beat is waited for: the new song already runs. A
+transition a skip asked for (the blend, the mix on the bar) is not shortened: there `skip()` goes
+on as below, so pressing again and again pages through. `back()` is unchanged.
+
+A skip never waits for an analysis: without bars or beats of the song playing it blends over in
+1 s at once. So it does with repeat one, the sleep timer's "end of song", while a mix it asked
+for runs, near the end of a song, and while the next song is still being chosen or fetched (once it is there, if the
 old one still plays). A second `skip()` while it waits does too. Pressed again and again, one song
 goes out and one comes in (the louder of a blend under way goes out, the other is gone in 0.1 s).
 It cuts as with other `mix.mode`s out of a pause, under a mode or station and without an open

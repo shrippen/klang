@@ -335,3 +335,49 @@ fn a_file_ending_early_during_a_mix_is_caught() {
 
     carried_over(&mut room, out, full);
 }
+
+/// Seconds the mix of its own lasts, and how far into it the person skips.
+const MIX_S: f64 = 8.0;
+const INTO_S: f64 = 2.0;
+/// The old song is gone this long after the skip.
+const GONE_S: f64 = 1.5;
+/// A low shelf high enough to hold back the tone of "1".
+const CUT_HZ: f32 = 1_000.0;
+const CUT_DB: f32 = -24.0;
+
+/// Both songs at full level for as long as the mix lasts, "1" with its bass held back:
+/// what is dropped is heard at once.
+fn own_mix() -> klang_dsp::Plan {
+    let mut plan = klang_dsp::Plan::crossfade(MIX_S, MIX_S);
+    plan.start = SKIP_S + 1.0;
+    plan.bands.bass_hz = CUT_HZ;
+    plan.incoming.bass_db.fill(CUT_DB);
+    plan
+}
+
+#[test]
+fn a_skip_in_a_mix_of_its_own_takes_the_old_song_out_without_a_click() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut room = Room::new(dir.path());
+    room.plan_late(Transition::Plan(own_mix()));
+    let mut out = playing(&mut room);
+    let full = tone_at(&out, out.len() - WINDOW, TONES_HZ[0]);
+    hear(&mut room, &mut out, 1.0 + INTO_S);
+    let pressed = out.len();
+
+    room.step(Input::Skip);
+    hear(&mut room, &mut out, GONE_S);
+
+    let end = out.len() - WINDOW;
+    assert!(
+        tone_at(&out, end, TONES_HZ[0]) < HEARD,
+        "the old song stays"
+    );
+    let share = tone_at(&out, end, TONES_HZ[1]) / full;
+    assert!(POWER.contains(&share), "the new song is not full: {share}");
+    let sounding = TONES_HZ
+        .iter()
+        .filter(|&&hz| tone_at(&out, end, hz) > HEARD);
+    assert_eq!(sounding.count(), 1);
+    no_click(&out[pressed - WINDOW..], MOST_BEND);
+}

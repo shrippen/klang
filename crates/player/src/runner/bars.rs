@@ -66,7 +66,10 @@ impl BarsJob {
                 let Some(grid) = waited(asked, wait, analyse) else {
                     return;
                 };
-                Found::Grid(song.id, grid)
+                match grid.is_none().then(|| self.library.pulse(&song)).flatten() {
+                    Some(pulse) => Found::Pulse(song.id, pulse),
+                    None => Found::Grid(song.id, grid),
+                }
             }
             Wanted::Head(song, path) => {
                 let head = self.mixer.head(&song, &path);
