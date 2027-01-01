@@ -5,7 +5,7 @@
 //!  stereo in ─▶ preamp ─▶ curve ─▶ EQ ─▶ width ─▶ crossfeed ─┬─▶ compressor ─▶ upmix ─▶ limiter ─▶ out
 //!  ears ──────▶ preamp ─▶ curve ─▶ EQ ────────────────────────┘                (2 → layout channels)
 //! ```
-//! `curve` corrects the headphones (`hearing: headphones` only), `EQ` is the person's taste;
+//! `curve` and crossfeed are for headphones (`hearing: headphones` only), `EQ` is the taste;
 //! the preamp is the sum of both stages' preamps.
 //! Between the two the engine may move the stereo to the ears (its virtual speakers).
 //!
@@ -63,7 +63,7 @@ impl Chain {
             ears_eq: Eq::new(rate, &settings.eq),
             compressor: Compressor::new(rate, &settings.compressor),
             width: Width::new(rate, settings.width),
-            crossfeed: Crossfeed::new(rate, settings.crossfeed),
+            crossfeed: Crossfeed::new(rate, settings.crossfeed_heard()),
             magic: Magic::new(rate, variant, amount),
             upmix,
             limiter: Limiter::new(rate, out.channels(), &settings.limiter),
@@ -83,7 +83,7 @@ impl Chain {
         self.ears_eq.update(&settings.eq);
         self.compressor.update(&settings.compressor);
         self.width.set(settings.width);
-        self.crossfeed.set(settings.crossfeed);
+        self.crossfeed.set(settings.crossfeed_heard());
         let (variant, amount) = settings.magic.heard();
         self.magic.set(variant, amount);
         if let Some(up) = &mut self.upmix {
@@ -295,6 +295,46 @@ mod tests {
         off.headphone_curve.filters.enabled = false;
         let (input, out) = heard(&off);
         assert_eq!(out, input);
+    }
+
+    #[test]
+    fn crossfeed_is_heard_on_headphones_only() {
+        let mut s = DspSettings {
+            crossfeed: Cf::Strong,
+            ..DspSettings::default()
+        };
+        let (input, out) = heard(&s);
+        assert_eq!(out, input);
+
+        s.hearing = Hearing::Headphones;
+        let (input, out) = heard(&s);
+        assert_ne!(out, input);
+    }
+
+    /// What comes binaurally goes another way through the chain: corrected there too.
+    #[test]
+    fn the_curve_is_heard_on_the_ears() {
+        let frames = RATE as usize / 2;
+        let out = |enabled: bool| {
+            let mut s = curved(Hearing::Headphones);
+            s.headphone_curve.preamp_db = 0.0;
+            s.headphone_curve.filters.enabled = enabled;
+            let mut chain = Chain::new(RATE, Layout::Stereo, &s);
+            let mut out = vec![0.0; frames * 2];
+            process(
+                &mut chain,
+                &mut vec![0.0; frames * 2],
+                &mut sine(frames, 0.1),
+                &mut out,
+            );
+            out.iter()
+                .skip(frames)
+                .fold(0.0f32, |peak, x| peak.max(x.abs()))
+        };
+
+        // +6 dB at the tone: twice as loud.
+        let gain = out(true) / out(false);
+        assert!((gain - db(6.0)).abs() < 0.05, "{gain}");
     }
 
     #[test]

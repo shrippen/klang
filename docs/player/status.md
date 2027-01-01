@@ -122,7 +122,7 @@ Setting `head`: `{follow (default false), source ("webcam"), camera (a name, or 
 first), middles}`. On headphones (`dsp.hearing`), in stereo at 44.1 or 48 kHz, the flat mix
 then comes from two speakers at ±30° that stand still while the head turns, points keep their
 place, and crossfeed is off. On speakers the window shows headtracking off and inactive, marks
-nothing, and ends a test. The camera is on only while music plays and 10 s after, or while a
+nothing and switches no camera on. The camera is on only while music plays and 10 s after, or while a
 test or calibrating is on; its pictures stay in memory for the moment they are looked at.
 Without an output, or while a stream has nothing to play, no music plays. A `source` klang does
 not know reads as `follow` false.
@@ -136,8 +136,8 @@ miniplayer (`HeadphoneButton.qml`, its panel `HeadphonePanel.qml`), and the pale
 headphones the music follows meanwhile); `calibrate` finds the middle: 3 s countdown from the
 camera's first look, then the mean of 1 s of looks, taken only if a face was in most of them
 and held still (within 5°); `reset` forgets the camera's middle; `done` ends test and
-calibrating. A test also ends after 2 minutes without music, after 10 minutes where the head
-turns nothing one hears (`follow` false, not on headphones, surround or the rate), and with its window. The window
+calibrating. On speakers both end at once and no camera runs. A test also ends after 2 minutes without music, after 10 minutes where the head
+turns nothing one hears (`follow` false, surround or the rate), and with its window. The window
 ends both when the section leaves the screen or nobody sees the window (`WindowSeen.qml`:
 under Wayland a minimized window is only unexposed).
 

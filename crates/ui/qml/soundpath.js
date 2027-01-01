@@ -143,7 +143,7 @@ function frontParts(dsp) {
     if (known(dsp.width) && dsp.width !== 1) {
         parts.push(Lang.t("Breite ", "Width ") + Math.round(dsp.width * PERCENT) + " %")
     }
-    if (dsp.crossfeed && dsp.crossfeed !== "off") {
+    if (dsp.hearing === "headphones" && dsp.crossfeed && dsp.crossfeed !== "off") {
         parts.push("Crossfeed " + dsp.crossfeed)
     }
     return parts

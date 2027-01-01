@@ -6,7 +6,9 @@
 //!  deck B ─▶ DeckFilter (plan curves) ─┘          │
 //!                                                 └─▶ Analyzer ─▶ Levels (haptics, modes)
 //!
-//!  Chain:  preamp ─▶ EQ ─▶ width ─▶ crossfeed ─▶ compressor ─▶ magic ─▶ upmix ─▶ limiter
+//!  Chain:  preamp ─▶ curve ─▶ EQ ─▶ width ─▶ crossfeed ─▶ compressor ─▶ magic ─▶ upmix ─▶ limiter
+//!
+//!  curve, crossfeed: on headphones only
 //! ```
 //!
 //! Every block works on interleaved `f32` frames. Everything before the upmix is stereo;

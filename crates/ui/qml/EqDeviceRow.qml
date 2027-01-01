@@ -41,8 +41,8 @@ KanteSettingRow {
                                 "Device not known right now. Changes apply until it is, and stay only if it is the same one.")
         : on && never ? Lang.t("Gerät noch nicht bekannt. Änderungen bleiben bis dahin nicht sicher.",
                                "Device not known yet. Changes made until then may not stay.")
-        : on ? Lang.t("Jedes Gerät behält seinen Equalizer und seine Vorverstärkung.",
-                      "Each device keeps its own equalizer and preamp.")
+        : on ? Lang.t("Jedes Gerät behält seinen Equalizer, seine Vorverstärkung und seine Kopfhörerkurve.",
+                      "Each device keeps its own equalizer, preamp and headphone curve.")
         : Lang.t("Ein Klang für alle Geräte.", "One sound for all devices.")
 
     KanteSwitch {

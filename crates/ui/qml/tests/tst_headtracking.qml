@@ -135,6 +135,15 @@ Item {
             headphones()
         }
 
+        function test_on_speakers_the_camera_s_choice_and_middle_are_inactive() {
+            var head = { state: "off", cameras: ["A", "B"], middle: { yaw: 5, pitch: 0 } }
+            var t = make("headphones", { follow: false }, head)
+            verify(part(t, "headCamera").enabled && part(t, "headReset").enabled)
+            t.app.settings = JSON.stringify({ dsp: { hearing: "speakers" }, head: {} })
+            compare(part(t, "headCamera").enabled, false)
+            compare(part(t, "headReset").enabled, false)
+        }
+
         function test_speakers_end_a_test_of_the_camera() {
             var t = make("headphones", { follow: false }, { state: "off", cameras: [] })
             click(t, "headTest")

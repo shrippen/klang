@@ -7,11 +7,12 @@ import "tempo.js" as Tempo
 
 // The buttons beside the song's name in "Jetzt", what is used most first. More than three
 // stand in two rows, the shorter one centred under the other, so none stands alone.
+// Their places follow from which are there, in one binding: nothing is moved afterwards.
 //
-//   three (a station)     five                       seven
-//   [▤][✦][⏱]            [♥][▤][✦]                 [♥][▤][ⓘ][✦]
-//                           [⏱][🎧]                   [⏱][🎧][110 %]
-GridLayout {
+//   three (no song)      four (a station)     seven
+//   [♥][▤][🎧]           [▤][✦]               [♥][▤][ⓘ][✦]
+//                          [⏱][🎧]                [⏱][🎧][110 %]
+Item {
     id: keys
 
     /** The KlangApp object. */
@@ -44,41 +45,62 @@ GridLayout {
     readonly property bool pathed: !!air && !!status.path
     // Which of the buttons below are there, in their order.
     readonly property var there: [hearted, true, booked, added, on, on, true, pathed, timed]
-    readonly property int shown: there.filter(Boolean).length
     readonly property int inOneRow: 3
-    readonly property int perRow: shown > inOneRow ? Math.ceil(shown / 2) : shown
+    readonly property real gap: KanteStyle.unit(4)
+    readonly property var places: arrange()
 
-    // A button takes two columns, so the shorter row can start half a button in.
-    function place() {
-        var at = 0
+    // {at: [{x, y} by button], width, height}. Rows of equal length share their columns, a
+    // shorter second row is centred.
+    function arrange() {
+        var used = []
+        var at = []
         for (var i = 0; i < there.length; i++) {
-            if (!there[i]) {
-                continue
+            at.push({ x: 0, y: 0 })
+            if (there[i] && children[i]) {
+                used.push(i)
             }
-            var low = at >= perRow
-            var button = children[i]
-            button.Layout.row = low ? 1 : 0
-            button.Layout.column = low ? 2 * (at - perRow) + 2 * perRow - shown : 2 * at
-            button.Layout.columnSpan = 2
-            at += 1
         }
-    }
-    onThereChanged: place()
-    Component.onCompleted: place()
+        var perRow = used.length > inOneRow ? Math.ceil(used.length / 2) : used.length
+        var lines = [used.slice(0, perRow), used.slice(perRow)].filter(function (line) { return line.length > 0 })
+        var even = lines.length > 1 && lines[1].length === perRow
+        var tall = used.reduce(function (most, i) { return Math.max(most, children[i].height) }, 0)
+        var cells = lines.map(function (line) {
+            return line.map(function (i, column) {
+                return even ? Math.max(children[lines[0][column]].width, children[lines[1][column]].width)
+                            : children[i].width
+            })
+        })
+        var spans = cells.map(function (row) {
+            return row.reduce(function (sum, cell) { return sum + cell }, gap * (row.length - 1))
+        })
+        var width = Math.max.apply(null, spans.concat([0]))
 
-    columns: 2 * perRow
-    rowSpacing: KanteStyle.unit(4)
-    columnSpacing: KanteStyle.unit(4)
+        lines.forEach(function (line, row) {
+            var x = (width - spans[row]) / 2
+            line.forEach(function (i, column) {
+                at[i] = { x: Math.round(x + (cells[row][column] - children[i].width) / 2),
+                          y: Math.round(row * (tall + gap) + (tall - children[i].height) / 2) }
+                x += cells[row][column] + gap
+            })
+        })
+        return { at: at, width: width, height: lines.length * (tall + gap) - (lines.length > 0 ? gap : 0) }
+    }
+
+    implicitWidth: places.width
+    implicitHeight: places.height
+    Layout.minimumWidth: implicitWidth
 
     HeartButton {
+        x: keys.places.at[0].x
+        y: keys.places.at[0].y
         visible: keys.hearted
-        Layout.alignment: Qt.AlignCenter
         app: keys.app
         item: keys.air ? keys.air.song : keys.song
     }
     KanteToolButton {
         objectName: "read"
-        Layout.alignment: Qt.AlignCenter
+        x: keys.places.at[1].x
+        y: keys.places.at[1].y
         display: QQC2.AbstractButton.IconOnly
         // What comes next: the cover, the words or the display.
         icon.name: ["view-media-album-cover", "view-media-lyrics", "view-media-visualization"][keys.nextFace]
@@ -90,8 +112,9 @@ GridLayout {
     }
     KanteToolButton {
         objectName: "booklet"
+        x: keys.places.at[2].x
+        y: keys.places.at[2].y
         visible: keys.booked
-        Layout.alignment: Qt.AlignCenter
         enabled: !keys.air
         display: QQC2.AbstractButton.IconOnly
         icon.name: "documentinfo"
@@ -102,15 +125,17 @@ GridLayout {
     }
     // The station's song, once the library has it.
     AddButton {
+        x: keys.places.at[3].x
+        y: keys.places.at[3].y
         visible: keys.added
-        Layout.alignment: Qt.AlignCenter
         app: keys.app
         songs: keys.added ? [keys.air.song] : []
     }
     KanteToolButton {
         objectName: "magic"
+        x: keys.places.at[4].x
+        y: keys.places.at[4].y
         visible: keys.on
-        Layout.alignment: Qt.AlignCenter
         display: QQC2.AbstractButton.IconOnly
         icon.name: "tools-wizard"
         text: keys.magic !== "" ? keys.magic : Lang.t("Klangzauber", "Sound magic")
@@ -126,30 +151,34 @@ GridLayout {
     }
     SleepButton {
         id: sleeper
+        x: keys.places.at[5].x
+        y: keys.places.at[5].y
         visible: keys.on
-        Layout.alignment: Qt.AlignCenter
         app: keys.app
         sleep: keys.sleep
         live: keys.air !== null
     }
     HeadphoneButton {
-        Layout.alignment: Qt.AlignCenter
+        x: keys.places.at[6].x
+        y: keys.places.at[6].y
         app: keys.app
         status: keys.status
         onSetUp: keys.setUpWanted()
     }
     PathBadge {
-        Layout.alignment: Qt.AlignCenter
+        x: keys.places.at[7].x
+        y: keys.places.at[7].y
         display: QQC2.AbstractButton.IconOnly
         app: keys.app
         status: keys.air ? keys.status : ({})
     }
     // As wide as its widest mark: nothing moves when the tempo changes.
     TempoButton {
+        x: keys.places.at[8].x
+        y: keys.places.at[8].y
         visible: keys.on && tempo !== null
-        Layout.alignment: Qt.AlignCenter
-        Layout.preferredWidth: widest.implicitWidth
-        Layout.preferredHeight: widest.implicitHeight
+        width: widest.implicitWidth
+        height: widest.implicitHeight
         app: keys.app
         tempo: Tempo.of(keys.status)
 

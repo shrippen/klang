@@ -22,7 +22,8 @@ Item {
         property Component maker: Qt.createComponent(Qt.resolvedUrl("../NowTab.qml"))
 
         property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../PlayerPage.qml"))
-        readonly property var names: ["heart", "read", "booklet", "magic", "sleep", "tempo"]
+        property Component keysMaker: Qt.createComponent(Qt.resolvedUrl("../HeadKeys.qml"))
+        readonly property var names: ["heart", "read", "booklet", "magic", "sleep", "headphones", "tempo"]
 
         function playing(tempo) {
             var song = { id: "a", title: "A rather long title that wants all the room there is", artist: "Ada",
@@ -67,23 +68,23 @@ Item {
             return ys.length
         }
 
-        // A station that names no song has no heart.
-        function test_three_buttons_stand_in_one_row() {
+        // A station that names no song has no heart: the fewest a page shows.
+        function test_a_station_without_a_song_has_two_by_two() {
             var t = open(null)
             var onAir = { id: "r1", name: "Welle Eins", cover: null, homePage: null, state: "playing",
                           title: "", song: null, why: "" }
             t.app.status = JSON.stringify({ song: null, position: 65, length: null, paused: false, onAir: onAir })
             waitForRendering(t.page)
             var found = places(t.page)
-            compare(Object.keys(found), ["read", "magic", "sleep"])
-            compare(rows(found), 1)
+            compare(Object.keys(found), ["read", "magic", "sleep", "headphones"])
+            compare(rows(found), 2)
         }
 
         function test_more_stand_in_two_rows_data() {
-            return [{ tag: "a song", tempo: null, wide: false, shown: 4 },
-                    { tag: "with tempo", tempo: 100, wide: false, shown: 5 },
-                    { tag: "wide", tempo: null, wide: true, shown: 5 },
-                    { tag: "wide with tempo", tempo: 100, wide: true, shown: 6 }]
+            return [{ tag: "a song", tempo: null, wide: false, shown: 5 },
+                    { tag: "with tempo", tempo: 100, wide: false, shown: 6 },
+                    { tag: "wide", tempo: null, wide: true, shown: 6 },
+                    { tag: "wide with tempo", tempo: 100, wide: true, shown: 7 }]
         }
         function test_more_stand_in_two_rows(data) {
             var t = open(data.tempo, data.wide)
@@ -93,11 +94,60 @@ Item {
             // What is used most stands first, above.
             verify(found.heart.y <= found.sleep.y && found.heart.x < found.read.x, JSON.stringify(found))
             verify(found.read.y < found.sleep.y, JSON.stringify(found))
-            // The name keeps the most room: the buttons take three columns at most.
+            // The name keeps the room up to the buttons.
             var line = findChild(t.page, "nowLine")
-            // The headphones' button stands between the name and these.
-            var left = findChild(t.page, "headphones").mapToItem(t.page, 0, 0).x
+            var left = Math.min.apply(null, Object.keys(found).map(function (name) { return found[name].x }))
             verify(line.width >= left - line.mapToItem(t.page, 0, 0).x - 20, line.width + " " + left)
+        }
+
+        // {wide, on, song, air, status} of HeadKeys in each state of the page.
+        function state(of) {
+            var song = { id: "a", title: "T", artist: "A", duration: 100, cover: null, starred: false }
+            var station = { id: "r1", name: "Welle", song: null }
+            var named = { id: "r1", name: "Welle", song: song }
+            return { "narrow": { wide: false, on: true, song: song, air: null, status: {} },
+                     "wide": { wide: true, on: true, song: song, air: null, status: {} },
+                     "wide tempo": { wide: true, on: true, song: song, air: null, status: { tempo: 100 } },
+                     "station": { wide: false, on: true, song: null, air: station, status: {} },
+                     "station with song": { wide: true, on: true, song: null, air: named, status: { path: { changes: [], origin: "radio", file: { samples: "lossy" } } } },
+                     "station wide": { wide: true, on: true, song: null, air: station, status: {} },
+                     "off": { wide: false, on: false, song: song, air: null, status: {} } }[of]
+        }
+        function keys(of) {
+            var app = createTemporaryObject(fakeMaker, root)
+            var made = createTemporaryObject(keysMaker, root, Object.assign({ app: app }, state(of)))
+            verify(made, keysMaker.errorString())
+            waitForRendering(made)
+            return made
+        }
+        function stood(item) {
+            var out = [[item.implicitWidth, item.implicitHeight]]
+            for (var i = 0; i < item.children.length; i++) {
+                var button = item.children[i]
+                if (button.visible) {
+                    out.push([i, Math.round(button.x), Math.round(button.y), button.width, button.height])
+                }
+            }
+            return JSON.stringify(out)
+        }
+
+        // Changed while it runs, each state looks as if loaded in it.
+        function test_a_change_arranges_as_anew() {
+            failOnWarning(/.?/)
+            var order = ["narrow", "wide", "wide tempo", "station", "station with song", "station wide",
+                         "off", "station with song", "narrow", "station", "wide tempo", "off", "wide"]
+            var changed = keys(order[0])
+            order.forEach(function (name) {
+                var to = state(name)
+                for (var key in to) {
+                    changed[key] = to[key]
+                }
+                wait(50)
+                var fresh = keys(name)
+                wait(50)
+                compare(stood(changed), stood(fresh), name)
+                fresh.destroy()
+            })
         }
 
         function test_a_long_name_runs_until_it_is_scrolled_away() {
@@ -157,6 +207,8 @@ Item {
         }
         function test_the_camera_changes_no_height(data) {
             var t = open(100, data.wide, data.width)
+            // On speakers the button shows nothing of the camera.
+            t.app.settings = JSON.stringify({ dsp: { hearing: "headphones" } })
             var told = JSON.parse(playing(100))
             if (data.station) {
                 // Its song is in the library and its way is known: the most a station shows.

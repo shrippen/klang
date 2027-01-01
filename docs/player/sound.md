@@ -30,7 +30,7 @@ and the palette. Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs
 gains add; the limiter holds the sum). `dsp.eq` with `dsp.preamp-db` is the person's taste,
 heard on speakers and headphones. `dsp.headphone-curve` (`{name, preamp-db, enabled, bands}`)
 corrects the headphones and is heard only with `dsp.hearing: headphones`, also on the
-binaural way. Off, neither changes a bit. A `settings.yaml` of a build between 0.1 and 0.2,
+binaural way. Crossfeed too is heard only there. Off, neither changes a bit. A `settings.yaml` of a build between 0.1 and 0.2,
 where a profile was written into the equalizer (`eq-profile`, `profile` of a device), is read
 as the curve, the equalizer then neutral (`settings/old.rs`). The signal path shows the curve
 as a station of its own (change `headphone-curve`).
@@ -88,7 +88,8 @@ demo answers with the client's invented headphones. Tests: `klang-opra`, `headph
 
 **Settings page**: "Headphones" (`HeadphoneCard.qml`) holds "Listen on", crossfeed, the
 headphone curve (`HeadphoneCurve.qml`) and headtracking (`docs/player/status.md`, "The head").
-On speakers all but "Listen on" is inactive and off; what is kept returns with headphones.
+On speakers all but "Listen on" and the button to it is inactive and off; what is kept
+returns with headphones.
 The curve has a switch (inactive while none is chosen), the profile's name and preamp,
 "Profile from file …", "Find a profile …" and "Undo". A file is a headphone profile
 (`ParametricEQ.txt`, `dsp/src/eq/file.rs`: `Preamp:` and `Filter n: ON PK|LSC|LS|HSC|HS Fc … Hz

@@ -134,6 +134,14 @@ pub struct HeadphoneCurve {
 }
 
 impl DspSettings {
+    /// The crossfeed as heard: none on speakers, which reach both ears by themselves.
+    pub fn crossfeed_heard(&self) -> Crossfeed {
+        match self.hearing {
+            Hearing::Headphones => self.crossfeed,
+            Hearing::Speakers => Crossfeed::Off,
+        }
+    }
+
     /// The headphones' curve as heard and its preamp in dB: flat on speakers and while off.
     pub fn curve_heard(&self) -> (&EqSettings, f32) {
         static FLAT: EqSettings = EqSettings {

@@ -141,6 +141,7 @@ ColumnLayout {
         KanteComboBox {
             id: camera
             objectName: "headCamera"
+            enabled: section.headphones
             readonly property string chosen: section.asked.camera || ""
             Accessible.name: section.t("Kamera", "Camera")
             // One that is gone is named all the same.
@@ -205,6 +206,7 @@ ColumnLayout {
         }
         KanteButton {
             objectName: "headReset"
+            enabled: section.headphones
             visible: !!section.head.middle
             text: section.t("Zurücksetzen", "Reset")
             Accessible.name: section.t("Mitte zurücksetzen", "Reset the middle")
