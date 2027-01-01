@@ -453,6 +453,23 @@ fn an_unknown_head_source_switches_following_off() {
     assert!(read("head: { follow: true, source: webcam }\n").head.follow);
 }
 
+/// A later klang may keep more or less of a middle; the rest of the file still counts.
+#[test]
+fn a_camera_middle_not_understood_is_dropped_alone() {
+    let (_dir, file) = file();
+    let kept = "{ front: [1, 0, 0, 0], yaw: 5, pitch: -3 }";
+
+    for odd in ["{ front: [1, 0, 0, 0], yaw: 5 }", "a-later-one", "~"] {
+        let yaml = format!("notify: false\nhead: {{ middles: {{ A: {kept}, B: {odd} }} }}\n");
+        std::fs::write(&file, yaml).unwrap();
+        let settings = Settings::load(&file, KeyStore::Memory).expect(odd);
+
+        assert!(!settings.notify);
+        let names: Vec<&String> = settings.head.middles.keys().collect();
+        assert_eq!(names, ["A"], "{odd}");
+    }
+}
+
 /// What is written is read by every later klang: none of these may change.
 #[test]
 fn the_dj_and_its_modes_are_written_by_these_names() {

@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use klang_dsp::known_some;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_norway::Value;
 
 /// On headphones the music stays where it is while the head turns.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -38,7 +39,24 @@ struct HeadWritten {
     #[serde(deserialize_with = "known_some")]
     source: Option<klang_head::Source>,
     camera: Option<String>,
+    #[serde(deserialize_with = "readable")]
     middles: BTreeMap<String, Middle>,
+}
+
+/// A middle that cannot be read (say from a later klang) is dropped alone: the rest of the
+/// settings still counts.
+fn readable<'de, D>(from: D) -> Result<BTreeMap<String, Middle>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let written = BTreeMap::<String, Value>::deserialize(from)?;
+    let readable = |(camera, middle)| {
+        let middle = serde_norway::from_value(middle)
+            .inspect_err(|why| log::warn!("settings: the middle of {camera} dropped: {why}"))
+            .ok()?;
+        Some((camera, middle))
+    };
+    Ok(written.into_iter().filter_map(readable).collect())
 }
 
 impl Default for HeadWritten {
