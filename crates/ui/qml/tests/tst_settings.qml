@@ -162,16 +162,20 @@ Item {
             var take = findChild(t.page, "takeHttps")
             compare(row.visible, false)
 
-            t.app.connection = JSON.stringify({ navidrome: { state: "ok", readable: true, https: null } })
+            t.app.connection = JSON.stringify({ navidrome: { state: "ok", readable: "http://music.lan", https: null } })
             compare(row.visible, true)
             compare(take.visible, false)
 
-            t.app.connection = JSON.stringify({ navidrome: { state: "ok", readable: true, https: "https://music.lan" } })
+            t.app.connection = JSON.stringify({ navidrome: { state: "ok", readable: "http://music.lan", https: "https://music.lan" } })
             compare(take.visible, true)
             verify(row.hint.indexOf("https://music.lan") >= 0, row.hint)
             take.clicked()
             var call = t.app.calls[t.app.calls.length - 1]
             compare(call.kind + " " + call.args.join(","), "setSetting navidrome.url,\"https://music.lan\"")
+
+            // Another server was typed and not asked yet: nothing is known of it.
+            t.app.settings = JSON.stringify({ navidrome: { url: "http://other.lan" } })
+            compare(row.visible, false)
 
             // Its address is another now; whether it answers, "Connect" tells.
             t.app.settings = JSON.stringify({ navidrome: { url: "https://music.lan" } })

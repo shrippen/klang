@@ -55,7 +55,8 @@ ColumnLayout {
         objectName: "readable"
         Layout.fillWidth: true
         narrow: rows.narrow || width < KanteStyle.unit(360)
-        visible: !!rows.check && rows.check.readable === true && /^\s*http:/i.test(rows.settings.url || "")
+        // Only of the address that was asked: another may stand in the field by now.
+        visible: !!rows.check && !!rows.check.readable && rows.check.readable === rows.settings.url
         title: Lang.t("Im Netz lesbar", "Readable in the network")
         hint: Lang.t("Die Adresse beginnt mit http. Wer in deinem Netz mitliest, sieht, was du hörst, und kann sich mit dem Gelesenen an Navidrome anmelden.",
                      "The address begins with http. Whoever reads along in your network sees what you hear and can sign in to Navidrome with what they read.")

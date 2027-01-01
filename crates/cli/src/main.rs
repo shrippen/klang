@@ -136,8 +136,12 @@ fn check() -> Result<(), String> {
         match check {
             Check::Off => println!("{name}: not set"),
             Check::Ok => println!("{name}: answers"),
-            Check::Readable(None) => println!("{name}: answers, readable in the network (http)"),
-            Check::Readable(Some(https)) => {
+            Check::Readable { https: None, .. } => {
+                println!("{name}: answers, readable in the network (http)")
+            }
+            Check::Readable {
+                https: Some(https), ..
+            } => {
                 println!("{name}: answers, readable in the network (http); better: {https}");
             }
             Check::Failed(problem) => {
