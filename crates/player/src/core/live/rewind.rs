@@ -21,6 +21,11 @@ const LIVE_SNAP_S: f64 = 2.0;
 /// A pause this long ends the reception.
 pub(crate) const PAUSE_MOST: Duration = Duration::from_secs(2 * 60 * 60);
 
+/// Titles closer than this are one, the newest: a station may send them without end.
+const TITLE_STEP_S: f64 = 1.0;
+/// So many titles are held, the newest: over two hours about four a minute.
+const TITLES_MOST: usize = 500;
+
 /// A title, and the seconds after the oldest held at which it began.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TitleMark {
@@ -75,7 +80,15 @@ impl Rewind {
             return;
         }
         let at = self.held.map_or(0.0, |(_, to)| to);
+        self.titles
+            .pop_back_if(|(last, _)| at - *last < TITLE_STEP_S);
+        if self.titles.back().is_some_and(|(_, last)| *last == title) {
+            return;
+        }
         self.titles.push_back((at, title));
+        if self.titles.len() > TITLES_MOST {
+            self.titles.pop_front();
+        }
     }
 
     /// The title of the place heard.
