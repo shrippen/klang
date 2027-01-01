@@ -248,8 +248,8 @@ fn video(gpu: &Gpu, ride: &mut Ride, file: &str, audio: Option<&str>) {
         ]);
     }
     encode
-        .args(["-c:v", "libx264", "-preset", "medium", "-crf", "23"])
-        .args(["-maxrate", "7M", "-bufsize", "14M", "-pix_fmt", "yuv420p"])
+        .args(["-c:v", "libx264", "-preset", "slow", "-crf", "28"])
+        .args(["-maxrate", "2M", "-bufsize", "6M", "-pix_fmt", "yuv420p"])
         .args(["-shortest", "-movflags", "+faststart", file])
         .stdin(Stdio::piped());
     let mut encoder = encode.spawn().expect("ffmpeg");
@@ -294,9 +294,12 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
     let (mut card, mut host) = (Vec::new(), Vec::new());
     let mut passes: BTreeMap<&str, Vec<f32>> = BTreeMap::new();
     let mut triangles = 0;
+    // Host milliseconds of the frames in which the origin moved.
+    let mut moves = Vec::new();
     let mut next = Instant::now();
     for i in 0..MEASURED {
         let begun = Instant::now();
+        let origin = ride.alps.origin();
         ride.go(from + i as f32 / RATE as f32);
         let view = ride.alps.view(size[0] as f32 / size[1] as f32);
         let now = Now {
@@ -315,6 +318,9 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
         gpu.queue.submit([orders.finish()]);
         ride.stage.sent(gpu);
         host.push(begun.elapsed().as_secs_f32() * 1e3);
+        if ride.alps.origin() != origin {
+            moves.push((i, host[i].round() as i32));
+        }
         let frame = ride.stage.spent(gpu);
         let mut named: BTreeMap<&str, f32> = BTreeMap::new();
         for (name, ms) in &frame.passes {
@@ -338,6 +344,7 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
         "from {from} s, {MEASURED} frames; over {LATE} ms: {} (frame, ms) {late:?}",
         late.len()
     );
+    println!("origin moved (frame, host ms): {moves:?}");
     report("card ms", card);
     report("host ms", host);
     for (name, all) in passes {
