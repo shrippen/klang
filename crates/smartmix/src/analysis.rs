@@ -35,17 +35,49 @@ pub enum Untrusted {
     /// Silence, or nothing the analysis could find a beat in.
     NoBeat,
     /// A grid was found, but its tempo or bars are not sure enough.
-    Unsure { bpm: f32, confidence: f32 },
+    Unsure {
+        bpm: f32,
+        confidence: f32,
+        why: Doubt,
+    },
+}
+
+/// What tipped a grid over to untrusted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Doubt {
+    /// The bars are not four beats.
+    Meter,
+    /// Which beat of the bar is the first.
+    One,
+    /// The tempo tag says another tempo.
+    Tag,
+    /// No one tempo stands out.
+    Tempo,
+}
+
+impl fmt::Display for Doubt {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Doubt::Meter => "not four beats a bar",
+            Doubt::One => "unsure which beat is beat one",
+            Doubt::Tag => "the tempo tag says otherwise",
+            Doubt::Tempo => "unsure tempo",
+        })
+    }
 }
 
 impl fmt::Display for Untrusted {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Untrusted::NoBeat => write!(f, "no steady beat"),
-            Untrusted::Unsure { bpm, confidence } => {
+            Untrusted::Unsure {
+                bpm,
+                confidence,
+                why,
+            } => {
                 write!(
                     f,
-                    "not sure of the beat ({bpm:.1} BPM, confidence {confidence:.2})"
+                    "not sure of the beat ({bpm:.1} BPM, confidence {confidence:.2}): {why}"
                 )
             }
         }
@@ -145,31 +177,50 @@ fn analyze_clip(clip: &Clip, end: End) -> Option<EndBeats> {
 /// there is no grid or it cannot be trusted.
 pub fn analyse(clip: &Clip, end: End, tempo_tag: Option<f32>) -> Result<EndBeats, Untrusted> {
     let beats = analyze_clip(clip, end).ok_or(Untrusted::NoBeat)?;
-    if trusted(&beats, tempo_tag) {
-        return Ok(beats);
+    match doubt(&beats, tempo_tag) {
+        None => Ok(beats),
+        Some(why) => Err(unsure(&beats, why)),
     }
-    Err(Untrusted::Unsure {
-        bpm: beats.bpm,
-        confidence: beats.confidence,
-    })
 }
 
-/// Whether `beats` can be trusted: its bars must be sure, a tempo the tag
+fn unsure(beats: &EndBeats, why: Doubt) -> Untrusted {
+    Untrusted::Unsure {
+        bpm: beats.bpm,
+        confidence: beats.confidence,
+        why,
+    }
+}
+
+/// Why `beats` cannot be trusted, if so: its bars must be sure, a tempo the tag
 /// confirms needs little confidence, a contradicted one none is enough, and
 /// a track with no tag has to sound steady on its own.
-fn trusted(beats: &EndBeats, tag: Option<f32>) -> bool {
+fn doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
     if beats.downbeat_confidence < DOWNBEAT_MIN {
-        return false;
+        // Only music in four gets downbeats.
+        let why = if beats.downbeats.is_empty() {
+            Doubt::Meter
+        } else {
+            Doubt::One
+        };
+        return Some(why);
     }
     let Some(tag) = tag.filter(|tag| *tag > 0.) else {
-        return beats.confidence >= beat::CONFIDENT;
+        return (beats.confidence < beat::CONFIDENT).then_some(Doubt::Tempo);
     };
 
     let confirmed = TAG_MULTIPLES.iter().any(|multiple| {
         let expected = tag * multiple;
         (beats.bpm - expected).abs() <= expected * TAG_TOLERANCE
     });
-    confirmed && beats.confidence >= CONFIRMED_MIN
+    if !confirmed {
+        return Some(Doubt::Tag);
+    }
+    (beats.confidence < CONFIRMED_MIN).then_some(Doubt::Tempo)
+}
+
+#[cfg(test)]
+fn trusted(beats: &EndBeats, tag: Option<f32>) -> bool {
+    doubt(beats, tag).is_none()
 }
 
 #[cfg(test)]
