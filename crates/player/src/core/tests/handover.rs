@@ -135,7 +135,7 @@ fn beats(from: f64, bar_s: f64, bars: usize) -> EndBeats {
 #[test]
 fn a_smart_mix_lays_the_bars_of_both_songs_on_each_other() {
     let (a, b) = (beats(100.0, 1.94, 40), beats(0.5, 2.0, 40));
-    let plan = klang_smartmix::plan(&a, &b, &Style::default()).expect("a plan");
+    let plan = klang_smartmix::plan(&a, &b, &Style::default(), None).expect("a plan");
     let (entry, ramp, length) = (plan.entry, 4.0, plan.length);
 
     let path = coming(&waiting(Transition::Plan(plan))).path;

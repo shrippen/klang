@@ -21,8 +21,8 @@ use crate::stream::{self, Dry, Flow, Ring, Stream};
 const AHEAD_S: usize = 1;
 /// Frames the interpolation looks at: one behind, the current one, two ahead.
 const TAPS: usize = 4;
-/// Silent frames after the last real one: what the interpolation looks ahead. One more would
-/// be heard, as a gap before the next track.
+/// Frames after the last real one, each a copy of it: what the interpolation looks ahead.
+/// One more would be heard, as a gap before the next track.
 const TAIL: usize = 2;
 /// Seconds a deck holds before it takes another's place: more than the render thread mixes at
 /// once after it moved to another output.
@@ -147,9 +147,9 @@ pub(crate) struct Deck {
     taps: [[f32; 2]; TAPS],
     filled: usize,
     frac: f64,
-    /// Zero frames appended after the last real one so the window can run out.
+    /// Copies of the last frame appended after it so the window can run out.
     tail: usize,
-    /// A loop: no zero frames at the end; the next round takes over the window.
+    /// A loop: no frames appended at the end; the next round takes over the window.
     endless: bool,
     /// Its ring opens with a silent frame it does not need: it continues another window.
     skip: bool,
@@ -183,6 +183,12 @@ impl Deck {
         };
         let deck = Deck::with(track, ring, None, shared, rate, start_s);
         (deck, feed)
+    }
+
+    /// A pooled deck whose feed the test steps itself: a pool as late as it likes.
+    #[cfg(test)]
+    pub(crate) fn by_hand(track: Track, rate: u32, start_s: f64) -> (Deck, Feed) {
+        Deck::pooled(track, rate, start_s)
     }
 
     /// Like `open`, but decoding inside `read`: no thread.
@@ -414,7 +420,8 @@ impl Deck {
         self.filled -= 1;
     }
 
-    /// The next frame of the ring, or silence once the track is over.
+    /// The next frame of the ring. Once the track is over its last one again: read between
+    /// its frames (another rate), it leads to the next song, not down to silence.
     fn pull(&mut self) -> Option<[f32; 2]> {
         if self.ring.slots() < 2 {
             self.decode_inline();
@@ -439,7 +446,10 @@ impl Deck {
             return None;
         }
         self.tail += 1;
-        Some([0.0; 2])
+        Some(match self.filled {
+            0 => [0.0; 2],
+            filled => self.taps[filled - 1],
+        })
     }
 }
 

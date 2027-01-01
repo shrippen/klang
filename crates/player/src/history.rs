@@ -127,8 +127,9 @@ pub(crate) fn append(path: &Path, listen: Listen) {
 /// `item` is a YAML list item ending in a newline. A file cut off mid-line gets a line
 /// break first, so the item does not glue onto the cut.
 fn append_item(path: &Path, item: &str) -> std::io::Result<()> {
+    use std::fs::Permissions;
     use std::io::{Read, Seek, SeekFrom, Write};
-    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
     let mut file = std::fs::OpenOptions::new()
         .read(true)
@@ -137,6 +138,8 @@ fn append_item(path: &Path, item: &str) -> std::io::Result<()> {
         // What someone hears is theirs alone.
         .mode(crate::settings::OWNER_ONLY)
         .open(path)?;
+    // One that was there keeps the rights it had.
+    file.set_permissions(Permissions::from_mode(crate::settings::OWNER_ONLY))?;
     let mut text = String::new();
     if file.metadata()?.len() > 0 {
         let mut last = [0u8];
@@ -465,9 +468,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("history.yaml");
         append_item(&path, "- a\n").unwrap();
+        let mode = || std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(), 0o600);
 
-        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        // One from before klang minded.
+        std::fs::set_permissions(&path, PermissionsExt::from_mode(0o644)).unwrap();
+        append_item(&path, "- b\n").unwrap();
+        assert_eq!(mode(), 0o600);
     }
 
     #[test]

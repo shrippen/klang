@@ -365,6 +365,26 @@ fn what_is_left_out_costs_no_corners() {
     assert!(kept * 2 < all, "{kept} corners of {all}");
 }
 
+/// Thin things such as grass are not primed: their corners twice cost more than the pixels
+/// it saves.
+#[test]
+fn an_unmirrored_group_is_drawn_once() {
+    let Some(gpu) = gpu_metered() else { return };
+    let runs = |layer| {
+        let mut field = Field::of(mesh::block(0.05), 0, false);
+        let things = (0..COUNT).map(thing).collect();
+        field.props.add(0, layer, mesh::block(0.05), things);
+        let mut stage = staged(&gpu, &field);
+        stage.meter(&gpu);
+        shot(&gpu, &mut stage, &mut field, &[look(0.0)]);
+        stage.spent(&gpu).runs.map(|[vertex, _]| vertex)
+    };
+    let (Some(twice), Some(once)) = (runs(Layer::Bare), runs(Layer::Unmirrored)) else {
+        return;
+    };
+    assert!(once * 4 < twice * 3, "{once} corner runs, primed {twice}");
+}
+
 /// Glass is drawn whole after the rest: sifting it would be work for nothing.
 #[test]
 fn a_sifted_sheet_costs_no_sifting() {

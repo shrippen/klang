@@ -3,6 +3,7 @@
 //! over the wire; it knows nothing of Qt. The program is `klangd` (`main.rs`, `listen.rs`,
 //! `host.rs`).
 
+mod awake;
 mod core;
 mod host;
 mod icons;

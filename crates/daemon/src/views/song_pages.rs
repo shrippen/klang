@@ -112,6 +112,7 @@ mod tests {
             confidence: 0.9,
             downbeats: vec![0.5, 2.5],
             loudness_db: vec![-32.0, -12.0],
+            keys: Vec::new(),
         };
         assert_eq!(
             super::grid("a", Some(&beats)),

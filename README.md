@@ -111,8 +111,11 @@ klang has no telemetry, no account and no update check. It connects only to:
 | OPRA's list of headphone profiles (`opra.roonlabs.net`, Roon Labs, through Cloudflare) | only after you agree, when you search and it is over a month old | your IP address; not what you search for |
 
 The password is sent to Navidrome as the Subsonic API does it, a salted checksum; over `http`
-others in your network can read the traffic, so use `https`. Rules of smart playlists need
-Navidrome's own sign-in, which sends the password itself: over `http` only after you agree.
+others in your network can read the traffic, so use `https` (the settings say so, and offer the
+`https` address where your server leads there). Rules of smart playlists and what Navidrome
+counted as played (the listening history, looking back, the start page, three modes, and the
+look before a play is reported again) need Navidrome's own sign-in, which sends the password
+itself: over `http` only after you agree.
 
 Password and token are kept in the system's key store. Settings are in `~/.config/klang`. In
 `~/.local/share/klang` are the listening log, the queue, albums put aside for later, kept radio

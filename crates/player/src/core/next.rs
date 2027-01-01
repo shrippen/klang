@@ -213,6 +213,7 @@ impl Core {
         source.begin = begin;
         source.start_s = start_s;
         source.way_back = back;
+        source.pitch_back = plan.as_ref().and_then(|plan| plan.pitch);
         if self.comes_otherwise(&source, plan.as_ref()) {
             source.id = self.renew_next(&song);
         }
@@ -292,7 +293,7 @@ fn settle(next: &mut Next, rendered_s: f64, back_s: Option<f64>, crossfade_s: f6
     let why = if plan.start < rendered_s + PLAN_MARGIN_S {
         "the mix point had passed"
     } else if back_s.is_some_and(|back| plan.start < back) {
-        "the tempo was still gliding back"
+        "the tempo or pitch was still gliding back"
     } else {
         return;
     };

@@ -303,6 +303,7 @@ pub(crate) fn plan(body: &[u8]) -> Result<ServerPlan, Error> {
 
     let info = raw.info.unwrap_or_default();
     let plan = Plan {
+        pitch: None,
         start: raw.start,
         length: raw.duration,
         entry: raw.to.start,

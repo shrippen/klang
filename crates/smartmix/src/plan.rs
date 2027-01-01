@@ -286,6 +286,7 @@ fn curves(mix: &Mix, style: &Style) -> Plan {
         bands: BANDS,
         outgoing: outgoing(mix, &times, style),
         incoming: incoming(mix, &times, style),
+        pitch: None,
     }
 }
 

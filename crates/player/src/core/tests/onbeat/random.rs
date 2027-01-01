@@ -11,8 +11,9 @@
 use std::f64::consts::TAU;
 use std::path::{Path, PathBuf};
 
-use klang_engine::{Engine, Event as EngineEvent};
+use klang_engine::{Begin, Engine, Event as EngineEvent, Scene};
 use klang_navidrome::Song;
+use klang_smartmix::{Key, Mode};
 
 use super::super::{Effect, Input, Run};
 use super::{grid, head, smart};
@@ -37,6 +38,17 @@ const HEARD: f64 = AMPLITUDE / 10.0;
 const TWO_MOST_S: f64 = 8.0;
 const SILENT_MOST_S: f64 = 0.8;
 const CROSSFADE_S: f64 = 6.0;
+/// Every song says it plays in C and begins in B: a skip from a song at its own pitch
+/// moves the next one up a semitone, one from a moved song may not.
+const PLAYING_KEY: u8 = 0;
+const NEXT_KEY: u8 = 11;
+
+fn key(tonic: u8) -> Option<Key> {
+    Some(Key {
+        tonic,
+        mode: Mode::Major,
+    })
+}
 
 struct Room {
     run: Run,
@@ -49,6 +61,8 @@ struct Room {
     /// The last answer, for a plan that comes late.
     picked: Option<(u64, Song)>,
     smart: bool,
+    /// Scenes sent with a song moved by a semitone.
+    moved: usize,
     paused: bool,
     two_s: f64,
     silent_s: f64,
@@ -113,6 +127,7 @@ impl Room {
             asked: None,
             picked: None,
             smart: true,
+            moved: 0,
             paused: false,
             two_s: 0.0,
             silent_s: 0.0,
@@ -137,7 +152,7 @@ impl Room {
     fn step(&mut self, input: Input) {
         for effect in self.run.step(input) {
             match effect {
-                Effect::Scene(scene) => self.engine.set(scene),
+                Effect::Scene(scene) => self.send(scene),
                 Effect::Seek(seconds) => self.engine.seek(seconds),
                 Effect::Tempo(tempo) => self.engine.set_tempo(tempo.ratio()),
                 Effect::Pause => self.engine.pause(),
@@ -160,14 +175,27 @@ impl Room {
         }
     }
 
+    fn send(&mut self, scene: Scene) {
+        for source in &scene.sources {
+            // A gapless change leaves the songs as their files are.
+            let gapless = matches!(source.begin, Begin::AfterEnd(_));
+            assert!(!gapless || source.pitch_back.is_none(), "{source:?}");
+        }
+        let moved = scene.sources.iter().any(|s| s.pitch_back.is_some());
+        self.moved += usize::from(moved);
+        self.engine.set(scene);
+    }
+
     fn analyse(&mut self, wanted: Wanted) {
         let found = match wanted {
             Wanted::Grid(song) => {
-                let bars = grid(bar_s(&song.id), 60);
+                let mut bars = grid(bar_s(&song.id), 60);
+                bars.keys = vec![key(PLAYING_KEY)];
                 Found::Grid(song.id, Some(bars))
             }
             Wanted::Head(song, _) => {
-                let bars = head(bar_s(&song.id));
+                let mut bars = head(bar_s(&song.id));
+                bars.key = key(NEXT_KEY);
                 Found::Head(song.id, Some(bars))
             }
         };
@@ -456,4 +484,5 @@ fn whatever_is_done_one_song_is_left_after_each_mix() {
             room.play(CALM_S);
         }
     }
+    assert!(room.moved > 0, "no song was ever moved");
 }
