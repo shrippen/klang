@@ -71,7 +71,9 @@ Item {
                 made.page.forceActiveFocus()
                 keyClick(Qt.Key_Space)
             },
-            wait: function (made, ms) { wait(ms) }
+            wait: function (made, ms) { wait(ms) },
+            // The page gives up on a timer of its own, late under load.
+            gaveUp: function (made) { tryVerify(function () { return none(made) }, 5000, "\"no station plays\"") }
         })
 
         // One step of a flow.
@@ -90,7 +92,8 @@ Item {
 
         // The only station of "l" tried and given up, `state` as the player leaves it.
         function givenUp(state) {
-            return [["enter", "l"], ["brought", "l"], ["status", "l1", "l", state], ["wait", 500]]
+            return [["enter", "l"], ["brought", "l"], ["status", "l1", "l", state],
+                    state === "retrying" ? ["gaveUp"] : ["wait", 500]]
         }
 
         function test_flows_data() {

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Templates as T
 import org.kde.kirigami as Kirigami
 import Kante
 import "commands.js" as Commands
@@ -103,9 +102,7 @@ Window {
 
     // The player's keys, as the buttons' tips name them.
     component Key: Shortcut { autoRepeat: false }
-    Key {
-        sequence: Commands.keys("toggle", "en")
-        enabled: !(window.activeFocusItem instanceof T.AbstractButton)
+    PlayKey {
         onActivated: Commands.playPause(window.klang, card.heard.running)
     }
     Key { sequence: Commands.keys("skip", "en"); onActivated: window.klang.skip() }
