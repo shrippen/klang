@@ -35,6 +35,7 @@ struct Frame {
     see: Mat4,
     back: Mat4,
     sunmap: Mat4,
+    farmap: Mat4,
     spotmap: [Mat4; SPOTS],
     at: Vec3,
     time: f32,
@@ -57,7 +58,9 @@ struct Frame {
     mood: Vec4,
     /// `Setting::dry`.
     dry: u32,
-    pad: [u32; 3],
+    /// `Scene::far_shade`.
+    farreach: f32,
+    pad: [u32; 2],
     bands: [f32; BANDS],
     own: [Vec4; OWN],
 }
@@ -78,6 +81,8 @@ pub struct Moment<'a> {
     pub quality: &'a Quality,
     pub time: f32,
     pub sunmap: Mat4,
+    /// The far map and its radius.
+    pub far: Option<(Mat4, f32)>,
     /// Lamps chosen for this frame, those with a shadow first; one map each.
     pub lamps: &'a [Lamp],
     pub spotmaps: &'a [Mat4],
@@ -300,6 +305,7 @@ impl Store {
             see,
             back,
             sunmap: now.sunmap,
+            farmap: now.far.map_or(Mat4::ZERO, |far| far.0),
             spotmap,
             at,
             time: now.time,
@@ -321,7 +327,8 @@ impl Store {
             course: Vec4::new(sound.calm, sound.build, sound.bright, sound.rough),
             mood: Vec4::new(mood.energy, mood.valence, mood.tempo, look as u32 as f32),
             dry: now.setting.dry,
-            pad: [0; 3],
+            farreach: now.far.map_or(0.0, |far| far.1),
+            pad: [0; 2],
             bands: sound.bands,
             own: set.own,
         };

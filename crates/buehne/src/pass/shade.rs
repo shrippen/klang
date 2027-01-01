@@ -5,9 +5,39 @@ use glam::{Mat4, Vec3};
 use super::painter::Painter;
 use super::store::{self, SPOTS, Store};
 use crate::light::{Lamp, Sun};
-use crate::meter::Rec;
+use crate::meter::{Rec, Tally};
 
 const LAYERS: u32 = 1 + SPOTS as u32;
+/// The far map's layer, behind the others; only scenes that want it have one.
+const FAR: u32 = LAYERS;
+/// Metres by which the far map's window jumps on. A whole part of the step of `Land::shift`,
+/// so that it stays put in the world when the pictures' zero moves.
+const FAR_STEP: f32 = 16.0;
+
+/// The sun's view of `radius` metres about `sun.about`, for the far shadows.
+pub fn farmap(sun: &Sun, radius: f32, side: u32) -> Mat4 {
+    let about = (sun.about / FAR_STEP).round() * FAR_STEP;
+    let wide = Sun {
+        about,
+        radius,
+        ..*sun
+    };
+    sunmap(&wide, side)
+}
+
+/// What the sun's maps are drawn with this frame.
+pub struct Shades {
+    pub near: Mat4,
+    /// The far map and its radius.
+    pub far: Option<(Mat4, f32)>,
+}
+
+/// Whether a scene's shadows reach beyond the sun's fine map (`Scene::far_shade`).
+#[derive(Clone, Copy)]
+pub enum Far {
+    Without,
+    With,
+}
 
 pub struct Shade {
     /// Group 1 of the passes that light by the maps.
@@ -68,13 +98,17 @@ pub fn spotmap(lamp: &Lamp) -> Mat4 {
 }
 
 impl Shade {
-    pub fn new(device: &wgpu::Device, side: u32) -> Self {
+    pub fn new(device: &wgpu::Device, side: u32, far: Far) -> Self {
+        let count = match far {
+            Far::Without => LAYERS,
+            Far::With => LAYERS + 1,
+        };
         let maps = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("shade"),
             size: wgpu::Extent3d {
                 width: side,
                 height: side,
-                depth_or_array_layers: LAYERS,
+                depth_or_array_layers: count,
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -84,7 +118,7 @@ impl Shade {
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        let layers = (0..LAYERS)
+        let layers = (0..count)
             .map(|layer| {
                 maps.create_view(&wgpu::TextureViewDescriptor {
                     dimension: Some(wgpu::TextureViewDimension::D2),
@@ -113,7 +147,7 @@ impl Shade {
             ],
         );
         let from = from_layout(device);
-        let froms = (0..LAYERS)
+        let froms = (0..count)
             .map(|_| {
                 let buffer = store::buffer(device, size_of::<Mat4>());
                 let group = store::group(device, &from, [buffer.as_entire_binding()]);
@@ -142,19 +176,49 @@ impl Shade {
         hidden: u32,
         maps: impl Iterator<Item = Option<Mat4>>,
     ) {
-        for ((matrix, layer), (buffer, from)) in maps.zip(&self.layers).zip(&self.froms) {
+        for (layer, matrix) in (0..LAYERS).zip(maps) {
             let Some(matrix) = matrix else { continue };
-            queue.write_buffer(buffer, 0, bytemuck::bytes_of(&matrix));
-            let what = wgpu::RenderPassDescriptor {
-                depth_stencil_attachment: Some(super::painter::fresh_depth(layer)),
-                ..Default::default()
-            };
-            rec.pass("shade", what, |pass, tally| {
-                pass.set_bind_group(0, &store.groups[0], &[]);
-                pass.set_bind_group(1, from, &[]);
+            self.one(queue, rec, store, (layer, matrix), |pass, tally| {
                 painter.cast(pass, tally, hidden);
             });
         }
+    }
+
+    /// Draws the far map, with what of the land throws that far.
+    pub fn draw_far(
+        &self,
+        queue: &wgpu::Queue,
+        rec: &mut Rec,
+        store: &Store,
+        painter: &Painter,
+        matrix: Mat4,
+    ) {
+        self.one(queue, rec, store, (FAR, matrix), |pass, tally| {
+            painter.cast_far(pass, tally);
+        });
+    }
+
+    fn one(
+        &self,
+        queue: &wgpu::Queue,
+        rec: &mut Rec,
+        store: &Store,
+        (layer, matrix): (u32, Mat4),
+        cast: impl FnOnce(&mut wgpu::RenderPass, &mut Tally),
+    ) {
+        let (buffer, from) = &self.froms[layer as usize];
+        queue.write_buffer(buffer, 0, bytemuck::bytes_of(&matrix));
+        let what = wgpu::RenderPassDescriptor {
+            depth_stencil_attachment: Some(super::painter::fresh_depth(
+                &self.layers[layer as usize],
+            )),
+            ..Default::default()
+        };
+        rec.pass("shade", what, |pass, tally| {
+            pass.set_bind_group(0, &store.groups[0], &[]);
+            pass.set_bind_group(1, from, &[]);
+            cast(pass, tally);
+        });
     }
 }
 

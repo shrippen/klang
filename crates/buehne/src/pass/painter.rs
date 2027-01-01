@@ -16,6 +16,7 @@ use super::water::{self, Waters};
 use super::{colour, shade};
 use crate::light::Sun;
 use crate::meter::{Rec, Tally};
+use crate::pass::shade::Shades;
 use crate::props::{Layer, Props};
 use crate::quality::Quality;
 use crate::scene::Scene;
@@ -248,7 +249,7 @@ impl Painter {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         views: &[View],
-        sun: &Sun,
+        sun: (&Sun, &Shades),
         quality: &Quality,
     ) {
         if let Some(land) = &mut self.land {
@@ -346,6 +347,17 @@ impl Painter {
                 hidden,
             };
             self.things.sift(device, queue, rec, by);
+        }
+    }
+
+    /// Whether all the land in sight is there; true without land.
+    pub fn whole(&self) -> bool {
+        self.land.as_ref().is_none_or(Grounds::whole)
+    }
+
+    pub fn cast_far(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally) {
+        if let Some(land) = &self.land {
+            land.cast_far(pass, tally);
         }
     }
 

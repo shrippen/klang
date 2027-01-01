@@ -27,12 +27,15 @@ use self::pipes::Pipes;
 use self::roam::{Place, Relief, Sight, Walk, away};
 use self::shape::Fine;
 use self::sown::{Need, Sowing, Sown, TileKey};
-use self::steps::{ALWAYS, Brood, Choice, Draw, Drawn, Lists, NEVER, PLAIN_SLOT, SLOTS};
+use self::steps::{
+    ALWAYS, Brood, Choice, Draw, Drawn, Lists, NEVER, PLAIN_SLOT, SLOTS, STILL_SLOT,
+};
 use super::shade;
 use super::store::{self, SMOOTH};
 use crate::land::{Form, Land, NODE, PLANTS, Plant};
 use crate::light::Sun;
 use crate::meter::Tally;
+use crate::pass::shade::Shades;
 use crate::quality::Quality;
 use crate::scene::Water;
 use crate::view::View;
@@ -471,7 +474,7 @@ impl Grounds {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         views: &[View],
-        sun: &Sun,
+        (sun, shades): (&Sun, &Shades),
         quality: &Quality,
     ) {
         self.frame += 1;
@@ -491,6 +494,10 @@ impl Grounds {
             origin,
             sight: Sight::new(&seen, &self.mirrors),
             sun,
+            near: Sight::new(&[shades.near], &[]),
+            far: shades
+                .far
+                .map(|(map, reach)| (Sight::new(&[map], &[]), reach)),
             leaves: quality.leaves,
             drawn: self
                 .land
@@ -564,7 +571,7 @@ impl Grounds {
             head,
             r0: roam::RANGE * self.land.cell() * NODE as f32,
             sun_about: choice.sun.about,
-            sun_reach: choice.sun.radius,
+            sun_reach: choice.far.as_ref().map_or(choice.sun.radius, |far| far.1),
             half: self.land.half(),
             cell: self.land.cell(),
             side: self.land.side() as f32,
@@ -583,8 +590,13 @@ impl Grounds {
             let number = kind as u32;
             let steps = drawn.steps.iter().map(|s| (s.come, s.go));
             let slots = steps.enumerate().map(|(i, over)| (i as u32, over));
-            for (slot, over) in slots.chain([(PLAIN_SLOT, (ALWAYS, NEVER))]) {
-                let brood = drawn.brood(plant, number, over);
+            let plain = [PLAIN_SLOT, STILL_SLOT].map(|slot| (slot, (ALWAYS, NEVER)));
+            for (slot, over) in slots.chain(plain) {
+                let mut brood = drawn.brood(plant, number, over);
+                if slot == STILL_SLOT {
+                    // Its map stands for many frames: no wind in it.
+                    brood = brood.stilled();
+                }
                 let at = (number * SLOTS + slot) * SLOT;
                 queue.write_buffer(&self.broods, u64::from(at), bytemuck::bytes_of(&brood));
             }
@@ -599,12 +611,8 @@ impl Grounds {
         self.maps.nodes(&self.land, from, sees, &mut seen);
         self.nodes.fill(device, queue, &seen);
 
-        let about = Vec2::new(choice.sun.about.x, choice.sun.about.z);
         let mut thrown = Vec::new();
-        let lit = |low: Vec3, high: Vec3| {
-            let (low, high) = (Vec2::new(low.x, low.z), Vec2::new(high.x, high.z));
-            away(about, low, high) < choice.sun.radius * 1.5
-        };
+        let lit = |low, high| choice.near.sees(low, high);
         self.maps.nodes(&self.land, from, lit, &mut thrown);
         self.thrown.fill(device, queue, &thrown);
     }
@@ -733,6 +741,17 @@ impl Grounds {
         self.draw_plants(pass, tally, list);
         pass.set_pipeline(&pipes.ground);
         self.draw_ground(pass, tally, &self.nodes);
+    }
+
+    /// What throws the far shadows; groups 0 and 1 are bound.
+    pub fn cast_far(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally) {
+        pass.set_pipeline(&self.cast.plants);
+        self.draw_plants(pass, tally, &self.lists.cast_far);
+    }
+
+    /// Whether all the land in sight is there.
+    pub fn whole(&self) -> bool {
+        self.land.wander().is_none_or(|core| core.complete())
     }
 
     /// What throws shadows; groups 0 and 1 are bound.

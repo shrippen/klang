@@ -49,6 +49,8 @@ const STRAY: f64 = 640.0;
 const GLARE: f32 = 2.5;
 /// Where the sun stands: behind the passenger, on the faces that the window shows.
 const SUN: Vec3 = vec3(0.45, 0.42, 0.72);
+/// Metres around the carriage within which trees throw shadows (`Scene::far_shade`).
+const FAR_SHADE: f32 = 160.0;
 
 /// The surfaces of what is built outside (`Thing::kind`, `alps.wgsl`).
 #[derive(Clone, Copy, Debug)]
@@ -374,6 +376,10 @@ impl Scene for Alps {
 
     fn land(&self) -> Option<&Land> {
         Some(&self.land)
+    }
+
+    fn far_shade(&self) -> f32 {
+        FAR_SHADE
     }
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {

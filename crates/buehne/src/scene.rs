@@ -116,4 +116,10 @@ pub trait Scene {
 
     /// Goes on by `seconds` and says how it stands.
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting;
+
+    /// Metres about `Sun::about` within which trees still throw shadows where the sun's fine
+    /// map has ended: a second, coarse map, redrawn only as its window jumps on. 0: none.
+    fn far_shade(&self) -> f32 {
+        0.0
+    }
 }

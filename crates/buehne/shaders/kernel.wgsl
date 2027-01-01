@@ -14,6 +14,8 @@ struct Frame {
     see: mat4x4f,
     back: mat4x4f,
     sunmap: mat4x4f,
+    // The coarse map of far shadows and its radius; 0: none.
+    farmap: mat4x4f,
     spotmap: array<mat4x4f, SPOTS>,
     at: vec3f, time: f32,
     sun: vec3f, beams: f32,
@@ -37,6 +39,8 @@ struct Frame {
     mood: vec4f,
     // Sheets of water that are not there, one bit each (`Setting::dry`).
     dry: u32,
+    // Metres of `farmap`'s radius.
+    farreach: f32,
     bands: array<vec4f, 8>,
     own: array<vec4f, 32>,
 }
@@ -221,8 +225,39 @@ fn sunslope(n: vec3f) -> vec2f {
     return clamp(vec2f(-2. * q.x, 2. * q.y) / across, vec2f(-1.5), vec2f(1.5));
 }
 
+// How far out `at` is in the sun's map: 1 at its rim, and 1 where its depth ends. That lies
+// two radii behind the middle (`pass/shade.rs`): a slope facing the sun passes it all at once.
+fn outward(at: vec3f) -> f32 {
+    let q = frame.sunmap * vec4f(at, 1.);
+    return max(max(abs(q.x), abs(q.y)), q.z * 3. - 2.);
+}
+
+// How much of the far map counts at `out`, and how much light it has there at least. Both go
+// by the sun's map, which glides: the far one jumps, and would show it.
+fn handover(out: f32) -> vec2f {
+    let far = out * frame.sunreach / max(frame.farreach, 1.);
+    return vec2f(smoothstep(.8, 1., out), smoothstep(.7, .9, far));
+}
+
+// The sun's map, going over into the far one at its rim: without that, shadows would switch
+// on and off at an edge that drives along.
 fn sunlit(at: vec3f, turn: f32, soft: f32, slope: vec2f) -> f32 {
-    return lit(0u, frame.sunmap, at, turn, soft / max(frame.sunreach, 1.), slope);
+    let near = lit(0u, frame.sunmap, at, turn, soft / max(frame.sunreach, 1.), slope);
+    if frame.farreach <= 0. { return near; }
+    let over = handover(outward(at));
+    if over.x <= 0. { return near; }
+    let far = lit(SPOTS + 1u, frame.farmap, at, turn, soft / frame.farreach, slope);
+    return mix(near, mix(far, 1., over.y), over.x);
+}
+
+// As `sunlit`, with one look into each map.
+fn sunseen(at: vec3f) -> f32 {
+    let near = seen_from(0u, frame.sunmap * vec4f(at, 1.));
+    if frame.farreach <= 0. { return near; }
+    let over = handover(outward(at));
+    if over.x <= 0. { return near; }
+    let far = seen_from(SPOTS + 1u, frame.farmap * vec4f(at, 1.));
+    return mix(near, mix(far, 1., over.y), over.x);
 }
 
 fn lamplit(l: Lamp, at: vec3f, turn: f32) -> f32 {

@@ -101,7 +101,7 @@ fn greenery(g: Grown, i: Sprig) -> vec3f {
     let shade_ = i.data.w;
     var sum = base * mix(frame.ground, frame.skylight, n.y * .35 + .65) * shade_;
     if any(frame.sunlight > vec3f(0.)) {
-        let seen = seen_from(0u, frame.sunmap * vec4f(g.at + frame.sun * .18, 1.)) * horizon(g.at, 7u, 2.1) * (.4 + .6 * shade_);
+        let seen = sunseen(g.at + frame.sun * .18) * horizon(g.at, 7u, 2.1) * (.4 + .6 * shade_);
         let nl = dot(n, frame.sun);
         let glint = brood.gloss * pow(saturate(dot(n, normalize(v + frame.sun + vec3f(1e-6)))), 30.) * step(0., nl);
         // Through the leaf: from behind, and brightest towards the sun.
