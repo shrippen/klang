@@ -427,7 +427,7 @@ Item {
                 return { year: 2025 - i, albumId: "a" + i, album: "A" + i, artist: "X", hours: 3,
                          state: "ok", reason: "", songs: [], trackIds: [] }
             })
-            fake.history = JSON.stringify(rows)
+            fake.history = JSON.stringify({ by: "navidrome", unread: 0, rows: rows })
             fake.end("history", "ok", "")
             scrolls(scroller(page))
         }

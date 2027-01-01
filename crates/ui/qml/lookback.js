@@ -1,4 +1,5 @@
 .pragma library
+.import "troubles.js" as Troubles
 
 // "Looking back": what the page draws, worked out from `heard`. Days and hours are local
 // (`Date`); the service only says when.
@@ -20,6 +21,62 @@ function span(name, now) {
     case "last": return { from: seconds(new Date(year - 1, 0, 1)), to: seconds(new Date(year, 0, 1)) }
     default: return { from: 0, to: until }
     }
+}
+
+/** Calendar years a history reaches back: more than there is anything counted of. */
+var LOGGED_YEARS = 50
+
+/** The calendar years up to that of `now`, newest first: [[from, to]]. */
+function years(now) {
+    var out = []
+    for (var year = now.getFullYear(); year > now.getFullYear() - LOGGED_YEARS; year--) {
+        out.push([seconds(new Date(year, 0, 1)), seconds(new Date(year + 1, 0, 1))])
+    }
+    return out
+}
+
+/** Whose plays the numbers are (`by` and `unread` of an answer), and what of them is missing.
+ *  `connection` is `app.connection`. */
+function reckoned(answer, connection, german) {
+    var parts = [counter(answer.by, connection, german)]
+    if (answer.unread === 1) {
+        parts.push(german ? "1 Wiedergabe fehlt: ihr Song ließ sich nicht laden." : "1 play is missing: its song could not be loaded.")
+    } else if (answer.unread > 1) {
+        parts.push(german ? answer.unread + " Wiedergaben fehlen: ihre Songs ließen sich nicht laden."
+                          : answer.unread + " plays are missing: their songs could not be loaded.")
+    }
+    return parts.join(" ")
+}
+
+function counter(by, connection, german) {
+    if (by === "navidrome") {
+        return german ? "Von Navidrome gezählt, aus allen Programmen." : "Counted by Navidrome, from every app."
+    }
+    var told = function (said) { return Troubles.told(said, connection, german) }
+    var why = {
+        tooOld: german ? "Navidrome ist älter als 0.64." : "Navidrome is older than 0.64.",
+        plain: german ? "Über http ist die Anmeldung für Navidromes Liste nicht erlaubt." : "signing in for Navidrome's list over http is not allowed.",
+        empty: german ? "Navidrome listet keine Wiedergaben." : "Navidrome lists no plays.",
+        away: told(Troubles.NO_ANSWER),
+        refused: told(Troubles.REFUSED),
+        closed: german ? "Der Weg /api ist gesperrt, vielleicht durch einen Proxy vor dem Server." : "The way /api is closed, perhaps by a proxy in front of the server.",
+        unread: german ? "Navidromes Liste war nicht zu lesen." : "Navidrome's list could not be read."
+    }[by]
+    return why === undefined ? "" : (german ? "Nur was klang gespielt hat: " : "Only what klang played: ") + why
+}
+
+/** `reckoned` where something is missing, else "": for a page that shows no numbers to label. */
+function missing(answer, connection, german) {
+    // A server that counted nothing, and klang neither: one only starts.
+    var whole = answer.by === undefined || (answer.by === "navidrome" && !answer.unread)
+        || (answer.by === "empty" && answer.rows.length === 0)
+    return whole ? "" : reckoned(answer, connection, german)
+}
+
+/** The yes to a readable sign-in, for the server set. */
+function signInAnyway(app) {
+    var server = JSON.parse(app.settings).navidrome.url
+    app.setSetting("navidrome.plain-login-plays", JSON.stringify(server))
 }
 
 /** The day (of the current connection) whose "On this day" `app.onDay` holds, for a page made anew. */
@@ -147,6 +204,6 @@ function sentence(heard, german) {
 /** The question before klang signs in over http to read what was heard. */
 function plainAsk(address, german) {
     return german
-        ? "Dein Navidrome (" + address + ") ist nur über http erreichbar. Um zu lesen, was du gehört hast, meldet klang sich dort eigens an, auch von selbst, etwa beim Start, und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen. Das Ja gilt für Hörverlauf, Rückblick, Startseite, das Nachsehen vor dem Nachmelden und Playlists nach Regeln."
-        : "Your Navidrome (" + address + ") is reached over http only. To read what you heard, klang signs in there separately, also on its own, at its start for one, and sends your password unencrypted. Anyone listening in your network can read it. The yes covers the listening history, looking back, the start page, the look before a play is reported again, and playlists by rules."
+        ? "Dein Navidrome (" + address + ") ist nur über http erreichbar. Um zu lesen, was du gehört hast, meldet klang sich dort eigens an, auch von selbst, etwa beim Start, und schickt dabei dein Passwort unverschlüsselt. Wer in deinem Netz mitliest, kann es sehen. Das Ja gilt für Hörverlauf, Rückblick, Startseite, Echolot, Bohrkern, Flur, das Nachsehen vor dem Nachmelden und Playlists nach Regeln."
+        : "Your Navidrome (" + address + ") is reached over http only. To read what you heard, klang signs in there separately, also on its own, at its start for one, and sends your password unencrypted. Anyone listening in your network can read it. The yes covers the listening history, looking back, the start page, Echolot, Bohrkern, Flur, the look before a play is reported again, and playlists by rules."
 }

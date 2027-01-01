@@ -161,7 +161,7 @@ pub(super) fn fetch_songs(
 
 /// What `fetch` gives for each of `asks`, up to `AT_ONCE` at a time, and a failure passed
 /// over: what fails is left out. After `MOST_FAILED` in a row nothing more is asked.
-fn at_once<A: Copy + Send + Sync, T: Send>(
+pub(super) fn at_once<A: Copy + Send + Sync, T: Send>(
     asks: Vec<A>,
     wanted: &(dyn Fn() -> bool + Sync),
     fetch: impl Fn(A) -> Result<T, Error> + Sync,

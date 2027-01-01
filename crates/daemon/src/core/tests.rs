@@ -491,7 +491,7 @@ fn loads_fail_when_the_player_never_opens() {
         audiomuse: Check::Off,
     };
     let mut updates = core.checked(checks);
-    let later = core.load_history();
+    let later = core.load_history(Vec::new());
     updates.extend(core.poll());
 
     let failed = Outcome::Failed(NO_NAVIDROME.into());
@@ -544,7 +544,7 @@ fn each_load_reports_only_itself() {
     let (_dir, mut core) = demo_core();
     let catalog = core.load_catalog(2);
     let shelf = core.load_shelf("recent", 1);
-    let history = core.load_history();
+    let history = core.load_history(Vec::new());
     let updates = poll_reports(&mut core, 3);
 
     let mut got: Vec<(i32, Kind)> = reports(&updates)

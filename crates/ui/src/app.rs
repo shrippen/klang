@@ -47,7 +47,7 @@ pub mod qobject {
         #[qproperty(QString, catalog)]
         /// [{id, name, artist, year, genre, duration, plays, lastDays, starred, songs: [...]}].
         #[qproperty(QString, shelf)]
-        /// [{year, albumId, album, artist, hours}].
+        /// {by, unread, rows: [{year, albumId, album, artist, hours}]}.
         #[qproperty(QString, history)]
         /// Songs for the last description, same shape as the catalog's songs.
         #[qproperty(QString, described)]
@@ -65,8 +65,7 @@ pub mod qobject {
         /// The artist of the last `loadArtist`: {id, name, count, cover, albums, bio,
         /// similar: [{id, name, cover}], top: [song]}.
         #[qproperty(QString, artist)]
-        /// The playlists of the last `loadPlaylists`: [{id, name, comment, owner, count,
-        /// duration, cover, readonly}].
+        /// `loadPlaylists`: [{id, name, comment, owner, count, duration, cover, readonly}].
         #[qproperty(QString, playlists)]
         /// The playlist of the last `loadPlaylist`: as above, plus `songs` as in `catalog`.
         #[qproperty(QString, playlist)]
@@ -74,13 +73,11 @@ pub mod qobject {
         #[qproperty(QString, suggestions)]
         /// What the last `loadRules` brought: {id, name, editable, bpm, plain, rules}.
         #[qproperty(QString, rules)]
-        /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
-        /// longAgo, barely.
+        /// The last `loadPicks`: `albums`, each with its `reason`: often, longAgo, barely.
         #[qproperty(QString, picks)]
         /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
         #[qproperty(QString, lately)]
-        /// The albums of the last `loadLater` (put aside to hear later, newest first), as in
-        /// `albums`.
+        /// The last `loadLater`: albums put aside for later, newest first, as in `albums`.
         #[qproperty(QString, later)]
         /// The ids of all albums put aside, newest first: [id].
         #[qproperty(QString, later_ids, cxx_name = "laterIds")]
@@ -104,8 +101,7 @@ pub mod qobject {
         #[qproperty(QString, wave)]
         /// The last `loadWaveFine`: {id, rate, low, mid, high}, see `views::fine_wave`.
         #[qproperty(QString, wave_fine, cxx_name = "waveFine")]
-        /// The bars of the last `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]};
-        /// no bars without a grid worth trusting.
+        /// `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]}; no bars if not trusted.
         #[qproperty(QString, grid)]
         /// The notes of the last `loadAlbumNotes`: {id, notes}; `id` is the album's.
         #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
@@ -144,14 +140,18 @@ pub mod qobject {
         #[qproperty(QString, presets)]
         type KlangApp = super::KlangAppRust;
 
-        /// Asks each server, then opens the player (or the demo library with --demo); nothing
-        /// if that is done, under way, or a song is heard.
+        /// Asks each server, then opens the player; nothing if done, under way, or a song plays.
         #[qinvokable]
         fn start(self: Pin<&mut KlangApp>);
 
         /// As `start`, but always anew: what plays stops.
         #[qinvokable]
         fn reconnect(self: Pin<&mut KlangApp>);
+
+        /// The mode that asked for the history `id` closed.
+        #[qinvokable]
+        #[cxx_name = "dropHistory"]
+        fn drop_history(self: Pin<&mut KlangApp>, id: i32);
 
         /// This is the miniplayer: no song notice beside it, no "klang plays on" after it.
         #[qinvokable]
@@ -226,7 +226,7 @@ pub mod qobject {
 
         #[qinvokable]
         #[cxx_name = "loadHistory"]
-        fn load_history(self: Pin<&mut KlangApp>) -> i32;
+        fn load_history(self: Pin<&mut KlangApp>, years: &QString) -> i32;
 
         /// What was heard from `from` up to `to` (Unix seconds), into `heard`, with
         /// the `named` best songs, artists and albums; `empty` without any listening in that span.

@@ -332,7 +332,7 @@ fn what_a_gone_window_loaded_is_not_told_to_the_next() {
     let service = demo(dir.path());
     let mut first = Window::open(&service);
     first.send(Command::Start);
-    first.ask(Query::Load(Load::Past(Past::History)));
+    first.ask(Query::Load(Load::Past(Past::History { years: Vec::new() })));
     first.ask(Query::Load(Load::Genres));
     first.ask(Query::Load(Load::Endless(Endless::Radio {
         what: What::Album,

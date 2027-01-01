@@ -73,6 +73,10 @@ pub enum Command {
     Start,
     /// Connects anew, also what plays stops.
     Reconnect,
+    /// Nobody waits for the listening history `id` any more: its load stops.
+    DropHistory {
+        id: i32,
+    },
     ConnectHaptik,
     /// Of the Milkdrop preset collection.
     Presets(Collection),
@@ -245,7 +249,7 @@ pub enum Change {
 
 /// What a page asks to be loaded or written; answered with the id of its report.
 ///
-/// An untagged group does not show on the wire: `Load::Past(Past::History)` is `"History"`.
+/// An untagged group does not show on the wire: `Load::Past(Past::Diary { .. })` is `"Diary"` with its fields.
 /// So a name must not stand in two groups, and the untagged variants come last.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Load {
@@ -349,29 +353,24 @@ pub enum BySound {
 /// What klang's listening log answers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Past {
-    History,
+    /// Hours per year and album; `years` are the window's calendar years, `[from, to)`.
+    History { years: Vec<(i64, i64)> },
     /// What was heard from `from` up to `to`, Unix seconds, with the `named` best
     /// songs, artists and albums.
-    Heard {
-        from: i64,
-        to: i64,
-        named: usize,
-    },
+    Heard { from: i64, to: i64, named: usize },
     /// The same for each of `spans` (from, to): one day of earlier years.
     OnDay {
         spans: Vec<(i64, i64)>,
         named: usize,
     },
     /// The history day by day; `spans` are the days as `(from, to)`, newest first.
-    Diary {
-        spans: Vec<(i64, i64)>,
-    },
+    Diary { spans: Vec<(i64, i64)> },
 }
 
 impl Past {
     fn kind(&self) -> Kind {
         match self {
-            Past::History => Kind::History,
+            Past::History { .. } => Kind::History,
             Past::Heard { .. } => Kind::Heard,
             Past::OnDay { .. } => Kind::OnDay,
             Past::Diary { .. } => Kind::Diary,

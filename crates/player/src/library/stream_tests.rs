@@ -23,7 +23,6 @@ use klang_navidrome::{
 use super::Library;
 use crate::core::{Taste, Wish};
 use crate::demo::Demo;
-use crate::history::YearShare;
 use crate::library::Error;
 use crate::source::Search;
 use crate::source::{Listed, Miss, Source};
@@ -33,6 +32,8 @@ use crate::{Dj, Event, Guests, Player, Settings, SettingsCell, Silence, Start};
 mod diary;
 /// What "Looking back" makes of it.
 mod lookback;
+/// What the modes of the listening log get of it.
+mod shares;
 
 const WORLD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../demo/world.json");
 const SILENT: &str = "alsa:null";
@@ -354,10 +355,6 @@ impl Source for Held {
 
     fn plan(&self, from: &str, to: &str) -> Result<klang_audiomuse::ServerPlan, Error> {
         Source::plan(&self.demo, from, to)
-    }
-
-    fn history(&self, log: &Path) -> Result<Vec<YearShare>, String> {
-        Source::history(&self.demo, log)
     }
 
     fn cover(&self, id: &str, size: u32, to: &Path) -> Result<(), Error> {

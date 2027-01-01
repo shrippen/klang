@@ -21,7 +21,7 @@ QtObject {
     property url memoryFile
     property string shelf: "[]"
     property string catalog: "[]"
-    property string history: "[]"
+    property string history: "{}"
     property string described: "[]"
     property string found: '{"songs":[],"albums":[],"artists":[]}'
     property string way: '{"songs":[],"same":false}'
@@ -129,7 +129,7 @@ QtObject {
     function loadSounds(ids) { return begin("catalog", [ids]) }
     function loadAlbum(id) { return begin("album", [id]) }
     function loadAlbumNotes(id) { return begin("albumNotes", [id]) }
-    function loadHistory() { return begin("history", []) }
+    function loadHistory(years) { return begin("history", [years]) }
     function loadHeard(from, to, named) { return begin("heard", [from, to, named]) }
     function loadOnDay(spans, named) { return begin("onDay", [spans, named]) }
     function loadDiary(spans) { return begin("diary", [spans]) }
@@ -253,6 +253,7 @@ QtObject {
     function setWindowActive(active) { record("setWindowActive", [active]) }
     function start() { record("start", []) }
     function reconnect() { record("reconnect", []) }
+    function dropHistory(id) { record("dropHistory", [id]) }
     function raised() { record("raised", []) }
     function quit() { record("quit", []) }
     function connectHaptik() {}

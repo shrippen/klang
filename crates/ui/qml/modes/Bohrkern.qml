@@ -4,6 +4,7 @@ import QtQuick.Controls as QQC2
 import QtQuick.Particles
 import Kante
 import "../scroll.js" as Scroll
+import "../lookback.js" as Back
 import ".."
 
 // Bohrkern: the listening history as a core sample. One layer per year, newest on top;
@@ -22,11 +23,20 @@ ModePage {
         "Ein Lied ist nie nur ein Lied, es ist auch der, der man war, als man es hörte. Die Sammlung als Erdschichten: man blättert nicht, man bohrt. Was tief liegt, ist nicht alt, sondern lange her.",
         "A song is never only a song, it is also who you were when you heard it. The collection as layers of earth: you do not browse, you drill. What lies deep is not old, only long ago.")
     needs: t(
-        "klang führt selbst ein Hörprotokoll (Navidrome kennt nur das letzte Mal), zusammengefasst je Jahr und Album.",
-        "klang keeps its own listening log (Navidrome only knows the last play), summed per year and album.")
+        "Dein Hörverlauf je Jahr und Album: Navidromes Wiedergaben und klangs Protokoll.",
+        "Your listening history per year and album: Navidrome's plays and klang's log.")
 
     // Albums below this share of a year melt into one grey band that cannot be played.
     readonly property real minShare: 0.04
+    /** So many of a year's most heard albums are bands of their own, however small: heard
+     *  broadly, no album may reach `minShare`. */
+    readonly property int ownBands: 6
+    /** An album's band is at least this wide to be hit, in a narrow core a twelfth of it, and
+     *  with more bands than that an equal share of it. */
+    readonly property int hitWidth: KanteStyle.unit(24)
+    readonly property int leastParts: 12
+    /** The last `history`, for what it lacks ({by, unread}). */
+    property var told: ({})
     readonly property int minLayer: KanteStyle.unit(30)
     readonly property int extraLayer: KanteStyle.unit(110)
     readonly property int yearColumn: KanteStyle.unit(52)
@@ -76,7 +86,9 @@ ModePage {
             var y = byYear[row.year] || (byYear[row.year] = { year: row.year, total: 0, all: [] })
             y.total += row.hours
             y.all.push(row)
-            order[row.albumId] = (order[row.albumId] || 0) + row.hours
+            if (row.albumId !== "") {
+                order[row.albumId] = (order[row.albumId] || 0) + row.hours
+            }
         })
         var ranked = Object.keys(order).sort(function (a, b) { return order[b] - order[a] })
         var out = Object.keys(byYear).map(function (key) { return bandsOf(byYear[key], ranked) })
@@ -86,12 +98,15 @@ ModePage {
     function bandsOf(year, ranked) {
         var bands = []
         var restHours = 0
+        var albums = 0
         year.all.sort(function (a, b) { return b.hours - a.hours }).forEach(function (row) {
             var share = row.hours / year.total
-            if (share < minShare) {
+            // Without an album: a year's albums too small to be named.
+            if (row.albumId === "" || (share < minShare && albums >= ownBands)) {
                 restHours += row.hours
                 return
             }
+            albums++
             var color = KanteStyle.labelColor(KanteStyle.labels[ranked.indexOf(row.albumId) % KanteStyle.labels.length])
             bands.push({ albumId: row.albumId, name: row.album, artist: row.artist, hours: row.hours, share: share, color: color, rest: false, state: row.state, trackIds: row.trackIds })
         })
@@ -99,6 +114,29 @@ ModePage {
             bands.push({ albumId: "", name: "", artist: "", hours: restHours, share: restHours / year.total, color: KanteStyle.sunkenColor, rest: true, state: "ok", trackIds: [] })
         }
         return { year: year.year, total: year.total, bands: bands }
+    }
+
+    // The bands' widths by share, but each album's wide enough to hit; what that takes comes
+    // from the grey, without enough of it from the widest.
+    function bandWidths(layer, room) {
+        var least = Math.min(hitWidth, Math.floor(room / Math.max(leastParts, layer.bands.length)))
+        var bands = layer.bands
+        var widths = bands.map(function (b) { return Math.floor(room * b.hours / layer.total) })
+        var lacking = 0
+        widths.forEach(function (width, i) {
+            if (!bands[i].rest && width < least) {
+                lacking += least - width
+                widths[i] = least
+            }
+        })
+        var donors = widths.map(function (width, i) { return i })
+        donors.sort(function (a, b) { return bands[b].rest - bands[a].rest || widths[b] - widths[a] })
+        donors.forEach(function (i) {
+            var given = Math.max(0, Math.min(lacking, widths[i] - least))
+            widths[i] -= given
+            lacking -= given
+        })
+        return widths
     }
 
     // Plays the album of the band: its tracks came with the history. A tap on the rest, an
@@ -138,30 +176,88 @@ ModePage {
         }
     }
 
-    Component.onCompleted: historyLoad.request = app.loadHistory()
+    function loadHistory() {
+        told = {}
+        historyLoad.request = app.loadHistory(JSON.stringify(Back.years(new Date())))
+    }
+
+    Component.onCompleted: loadHistory()
 
     // The history brings every album with its tracks. A failed load says why at the top of
     // the page; the mode then claims nothing.
     LoadState {
         id: historyLoad
         app: page.app
+        history: true
+        // Loading anew leaves the core in sight.
+        display: page.layers.length === 0 || shown !== "loading"
         emptyTitle: page.t("Noch kein Kern", "No core yet")
-        emptyText: page.t(
-            "Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
-            "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few weeks and the first layer grows here.")
+        emptyText: emptyNote.words || page.t(
+            "Noch ist kein Hören gezählt. Hör ein paar Wochen, dann wächst hier die erste Schicht.",
+            "No listening is counted yet. Listen for a few weeks and the first layer grows here.")
         onFinished: function (kind, outcome) { page.onHistory(outcome) }
+
+        HistoryNote {
+            id: emptyNote
+            Layout.fillWidth: true
+            visible: historyLoad.shown === "empty"
+            app: page.app
+            told: page.told
+            worded: false
+            stage: page
+            onAgreed: page.loadHistory()
+        }
+    }
+
+    HistoryNote {
+        id: filledNote
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: page.margin; topMargin: page.headRoom }
+        z: 1
+        visible: historyLoad.shown === "ok" && words !== ""
+        app: page.app
+        told: page.told
+        stage: coreScroll
+        onAgreed: page.loadHistory()
     }
 
     function onHistory(outcome) {
         if (outcome === "failed") {
             return
         }
-        var rows = app.history ? JSON.parse(app.history) : []
-        layers = build(rows)
+        told = app.history ? JSON.parse(app.history) : {}
+        layers = build(told.rows || [])
         maxTotal = Math.max.apply(null, [1].concat(layers.map(function (l) { return l.total })))
+        readAnew()
         if (layers.length > 0 && window.arg("--act", "") === "dig") {
             actDig()
         }
+    }
+
+    // `held` (a layer and a band of it) as the layers now have it, by year and album; null
+    // where the album is gone.
+    function inLayers(held) {
+        var layer = layers.find(function (l) { return l.year === held.layer.year })
+        var band = layer && layer.bands.find(function (b) { return !b.rest && b.albumId === held.band.albumId })
+        return band ? Object.assign({}, held, { layer: layer, band: band }) : null
+    }
+
+    // After loading anew: the find log, the drill and what is lined up show the new numbers.
+    function readAnew() {
+        if (pick !== null) {
+            pick = inLayers(pick)
+        }
+        if (current === null) {
+            return
+        }
+        // An album gone from the layers still plays out.
+        current = inLayers(current) || current
+        // Queued with the last song's start: that one stays.
+        if (coming !== null && songId === current.lastId) {
+            coming = inLayers(coming) || coming
+            return
+        }
+        coming = null
+        prepare()
     }
 
     // The top band of the next layer down that is another album, or null at the bottom.
@@ -254,6 +350,7 @@ ModePage {
         required property var host
         required property var stratum
         readonly property int bandsWidth: width - host.yearColumn
+        readonly property var widths: host.bandWidths(stratum, bandsWidth)
 
         implicitHeight: host.minLayer + stratum.total / host.maxTotal * host.extraLayer
 
@@ -279,11 +376,13 @@ ModePage {
                 model: row.stratum.bands
                 delegate: Band {
                     required property var modelData
+                    required property int index
+                    objectName: "band " + modelData.albumId
                     host: row.host
                     layerY: row.y + KanteStyle.lineWidth
                     stratum: row.stratum
                     band: modelData
-                    width: Math.floor(row.bandsWidth * band.hours / row.stratum.total)
+                    width: row.widths[index]
                     height: parent.height
                 }
             }
@@ -450,7 +549,11 @@ ModePage {
     GridLayout {
         id: grid
         objectName: "content"
-        anchors { fill: parent; margins: page.margin; topMargin: page.headRoom }
+        anchors {
+            fill: parent
+            margins: page.margin
+            topMargin: page.headRoom + (filledNote.visible ? filledNote.height + KanteStyle.unit(8) : 0)
+        }
         columns: width >= page.wideAt ? 2 : 1
         columnSpacing: KanteStyle.unit(24)
         rowSpacing: KanteStyle.unit(12)
@@ -555,12 +658,18 @@ ModePage {
 
             RowLayout {
                 Layout.fillWidth: true
-                KanteSectionLabel { text: page.t("↑ heute", "↑ today"); Layout.fillWidth: true }
-                KanteSectionLabel { text: page.t("Breite = Anteil am Jahr", "Width = share of the year"); horizontalAlignment: Text.AlignRight }
+                KanteSectionLabel { text: page.t("↑ heute", "↑ today") }
+                KanteSectionLabel {
+                    Layout.fillWidth: true
+                    text: page.t("Breite = Anteil am Jahr, Schmales aufgeweitet", "Width = share of the year, thin ones widened")
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.WordWrap
+                }
             }
 
             KanteScrollArea {
                 id: coreScroll
+                objectName: "stage"
                 wheelLines: Qt.styleHints.wheelScrollLines
                 lineHeight: Scroll.LINE
                 Layout.fillWidth: true

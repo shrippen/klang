@@ -5,11 +5,18 @@
 
 use klang_navidrome::{Album, Song};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::date::{civil_from_days, clock_today};
 use crate::library::Error;
+
+const HOUR_S: f64 = 3600.0;
+const DAY_S: i64 = 86_400;
+/// Of a year, the albums named at most: Bohrkern draws those from 4 % of it, never more.
+const NAMED_PER_YEAR: usize = 25;
+/// Of all years together, the albums named in every year they had: Echolot takes these.
+const NAMED_IN_ALL: usize = 6;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -61,6 +68,8 @@ pub enum Missing {
     Gone,
     /// It could not be loaded; the text says why.
     Failed(String),
+    /// No one album: the rest of a year, too small to be named.
+    Others,
 }
 
 /// An album heard with its songs.
@@ -141,23 +150,114 @@ fn append_item(path: &Path, item: &str) -> std::io::Result<()> {
     file.write_all(text.as_bytes())
 }
 
+/// Each entry with a time counts in the year of `years` that holds it. The window names them,
+/// `[from, to)` per calendar year of its zone; the year's number is that of their middle.
+pub(crate) fn dated(log: &mut [Listen], years: &[(i64, i64)]) {
+    for listen in log {
+        let Some(at) = listen.at else {
+            continue;
+        };
+        if let Some((from, to)) = years.iter().find(|(from, to)| (*from..*to).contains(&at)) {
+            listen.year = year_of((from + to) / 2);
+        }
+    }
+}
+
 /// The log summed per year and album.
 pub fn shares(log: &[Listen]) -> Vec<YearShare> {
     let mut shares: Vec<YearShare> = Vec::new();
+    let mut places: HashMap<(i32, &str), usize> = HashMap::new();
     for listen in log {
-        let found = shares
-            .iter_mut()
-            .find(|share| share.year == listen.year && share.album_id == listen.album_id);
-        match found {
-            Some(share) => share.hours += listen.seconds / 3600.0,
-            None => shares.push(YearShare {
+        let key = (listen.year, listen.album_id.as_str());
+        let place = *places.entry(key).or_insert_with(|| {
+            shares.push(YearShare {
                 year: listen.year,
                 album_id: listen.album_id.clone(),
-                hours: listen.seconds / 3600.0,
-            }),
-        }
+                hours: 0.0,
+            });
+            shares.len() - 1
+        });
+        shares[place].hours += listen.seconds / HOUR_S;
     }
     shares
+}
+
+/// The `server`'s plays less what entries of `log` without a time may stand for: such an
+/// entry names only its year and album, so it may be any play of those.
+pub(crate) fn untaken(log: &[Listen], server: Vec<Listen>) -> Vec<Listen> {
+    let mut spare: HashMap<(i32, String), f64> = HashMap::new();
+    for listen in log.iter().filter(|listen| listen.at.is_none()) {
+        let key = (listen.year, listen.album_id.clone());
+        *spare.entry(key).or_default() += listen.seconds;
+    }
+
+    let less = |mut play: Listen| {
+        let key = (play.year, play.album_id.clone());
+        let Some(left) = spare.get_mut(&key) else {
+            return Some(play);
+        };
+        let taken = play.seconds.min(*left);
+        *left -= taken;
+        play.seconds -= taken;
+        (play.seconds > 0.0).then_some(play)
+    };
+    server.into_iter().filter_map(less).collect()
+}
+
+/// `shares` with the albums a mode may show: the `NAMED_PER_YEAR` most heard of each year,
+/// and in every year the `NAMED_IN_ALL` most heard of all. The rest of each year is one share
+/// without an album, so the year's hours stay whole.
+///
+/// ```text
+///  2025: a 40h, b 30h, … y 2h │ z 1h, … 900 more   ──▶ a … y, "" (their sum)
+/// ```
+pub(crate) fn bounded(shares: Vec<YearShare>) -> Vec<YearShare> {
+    let mut years: BTreeMap<i32, Vec<(&str, f64)>> = BTreeMap::new();
+    let mut all: HashMap<&str, f64> = HashMap::new();
+    for share in shares.iter().filter(|share| !share.album_id.is_empty()) {
+        let album = share.album_id.as_str();
+        years
+            .entry(share.year)
+            .or_default()
+            .push((album, share.hours));
+        *all.entry(album).or_default() += share.hours;
+    }
+    let in_all = most(all.into_iter().collect(), NAMED_IN_ALL);
+    let mut named: HashSet<(i32, &str)> = HashSet::new();
+    for (year, albums) in years {
+        let top = most(albums, NAMED_PER_YEAR);
+        named.extend(
+            top.into_iter()
+                .chain(in_all.iter().copied())
+                .map(|id| (year, id)),
+        );
+    }
+
+    let mut kept = Vec::new();
+    let mut rest: BTreeMap<i32, f64> = BTreeMap::new();
+    for share in &shares {
+        if named.contains(&(share.year, share.album_id.as_str())) {
+            kept.push(share.clone());
+            continue;
+        }
+        *rest.entry(share.year).or_default() += share.hours;
+    }
+    kept.extend(rest.into_iter().map(|(year, hours)| YearShare {
+        year,
+        album_id: String::new(),
+        hours,
+    }));
+    kept
+}
+
+/// The `count` most heard of `albums`, equals by id.
+fn most(mut albums: Vec<(&str, f64)>, count: usize) -> Vec<&str> {
+    albums.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    albums
+        .into_iter()
+        .take(count)
+        .map(|album| album.0)
+        .collect()
 }
 
 /// The songs of an album as a room would like them: the played ones, most played first,
@@ -181,6 +281,11 @@ pub(crate) fn heard(
     let mut rows = Vec::with_capacity(shares.len());
 
     for share in shares {
+        if share.album_id.is_empty() {
+            let album = Err(Missing::Others);
+            rows.push(Heard { share, album });
+            continue;
+        }
         let album = seen
             .entry(share.album_id.clone())
             .or_insert_with(|| match fetch(&share.album_id) {
@@ -196,6 +301,11 @@ pub(crate) fn heard(
         rows.push(Heard { share, album });
     }
     rows
+}
+
+/// The year of `at` (Unix seconds), as `this_year` counts it.
+pub(crate) fn year_of(at: i64) -> i32 {
+    civil_from_days(at.div_euclid(DAY_S)).0 as i32
 }
 
 /// This year, from the clock.
@@ -426,5 +536,42 @@ mod tests {
         assert_eq!(log[1].song_id.as_deref(), Some("s1"));
         assert_eq!(log[1].artist.as_deref(), Some("Ada"));
         assert_eq!(log[1].at, Some(1_000_000));
+    }
+
+    /// Of a year only the albums a mode can draw are named, the rest is one row.
+    #[test]
+    fn the_small_albums_of_a_year_become_one_row() {
+        let mut shares: Vec<YearShare> = (0..300)
+            .map(|n| YearShare {
+                hours: f64::from(300 - n),
+                ..share(2024, &format!("a{n:03}"))
+            })
+            .collect();
+        // Small in each year and among the most in all.
+        for year in 2000..2024 {
+            shares.push(YearShare {
+                hours: 40.0,
+                ..share(year, "a299")
+            });
+        }
+        let total = |shares: &[YearShare]| shares.iter().map(|s| s.hours).sum::<f64>();
+        let before = total(&shares);
+
+        let bounded = bounded(shares);
+
+        assert_eq!(total(&bounded), before);
+        let of_2024: Vec<&YearShare> = bounded.iter().filter(|s| s.year == 2024).collect();
+        assert_eq!(
+            of_2024.len(),
+            NAMED_PER_YEAR + 2,
+            "the top ones, a299, the rest"
+        );
+        assert_eq!(of_2024.iter().filter(|s| s.album_id.is_empty()).count(), 1);
+        assert!(of_2024.iter().any(|s| s.album_id == "a299"));
+        assert!(
+            bounded
+                .iter()
+                .any(|s| s.year == 2000 && s.album_id == "a299")
+        );
     }
 }

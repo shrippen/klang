@@ -1,5 +1,5 @@
-//! "Looking back" with the server's plays: which are asked for, what of them is kept while
-//! klang runs, and klang's log where the server does not tell.
+//! "Looking back" and the hours per year and album with the server's plays: which are asked
+//! for, what of them is kept while klang runs, and klang's log where the server does not tell.
 //!
 //! ```text
 //!  kept:     ├── older span ──┤├──── first span asked, open to now ────▶
@@ -10,19 +10,21 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use klang_navidrome::{Error as Nd, Scrobbled, Song};
+use klang_navidrome::{Album, Error as Nd, Scrobbled, Song};
 
-use super::Library;
-use super::diary::{CLOSED, Counted, UNKNOWN, counted, fetch_songs};
+use super::diary::{CLOSED, Counted, UNKNOWN, at_once, counted, fetch_songs};
+use super::{Error, Library};
 use crate::diary::{NoHistory, SAME_PLAY_S, unlogged};
-use crate::history::Listen;
-use crate::lookback::{self, HeardBy, LookBack};
+use crate::history::{self, Heard, Listen, YearShare};
+use crate::lookback::{self, HeardBy, History, LookBack};
 use crate::source::Source;
 
 /// The upper end of a part that is open: the year 9999.
 const OPEN: i64 = 253_402_300_799;
 /// Longest a play may have run past a span's end and still be in klang's log as begun in it.
 const LONGEST_PLAY_S: i64 = 3600;
+/// Nobody waits for the load any more.
+const GIVEN_UP: &str = "given up";
 
 /// The server's plays from `from` to `to`, as far as it had counted them, in its order.
 #[derive(Clone)]
@@ -44,6 +46,8 @@ pub(super) struct Kept {
 fn lock<T>(kept: &Mutex<T>) -> MutexGuard<'_, T> {
     kept.lock().unwrap_or_else(PoisonError::into_inner)
 }
+
+type Albums = HashMap<String, Result<(Album, Vec<Song>), Error>>;
 
 /// Whether anybody still waits for the answer.
 type Wanted<'a> = &'a (dyn Fn() -> bool + Sync);
@@ -146,12 +150,88 @@ impl Library {
         Ok((days, may_grow))
     }
 
+    /// Hours heard per year and album: the server's plays and klang's log, or the demo's
+    /// past. A time counts in its year of `years` (`history::dated`). Once `wanted` says no,
+    /// no further.
+    pub fn history(
+        &self,
+        years: &[(i64, i64)],
+        wanted: Wanted,
+    ) -> Result<History<YearShare>, String> {
+        let made = self.source().ok().and_then(|source| source.made_history());
+        if let Some(rows) = made {
+            return Ok(History {
+                rows,
+                by: HeardBy::Navidrome,
+                unread: 0,
+            });
+        }
+
+        let log = history::read(&self.history)?;
+        let own = log.len();
+        let heard = self.with_plays(log, |source, _, _| self.kept_plays(source, 0, wanted));
+        let heard = self.add_plays(heard, wanted);
+        let (by, unread) = (heard.by, heard.lacking.len());
+        let mut log = heard.log;
+        history::dated(&mut log, years);
+        let server = log.split_off(own);
+        let new = history::untaken(&log, server);
+        log.extend(new);
+
+        Ok(History {
+            rows: history::shares(&log),
+            by,
+            unread,
+        })
+    }
+
+    /// The history with each album and its songs, best first, for the modes: of a year only
+    /// the albums they can show (`history::bounded`). Blocking: the server's plays it has
+    /// not told yet, one request per album named; once `wanted` says no, it fails.
+    pub fn heard(&self, years: &[(i64, i64)], wanted: Wanted) -> Result<History<Heard>, String> {
+        let history = self.history(years, wanted)?;
+        let shares = history::bounded(history.rows);
+        let (albums, lost) = self.albums_of(&shares, wanted);
+        if !wanted() {
+            return Err(GIVEN_UP.into());
+        }
+        // Without an answer only after a failure, and after `at_once` gave up.
+        let lost = lost.unwrap_or_else(|| Error::Navidrome(GIVEN_UP.into()));
+
+        let rows = history::heard(shares, |id| {
+            albums.get(id).cloned().unwrap_or_else(|| Err(lost.clone()))
+        });
+        Ok(History {
+            rows,
+            by: history.by,
+            unread: history.unread,
+        })
+    }
+
+    /// The albums of `shares`, several asked at once; those without an answer are left out,
+    /// with why one failed.
+    fn albums_of(&self, shares: &[YearShare], wanted: Wanted) -> (Albums, Option<Error>) {
+        let ids: BTreeSet<&str> = shares
+            .iter()
+            .map(|share| share.album_id.as_str())
+            .filter(|id| !id.is_empty())
+            .collect();
+        let (found, lost) = at_once(ids.into_iter().collect(), wanted, |id: &str| {
+            match self.album(id) {
+                Err(Error::NotFound) => Ok((id.to_string(), Err(Error::NotFound))),
+                other => other.map(|album| (id.to_string(), Ok(album))),
+            }
+        });
+
+        (found.into_iter().collect(), lost)
+    }
+
     /// The plays `ask` gets from a server that tells them, given its oldest; else why klang's
     /// log stands alone. The demo's past is its own.
     fn with_plays(
         &self,
         log: Vec<Listen>,
-        ask: impl FnOnce(&dyn Source, &[Listen], i64) -> Result<Vec<Scrobbled>, super::Error>,
+        ask: impl FnOnce(&dyn Source, &[Listen], i64) -> Result<Vec<Scrobbled>, Error>,
     ) -> (Gathered, Vec<Scrobbled>) {
         let alone = |log, by| (Gathered::own(log, by), Vec::new());
         let Ok(source) = self.source() else {
@@ -243,7 +323,7 @@ impl Library {
         source: &dyn Source,
         from: i64,
         wanted: Wanted,
-    ) -> Result<Vec<Scrobbled>, super::Error> {
+    ) -> Result<Vec<Scrobbled>, Error> {
         let mut parts = lock(&self.kept.parts).clone();
         for part in &mut parts {
             part.renew(source, wanted)?;
@@ -267,8 +347,8 @@ impl Library {
 }
 
 /// Why the server's list was not read, as far as the page tells it apart.
-fn why_not(error: &super::Error) -> HeardBy {
-    let super::Error::Navidrome(why) = error else {
+fn why_not(error: &Error) -> HeardBy {
+    let Error::Navidrome(why) = error else {
         return HeardBy::Unread;
     };
     let said = |nd: Nd| *why == nd.to_string();
@@ -293,7 +373,7 @@ fn may_change(by: HeardBy) -> bool {
 impl Part {
     /// Takes in what the server counted since. The last row kept is asked again: where it
     /// is not there any more, plays were deleted and the part is read anew.
-    fn renew(&mut self, source: &dyn Source, wanted: Wanted) -> Result<(), super::Error> {
+    fn renew(&mut self, source: &dyn Source, wanted: Wanted) -> Result<(), Error> {
         if !wanted() {
             return Ok(());
         }

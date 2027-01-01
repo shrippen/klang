@@ -443,8 +443,10 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
         Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
-        Command::SetWindow(window) => core.set_window(window),
-        Command::Wave(_) | Command::HeadFeed(_) => watch(core, command),
+        Command::SetWindow(_)
+        | Command::Wave(_)
+        | Command::HeadFeed(_)
+        | Command::DropHistory { .. } => shown(core, command),
         Command::Cover { id, size } => return cover(core, id, size),
         Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
         Command::NoteLater { .. }
@@ -464,11 +466,13 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
     Vec::new()
 }
 
-/// What a window draws as long as it is told.
-fn watch(core: &mut Core, command: Command) {
+/// What the window says of what it shows.
+fn shown(core: &mut Core, command: Command) {
     match command {
+        Command::SetWindow(window) => core.set_window(window),
         Command::Wave(feed) => core.send_wave(feed),
         Command::HeadFeed(feed) => core.send_head(feed),
+        Command::DropHistory { id } => core.drop_history(id),
         _ => {}
     }
 }
@@ -641,7 +645,7 @@ fn by_sound(core: &mut Core, wanted: BySound) -> i32 {
 
 fn from_log(core: &mut Core, wanted: Past) -> i32 {
     match wanted {
-        Past::History => core.load_history(),
+        Past::History { years } => core.load_history(years),
         Past::Heard { from, to, named } => core.load_heard(from, to, named),
         Past::OnDay { spans, named } => core.load_on_day(spans, named),
         Past::Diary { spans } => core.load_diary(spans),

@@ -15,7 +15,7 @@ use std::collections::hash_map::Entry;
 
 use klang_navidrome::{Album, Scrobbled, Song};
 
-use crate::history::Listen;
+use crate::history::{self, Listen};
 use crate::library::Error;
 
 /// Of each kind at most this many are named.
@@ -48,6 +48,15 @@ pub enum HeardBy {
     /// or its list could not be read otherwise.
     #[default]
     Unread,
+}
+
+/// Hours per year and album for the modes, and whose plays they are.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct History<Row> {
+    pub rows: Vec<Row>,
+    pub by: HeardBy,
+    /// Plays left out because their songs did not come: asking again may bring them.
+    pub unread: usize,
 }
 
 /// What was heard from `from` up to `to`.
@@ -126,8 +135,7 @@ pub(crate) fn merged(
     log.extend(plays.iter().filter_map(|play| {
         let song = songs.get(&play.song_id)?;
         Some(Listen {
-            // No tally reads it: the server's plays go into no file.
-            year: 0,
+            year: history::year_of(play.at),
             album_id: song.album_id.clone(),
             seconds: f64::from(song.duration_s),
             song_id: Some(song.id.clone()),

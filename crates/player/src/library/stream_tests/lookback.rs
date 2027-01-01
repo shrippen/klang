@@ -7,12 +7,12 @@ use crate::history::{self, Listen};
 use crate::lookback::{HeardBy, LookBack};
 
 /// A round day start, Unix seconds.
-const DAY: i64 = 20_000 * 86_400;
+pub(super) const DAY: i64 = 20_000 * 86_400;
 const DAY_S: i64 = 86_400;
-const NOON: i64 = DAY + DAY_S / 2;
+pub(super) const NOON: i64 = DAY + DAY_S / 2;
 
 /// A library over a source that says `past` of its history, with `log` as klang's own.
-fn library_of(past: Past, log: &[Listen]) -> (tempfile::TempDir, Library) {
+pub(super) fn library_of(past: Past, log: &[Listen]) -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().unwrap();
     let history = dir.path().join("history.yaml");
     for listen in log {
@@ -34,13 +34,13 @@ fn library_of(past: Past, log: &[Listen]) -> (tempfile::TempDir, Library) {
     (dir, library)
 }
 
-fn two_songs() -> [Song; 2] {
+pub(super) fn two_songs() -> [Song; 2] {
     let demo = Demo::load(Path::new(WORLD)).unwrap();
     let mut songs = Source::random(&demo, 2).unwrap().into_iter();
     [(); 2].map(|()| songs.next().unwrap())
 }
 
-fn play(song: &Song, at: i64) -> Scrobbled {
+pub(super) fn play(song: &Song, at: i64) -> Scrobbled {
     Scrobbled {
         song_id: song.id.clone(),
         at,
@@ -48,14 +48,14 @@ fn play(song: &Song, at: i64) -> Scrobbled {
 }
 
 /// klang heard `seconds` of `song` from `at` on.
-fn logged(song: &Song, at: i64, seconds: f64) -> Listen {
+pub(super) fn logged(song: &Song, at: i64, seconds: f64) -> Listen {
     Listen {
         at: Some(at),
         ..Listen::of(song, seconds, 2026, 0)
     }
 }
 
-fn counted(plays: Vec<Scrobbled>) -> Past {
+pub(super) fn counted(plays: Vec<Scrobbled>) -> Past {
     Past {
         plays,
         ..Past::default()

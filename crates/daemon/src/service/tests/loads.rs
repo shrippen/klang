@@ -160,9 +160,9 @@ fn song_rows(world: &World) -> Vec<Row> {
             }),
         ),
         (
-            json!("History"),
+            json!({"History": {"years": []}}),
             "history",
-            sets(found(Found::History), Value::is_array),
+            sets(found(Found::History), |value| value["rows"].is_array()),
         ),
         (
             json!({"Heard": {"from": 0, "to": 4_000_000_000_i64, "named": 2}}),

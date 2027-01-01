@@ -5,10 +5,17 @@ use std::sync::atomic::Ordering;
 use super::{Brought, Core, Kind};
 
 impl Core {
-    pub(crate) fn load_history(&mut self) -> i32 {
-        self.spawn(Kind::History, |library| {
-            library.heard().map(Brought::history)
+    pub(crate) fn load_history(&mut self, years: Vec<(i64, i64)>) -> i32 {
+        let waited = self.book.waiting_for(Kind::History);
+        self.spawn(Kind::History, move |library| {
+            let wanted = || waited.load(Ordering::Relaxed);
+            library.heard(&years, &wanted).map(Brought::history)
         })
+    }
+
+    /// The mode that asked for the history `id` closed.
+    pub(crate) fn drop_history(&mut self, id: i32) {
+        self.book.drop_history(id);
     }
 
     /// What was heard from `from` up to `to`, Unix seconds.

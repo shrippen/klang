@@ -3,8 +3,8 @@
 
 use klang_player::history::Heard;
 use klang_player::{
-    Album, Diary, FineWave, Genre, Headphone, Hits, InternetRadio, Listed, LookBack, Lyrics,
-    OutputDevice, Playlist, RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason,
+    Album, Diary, FineWave, Genre, Headphone, History, Hits, InternetRadio, Listed, LookBack,
+    Lyrics, OutputDevice, Playlist, RadioDirectory, RadioFound, RadioPlace, RadioStation, Reason,
     RulesPage, Song, SongBeats, Sound, Station,
 };
 use klang_wire::{Found, Page, Property};
@@ -80,11 +80,14 @@ impl Brought {
         }
     }
 
-    pub(super) fn history(rows: Vec<Heard>) -> Brought {
-        let found = rows.iter().filter_map(|row| row.album.as_ref().ok());
+    pub(super) fn history(history: History<Heard>) -> Brought {
+        let found = history
+            .rows
+            .iter()
+            .filter_map(|row| row.album.as_ref().ok());
         Brought {
-            told: told(Property::Library(Found::History), views::history(&rows)),
-            outcome: filled(rows.len()),
+            told: told(Property::Library(Found::History), views::history(&history)),
+            outcome: filled(history.rows.len()),
             songs: found.flat_map(|found| found.tracks.clone()).collect(),
             // None: the history's modes show no hearts.
             said: Vec::new(),

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import ".."
+import "../lookback.js" as Back
 import "../range.js" as Range
 
 // Flur der Jahre: a long hall, one room per year, each holding the album heard most that
@@ -29,8 +30,8 @@ ModePage {
         "Erinnerung klingt von hinten. Jedes Jahr ist ein Zimmer im Flur, darin das Album, das du in dem Jahr am meisten gehört hast. Vorn ist heute; was hinter dir liegt, hörst du gedämpft aus der Ferne. Geh zurück, und ein Jahr wird wieder klar.",
         "Memory sounds from behind. Every year is a room in a long hall, holding the album you listened to most that year. Ahead is today; what lies behind you is heard muffled from afar. Walk back, and a year becomes clear again.")
     needs: t(
-        "klangs Hörprotokoll je Jahr und Album; ein Stück je Album aus Navidrome. Sound aus der Ferne und von hinten: am besten mit Kopfhörern.",
-        "klang's listening log per year and album; one song per album from Navidrome. Sound from afar and from behind: best on headphones.")
+        "Dein Hörverlauf je Jahr und Album (Navidrome und klang); ein Stück je Album. Sound aus der Ferne und von hinten: am besten mit Kopfhörern.",
+        "Your listening history per year and album (Navidrome and klang); one song per album. Sound from afar and from behind: best on headphones.")
 
     // Space: a year is this many metres of hall; rooms sit this far left or right of it.
     readonly property real yearM: 3
@@ -150,7 +151,8 @@ ModePage {
         if (outcome === "failed") {
             return
         }
-        rooms = build(app.history ? JSON.parse(app.history) : [])
+        told = app.history ? JSON.parse(app.history) : {}
+        rooms = build(told.rows || [])
         at = act === "back" ? Math.max(oldest, today - actBackYears) : today
     }
 
@@ -175,17 +177,40 @@ ModePage {
         }
     }
 
-    Component.onCompleted: historyLoad.request = app.loadHistory()
+    /** The last `history`, for what it lacks ({by, unread}). */
+    property var told: ({})
+
+    function loadHistory() {
+        told = {}
+        historyLoad.request = app.loadHistory(JSON.stringify(Back.years(new Date())))
+    }
+
+    Component.onCompleted: loadHistory()
 
     LoadState {
         id: historyLoad
         app: page.app
+        history: true
         blank: page.rooms.length === 0
-        failedTitle: page.t("Hörprotokoll nicht geladen", "Listening log not loaded")
+        // Loading anew leaves the hall in sight.
+        display: page.rooms.length === 0 || shown !== "loading"
+        failedTitle: page.t("Hörverlauf nicht geladen", "Listening history not loaded")
         emptyTitle: page.t("Noch kein Flur", "No hall yet")
-        emptyText: page.t("Navidrome kennt nur das letzte Mal, nicht den Verlauf. klang führt deshalb ab jetzt sein eigenes Hörprotokoll. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
-                          "Navidrome only knows the last play, not the course. So klang keeps its own listening log from now on. Listen for a few months and every year gets its room.")
+        emptyText: emptyNote.words
+            || page.t("Noch ist kein Hören gezählt. Hör ein paar Monate, dann bekommt jedes Jahr sein Zimmer.",
+                      "No listening is counted yet. Listen for a few months and every year gets its room.")
         onFinished: function (kind, outcome) { page.onHistory(outcome) }
+
+        HistoryNote {
+            id: emptyNote
+            Layout.fillWidth: true
+            visible: historyLoad.shown === "empty"
+            app: page.app
+            told: page.told
+            worded: false
+            stage: hall
+            onAgreed: page.loadHistory()
+        }
     }
 
     Timer {
@@ -257,6 +282,7 @@ ModePage {
         visible: page.rooms.length > 0
         activeFocusOnTab: true
         focus: true
+        objectName: "stage"
         Accessible.role: Accessible.Pane
         Accessible.name: page.t("Flur von oben: heute unten, frühere Jahre darüber. Pfeil hoch und runter geht durch die Jahre.",
                                 "Hall from above: today at the bottom, earlier years above. Arrow up and down walk through the years.")
@@ -401,6 +427,15 @@ ModePage {
         visible: page.rooms.length > 0
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: page.margin }
         spacing: KanteStyle.unit(4)
+
+        HistoryNote {
+            Layout.fillWidth: true
+            visible: historyLoad.shown === "ok" && words !== ""
+            app: page.app
+            told: page.told
+            stage: hall
+            onAgreed: page.loadHistory()
+        }
 
         QQC2.Label {
             textFormat: Text.PlainText

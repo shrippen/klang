@@ -208,7 +208,7 @@ kinds! {
     Catalog "catalog" Each;
     Shelf "shelf" Each;
     Album "album" Each;
-    History "history" Each;
+    History "history" Last;
     Heard "heard" Last;
     OnDay "onDay" Last;
     Diary "diary" Last;

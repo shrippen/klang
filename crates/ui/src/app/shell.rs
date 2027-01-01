@@ -28,6 +28,10 @@ impl qobject::KlangApp {
         self.tell(Command::Reconnect);
     }
 
+    pub(super) fn drop_history(self: Pin<&mut Self>, id: i32) {
+        self.tell(Command::DropHistory { id });
+    }
+
     pub(super) fn connect_haptik(self: Pin<&mut Self>) {
         self.tell(Command::ConnectHaptik);
     }
