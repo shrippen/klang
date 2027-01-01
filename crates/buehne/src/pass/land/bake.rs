@@ -1,45 +1,15 @@
 //! A land's maps for the card: its heights, and how it lies (normal, hollows, woods).
 
-use glam::{Vec2, Vec3};
+use glam::Vec2;
 
-use crate::land::{Land, Spot, rows};
+use crate::land::{Land, rows, texel::texel};
 
-/// Samples around a place that say whether it lies in a dip, and how many metres of
-/// difference make it a full one, per metre of that way.
-const DIP_STEPS: u32 = 4;
-const DIP_DEPTH: f32 = 0.25;
-
-fn byte(v: f32) -> u8 {
-    (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8
-}
-
-/// The share of places at `spot` that trees take.
-fn cover(land: &Land, spot: Spot) -> f32 {
-    let trees = land.plants().iter().filter(|p| p.form.tree());
-    trees.fold(0.0, |most, p| most.max((p.grows)(spot)))
-}
-
-/// Normal x and z, hollow and cover of the sample at column `x`, row `z`.
-fn texel(land: &Land, x: u32, z: u32) -> [u8; 4] {
-    let cell = land.cell();
+/// The texel of the sample at column `x`, row `z`.
+fn sampled(land: &Land, x: u32, z: u32) -> [u8; 4] {
     let h =
         |dx: i32, dz: i32| land.sample(x.saturating_add_signed(dx), z.saturating_add_signed(dz));
-    let (here, step) = (h(0, 0), DIP_STEPS as i32);
-    let normal =
-        Vec3::new(h(-1, 0) - h(1, 0), 2.0 * cell, h(0, -1) - h(0, 1)).normalize_or(Vec3::Y);
-    let about = (h(-step, 0) + h(step, 0) + h(0, -step) + h(0, step)) * 0.25;
-    let dip = (about - here) / (cell * step as f32 * DIP_DEPTH);
-    let at = Vec2::new(x as f32, z as f32) * cell - land.half();
-    let spot = Spot {
-        at: Vec3::new(at.x, here, at.y),
-        slope: 1.0 - normal.y,
-    };
-    [
-        byte(normal.x * 0.5 + 0.5),
-        byte(normal.z * 0.5 + 0.5),
-        byte(dip * 0.5 + 0.5),
-        byte(cover(land, spot)),
-    ]
+    let at = Vec2::new(x as f32, z as f32) * land.cell() - land.half();
+    texel(h, land.cell(), at, land.plants())
 }
 
 /// Each texel the mean of four, `wide` texels to a side before.
@@ -64,7 +34,7 @@ fn halved(texels: &[u8], wide: usize) -> Vec<u8> {
 pub fn lie(land: &Land) -> Vec<Vec<u8>> {
     let side = land.side();
     let finest = rows(side, |z| {
-        (0..side).flat_map(|x| texel(land, x, z)).collect()
+        (0..side).flat_map(|x| sampled(land, x, z)).collect()
     });
     let mut levels = vec![finest];
     let mut wide = land.side() as usize;
