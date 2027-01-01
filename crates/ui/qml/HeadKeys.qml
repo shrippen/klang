@@ -78,7 +78,8 @@ GridLayout {
         objectName: "booklet"
         visible: keys.booked
         Layout.alignment: Qt.AlignCenter
-        enabled: !keys.air
+        // A station has no booklet; an open one can still be closed.
+        enabled: !keys.air || keys.bookletOpen
         display: QQC2.AbstractButton.IconOnly
         icon.name: "documentinfo"
         text: Lang.t("Beiheft", "Booklet")

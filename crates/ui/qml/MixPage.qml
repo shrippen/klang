@@ -251,10 +251,10 @@ ColumnLayout {
                             return Lang.t("Jeder Song klingt ähnlich wie der davor.",
                                           "Each song sounds like the one before it.")
                         }
-                        var says = Lang.t("Dein Server sucht den Weg. Mit dem Plugin Musicgraph nimmt er Songs, die oft zusammen gehört werden, mit dem von AudioMuse ähnlich klingende.",
-                                          "Your server finds the way. With the Musicgraph plugin it takes songs often played together, with AudioMuse's plugin songs that sound alike.")
-                        return view.app.muse ? says : says + " " + Lang.t("AudioMuse-AI ist nicht verbunden.",
-                                                                          "AudioMuse-AI is not connected.")
+                        var says = Lang.t("Dein Server sucht den Weg. Mit Musicgraph nach Songs, die oft zusammen gehört werden, mit AudioMuse nach Klang.",
+                                          "Your server finds the way. With Musicgraph by songs often played together, with AudioMuse by sound.")
+                        return view.app.muse ? says : says + " " + Lang.t("Für die Wahl AudioMuse fehlt die Verbindung in den Einstellungen.",
+                                                                          "The AudioMuse choice needs its connection in the settings.")
                     }
                 }
             }

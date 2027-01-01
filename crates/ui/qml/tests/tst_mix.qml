@@ -251,7 +251,7 @@ Item {
             var t = offered(false)
             verify(!part(t, "by audiomuse").enabled)
             verify(!part(t, "by audiomuse").interactive)
-            verify(part(t, "bySays").text.indexOf(Lang.t("nicht verbunden", "not connected")) > 0)
+            verify(part(t, "bySays").text.indexOf(Lang.t("Für die Wahl AudioMuse fehlt die Verbindung", "The AudioMuse choice needs its connection")) > 0)
             verify(part(t, "by navidrome").checked)
             ends(t)
             mouseClick(part(t, "search"))

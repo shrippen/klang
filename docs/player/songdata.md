@@ -67,6 +67,6 @@ artists, album, work and movement (classical), album artists, contributors by ro
 decade, genres. Every name with an
 id leads on in the side card (`ArtistView`, `AlbumView`; the decade: `DecadeView`, which loads
 `years:1990:1999`). The button is a toggle, marked while the booklet is in sight: pressed again
-it leads back like "Back"; with an earlier song's booklet open it turns to the song on; from a
-page opened out of the booklet, or from another tab, it returns to it. There is never a second
+it leads back like "Back", also after the song changed or while a station is on; from a page
+opened out of the booklet, or from another tab, it returns to it, turned to the song on. There is never a second
 booklet in a tab. Narrow, there is no booklet. Test: `tst_booklet.qml`.

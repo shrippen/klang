@@ -34,7 +34,7 @@ FocusScope {
     signal albumsWanted()
     /** The booklet of this song is asked for. */
     signal bookletWanted(var song)
-    /** The page "Klangzauber" is asked for. */
+    /** Klangzauber's popup is asked for, to open at `anchor`. */
     signal magicWanted(Item anchor)
     /** Klangzauber's popup is open. */
     property bool magicOpen: false

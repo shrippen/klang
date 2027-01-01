@@ -349,13 +349,39 @@ Item {
             verify(!child(page, "booklet").checked)
         }
 
-        function test_the_next_song_s_booklet_takes_the_place_of_the_open_one() {
+        function play(page, data) { page.app.status = JSON.stringify(data) }
+        readonly property var next: Object.assign({}, song, { id: "s-2", title: "Second" })
+
+        function test_on_top_it_closes_also_after_the_song_changed() {
             var page = player(root.width, song)
             press(page)
-            page.app.status = JSON.stringify({ song: Object.assign({}, song, { id: "s-2", title: "Second" }) })
+            play(page, { song: next })
+            press(page)
+            compare(stack(page).depth, 1)
+        }
+
+        function test_under_another_page_it_comes_back_with_the_song_on() {
+            var page = player(root.width, song)
+            press(page)
+            mouseClick(child(stack(page).currentItem, "link decade 2010"))
+            tryCompare(stack(page), "busy", false)
+            play(page, { song: next })
             press(page)
             compare(stack(page).depth, 2)
             compare(child(stack(page).currentItem, "title").text, "Second")
+        }
+
+        function test_a_station_leaves_the_open_booklet_its_button() {
+            var page = player(root.width, song)
+            press(page)
+            page.app.settings = "{}"
+            play(page, { onAir: { id: "r", name: "Radio", state: "playing" } })
+            wait(50)
+            var button = child(page, "booklet")
+            verify(button.visible && button.enabled, "no way to close it")
+            press(page)
+            compare(stack(page).depth, 1)
+            verify(!button.enabled, "a station has no booklet to open")
         }
 
         function test_from_a_page_over_it_the_button_leads_back_to_it() {

@@ -327,9 +327,9 @@ Kirigami.Page {
         var pages = [search.item, albums.item][stack.currentIndex]
         return rest.visible && pages ? pages.bookletOnTop : null
     }
-    // The button's second press leads back; for another song it turns the booklet to that one.
+    // With the booklet in sight the button is "Back", whatever plays by now.
     function toggleBooklet(song) {
-        if (bookletShown && bookletShown.song.id === song.id) {
+        if (bookletShown) {
             [search, albums][stack.currentIndex].item.back()
             return
         }
