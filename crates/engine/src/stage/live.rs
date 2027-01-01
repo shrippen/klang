@@ -9,6 +9,7 @@
 use klang_dsp::{DeckFilter, DeckState, Place, Strip, StripFilter, WayBack, db};
 
 use crate::deck::{Deck, Opener};
+use crate::growing;
 use crate::scene::{Ending, Ramp, Side, Source};
 use crate::spatial::{Spatial, Spot};
 
@@ -374,7 +375,7 @@ impl Live {
                 self.catching_up = false;
             }
             (None, true) => {
-                self.deck = Some(deck_at(&self.source, opener, self.at_s));
+                self.deck = Some(deck_to_catch_up(&self.source, opener, self.at_s));
                 self.catching_up = true;
                 self.skew_s = 0.0;
             }
@@ -590,7 +591,7 @@ impl Live {
             return;
         };
         if self.at_s < deck.position() {
-            *deck = deck_at(&self.source, opener, self.at_s);
+            *deck = deck_to_catch_up(&self.source, opener, self.at_s);
             return;
         }
         if deck.skip_to(self.at_s) {
@@ -731,6 +732,14 @@ fn deck_at(source: &Source, opener: Opener, seconds: f64) -> Deck {
         Ending::Loop => deck.endless(),
         Ending::Once => deck,
     }
+}
+
+/// A deck to catch `source` up to `seconds`. A file still loading cannot be sought before
+/// it is whole: read from its start and skipped through, it is there as soon as its bytes are.
+fn deck_to_catch_up(source: &Source, opener: Opener, seconds: f64) -> Deck {
+    let growing = source.track.growing.as_ref();
+    let loading = growing.is_some_and(|growing| growing.state() != growing::State::Done);
+    deck_at(source, opener, if loading { 0.0 } else { seconds })
 }
 
 pub(super) fn side_at(ramp: &Ramp, t: f64) -> DeckState {
