@@ -5,11 +5,12 @@ mod pipelines;
 
 use std::borrow::Cow;
 
-use super::batches::Batches;
+use super::batches::{Batches, Seen, Sifting};
 use super::cloud::Clouds;
 use super::flock::Flock;
 use super::land::{Grounds, Pictured};
 use super::mask::Mask;
+use super::sift::Sifter;
 use super::store::{Moment, Store};
 use super::water::{self, Waters};
 use super::{colour, shade};
@@ -29,6 +30,8 @@ struct Wet {
 
 pub struct Painter {
     things: Batches,
+    /// None for a scene without sifted groups: it pays nothing.
+    sifter: Option<Sifter>,
     shader: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
     cast: wgpu::RenderPipeline,
@@ -112,8 +115,15 @@ fn parts(scene: &dyn Scene) -> Vec<Cow<'static, str>> {
         parts.push(include_str!("../../shaders/flock_kit.wgsl").into());
         parts.push(include_str!("../../shaders/flock.wgsl").into());
     }
+    if sifts(scene.props()) {
+        parts.push(include_str!("../../shaders/sift.wgsl").into());
+    }
 
     parts
+}
+
+fn sifts(props: &Props) -> bool {
+    props.groups().iter().any(|g| g.sifted())
 }
 
 impl Painter {
@@ -154,6 +164,9 @@ impl Painter {
             .map(|land| Grounds::new(device, &shader, frame, land, waters, samples))
             .transpose()?;
         let things = Batches::new(device, scene.props());
+        let sifter = sifts(scene.props())
+            .then(|| Sifter::new(device, &shader, frame))
+            .transpose()?;
         let water = if wet.is_some() {
             Water::Some
         } else {
@@ -169,6 +182,7 @@ impl Painter {
             wet,
             land,
             things,
+            sifter,
             parts,
             frame: frame.clone(),
             models,
@@ -308,13 +322,35 @@ impl Painter {
         self.things.sent();
     }
 
+    /// Before eye `eye`'s scene: what of the sifted groups it sees. `frame` is its group 0.
+    pub fn sift(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        rec: &mut Rec,
+        frame: &wgpu::BindGroup,
+        eye: usize,
+        hidden: u32,
+    ) {
+        if let Some(sifter) = &self.sifter {
+            let by = Sifting {
+                sifter,
+                frame,
+                eye,
+                hidden,
+            };
+            self.things.sift(device, queue, rec, by);
+        }
+    }
+
     pub fn cast(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally, hidden: u32) {
         if let Some(land) = &self.land {
             land.cast(pass, tally);
         }
         pass.set_pipeline(&self.cast);
-        self.things
-            .draw(pass, tally, hidden, |layer| layer == Layer::Solid);
+        self.things.draw(pass, tally, hidden, Seen::All, |layer| {
+            layer == Layer::Solid
+        });
         let Some(models) = &self.models else { return };
         for (pipeline, sides) in models.cast.iter().zip(SIDES) {
             pass.set_pipeline(pipeline);
@@ -343,7 +379,8 @@ impl Painter {
             rec.pass("scene", what, |pass, tally| {
                 to.hide(pass, tally);
                 to.bind(pass);
-                self.things_into(pass, tally, hidden, &self.fine, Samples::Scene);
+                let by = Samples::Scene(to.eye);
+                self.things_into(pass, tally, hidden, &self.fine, by);
                 self.matter(pass, tally);
                 self.seen_through(pass, tally, hidden, sparks, &self.fine);
             });
@@ -365,7 +402,7 @@ impl Painter {
         rec.pass("scene", what, |pass, tally| {
             to.hide(pass, tally);
             to.bind(pass);
-            self.things_into(pass, tally, hidden, &self.fine, Samples::Scene);
+            self.things_into(pass, tally, hidden, &self.fine, Samples::Scene(to.eye));
             self.matter(pass, tally);
         });
         if to.light.is_none() {
@@ -431,26 +468,34 @@ impl Painter {
         // Twice: the depth first, so that each pixel is shaded once. The mirrored pictures
         // are small: there the second round of corners would cost more than it saves.
         let rounds = match samples {
-            Samples::Scene => &[&fine.prime, &fine.solid][..],
+            Samples::Scene(_) => &[&fine.prime, &fine.solid][..],
             Samples::Mirror => &[&fine.solid][..],
+        };
+        let drawn = move |layer: Layer| match samples {
+            Samples::Scene(_) => true,
+            Samples::Mirror => layer != Layer::Unmirrored,
+        };
+        let seen = match samples {
+            Samples::Scene(eye) => Seen::By(eye),
+            Samples::Mirror => Seen::All,
         };
         for pipeline in rounds {
             pass.set_pipeline(pipeline);
-            self.things
-                .draw(pass, tally, hidden, |layer| layer != Layer::Sheet);
+            self.things.draw(pass, tally, hidden, seen, |layer| {
+                layer != Layer::Sheet && drawn(layer)
+            });
         }
         let models = self.models.as_ref().and_then(|m| match samples {
-            Samples::Scene => Some(&m.draw),
+            Samples::Scene(_) => Some(&m.draw),
             Samples::Mirror => m.mirror.as_ref(),
         });
         for (pipeline, sides) in models.into_iter().flatten().zip(SIDES) {
             pass.set_pipeline(pipeline);
-            self.things
-                .draw_models(pass, tally, hidden, sides, |_| true);
+            self.things.draw_models(pass, tally, hidden, sides, drawn);
         }
         if let Some(land) = &self.land {
             let pictured = match samples {
-                Samples::Scene => Pictured::Straight,
+                Samples::Scene(_) => Pictured::Straight,
                 Samples::Mirror => Pictured::Mirrored,
             };
             land.draw(pass, tally, pictured);
@@ -482,15 +527,17 @@ impl Painter {
             tally.draw(2, u64::from(sparks));
         }
         pass.set_pipeline(&fine.sheet);
-        self.things
-            .draw(pass, tally, hidden, |layer| layer == Layer::Sheet);
+        self.things.draw(pass, tally, hidden, Seen::All, |layer| {
+            layer == Layer::Sheet
+        });
     }
 }
 
 /// Which pipelines draw: the picture's, or those of a mirrored one.
 #[derive(Clone, Copy)]
 enum Samples {
-    Scene,
+    /// This eye's picture.
+    Scene(usize),
     Mirror,
 }
 

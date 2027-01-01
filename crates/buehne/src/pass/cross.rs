@@ -77,10 +77,11 @@ impl Cross {
         target: wgpu::TextureFormat,
     ) -> Result<Self, String> {
         let two = wgpu::TextureViewDimension::D2;
-        let [drawn, air, glow, left] = [0, 1, 2, 3].map(|i| store::texture(i, SMOOTH, two));
+        let [drawn, air, glow, fars, left] =
+            [0, 1, 2, 3, 4].map(|i| store::texture(i, SMOOTH, two));
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("cross"),
-            entries: &[drawn, air, glow, left, store::uniform(4)],
+            entries: &[drawn, air, glow, fars, left, store::uniform(5)],
         });
         let parts = [
             include_str!("../../shaders/kernel.wgsl"),
@@ -113,13 +114,14 @@ impl Cross {
     }
 
     fn group(&self, device: &wgpu::Device, trail: &Trail, left: Option<&Left>) -> wgpu::BindGroup {
-        let [drawn, air, glow] = trail.parts();
+        let [drawn, air, glow, fars] = trail.parts();
         let left = left.map_or(&self.none, |left| &left.view);
-        let [a, b, c, d] = [drawn, air, glow, left].map(wgpu::BindingResource::TextureView);
+        let [a, b, c, d, e] =
+            [drawn, air, glow, fars, left].map(wgpu::BindingResource::TextureView);
         store::group(
             device,
             &self.layout,
-            [a, b, c, d, self.shares.as_entire_binding()],
+            [a, b, c, d, e, self.shares.as_entire_binding()],
         )
     }
 

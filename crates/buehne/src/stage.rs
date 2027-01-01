@@ -340,6 +340,9 @@ impl Stage {
 
         let sparks = (setting.sparks as f32 * self.quality.sparks) as u32;
         for (i, shot) in shots.iter().enumerate() {
+            let frame = &self.store.groups[i];
+            self.painter
+                .sift(&gpu.device, &gpu.queue, rec, frame, i, setting.hidden);
             self.look(&gpu.device, rec, i, setting.hidden, sparks);
             self.finish(&gpu.device, rec, i, shot.target, end);
         }

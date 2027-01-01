@@ -21,7 +21,7 @@ use super::track::STRETCHES;
 use super::world::{Dawn, Here, Kind, Mood, PERIOD, World};
 use crate::light::{Fog, Lamp, smoothstep};
 use crate::mesh::{self, Mesh, hash};
-use crate::props::{Layer, Props, Thing};
+use crate::props::{Layer, Props};
 use crate::shape;
 
 pub struct Coast;
@@ -240,10 +240,12 @@ fn stacks(props: &mut Props) {
     props.add(KIND.part(), Layer::Solid, rock, things.collect());
 }
 
-/// A tuft of marram: thin blades that bend over.
-fn tuft() -> Mesh {
+/// Farther from the track than this a blade's curve is too small to tell two joints from four.
+const FAR_GRASS: f32 = -16.0;
+
+/// A tuft of marram: thin blades that bend over, each in `joints` pieces.
+fn tuft(joints: u32) -> Mesh {
     const BLADES: u32 = 34;
-    const JOINTS: u32 = 4;
     let mut tuft = Mesh::default();
     for blade in 0..BLADES {
         let n = blade as f32 * 3.7;
@@ -254,15 +256,15 @@ fn tuft() -> Mesh {
         let tall = 0.55 + 0.45 * hash(n + 2.0);
         let lean = 0.1 + 0.55 * hash(n + 3.0).powi(2);
         let first = tuft.corners.len() as u32;
-        for joint in 0..=JOINTS {
-            let up = joint as f32 / JOINTS as f32;
+        for joint in 0..=joints {
+            let up = joint as f32 / joints as f32;
             let at = foot + out * lean * up * up + Vec3::Y * tall * (up - 0.25 * lean * up * up);
             let half = side * 0.007 * (1.0 - up * 0.92);
             let normal = (out + Vec3::Y * 0.5).normalize();
             tuft.corner(at - half, normal, vec2(0.0, up));
             tuft.corner(at + half, normal, vec2(1.0, up));
         }
-        for joint in 0..JOINTS {
+        for joint in 0..joints {
             let a = first + joint * 2;
             // Both faces: a blade is seen from either side.
             tuft.order.extend([a, a + 1, a + 3, a, a + 3, a + 2]);
@@ -293,10 +295,15 @@ fn grass(props: &mut Props) {
             Vec3::splat(size),
             Vec3::Y * hash(n + 4.0) * TAU,
         );
-        Some(along(KIND, by, tint, [1.0, hash(n + 5.0)]).look(Look::Blade))
+        let thing = along(KIND, by, tint, [1.0, hash(n + 5.0)]).look(Look::Blade);
+        Some((z, thing))
     });
-    let things: Vec<Thing> = things.collect();
-    props.add(KIND.part(), Layer::Bare, tuft(), things);
+    let (close, far): (Vec<_>, Vec<_>) = things.partition(|(z, _)| *z > FAR_GRASS);
+    for (things, joints) in [(close, 4), (far, 2)] {
+        let things = things.into_iter().map(|(_, thing)| thing).collect();
+        let tufts = props.add(KIND.part(), Layer::Unmirrored, tuft(joints), things);
+        props.sift(tufts);
+    }
 }
 
 /// Where along the track a wooden fence runs: from, bays.

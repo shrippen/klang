@@ -12,6 +12,7 @@ pub mod mask;
 pub mod painter;
 mod places;
 pub mod shade;
+mod sift;
 pub mod store;
 mod water;
 

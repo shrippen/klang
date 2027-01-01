@@ -173,6 +173,14 @@ fn morning() -> Morning {
 }
 
 // Long bands and ragged heaps of cloud, 0..1: each morning its own.
+// `fbm`, left off after two of its four layers where the other two cannot lift it over `lo`,
+// below which no cloud shows: most of a clear sky.
+fn cloudy(p: vec3f, lo: f32) -> f32 {
+    let broad = .5 * noise(p) + .27 * noise(p * 2.1);
+    if broad + .21 <= lo { return broad; }
+    return broad + .14 * noise(p * 4.3) + .07 * noise(p * 8.7);
+}
+
 fn clouds_at(way: vec3f) -> f32 {
     let up = max(way.y, 0.) + .09;
     let at = way.xz / up;
@@ -181,19 +189,20 @@ fn clouds_at(way: vec3f) -> f32 {
     let drift = vec3f(cos(turned), 0., sin(turned)) * 3.;
     let d = dawns();
     var sum = 0.;
-    if d.x > 0. {
-        let n = fbm(vec3f(at.x * .22, at.y * 1.15, 0.) + drift);
+    if d.x > 0. && way.y > .015 && way.y < .55 {
+        let n = cloudy(vec3f(at.x * .22, at.y * 1.15, 0.) + drift, .53);
         sum += d.x * smoothstep(.53, .72, n) * smoothstep(.015, .09, way.y) * smoothstep(.55, .2, way.y);
     }
-    if d.y > 0. {
-        let n = fbm(vec3f(at.x * .16, at.y * .75, 2.) + drift);
+    if d.y > 0. && way.y > .04 {
+        let n = cloudy(vec3f(at.x * .16, at.y * .75, 2.) + drift, .50);
         sum += d.y * smoothstep(.50, .72, n) * smoothstep(.04, .14, way.y);
     }
-    if d.z > 0. {
+    if d.z > 0. && way.y > .06 {
         // Small heaps in rows, and combed threads higher up.
-        let heaps = fbm(vec3f(at * 2.6, 5.) + drift);
-        let where_ = smoothstep(.42, .6, fbm(vec3f(at * .55, 9.) + drift));
-        let threads = fbm(vec3f(at.x * .35 + at.y * .2, at.y * 3.2 - at.x * .9, 11.) + drift);
+        let where_ = smoothstep(.42, .6, cloudy(vec3f(at * .55, 9.) + drift, .42));
+        var heaps = 0.;
+        if where_ > 0. { heaps = cloudy(vec3f(at * 2.6, 5.) + drift, .54); }
+        let threads = cloudy(vec3f(at.x * .35 + at.y * .2, at.y * 3.2 - at.x * .9, 11.) + drift, .55);
         sum += d.z * max(smoothstep(.54, .66, heaps) * where_ * .9, smoothstep(.55, .85, threads) * .6)
             * smoothstep(.06, .16, way.y);
     }
@@ -202,8 +211,10 @@ fn clouds_at(way: vec3f) -> f32 {
 
 // The far side of the bay, at the horizon to the left: two ridges, a lighthouse, lights.
 fn far_coast(way: vec3f, behind: vec3f) -> vec3f {
-    let m = morning();
     let a = atan2(way.x, -way.z);
+    // Most of the sky is above the ridges and the lamp, or right of them: nothing to ask.
+    if way.y > .05 || a > .12 { return behind; }
+    let m = morning();
     var c = behind;
     for (var i = 0u; i < 2u; i++) {
         let k = f32(i);

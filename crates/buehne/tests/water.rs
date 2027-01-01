@@ -9,6 +9,8 @@ use pond::{Pond, ROUGH, STILL, Stuffed, floor, sheet, thing};
 #[path = "../examples/water/scenes.rs"]
 mod scenes;
 
+use std::sync::Arc;
+
 use common::{FRAME, MOST, gpu, gpu_metered, luminance, pound, worst_swing};
 use klang_buehne::glam::{Quat, Vec3, vec3};
 use klang_buehne::gpu::Gpu;
@@ -339,6 +341,45 @@ fn one_water_goes_and_the_other_stays() {
     let (same, other) = (apart(&left, &alone), apart(&both, &alone));
     assert!(same.1 <= 1, "not as the lower one alone: {same:?}");
     assert!(other.0 > 0.5, "the upper one shows nothing: {other:?}");
+}
+
+/// What no water could show is left out of the mirrored pictures, not out of the scene.
+#[test]
+fn an_unmirrored_thing_is_seen_but_not_mirrored() {
+    let Some(gpu) = gpu() else { return };
+    let view = over();
+    let shot = |layer: Layer| {
+        let mut scene = Pond::new(Vec::new(), STILL);
+        scene.props.add(0, layer, mesh::block(0.0), tower());
+        seen(&gpu, &mut scene, view)
+    };
+    let (shown, kept) = (shot(Layer::Bare), shot(Layer::Unmirrored));
+    let at = |p: &[u8], spot: Vec3| level_at(p, &view, spot);
+    assert!((at(&shown, TOP) - at(&kept, TOP)).abs() < 2.0, "the thing");
+    let (bright, none) = (at(&shown, mirrored(TOP)), at(&kept, mirrored(TOP)));
+    assert!(bright > none + 30.0, "{bright} mirrored, {none} without");
+}
+
+/// A model in that layer is left out as a plain thing is: one draw less, for the mirror's.
+#[test]
+fn an_unmirrored_model_costs_no_mirrored_draw() {
+    let Some(gpu) = gpu() else { return };
+    let cube = Arc::new(Model::from_glb(include_bytes!("models/box.glb")).expect("a model"));
+    let shot = |layer: Layer| {
+        let mut scene = Pond::new(Vec::new(), STILL);
+        let stood = thing(Vec3::splat(0.5), vec3(0.0, 0.2, -6.0), Vec3::ONE);
+        scene.props.add_model(0, layer, cube.clone(), vec![stood]);
+        let mut stage = Stage::new(&gpu, &scene, Quality::HIGH).expect("a scene");
+        let sound = Ear::default().sound;
+        let setting = scene.step(0.0, &sound);
+        let now = now(&scene, &setting, &sound);
+        let picture = still(&gpu, &mut stage, &[over()], SIZE, &now).expect("a picture");
+        (picture.concat(), stage.spent(&gpu).tally.draws)
+    };
+    let (shown, all) = shot(Layer::Bare);
+    let (kept, fewer) = shot(Layer::Unmirrored);
+    assert_eq!(fewer + 1, all, "the mirrored picture's draw");
+    assert!(apart(&shown, &kept).0 > 0.1, "the model is not mirrored");
 }
 
 /// Levels of 255 from one row's mean to the next that no soft dimming reaches. On NVIDIA
