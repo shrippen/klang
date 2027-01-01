@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::biquad::{Biquad, Coeffs, IDENTITY, Q_BUTTERWORTH, design};
 use crate::settings::FilterKind;
 use crate::util::glide_frames;
+use crate::way_back::WayBack;
 
 /// Seconds between curve samples of a plain crossfade.
 const CROSSFADE_STEP: f64 = 0.05;
@@ -72,6 +73,10 @@ pub struct Plan {
     pub bands: Bands,
     pub outgoing: DeckCurves,
     pub incoming: DeckCurves,
+    /// The incoming track's pitch where it is moved for the mix, apart from its tempo: a
+    /// factor on its frequencies from its first frame, and its way back to 1.
+    #[serde(default)]
+    pub pitch: Option<WayBack>,
 }
 
 /// One deck's values at one moment of a plan.
@@ -182,6 +187,7 @@ impl Plan {
             bands: DEFAULT_BANDS,
             outgoing: deck(fade(f64::cos)),
             incoming: deck(fade(f64::sin)),
+            pitch: None,
         }
     }
 

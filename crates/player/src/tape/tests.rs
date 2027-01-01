@@ -20,6 +20,7 @@ fn small() -> Limits {
         bytes: 100_000,
         segment: 4_000,
         memory: 8_000,
+        heads: 1 << 20,
     }
 }
 
@@ -242,6 +243,33 @@ fn a_reader_joining_an_ogg_title_gets_its_header() {
         assert_eq!(bytes[..58], file[..58], "{name}: the first page");
         assert!(bytes.len() < file.len(), "{name}");
     }
+}
+
+/// A station may send hardly anything but new titles, whose headers stay in memory: then the
+/// tape holds less, and its oldest place can still be joined.
+#[test]
+fn headers_take_no_more_memory_than_their_share() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = fixture("b.opus");
+    let limits = Limits {
+        bytes: 1 << 30,
+        heads: 4_000,
+        ..small()
+    };
+    let mut tape = Tape::new(Some(dir.path()), limits);
+    tape.connect(OGG, Duration::ZERO);
+    for title in 0..60 {
+        tape.append(&file, secs(f64::from(title) * 0.1) + BURST);
+    }
+
+    let heads = tape.connections.iter().flat_map(|c| &c.heads);
+    let size: u64 = heads.map(Head::cost).sum();
+    assert!(size <= limits.heads, "{size} bytes of headers");
+    assert!(tape.base > 0 && tape.base < tape.end);
+
+    let (_, bytes) = read(&tape, TapeSpot::At(0.0));
+    assert!(bytes.starts_with(b"OggS"));
+    assert!(bytes.ends_with(&file[file.len() - 100..]));
 }
 
 #[test]

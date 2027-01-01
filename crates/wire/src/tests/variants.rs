@@ -67,6 +67,7 @@ variants! {
         SetSetting { .. };
         SetSound { .. };
         SetWindow(it): it;
+        SetFullScreen(it): it;
         Wave(it): it;
         Cover { .. };
         Mark { what, mark, .. }: what mark;
@@ -311,6 +312,10 @@ variants! {
         Active;
         Inactive;
         Mini;
+    }
+    FullScreen {
+        Open;
+        Closed;
     }
     Feed {
         Off;

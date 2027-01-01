@@ -212,6 +212,7 @@ QtObject {
     }
 
     function setWindowMini() { record("setWindowMini", []) }
+    function setFullScreen(open) { record("setFullScreen", [open]) }
     function watchSamples() { watchers++; record("watchSamples", []) }
     function unwatchSamples() { watchers--; record("unwatchSamples", []) }
     function playList(ids, fade, after) { record("playList", [ids]) }

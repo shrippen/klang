@@ -1,5 +1,6 @@
-//! A song a plan plays faster or slower, at its own pitch: its deck is read as it is and
-//! the stretcher takes from it as much as the curve says. The beats stay where the plan
+//! A song a plan plays faster or slower at its own pitch, or moves in pitch at its own
+//! tempo, or both: its deck is read as it is and the stretcher takes from it as much as the
+//! curve says. The beats stay where the plan
 //! puts them: the stretcher is given the curve as far ahead as it is late, and reads the
 //! deck ahead by what it holds.
 //!
@@ -28,6 +29,8 @@ const OFF_NORMAL: f64 = 1e-9;
 pub(super) struct Want {
     /// Song seconds per second heard.
     pub(super) tempo: f64,
+    /// The factor on its frequencies.
+    pub(super) pitch: f64,
 }
 
 /// A source's hold on a stretcher.
@@ -125,6 +128,7 @@ impl Bend {
     /// Begins with a song nothing was heard of: its first frame out is the deck's next.
     pub(super) fn start(&mut self, want: Want) {
         self.reset();
+        self.tempo.set_pitch(want.pitch);
         self.tempo.set(off_normal(want.tempo));
         self.tempo.clear();
     }
@@ -152,6 +156,7 @@ impl Bend {
 
         self.reset();
         self.flushed = (old.flushed as u64 * u64::from(rate) / u64::from(was)) as usize;
+        self.tempo.set_pitch(want.map_or(NORMAL, |want| want.pitch));
         self.tempo
             .set(want.map_or(NORMAL, |want| off_normal(want.tempo)));
         self.tempo.clear();
@@ -161,6 +166,7 @@ impl Bend {
     }
 
     fn reset(&mut self) {
+        self.tempo.set_pitch(NORMAL);
         self.given = 0;
         self.held = 0;
         self.joining = false;
@@ -235,6 +241,7 @@ impl Bend {
         if !self.joining {
             let tempo = want.map_or(NORMAL, |want| off_normal(want.tempo));
             self.tempo.set(tempo);
+            self.tempo.set_pitch(want.map_or(NORMAL, |want| want.pitch));
             // Back at normal with less than a chunk left: that, and the deck's own.
             if let Some(left) = self.tempo.rest(chunk) {
                 return self.drain(deck, left, chunk);
@@ -361,15 +368,34 @@ mod tests {
         }
 
         let before = allocations();
-        let want = Want { tempo: 1.05 };
+        let want = Want {
+            tempo: 1.05,
+            pitch: NORMAL,
+        };
         bend.start(want);
         for block in 0..40 {
             let want = (block < 20).then_some(want);
             bend.play(&mut deck, &mut out, |_| (1.0, want));
         }
         bend.join();
-        bend.play(&mut deck, &mut out, |_| (1.0, Some(Want { tempo: 0.95 })));
-        bend.play(&mut deck, &mut out, |_| (1.0, Some(Want { tempo: 0.95 })));
+        bend.play(&mut deck, &mut out, |_| {
+            (
+                1.0,
+                Some(Want {
+                    tempo: 0.95,
+                    pitch: NORMAL,
+                }),
+            )
+        });
+        bend.play(&mut deck, &mut out, |_| {
+            (
+                1.0,
+                Some(Want {
+                    tempo: 0.95,
+                    pitch: NORMAL,
+                }),
+            )
+        });
         let made = allocations() - before;
 
         assert_eq!(made, 0, "playing allocated {made} times");
@@ -396,7 +422,10 @@ mod tests {
         // Time enough for the pool to fill its ring, a second of the file.
         std::thread::sleep(std::time::Duration::from_secs(1));
 
-        let takes = Bend::new(NOW).takes(Want { tempo: 1.05 });
+        let takes = Bend::new(NOW).takes(Want {
+            tempo: 1.05,
+            pitch: NORMAL,
+        });
         assert!(deck.stocked(takes), "{takes} frames");
     }
 
@@ -414,7 +443,10 @@ mod tests {
             tone_into(&path, 0, hz);
             let mut deck = deck(path);
             let mut bend = Bend::new(RATE);
-            let want = Want { tempo: TEMPO };
+            let want = Want {
+                tempo: TEMPO,
+                pitch: NORMAL,
+            };
             bend.join();
 
             let (mut heard, mut out) = (Vec::new(), vec![0.0; BLOCK * 2]);

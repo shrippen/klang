@@ -67,6 +67,8 @@ fn commands() -> Vec<Command> {
         Command::SetWindow(Window::Active),
         Command::SetWindow(Window::Mini),
         Command::Wave(Feed::Off),
+        Command::SetFullScreen(FullScreen::Open),
+        Command::SetFullScreen(FullScreen::Closed),
         Command::Mark {
             what: What::Song,
             id: id(),

@@ -64,6 +64,25 @@ Item {
             compare(t.windows.full, null)
         }
 
+        function lastFull(t) {
+            return t.app.calls.filter(function (c) { return c.kind === "setFullScreen" }).pop().args[0]
+        }
+
+        // The service keeps the screen on while it is open.
+        function test_the_service_hears_of_the_full_screen() {
+            var t = withMilk()
+            t.milk.askFull()
+            compare(t.app.count("setFullScreen"), 1)
+            compare(lastFull(t), true)
+            t.milk.askFull()
+            compare(t.app.count("setFullScreen"), 2)
+            compare(lastFull(t), false)
+            // Also when it goes with the big window.
+            t.milk.askFull()
+            t.windows.big.visible = false
+            compare(lastFull(t), false)
+        }
+
         function test_full_screen_goes_with_the_big_window() {
             var t = withMilk()
             t.windows.raised("mini", "")

@@ -23,6 +23,8 @@ to-service:
 - {"Do":{"SetWindow":"Active"}}
 - {"Do":{"SetWindow":"Mini"}}
 - {"Do":{"Wave":"Off"}}
+- {"Do":{"SetFullScreen":"Open"}}
+- {"Do":{"SetFullScreen":"Closed"}}
 - {"Do":{"Mark":{"what":"Song","id":"a\n\"b\"","mark":"Starred"}}}
 - {"Do":{"Mark":{"what":"Album","id":"a\n\"b\"","mark":"Unstarred"}}}
 - {"Do":"Quit"}
