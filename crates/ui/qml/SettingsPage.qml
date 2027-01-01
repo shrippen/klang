@@ -109,6 +109,8 @@ Kirigami.ScrollablePage {
 
     objectName: "settings"
     title: t("Einstellungen", "Settings")
+    // Its room is held from the start: the columns keep their width while the cards come.
+    verticalScrollBarPolicy: QQC2.ScrollBar.AlwaysOn
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     background: Rectangle { color: KanteStyle.backgroundColor }
     KanteScope { target: page }
@@ -173,9 +175,7 @@ Kirigami.ScrollablePage {
         readonly property real second: two ? column + gap : 0
         function under(card) { return card ? card.y + card.height + gap : 0 }
 
-        // While cards are missing, the page is at least as high as the window, so the scroll bar
-        // and with it the columns' width stay.
-        implicitHeight: Math.max(under(quitting) - gap, complete ? 0 : page.flickable.height)
+        implicitHeight: under(quitting) - gap
         readonly property var milk: page.window && page.window.milk || null
         // For the cards that have a `page` of their own: there the id names that property.
         readonly property Item settings: page

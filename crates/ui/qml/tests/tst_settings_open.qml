@@ -29,7 +29,7 @@ Item {
             var found = {}
             cards(page.contentItem, []).forEach(function (card) {
                 var at = card.mapToItem(page.flickable.contentItem, 0, 0)
-                found[card.title] = at.x + "/" + at.y
+                found[card.title] = at.x + "/" + at.y + "/" + card.width
             })
             return found
         }
@@ -85,22 +85,14 @@ Item {
         }
 
         function test_no_card_moves_while_the_others_come_data() {
-            return [ { tag: "wide", width: 1400 }, { tag: "narrow", width: 700 } ]
+            return [ { tag: "wide", width: 1400, height: 900 }, { tag: "narrow", width: 700, height: 900 },
+                     { tag: "higher than the page", width: 1400, height: 2600 },
+                     { tag: "far higher", width: 1400, height: 3200 } ]
         }
         function test_no_card_moves_while_the_others_come(data) {
-            var t = open({ width: data.width, height: 900 })
+            var t = open({ width: data.width, height: data.height })
             settings(t)
-            var seen = {}
-            tryVerify(function () {
-                var now = places(page(t))
-                for (var title in now) {
-                    if (seen[title] !== undefined && seen[title] !== now[title]) {
-                        fail(title + " moved from " + seen[title] + " to " + now[title])
-                    }
-                    seen[title] = now[title]
-                }
-                return Object.keys(now).length === cardCount
-            }, 30000)
+            stays(t, function () { return places(page(t)) })
         }
 
         // The card asked for and those above it are there with the call: the scroll to it then
@@ -137,10 +129,7 @@ Item {
         function scrolled(t) {
             settings(t)
             var settingsPage = page(t)
-            tryVerify(function () {
-                var view = settingsPage.flickable
-                return view.contentY > view.originY + 1 && !settingsPage.toCard.running
-            }, 30000)
+            tryVerify(function () { return !settingsPage.wanted && !settingsPage.toCard.running }, 30000)
         }
         // Looks until all cards stand and have been laid out: `look` answers what must not change.
         function stays(t, look) {
@@ -163,7 +152,8 @@ Item {
 
         function test_nothing_in_sight_moves_after_show_data() {
             var found = []
-            var sizes = { wide: [1400, 900], narrow: [700, 900], tall: [1400, 1900] }
+            var sizes = { wide: [1400, 900], narrow: [700, 900], tall: [1400, 1900],
+                          higher: [1400, 2600], highest: [1400, 3200] }
             for (var size in sizes) {
                 ["equalizer", "headphones"].forEach(function (name) {
                     found.push({ tag: size + " " + name, width: sizes[size][0], height: sizes[size][1], show: name })
