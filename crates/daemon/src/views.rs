@@ -722,11 +722,15 @@ pub(crate) fn devices(devices: &[Device]) -> Value {
     Value::from(devices)
 }
 
-/// One server's answer: {state: ok|off|failed|checking, problem, detail}. The app puts
+/// One server's answer: {state: ok|off|failed|checking, problem, detail}; `ok` with
+/// `readable`, the address asked over http, and `https`, the address it leads to (null: none). The app puts
 /// `problem` (missing, bad-address, unreachable, timed-out, rejected, answer) into words.
 fn check(check: &Check) -> Value {
     let (problem, detail) = match check {
         Check::Ok => return json!({"state": "ok"}),
+        Check::Readable { url, https } => {
+            return json!({"state": "ok", "readable": url, "https": https});
+        }
         Check::Off => return json!({"state": "off"}),
         Check::Failed(Problem::Missing) => ("missing", String::new()),
         Check::Failed(Problem::BadAddress) => ("bad-address", String::new()),
