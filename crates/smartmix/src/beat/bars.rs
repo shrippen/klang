@@ -10,7 +10,7 @@
 //! ```
 //! Sure only when the lead is large, nearly every stretch sees it and no run of bars
 //! speaks against it: a song in which nothing tells beat 1 from beat 3, or whose count slips
-//! on the way, is unsure. A slip in the last two or three bars is too short to notice.
+//! on the way, is unsure. Two or three bars that are off can be too few to notice.
 
 use super::Edge;
 use super::envelope::Envelope;

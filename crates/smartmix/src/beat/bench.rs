@@ -533,8 +533,8 @@ fn sure_though_slipped(style: &Style, slip: &Slip) -> usize {
         .count()
 }
 
-/// Bars a song counts off, however few and wherever, leave it unsure, though most of its
-/// stretches agree.
+/// Six bars or more that a song counts off, wherever they lie, leave it unsure, though most of
+/// its stretches agree.
 #[test]
 fn a_slip_is_unsure() {
     let sure: Vec<String> = std::thread::scope(|scope| {
