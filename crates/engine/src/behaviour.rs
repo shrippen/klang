@@ -68,6 +68,7 @@ fn sing(engine: &Engine, voices: Vec<Source>, fade_s: f32) {
     engine.set(Scene {
         sources: voices,
         glide_s: fade_s,
+        hurry: None,
     });
 }
 
@@ -132,6 +133,7 @@ fn follow(engine: &Engine, lineup: &mut Vec<Source>, track: Track, join: Join) {
     engine.set(Scene {
         sources: lineup.clone(),
         glide_s: 0.0,
+        hurry: None,
     });
 }
 
@@ -558,6 +560,7 @@ fn one_track_plays_twice_in_one_scene() {
     engine.set(crate::Scene {
         sources: vec![first, second],
         glide_s: 0.0,
+        hurry: None,
     });
     let _ = render(&engine, 0.2);
 

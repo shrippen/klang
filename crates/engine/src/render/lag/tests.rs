@@ -133,6 +133,7 @@ fn a_short_lead_moves_neither_place() {
     render.obey(Command::Set(Scene {
         sources: vec![Source::new("a", track)],
         glide_s: 0.0,
+        hurry: None,
     }));
     let rate = f64::from(render.out.rate);
     let channels = render.out.layout.channels() as f64;

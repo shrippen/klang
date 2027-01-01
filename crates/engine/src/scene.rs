@@ -18,6 +18,19 @@ use crate::Track;
 pub struct Scene {
     pub sources: Vec<Source>,
     pub glide_s: f32,
+    /// Only for "next": its own times for what goes and what stays. `None`: every source
+    /// already leaving keeps its glide, whatever `glide_s` says.
+    pub hurry: Option<Hurry>,
+}
+
+/// A scene in a hurry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hurry {
+    /// Seconds within which the sources left out are gone, those already leaving too.
+    pub out_s: f32,
+    /// Seconds a source whose curve this scene drops takes to its level, its EQ gliding
+    /// to flat; `None`: as ever.
+    pub in_s: Option<f32>,
 }
 
 /// One track in the scene.

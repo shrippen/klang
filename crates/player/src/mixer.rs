@@ -244,7 +244,9 @@ impl Mixer {
 /// one downbeat to the next.
 fn is_whole(kept: &Verdict<EndBeats>) -> bool {
     match kept {
-        Verdict::Beats(beats) => beats.loudness_db.len() + 1 == beats.downbeats.len(),
+        Verdict::Beats(beats) | Verdict::Pulse(beats) => {
+            beats.loudness_db.len() + 1 == beats.downbeats.len()
+        }
         Verdict::Untrusted(_) => true,
     }
 }

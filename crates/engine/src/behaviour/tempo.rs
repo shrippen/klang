@@ -422,6 +422,7 @@ fn gaps(path: &Path, tempo: f64) -> (usize, usize) {
     let _ = mixer.handle(Command::Set(Scene {
         sources: vec![Source::new("a", track(path, "a"))],
         glide_s: 0.0,
+        hurry: None,
     }));
     let start = silence(&mut mixer);
     for _ in 0..40 {

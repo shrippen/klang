@@ -17,7 +17,7 @@ use crate::record::EndBeats;
 
 mod whole;
 
-pub use whole::{SongBeats, whole};
+pub use whole::{Heard, SongBeats, heard, whole};
 
 /// A mono excerpt of one end of a track.
 #[derive(Debug, Clone, PartialEq)]
@@ -196,7 +196,7 @@ fn unsure(beats: &EndBeats, why: Doubt) -> Untrusted {
 /// confirms needs little confidence, a contradicted one none is enough, and
 /// a track with no tag has to sound steady on its own.
 fn doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
-    if let Some(why) = beat_doubt(beats, tag) {
+    if let Some(why) = tempo_doubt(beats, tag) {
         return Some(why);
     }
     if beats.downbeat_confidence >= DOWNBEAT_MIN {
@@ -211,9 +211,9 @@ fn doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
     })
 }
 
-/// Why the beats themselves cannot be trusted, if so. Asked before the bars: a refusal
-/// that names the bars says the beats are sure.
-fn beat_doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
+/// Why the tempo of `beats`, and with it each beat, cannot be trusted, if so. Asked
+/// before the bars: a refusal that names the bars says the beats are sure.
+fn tempo_doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
     let Some(tag) = tag.filter(|tag| *tag > 0.) else {
         // Bars not in four lower the confidence too; then they are what is said.
         let off_meter = beats.downbeats.is_empty() && beats.downbeat_confidence < DOWNBEAT_MIN;

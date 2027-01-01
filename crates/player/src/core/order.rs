@@ -396,6 +396,9 @@ impl Core {
         if matches!(self.want, Want::Live) {
             return;
         }
+        if self.hurry_mix() {
+            return;
+        }
         // Pressed again while it waits for its bar: at once.
         if !self.beats.settle() && self.skip_on_beat() {
             return;

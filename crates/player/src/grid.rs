@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use klang_navidrome::Song;
-use klang_smartmix::SongBeats;
+use klang_smartmix::{Heard, SongBeats};
 
 use crate::kept::Slot;
 use crate::verdict::{self, Verdict};
@@ -28,7 +28,9 @@ pub(crate) fn read(dir: &Path, id: &str) -> Option<Verdict<SongBeats>> {
 /// A file cut off at a line's end still reads: a grid has one loudness for each downbeat.
 fn is_whole(kept: &Verdict<SongBeats>) -> bool {
     match kept {
-        Verdict::Beats(beats) => beats.loudness_db.len() == beats.downbeats.len(),
+        Verdict::Beats(beats) | Verdict::Pulse(beats) => {
+            beats.loudness_db.len() == beats.downbeats.len()
+        }
         Verdict::Untrusted(_) => true,
     }
 }
@@ -41,8 +43,12 @@ pub(crate) fn write(dir: &Path, id: &str, kept: &Verdict<SongBeats>) {
 /// Decodes the whole file and analyses it. A decode failure is no verdict: it may be passing.
 pub(crate) fn analyse(song: &Song, path: &Path) -> Result<Verdict<SongBeats>, String> {
     let all = klang_engine::whole_mono(path).map_err(|e| e.to_string())?;
-    let beats = klang_smartmix::whole(&verdict::clip(all), verdict::tempo_tag(song));
-    Ok(Verdict::of(beats))
+    let heard = klang_smartmix::heard(&verdict::clip(all), verdict::tempo_tag(song));
+    Ok(match heard {
+        Ok(Heard::Beats(beats)) => Verdict::Pulse(beats),
+        Ok(Heard::Bars(beats)) => Verdict::Beats(beats),
+        Err(why) => Verdict::Untrusted(why.to_string()),
+    })
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ fn one(path: &Path, place: Place, strip: Strip) -> Scene {
             ..Source::new("a", track(path, "a"))
         }],
         glide_s: 0.0,
+        hurry: None,
     }
 }
 
@@ -310,6 +311,7 @@ fn a_waiting_source_moved_and_filtered_begins_as_set() {
             },
         ],
         glide_s: 0.0,
+        hurry: None,
     };
 
     // b waits on the left, unfiltered; before it begins, it is moved right behind a wall.

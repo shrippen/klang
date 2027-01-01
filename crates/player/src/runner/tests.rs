@@ -73,6 +73,7 @@ fn tone(dir: &Path) -> klang_engine::Scene {
             ..klang_engine::Source::new("tone", track)
         }],
         glide_s: 0.0,
+        hurry: None,
     }
 }
 
