@@ -6,9 +6,11 @@
 //!            kick on 1 and 3, snare on 2 and 4   -> which two beats
 //!            chords, bass, new parts on 1        -> which of them
 //! all stretches   the best start, and its lead over the second best
+//! bar by bar from either end   whether another start leads there: the count slipped
 //! ```
-//! Sure only when the lead is large and nearly every stretch sees it: a song in which
-//! nothing tells beat 1 from beat 3, or whose count slips on the way, is unsure.
+//! Sure only when the lead is large, nearly every stretch sees it and neither end speaks
+//! against it: a song in which nothing tells beat 1 from beat 3, or whose count slips on the
+//! way, is unsure.
 
 use super::Edge;
 use super::envelope::Envelope;
@@ -34,8 +36,11 @@ const LEAST_DEVIATION: [f32; KINDS] = [0.5, 0.5, 0.05, 0.05, 0.3, 0.3];
 const SURE_LEAD: f32 = 0.5;
 /// The lead must be this many times its own standard error.
 const SURE_ERRORS: f32 = 2.5;
-/// The share of the stretches that must put the best start before the second best.
+/// The share of the stretches that must put the best start before every other.
 const SURE_SHARE: f32 = 0.8;
+/// How far another start may lead in the bars up to an end, their scores added up: a few bars
+/// of a clear count reach it, a fill or a quiet start does not.
+const SLIP: f32 = 8.;
 /// Stretches needed to say anything at all.
 const MIN_STRETCHES: usize = 3;
 /// `BarStart::confidence` of a lead that is just enough.
@@ -146,7 +151,8 @@ fn verdict(stretches: &[Scores], near: &[Scores]) -> BarStart {
         .sum::<f32>()
         / (n - 1.);
     let errors = lead / (spread / n).sqrt().max(f32::EPSILON);
-    let share = stretches.iter().filter(|s| s[best] > s[second]).count() as f32 / n;
+    let agree = stretches.iter().filter(|s| leading(**s).0 == best);
+    let share = agree.count() as f32 / n;
     let enough = (lead / SURE_LEAD)
         .min(errors / SURE_ERRORS)
         .min(share / SURE_SHARE);
@@ -154,6 +160,23 @@ fn verdict(stretches: &[Scores], near: &[Scores]) -> BarStart {
         first: best,
         confidence: (enough * SURE).clamp(0., 1.),
     }
+}
+
+/// The furthest any other start gets ahead of `best`, adding up bars from the first on.
+/// ```text
+/// best leads by 2 a bar, the last three bars are off by one beat; from the end:
+///     +3 +6 +9 +7 +5 ...   -> 9
+/// ```
+fn ahead<'a>(bars: impl Iterator<Item = &'a Scores>, best: usize) -> f32 {
+    let mut sum = [0.; BEATS_PER_BAR];
+    let mut most = 0_f32;
+    for bar in bars {
+        for (sum, score) in sum.iter_mut().zip(bar) {
+            *sum += score - bar[best];
+            most = most.max(*sum);
+        }
+    }
+    most
 }
 
 /// The first beat of the bars.
@@ -176,5 +199,18 @@ pub(crate) fn bar_start(env: &Envelope, frames: &[f64], period: f64, edge: Edge)
         Edge::Start => &stretches[..half],
         Edge::End => &stretches[count - half..],
     };
-    verdict(&stretches, near)
+    let found = verdict(&stretches, near);
+
+    // A slip near an end leaves most stretches agreed, yet every bar past it is off.
+    let bars: Vec<Scores> = (0..frames.len() / BEATS_PER_BAR)
+        .map(|at| scores(&features, at * BEATS_PER_BAR..(at + 1) * BEATS_PER_BAR))
+        .collect();
+    let slipped = ahead(bars.iter(), found.first).max(ahead(bars.iter().rev(), found.first));
+    if slipped > SLIP {
+        return BarStart {
+            confidence: 0.,
+            ..found
+        };
+    }
+    found
 }

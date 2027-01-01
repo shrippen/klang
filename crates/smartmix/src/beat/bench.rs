@@ -7,6 +7,8 @@
 //! bass    x               x
 //! chord   changes at a bar's start; a crash and a new layer every 8 bars
 //! ```
+//! It shares a belief with the detection: chords change at a bar's start or just before. Its
+//! counts hold for these takes; other seeds gave 2 wrong of 400.
 
 use std::f32::consts::TAU;
 
@@ -393,6 +395,23 @@ fn take(style: &Style, seed: u64) -> Take {
     }
 }
 
+/// `take` with a beat cut out after `share` of it: a bar of three, past which a count of four
+/// is off.
+fn slipped(style: &Style, seed: u64, share: f64) -> Take {
+    let mut take = take(style, seed);
+    let after = take.bars.iter().position(|&bar| bar > SECONDS * share);
+    let bar = after.expect("a bar after the slip");
+    let beat = (take.bars[bar] - take.bars[bar - 1]) / style.beats as f64;
+
+    let to = take.bars[bar];
+    let sample = |at: f64| (at * f64::from(RATE)) as usize;
+    take.mono.drain(sample(to - beat)..sample(to));
+    for start in &mut take.bars[bar..] {
+        *start -= beat;
+    }
+    take
+}
+
 #[derive(Debug, Default)]
 struct Score {
     right: usize,
@@ -458,6 +477,65 @@ fn sure_means_right() {
     assert_eq!(guessed, 0, "sure where nothing tells{table}");
     assert!(right >= MIN_RIGHT, "found only {right}{table}");
 }
+
+/// How often, of `SLIPPED` takes cut after `share`, beat one counts as sure.
+fn sure_though_slipped(style: &Style, share: f64, edge: Edge) -> usize {
+    (0..SLIPPED)
+        .filter(|seed| {
+            let take = slipped(style, seed * 131 + style.name.len() as u64, share);
+            let found = analyze(&take.mono, RATE, edge);
+            found.is_some_and(|b| b.downbeat_confidence >= DOWNBEAT_MIN)
+        })
+        .count()
+}
+
+/// A song that drops a beat near one of its ends is off from there on: never sure, though
+/// most of its stretches agree.
+#[test]
+fn a_slip_near_an_end_is_unsure() {
+    let cases = [Edge::Start, Edge::End]
+        .into_iter()
+        .flat_map(|edge| [0.2, 0.8].map(|share| (edge, share)));
+    let sure: Vec<String> = std::thread::scope(|scope| {
+        let runs: Vec<_> = cases
+            .flat_map(|(edge, share)| STYLES[..2].iter().map(move |style| (edge, share, style)))
+            .map(|(edge, share, style)| {
+                scope.spawn(move || (edge, share, style, sure_though_slipped(style, share, edge)))
+            })
+            .collect();
+        let counts = runs.into_iter().map(|run| run.join().expect("a style"));
+        counts
+            .filter(|(.., sure)| *sure > 0)
+            .map(|(edge, share, style, sure)| {
+                format!(
+                    "\n{} cut at {share}, {edge:?}: {sure} of {SLIPPED}",
+                    style.name
+                )
+            })
+            .collect()
+    });
+
+    assert!(sure.is_empty(), "sure though it slips{}", sure.concat());
+}
+
+/// A known limit, not a wish: chords that change on beat three sound like bars that start
+/// there, and are taken for them. Should this fail, the detection has learned to tell them.
+#[test]
+fn chords_on_beat_three_mislead() {
+    let style = Style {
+        name: "chords on three",
+        early: 2 * STEPS_PER_BEAT,
+        ..ROCK
+    };
+    let mut score = Score::default();
+    for seed in 0..TAKES {
+        judge(&take(&style, seed), &mut score);
+    }
+    assert!(score.wrong > 0, "{score:?}");
+}
+
+/// Takes cut short by a beat, of each style.
+const SLIPPED: u64 = 6;
 
 /// Of the 60 takes whose beat one can be heard, at least this many are found.
 const MIN_RIGHT: usize = 55;
