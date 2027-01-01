@@ -8,6 +8,7 @@
 //! loudness: smart
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptics: { url: ws://127.0.0.1:12345 }
+//! head: { follow: true, source: webcam, camera: null }
 //! notify: true
 //! theme: { brightness: light, accent: violet, tone: cool, from: cover }
 //! transcode: { format: opus, kbps: 128 }   # default: { format: original }
@@ -31,10 +32,12 @@ use serde::{Deserialize, Serialize};
 use crate::secrets::KeyStore;
 
 mod file;
+mod head;
 mod merge;
 
 pub use file::write_private;
 pub(crate) use file::{OWNER_ONLY, put};
+pub use head::{HeadTracking, Middle};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -48,6 +51,7 @@ pub struct Settings {
     pub mix: Mix,
     #[serde(rename = "haptics")]
     pub haptik: Haptik,
+    pub head: HeadTracking,
     pub cache: Cache,
     /// How song files come from the server; a change applies to songs fetched after it.
     pub transcode: Transcode,
@@ -113,6 +117,7 @@ impl Default for Settings {
             dsp: DspSettings::default(),
             mix: Mix::default(),
             haptik: Haptik::default(),
+            head: HeadTracking::default(),
             cache: Cache::default(),
             transcode: Transcode::default(),
             notify: true,

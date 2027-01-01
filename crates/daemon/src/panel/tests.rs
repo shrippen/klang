@@ -89,6 +89,18 @@ fn the_tooltip_and_the_icon_follow_the_song() {
 }
 
 #[test]
+fn the_tooltip_says_that_the_camera_is_on() {
+    let filmed = Now {
+        films: true,
+        ..playing("a", "")
+    };
+    let (item, _wishes) = self::item(Lang::English, &filmed);
+    assert_eq!(item.tool_tip().description, FILMS_EN);
+    let (item, _wishes) = self::item(Lang::English, &playing("a", ""));
+    assert_eq!(item.tool_tip().description, "");
+}
+
+#[test]
 fn clicks_and_entries_ask_for_what_they_say() {
     let (mut item, wishes) = item(Lang::English, &playing("Ebbe", "Theo"));
     item.activate(0, 0);

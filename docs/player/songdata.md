@@ -39,7 +39,9 @@ bit integer or 32 bit float), `resampled`, `interpolated` (after a change of out
 mix that found no free stretcher), `tempo` (the tempo control, or a transition that changes a
 song's tempo), `pitch` (the song moved a semitone for a mix, or on its way back; both
 where its tempo changes too), `mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
-bands), `width`, `crossfeed`, `compressor`, `magic` (Klangzauber), `upmix`, `limiter` (it turned peaks of this song
+bands), `width`, `crossfeed`, `room` (heard from two speakers in the room while
+the head is followed; no `crossfeed` then), `compressor`, `magic` (Klangzauber), `upmix`,
+`limiter` (it turned peaks of this song
 down, also while still recovering from the song before; held until another song or a jump, or
 until it is switched off; a peak in the few milliseconds of a change of song is not counted), `volume`, `sleep`, `shared` (a sound server: what it
 does, klang does not know), `dither` (16-bit output), `rounded` (float file to a whole-number

@@ -23,7 +23,7 @@ Read the file of what you touch, under `docs/player/`.
 |---|---|---|
 | Playing | `docs/player/play.md` | You start, stop or seek music, change the tempo or the sleep timer. |
 | Queue and DJ | `docs/player/queue.md` | You touch the queue, the DJ or what is kept of them. |
-| What plays, and who hears of it | `docs/player/status.md` | You read `status`, hearts, MPRIS or notifications. |
+| What plays, and who hears of it | `docs/player/status.md` | You read `status`, hearts, MPRIS, notifications or the head tracking. |
 | Modes and sound | `docs/player/modes.md` | You build a mode: its scene, its ambience, how it opens. |
 | Stations | `docs/player/stations.md` | You touch the stations of the library or their tab. |
 | Internet radio | `docs/player/radio.md` | You touch internet radio or its tape. |

@@ -19,6 +19,7 @@
 
 mod names;
 
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use klang_dsp::magic::Variant;
@@ -43,8 +44,8 @@ use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
 use crate::settings::{
     AccentFrom, AskServer, AudioMuse, Brightness, Cache, DeviceEq, Dj, DjMode, FrameRate, Haptik,
-    Loudness, Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme,
-    Transcode, TransferFormat,
+    HeadTracking, Loudness, Middle, Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing,
+    Settings, Theme, Transcode, TransferFormat,
 };
 
 /// The version whose files klang writes now.
@@ -75,6 +76,9 @@ fn reads<T: PartialEq + Debug>(version: &str, name: &str, expected: &T, read: im
     assert_eq!(&read(&copy), expected, "{version}/{name} reads differently");
 }
 
+/// Names klang has one word for so far: no file can say another than the default.
+const ONE_WORD: [&str; 1] = [".head.source"];
+
 /// Where `file` leaves out a name of `default` or says no more than it does. A list in
 /// `default` holds one entry: the defaults of each of its entries.
 fn unsaid(file: &Value, default: &Value, at: &str, found: &mut Vec<String>) {
@@ -96,7 +100,7 @@ fn unsaid(file: &Value, default: &Value, at: &str, found: &mut Vec<String>) {
                 unsaid(value, entry, &format!("{at}[]"), found);
             }
         }
-        _ if file == default => found.push(format!("{at}: the default")),
+        _ if file == default && !ONE_WORD.contains(&at) => found.push(format!("{at}: the default")),
         _ => {}
     }
 }
@@ -172,6 +176,12 @@ fn settings() -> Settings {
         }))
         .unwrap(),
     };
+    settings.head = HeadTracking {
+        follow: true,
+        camera: Some("Demo Camera".into()),
+        middles: middles(),
+        ..HeadTracking::default()
+    };
     settings.cache = Cache { audio_gb: 12.5 };
     settings.transcode = Transcode {
         format: TransferFormat::Opus,
@@ -201,6 +211,15 @@ fn settings() -> Settings {
     settings
 }
 
+fn middles() -> BTreeMap<String, Middle> {
+    let middle = Middle {
+        front: [1.0, 0.0, 0.0, 0.0],
+        yaw: -12.0,
+        pitch: 4.5,
+    };
+    [("HD Webcam".into(), middle)].into()
+}
+
 const HEADSET: &str = "sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output";
 
 fn headset() -> DeviceEq {
@@ -218,6 +237,7 @@ fn settings_file_of_0_1() {
     expected.time_left = false;
     expected.tap_plays_one = false;
     expected.opra = false;
+    expected.head = HeadTracking::default();
     expected.eq_profile = None;
     expected.frame_rate = FrameRate::Sixty;
     expected.theme.scheme.clear();
@@ -704,6 +724,7 @@ const SETTINGS_WORDS: &Choices = &[
     ("transcode: { format: ? }", "original opus mp3"),
     ("haptics: { prefs: { follow: ? } }", "level low beat"),
     ("dj: ?", "off rare sometimes often"),
+    ("head: { source: ? }", "webcam"),
     (
         "dj-mode: ?",
         "discover similar same-artist same-time bridge mood",

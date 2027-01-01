@@ -1,5 +1,6 @@
-//! The ambisonic bus heard on headphones: Steam Audio's binaural decoder with its default
-//! HRTF. The only file that names audionimbus.
+//! What is heard on headphones, by Steam Audio with its default HRTF: the ambisonic bus
+//! through its decoder, and the flat mix in a [`Room`]. Only this file and `room.rs` name
+//! audionimbus.
 
 use audionimbus::{
     AmbisonicsDecodeEffect, AmbisonicsDecodeEffectParams, AmbisonicsDecodeEffectSettings,
@@ -7,7 +8,9 @@ use audionimbus::{
     Rendering, SpeakerLayout, Vector3,
 };
 use klang_dsp::ambisonics::CHANNELS;
+use klang_dsp::{Head, Position};
 
+use super::room::Room;
 use crate::mix::BLOCK;
 
 /// The bus's order: nine channels.
@@ -20,6 +23,7 @@ pub(super) struct Binaural {
     planar: Vec<f32>,
     /// Left, then right.
     ears: Vec<f32>,
+    room: Room,
     // Last: the context outlives what was made from it.
     _context: Context,
 }
@@ -34,6 +38,7 @@ impl Binaural {
         };
         let hrtf = Hrtf::try_new(&context, &settings, &HrtfSettings::default())
             .map_err(|error| error.to_string())?;
+        let room = Room::new(&context, &settings, &hrtf)?;
         let effect = AmbisonicsDecodeEffect::try_new(
             &context,
             &settings,
@@ -48,7 +53,7 @@ impl Binaural {
         let params = AmbisonicsDecodeEffectParams {
             order: ORDER,
             hrtf,
-            orientation: listener(),
+            orientation: listener(Head::default()),
         };
 
         Ok(Binaural {
@@ -56,8 +61,18 @@ impl Binaural {
             params,
             planar: vec![0.0; CHANNELS * BLOCK],
             ears: vec![0.0; 2 * BLOCK],
+            room,
             _context: context,
         })
+    }
+
+    /// Points are heard as by a head turned so.
+    pub(super) fn turn(&mut self, head: Head) {
+        self.params.orientation = listener(head);
+    }
+
+    pub(super) fn room(&mut self) -> &mut Room {
+        &mut self.room
     }
 
     /// Adds what the ears hear of `bus` (interleaved, a block) to the stereo `ears`.
@@ -89,13 +104,23 @@ impl Binaural {
     }
 }
 
-/// The listener in Steam Audio's frame: +x right, +y up, -z ahead. Our +y (ahead) is its
-/// -z; the ambisonic encoding in `klang_dsp` already speaks in this frame.
-fn listener() -> CoordinateSystem {
+/// A direction in Steam Audio's frame: +x right, +y up, -z ahead. Our +y (ahead) is its -z;
+/// the ambisonic encoding in `klang_dsp` already speaks in this frame.
+pub(super) fn steam(direction: Position) -> [f32; 3] {
+    [direction.x, direction.z, -direction.y]
+}
+
+/// The listener, their head turned so.
+fn listener(head: Head) -> CoordinateSystem {
+    let axis = |direction| {
+        let [x, y, z] = steam(direction);
+        Vector3::new(x, y, z)
+    };
+    let [right, ahead, up] = head.axes();
     CoordinateSystem {
-        right: Vector3::new(1.0, 0.0, 0.0),
-        up: Vector3::new(0.0, 1.0, 0.0),
-        ahead: Vector3::new(0.0, 0.0, -1.0),
+        right: axis(right),
+        up: axis(up),
+        ahead: axis(ahead),
         origin: Vector3::new(0.0, 0.0, 0.0),
     }
 }
@@ -107,13 +132,12 @@ mod tests {
         AmbisonicsEncodeEffect, AmbisonicsEncodeEffectParams, AmbisonicsEncodeEffectSettings,
         Direction,
     };
-    use klang_dsp::Position;
     use klang_dsp::ambisonics::encode;
 
     use super::*;
 
     /// Steam Audio's own encoding of a steady 1 from `direction` (its frame), settled.
-    fn steam(direction: [f32; 3]) -> [f32; CHANNELS] {
+    fn encoded(direction: [f32; 3]) -> [f32; CHANNELS] {
         const FRAMES: usize = 64;
         let context = Context::default();
         let settings = AudioSettings {
@@ -144,10 +168,17 @@ mod tests {
         let mut binaural = Binaural::new(48_000).expect("Steam Audio decodes");
         let bus = vec![0.1; CHANNELS * BLOCK];
         let mut mix = vec![0.0; 2 * BLOCK];
+        let mut flat = vec![0.1; 2 * BLOCK];
         binaural.decode(&bus, &mut mix);
+        binaural
+            .room()
+            .play(1.0, Head::default(), &mut flat, &mut mix);
 
         let before = allocations();
         binaural.decode(&bus, &mut mix);
+        binaural
+            .room()
+            .play(1.0, Head::default(), &mut flat, &mut mix);
         let made = allocations() - before;
         assert_eq!(made, 0, "decoding a block allocated {made} times");
         assert!(mix.iter().any(|sample| *sample != 0.0), "nothing decoded");
@@ -166,8 +197,7 @@ mod tests {
             (0.5, -0.7, 0.5),
         ];
         for (x, y, z) in ours {
-            // Ours: +x right, +y ahead, +z up. Steam Audio's: +x right, +y up, -z ahead.
-            let theirs = steam([x, z, -y]);
+            let theirs = encoded(steam(Position { x, y, z }));
             let mine = encode(Position { x, y, z });
             for (a, b) in mine.iter().zip(theirs) {
                 assert!(

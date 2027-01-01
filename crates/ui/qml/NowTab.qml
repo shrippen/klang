@@ -36,6 +36,8 @@ FocusScope {
     signal bookletWanted(var song)
     /** The page "Klangzauber" is asked for. */
     signal magicWanted()
+    /** The headphones' settings are asked for. */
+    signal headphonesWanted()
     /** Room beside the card: only then there is a place for the booklet. */
     property bool wide: false
     /** The display over the seek slider, of displays.js NAMES; and another one chosen. */
@@ -398,6 +400,11 @@ FocusScope {
                         titleLines: page.air ? 2 : 1
                         holdTitleLines: page.air !== null
                         inSight: list.contentY - list.originY < nameRow.y + nameRow.height
+                    }
+                    HeadphoneButton {
+                        app: page.app
+                        status: page.status
+                        onSetUp: page.headphonesWanted()
                     }
                     HeadKeys {
                         id: headKeys

@@ -90,7 +90,28 @@ fn commands() -> Vec<Command> {
     .chain(transports().into_iter().map(Command::Transport))
     .chain(changes().into_iter().map(Command::Queue))
     .chain(bare_commands())
+    .chain(head_commands())
     .collect()
+}
+
+/// What is asked of the head tracking.
+fn head_commands() -> Vec<Command> {
+    let wishes = [
+        HeadWish::Test,
+        HeadWish::Done,
+        HeadWish::Calibrate,
+        HeadWish::Reset,
+    ];
+    let mut commands: Vec<Command> = wishes
+        .into_iter()
+        .map(|wish| Command::Transport(Transport::Head { wish }))
+        .collect();
+    commands.extend([
+        Command::Transport(Transport::CentreHead),
+        Command::HeadFeed(Feed::On),
+        Command::HeadFeed(Feed::Off),
+    ]);
+    commands
 }
 
 /// The empty lists and absent values of the commands.
@@ -534,6 +555,7 @@ fn updates() -> Vec<Update> {
             samples: vec![i16::MIN, -1, 0, i16::MAX],
         }),
         Update::Trouble(text()),
+        Update::Head { yaw: -12.5 },
         Update::Haptik(value()),
         Update::Cover {
             id: text(),

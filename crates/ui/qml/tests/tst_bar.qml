@@ -351,6 +351,34 @@ Item {
             spy.destroy()
         }
 
+        function test_the_bar_says_that_the_camera_is_on() {
+            var t = quiet()
+            t.window.width = 360
+            tryCompare(page(t), "width", 360)
+            t.app.status = JSON.stringify({ head: { state: "seen", yaw: 3 } })
+            move(t)
+            here(t)
+            var mark = part(t, "headphones")
+            verify(mark.visible)
+            verify(part(t, "headSign").visible)
+            verify(mark.Accessible.name !== "")
+            verify(mark.Accessible.description !== "")
+            var strip = part(t, "barStrip")
+            // Without an icon theme (Fusion here) every button shows its words instead.
+            var names = part(t, "mute").iconMissing ? ["headphones"]
+                : ["barPlayer", "barModes", "headphones", "barPlay", "mute", "volume", "barIdea", "barSettings"]
+            names.forEach(function (name) {
+                var item = part(t, name)
+                tryVerify(function () {
+                    var at = item.mapToItem(strip, 0, 0)
+                    return item.visible && at.x >= 0 && at.x + item.width <= strip.width
+                }, 1000, name)
+            })
+            t.app.status = JSON.stringify({ head: { state: "rests" } })
+            tryCompare(part(t, "headSign"), "visible", false)
+            verify(mark.visible, "the button stays: it is the way to the panel")
+        }
+
         function test_narrow_every_part_stays_in_reach() {
             var t = quiet()
             t.window.width = 384
@@ -362,7 +390,7 @@ Item {
                 // Without an icon theme (Fusion here) every button shows its words instead.
                 skip("no icon theme in this style")
             }
-            var names = ["barPlayer", "barModes", "barPlay", "mute", "volume", "barIdea", "barSettings"]
+            var names = ["barPlayer", "barModes", "headphones", "barPlay", "mute", "volume", "barIdea", "barSettings"]
             names.forEach(function (name) {
                 var item = part(t, name)
                 tryVerify(function () {

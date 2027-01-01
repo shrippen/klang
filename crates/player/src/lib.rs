@@ -5,7 +5,8 @@
 //!   mode ──commands──▶ Player ──▶ worker thread ──▶ Engine (decks, mix, DSP, output)
 //!     ▲                              │  ├─ jobs: download, next song, transition plan
 //!     │                              │  ├─ Library (Navidrome, AudioMuse-AI)
-//!     └──events, status, levels──────┘  └─ Haptik (buttplug.io)
+//!     └──events, status, levels──────┘  ├─ Haptik (buttplug.io)
+//!                                       └─ head tracking (webcam) ──▶ Engine
 //! ```
 
 mod ambience;
@@ -76,6 +77,7 @@ pub use klang_engine::{
     Denied, Ending, FileFormat, Format, Held, Opened, OutputDevice, Samples, Sharing, devices,
 };
 pub use klang_haptik::{Device, Status as HaptikStatus};
+pub use klang_head::{State as HeadState, Trouble as HeadTrouble};
 pub use klang_navidrome::{
     Album, AlbumOrder, Also, Artist, ArtistInfo, Contributor, DiscTitle, Genre, Hits,
     InternetRadio, Line, Lyrics, Mark, Markable, Movement, Person, Playlist, Release, ReplayGain,
@@ -98,16 +100,18 @@ pub use presets::{
     PRESET_BYTES, PRESET_NAME, Pack, PresetFailure, PresetFetch, PresetState, PresetsCame,
     PresetsHow, preset_folder, preset_home, preset_packs,
 };
+pub use runner::{Calibrating, HeadStatus, HeadWish, Heed};
 pub use secrets::KeyStore;
 pub use settings::{
-    AccentFrom, AskServer, Brightness, DeviceEq, Dj, DjMode, Loudness, Mix, MixMode, OutputRates,
-    OutputSharing, Settings, SettingsCell, Theme, Transcode, TransferFormat, cache_dir,
-    path as settings_path, write_private,
+    AccentFrom, AskServer, Brightness, DeviceEq, Dj, DjMode, Loudness, Middle, Mix, MixMode,
+    OutputRates, OutputSharing, Settings, SettingsCell, Theme, Transcode, TransferFormat,
+    cache_dir, path as settings_path, write_private,
 };
 pub use station::{Listed, MIN_SONGS, Mood, Station};
 pub use waveform::FineWave;
 
 use crate::core::Input;
+use crate::on_air::listed;
 
 // One value per message; a box would only add a step for every reader.
 #[allow(clippy::large_enum_variant)]
@@ -132,6 +136,8 @@ pub enum Event {
     Trouble(String),
     /// The settings' equalizer or preamp of an output device changed: to be saved.
     DeviceSound,
+    /// The settings' middle of a camera changed: to be saved.
+    HeadMiddle,
     /// The internet radio `radio` (its id), called `name`, names a new title.
     Title {
         radio: String,
@@ -198,6 +204,7 @@ pub struct Status {
     /// it is not known.
     pub eq_device: Option<EqDevice>,
     pub haptik: Option<HaptikStatus>,
+    pub head: HeadStatus,
     /// While several songs play at once: each song id with its level and how loud it
     /// sounds now.
     pub voices: Vec<(String, f32, f32)>,
@@ -280,6 +287,9 @@ pub(crate) enum Transport {
     Seek(f64),
     Stop,
     Reopen,
+    /// Where the head looks now is the front.
+    CentreHead,
+    Head(HeadWish),
 }
 
 /// How a song started by [`Player::start`] comes in.
@@ -329,6 +339,7 @@ pub struct Player {
     commands: Sender<Command>,
     events: Receiver<Event>,
     levels: Receiver<Levels>,
+    turned: runner::Turned,
     status: Arc<Mutex<Status>>,
     settings: SettingsCell,
     library: Library,
@@ -358,7 +369,7 @@ impl Player {
         }
 
         let library = Library::open(&wanted, &cache, history).map_err(Error::Library)?;
-        Player::with_library(settings, library, cache)
+        Player::with_cameras(settings, library, cache, runner::cameras())
     }
 
     /// A player over the demo library from the synced world, with its own cache.
@@ -379,7 +390,7 @@ impl Player {
             let named = settings.output.device.take();
             settings.output.device = output_device(named);
         });
-        Player::with_library(settings.clone(), library, cache)
+        Player::with_cameras(settings.clone(), library, cache, runner::made_up())
     }
 
     /// A player over `library` (e.g. the demo's), keeping analyses in `cache`.
@@ -387,6 +398,15 @@ impl Player {
         settings: SettingsCell,
         library: Library,
         cache: std::path::PathBuf,
+    ) -> Result<Player, Error> {
+        Player::with_cameras(settings, library, cache, runner::cameras())
+    }
+
+    fn with_cameras(
+        settings: SettingsCell,
+        library: Library,
+        cache: std::path::PathBuf,
+        cameras: runner::Cameras,
     ) -> Result<Player, Error> {
         library.follow_consent(&settings);
         let held = settings.get();
@@ -417,12 +437,14 @@ impl Player {
             levels: level_tx,
             status: status.clone(),
         };
+        let taps = runner::Taps::new(cameras);
         let parts = runner::Parts {
             engine,
             library: library.clone(),
             haptik: haptik.clone(),
             settings: settings.clone(),
             cache,
+            taps: taps.clone(),
         };
         let worker = runner::spawn(parts, wires);
         library.keep_names();
@@ -431,6 +453,7 @@ impl Player {
             commands,
             events,
             levels,
+            turned: taps.turned,
             status,
             settings,
             library,
@@ -742,18 +765,6 @@ impl Drop for Player {
             let _ = worker.join();
         }
     }
-}
-
-/// A station of the list as the player receives it: no cover, no home page.
-fn listed(station: &RadioStation, place: String) -> (InternetRadio, RadioOrigin) {
-    let radio = InternetRadio {
-        id: station.id.clone(),
-        name: station.name.clone(),
-        stream_url: station.url.clone(),
-        ..InternetRadio::default()
-    };
-
-    (radio, RadioOrigin::Listed { place })
 }
 
 /// The output to play into: in a demo build a headless run stays silent, whatever is chosen

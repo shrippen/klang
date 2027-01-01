@@ -60,6 +60,7 @@ QtObject {
     property real low: 0
     property real mid: 0
     property real high: 0
+    property real headYaw: 0
     property int beats: 0
 
     signal loaded(int id, string kind, string outcome, string reason)
@@ -257,6 +258,7 @@ QtObject {
     function raised() { record("raised", []) }
     function quit() { record("quit", []) }
     function connectHaptik() {}
+    function headWish(wish) { record("headWish", [wish]) }
     function poll() {}
     property string presets: "{}"
     function fetchPresets() { record("fetchPresets", []) }

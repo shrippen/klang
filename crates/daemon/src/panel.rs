@@ -26,6 +26,9 @@ const NAME: &str = "klang";
 /// Theme names, for when klang's own icons are not there; the panel colours them.
 const ICON_PLAYING: &str = "media-playback-playing";
 const ICON_PAUSED: &str = "media-playback-paused";
+/// Said while the camera is on: there may be no window that shows it.
+const FILMS_DE: &str = "Die Kamera ist an, um deinem Kopf zu folgen.";
+const FILMS_EN: &str = "The camera is on to follow your head.";
 
 /// What the symbol shows.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -35,6 +38,8 @@ pub(crate) struct Shown {
     song: Option<String>,
     can_play: bool,
     can_skip: bool,
+    /// The camera is on.
+    films: bool,
 }
 
 impl Shown {
@@ -48,6 +53,7 @@ impl Shown {
             song,
             can_play: now.can_play,
             can_skip: now.can_skip,
+            films: now.films,
         }
     }
 }
@@ -214,6 +220,10 @@ impl Tray for Item {
     fn tool_tip(&self) -> ToolTip {
         ToolTip {
             title: self.shown.song.clone().unwrap_or_else(|| NAME.into()),
+            description: match self.shown.films {
+                true => self.lang.t(FILMS_DE, FILMS_EN).into(),
+                false => String::new(),
+            },
             ..ToolTip::default()
         }
     }

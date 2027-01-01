@@ -22,6 +22,7 @@ klang-radiobrowser = { path = "crates/radiobrowser" }
 klang-opra = { path = "crates/opra" }
 klang-smartmix = { path = "crates/smartmix" }
 klang-haptik = { path = "crates/haptik" }
+klang-head = { path = "crates/head" }
 klang-live = { path = "crates/live" }
 klang-presets = { path = "crates/presets" }
 klang-player = { path = "crates/player" }
@@ -53,6 +54,14 @@ tempfile = "3"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# The face models of klang-head, twenty times slower without: a debug build could not follow.
+[profile.dev.package."tract-core"]
+opt-level = 3
+[profile.dev.package."tract-data"]
+opt-level = 3
+[profile.dev.package."tract-linalg"]
+opt-level = 3
 
 # Only for tools/modes-check.sh, which needs to know whether a mode loads: rebuilt in less time
 # than `release`. No package comes from it, and nothing is measured with it.

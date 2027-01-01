@@ -37,6 +37,8 @@ Item {
     property bool seen: true
     /** The big window is asked for. */
     signal openAsked()
+    /** The same, at the headphones' settings. */
+    signal headphonesAsked()
 
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var queue: app ? JSON.parse(app.queue) : ({})
@@ -234,10 +236,17 @@ Item {
             wrapMode: Text.WordWrap
         }
         // The tempo's mark stands at the end of this row, the only one with room for it: beside
-        // the sleep timer's button it left none for the time left.
+        // the sleep timer's button it left none for the time left. The headphones' button stands at
+        // its start.
         Item {
             Layout.fillWidth: true
             implicitHeight: open.implicitHeight
+            HeadphoneButton {
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                app: mini.app
+                status: mini.status
+                onSetUp: mini.headphonesAsked()
+            }
             KanteButton {
                 id: open
                 objectName: "open"

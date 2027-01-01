@@ -92,6 +92,7 @@ Item {
                 "Nicht wiederholen", "Alles wiederholen", "Song wiederholen",
                 "DJ: aus", "DJ: selten", "DJ: manchmal", "DJ: oft",
                 "DJ-Modus: Entdecker", "DJ-Modus: Gleicher Künstler", "DJ-Modus: Brücke",
+                "Kopfhörer einstellen",
                 "Schlafzeit aus", "Schlafzeit: 15 Minuten", "Schlafzeit: 30 Minuten", "Schlafzeit: 45 Minuten",
                 "Schlafzeit: 60 Minuten", "Schlafzeit: 90 Minuten", "Schlafzeit: bis Songende",
                 "Gehe zu: Jetzt [Strg+1]", "Gehe zu: Suchen [Strg+2]", "Gehe zu: Alben [Strg+3]", "Gehe zu: Sender [Strg+4]", "Gehe zu: Modi [Strg+5]",
@@ -102,6 +103,7 @@ Item {
                 "Repeat off", "Repeat all", "Repeat song",
                 "DJ: off", "DJ: rare", "DJ: sometimes", "DJ: often",
                 "DJ mode: explorer", "DJ mode: same artist", "DJ mode: bridge",
+                "Set up headphones",
                 "Sleep timer off", "Sleep timer: 15 minutes", "Sleep timer: 30 minutes", "Sleep timer: 45 minutes",
                 "Sleep timer: 60 minutes", "Sleep timer: 90 minutes", "Sleep timer: until the song ends",
                 "Go to: Now playing [Ctrl+1]", "Go to: Search [Ctrl+2]", "Go to: Albums [Ctrl+3]", "Go to: Stations [Ctrl+4]",
@@ -287,6 +289,27 @@ Item {
             }
             compare(ids({}).length, 0)
             compare(ids({ tempo: true }).join(" "), "tempo:faster tempo:slower tempo:normal")
+        }
+
+        function test_the_front_is_set_only_while_the_camera_is_on() {
+            var t = playing()
+            t.app.status = JSON.stringify({ song: null, head: { state: "rests" } })
+            compare(popup(t).commands.filter(function (c) { return c.id === "centreHead" }).length, 0)
+            t.app.status = JSON.stringify({ song: null, head: { state: "seen", yaw: 5 } })
+            openPalette(t)
+            field(t).text = t2("Vorn ist hier", "Front is here")
+            keyClick(Qt.Key_Return)
+            tryVerify(function () { return t.app.count("headWish") === 1 })
+        }
+
+        function test_headtracking_is_switched_only_where_it_can_be() {
+            function ids(context) {
+                return Commands.commands(context, "en").map(function (c) { return c.id })
+                    .filter(function (id) { return id.indexOf("head") === 0 })
+            }
+            compare(ids({}).join(" "), "headphones")
+            compare(ids({ follow: false }).join(" "), "headphones headFollow:true")
+            compare(ids({ follow: true }).join(" "), "headphones headFollow:false")
         }
 
         function test_the_tempo_commands_do_what_they_say_data() {

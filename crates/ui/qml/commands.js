@@ -109,6 +109,18 @@ function sleepEntries(live) {
     })
 }
 
+function headEntries(context) {
+    var list = [entry("headphones", "Kopfhörer einstellen", "Set up headphones")]
+    if (context && context.follow !== undefined) {
+        list.push(entry("headFollow:" + !context.follow, "Headtracking " + (context.follow ? "aus" : "an"),
+                        "Headtracking " + (context.follow ? "off" : "on")))
+    }
+    if (context && context.head) {
+        list.push(entry("centreHead", "Kopf: Vorn ist hier", "Head: front is here"))
+    }
+    return list
+}
+
 function tabEntries() {
     return TABS.map(function (tab) {
         return entry("tab:" + tab.name, "Gehe zu: " + tab.de, "Go to: " + tab.en)
@@ -123,7 +135,8 @@ function findsWays(context) {
  * All commands. `context.modes`: [{id, de, en}], the modes the page can open;
  * `context.stations`: the same of the stations there are;
  * `context.radios`: [{id, name}], the internet radios; `context.live`: one is on;
- * `context.muse`: AudioMuse-AI is set up; `context.serverWays`: the server finds ways itself; `context.tempo`: the tempo can be changed.
+ * `context.muse`: AudioMuse-AI is set up; `context.serverWays`: the server finds ways itself;
+ * `context.tempo`: the tempo can be changed; `context.head`: the head is followed.
  */
 function entries(context) {
     var live = !!(context && context.live)
@@ -143,7 +156,7 @@ function entries(context) {
     if (context && context.tempo) {
         list = list.concat(tempoEntries())
     }
-    list = list.concat(sleepEntries(live), tabEntries())
+    list = list.concat(headEntries(context), sleepEntries(live), tabEntries())
     list.push(entry("lookback", "Rückblick", "Looking back"))
     if (findsWays(context)) {
         list.push(entry("mix", "Mischung", "Mix"))
@@ -203,6 +216,9 @@ var RUNNERS = {
         }
         Tempo.nudge(page.app, parts[1] === "faster" ? Tempo.STEP : -Tempo.STEP)
     },
+    centreHead: function (page) { page.app.headWish("front") },
+    headFollow: function (page, parts) { page.app.setSetting("head.follow", parts[1]) },
+    headphones: function (page) { Qt.callLater(page.window.openSettings, "headphones") },
     sleep: function (page, parts) { page.app.sleep(parts[1], parseInt(parts[2])) },
     tab: function (page, parts) { page.goTo(parts[1]) },
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.

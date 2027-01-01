@@ -37,6 +37,7 @@ impl Case {
                 level: 1.0,
                 correction: 1.0,
                 joined: false,
+                room: false,
                 stretched: false,
                 pitched: false,
                 limited: false,
@@ -102,7 +103,7 @@ type Off = (fn(&mut Case), Change);
 
 #[test]
 fn every_step_off_neutral_is_named() {
-    let off: [Off; 24] = [
+    let off: [Off; 25] = [
         (|c| c.signal.rate = 48_000, Change::Resampled),
         (|c| c.output.rate = 48_000, Change::Resampled),
         (|c| c.signal.between = true, Change::Interpolated),
@@ -126,6 +127,7 @@ fn every_step_off_neutral_is_named() {
         ),
         (|c| c.dsp.width = 1.1, Change::Width),
         (|c| c.dsp.crossfeed = Crossfeed::Light, Change::Crossfeed),
+        (|c| c.signal.room = true, Change::Room),
         (|c| c.dsp.compressor.enabled = true, Change::Compressor),
         (
             |c| c.dsp.magic.variant = Some(klang_dsp::magic::Variant::Hall),
@@ -224,4 +226,26 @@ fn another_file_than_listed_counts_as_converted() {
     case.origin = Origin::Radio;
     case.song.sampling_rate = Some(96_000);
     assert_eq!(case.changes(), []);
+}
+
+/// The speakers in the room replace the crossfeed.
+#[test]
+fn in_the_room_no_crossfeed_is_named() {
+    let mut case = Case::neutral();
+    case.signal.room = true;
+    case.dsp.crossfeed = Crossfeed::Strong;
+    assert_eq!(case.changes(), [Change::Room]);
+}
+
+/// In the chain's order: the room, then Klangzauber.
+#[test]
+fn a_followed_head_and_klangzauber_are_both_named() {
+    let mut case = Case::neutral();
+    case.signal.room = true;
+    case.dsp.magic = klang_dsp::MagicSettings {
+        variant: Some(klang_dsp::magic::Variant::Hall),
+        hall: 1.0,
+        ..klang_dsp::MagicSettings::default()
+    };
+    assert_eq!(case.changes(), [Change::Room, Change::Magic]);
 }

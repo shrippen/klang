@@ -445,6 +445,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         Command::SetWindow(_)
         | Command::SetFullScreen(_)
         | Command::Wave(_)
+        | Command::HeadFeed(_)
         | Command::DropHistory { .. } => shown(core, command),
         Command::Cover { id, size } => return cover(core, id, size),
         Command::Mark { what, id, mark } => core.mark(what, &id, marked(mark)),
@@ -471,6 +472,7 @@ fn shown(core: &mut Core, command: Command) {
         Command::SetWindow(window) => core.set_window(window),
         Command::SetFullScreen(full) => core.set_full_screen(full),
         Command::Wave(feed) => core.send_wave(feed),
+        Command::HeadFeed(feed) => core.send_head(feed),
         Command::DropHistory { id } => core.drop_history(id),
         _ => {}
     }
@@ -539,6 +541,8 @@ fn transport(core: &mut Core, button: Transport) {
         Transport::Resume => core.resume(),
         Transport::Stop => core.stop(),
         Transport::Reopen => core.with_player(|player| player.reopen_output()),
+        Transport::CentreHead => core.with_player(|player| player.centre_head()),
+        Transport::Head { wish } => core.head(wish),
         Transport::Seek { seconds } => core.with_player(|player| player.seek(seconds)),
         Transport::Tempo { percent } => {
             core.with_player(|player| player.set_tempo(Tempo::of(percent)));

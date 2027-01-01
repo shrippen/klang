@@ -57,6 +57,8 @@ pub enum Change {
     Equalizer,
     Width,
     Crossfeed,
+    /// Heard from two speakers that stand in the room while the head turns.
+    Room,
     Compressor,
     /// Klangzauber's sound over it.
     Magic,
@@ -112,7 +114,7 @@ pub(crate) fn sound_path(facts: &Facts) -> SoundPath {
 
     source(facts, &mut changes);
     mixed(facts, &mut changes);
-    chain(facts.dsp, facts.layout, &mut changes);
+    chain(facts, &mut changes);
     add(&mut changes, signal.limited, Change::Limiter);
     gain(facts, &mut changes);
     output(signal.file.samples, facts.output, &mut changes);
@@ -167,15 +169,20 @@ fn mixed(facts: &Facts, changes: &mut Vec<Change>) {
 }
 
 /// The sound settings (`klang_dsp::Chain`), in its order.
-fn chain(dsp: &DspSettings, layout: Layout, changes: &mut Vec<Change>) {
+fn chain(facts: &Facts, changes: &mut Vec<Change>) {
+    let dsp = facts.dsp;
     let eq = dsp.eq.enabled && !dsp.eq.bands.is_empty();
+    // The speakers in the room reach both ears by themselves: no crossfeed beside them.
+    let room = facts.signal.room;
+    let crossfed = !room && dsp.crossfeed != Crossfeed::Off;
     add(changes, dsp.preamp_db != 0.0, Change::Preamp);
     add(changes, eq, Change::Equalizer);
     add(changes, dsp.width != 1.0, Change::Width);
-    add(changes, dsp.crossfeed != Crossfeed::Off, Change::Crossfeed);
+    add(changes, crossfed, Change::Crossfeed);
+    add(changes, room, Change::Room);
     add(changes, dsp.compressor.enabled, Change::Compressor);
     add(changes, dsp.magic.on(), Change::Magic);
-    add(changes, layout != Layout::Stereo, Change::Upmix);
+    add(changes, facts.layout != Layout::Stereo, Change::Upmix);
 }
 
 fn gain(facts: &Facts, changes: &mut Vec<Change>) {
