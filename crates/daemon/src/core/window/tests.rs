@@ -81,7 +81,7 @@ fn a_running_load_of_a_window_that_left_is_silent() {
     let (_dir, mut core) = scratch(Scratch::Demo);
     core.start();
     core.poll();
-    core.load_history();
+    core.load_history(Vec::new());
     core.load_artist("no-such-artist");
     core.radio(What::Album, "harbour-lights");
     core.window_left();
@@ -102,7 +102,7 @@ fn a_running_load_of_a_window_that_left_is_silent() {
 fn a_radio_that_waits_is_forgotten_with_its_window() {
     let (_dir, mut core) = scratch(Scratch::Demo);
     core.radio(What::Album, "harbour-lights");
-    core.load_history();
+    core.load_history(Vec::new());
     core.window_left();
     let waiting = core.book.take_waiting();
     assert!(waiting.is_empty(), "{} still wait", waiting.len());
@@ -144,7 +144,7 @@ fn a_failed_cover_is_asked_again_by_the_next_window() {
 fn a_start_leaves_a_song_heard_alone() {
     let (_dir, mut core) = scratch(Scratch::Demo);
     core.start();
-    core.load_history();
+    core.load_history(Vec::new());
     core.radio(What::Album, "harbour-lights");
     poll_until(&mut core, |core, _| heard(core).is_some());
     core.window_left();

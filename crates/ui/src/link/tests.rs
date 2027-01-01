@@ -113,7 +113,7 @@ fn a_start_on_a_dead_link_says_why_again() {
 fn a_link_that_never_was_keeps_its_cause() {
     let mut link = Link::dead("too many open files");
     link.send(Command::Start);
-    link.load(Load::Past(Past::History));
+    link.load(Load::Past(Past::History { years: Vec::new() }));
     for update in link.poll() {
         let (Update::Trouble(why)
         | Update::Loaded {
@@ -134,7 +134,7 @@ fn a_load_on_a_dead_link_fails_with_the_reason() {
     drop(theirs);
     next(&mut link);
 
-    let first = link.load(Load::Past(Past::History));
+    let first = link.load(Load::Past(Past::History { years: Vec::new() }));
     let second = link.load(Load::Write(Change::Delete { id: "p".into() }));
     assert!(first > 0 && second > 0 && first != second);
 

@@ -1,8 +1,8 @@
 use klang_player::DiscTitle;
 use klang_player::history::{Found, YearShare};
 use klang_player::{
-    Change, Contributor, Denied, FadeStyle, FileFormat, Format, Movement, NotAlone, Origin,
-    OutputDevice, ReplayGain, Samples, Sharing, SoundPath, Transcode,
+    Change, Contributor, Denied, FadeStyle, FileFormat, Format, HeardBy, History, Movement,
+    NotAlone, Origin, OutputDevice, ReplayGain, Samples, Sharing, SoundPath, Transcode,
 };
 
 use super::*;
@@ -40,6 +40,14 @@ fn track(id: &str, plays: u32) -> Song {
     }
 }
 
+fn own(rows: Vec<Heard>) -> History<Heard> {
+    History {
+        rows,
+        by: HeardBy::default(),
+        unread: 0,
+    }
+}
+
 /// The names come from the album, the songs best first, the track ids in album order.
 #[test]
 fn a_history_row_carries_name_songs_and_tracks() {
@@ -52,7 +60,7 @@ fn a_history_row_carries_name_songs_and_tracks() {
         best: vec![track("b", 3), track("a", 0)],
         tracks: vec![track("a", 0), track("b", 3)],
     };
-    let row = &super::history(&[heard("x", Ok(found))])[0];
+    let row = &super::history(&own(vec![heard("x", Ok(found))]))["rows"][0];
 
     assert_eq!(row["state"], "ok");
     assert_eq!(row["album"], "Night");
@@ -65,10 +73,11 @@ fn a_history_row_carries_name_songs_and_tracks() {
 /// A missing album says gone or failed with the reason, not just an empty name.
 #[test]
 fn a_missing_album_says_why() {
-    let rows = super::history(&[
+    let told = super::history(&own(vec![
         heard("x", Err(Missing::Gone)),
         heard("y", Err(Missing::Failed("timed out".into()))),
-    ]);
+    ]));
+    let rows = &told["rows"];
 
     assert_eq!(rows[0]["state"], "gone");
     assert_eq!(rows[1]["state"], "failed");

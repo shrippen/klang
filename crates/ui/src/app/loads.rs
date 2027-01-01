@@ -47,8 +47,9 @@ impl qobject::KlangApp {
         self.id_of(Load::Albums(Shelves::One { id: s(id) }))
     }
 
-    pub(super) fn load_history(self: Pin<&mut Self>) -> i32 {
-        self.id_of(Load::Past(Past::History))
+    pub(super) fn load_history(self: Pin<&mut Self>, years: &QString) -> i32 {
+        let years = serde_json::from_str(&s(years)).unwrap_or_default();
+        self.id_of(Load::Past(Past::History { years }))
     }
 
     pub(super) fn load_heard(self: Pin<&mut Self>, from: f64, to: f64, named: i32) -> i32 {

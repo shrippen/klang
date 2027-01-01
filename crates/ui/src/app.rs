@@ -153,6 +153,11 @@ pub mod qobject {
         #[qinvokable]
         fn reconnect(self: Pin<&mut KlangApp>);
 
+        /// The mode that asked for the history `id` closed.
+        #[qinvokable]
+        #[cxx_name = "dropHistory"]
+        fn drop_history(self: Pin<&mut KlangApp>, id: i32);
+
         /// This is the miniplayer: no song notice beside it, no "klang plays on" after it.
         #[qinvokable]
         #[cxx_name = "setWindowMini"]
@@ -221,7 +226,7 @@ pub mod qobject {
 
         #[qinvokable]
         #[cxx_name = "loadHistory"]
-        fn load_history(self: Pin<&mut KlangApp>) -> i32;
+        fn load_history(self: Pin<&mut KlangApp>, years: &QString) -> i32;
 
         /// What was heard from `from` up to `to` (Unix seconds), into `heard`, with
         /// the `named` best songs, artists and albums; `empty` without any listening in that span.

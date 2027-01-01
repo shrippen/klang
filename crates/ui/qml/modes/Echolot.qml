@@ -6,6 +6,8 @@ import ".."
 import "../range.js" as Range
 import "../colors.js" as Colors
 import "../songs.js" as Songs
+import "../lang.js" as Lang
+import "../lookback.js" as Back
 
 // Echolot: sonar in four dimensions. Songs hang in the dark around the listener (three
 // dimensions of space) and in a year (the fourth). A ping is a ring that grows through space
@@ -19,7 +21,7 @@ import "../songs.js" as Songs
 //
 // Space: valence turns the song round the listener (0.5 straight ahead), energy lifts it
 // (calm below, loud above), its distance (3 to 15 m) comes from its id. Time: the year the
-// song's album was heard most (listening log), else the song's own year.
+// song's album was heard most (listening history), else the song's own year.
 // 4D distance:  d4 = sqrt(d3^2 + (yearM * years apart)^2); the ring reaches a song when its
 // radius equals d4, so a song of another year answers later, and sounds duller (low-pass by
 // years) and a little quieter. The ping is the mode raising each part's gain at that moment.
@@ -37,8 +39,8 @@ ModePage {
         "Du sitzt im Dunkeln und pingst. Die Lieder antworten aus ihrer Richtung, über dir, unter dir, hinter dir, und aus ihrem Jahr: je weiter ein Jahr entfernt ist, desto später und dumpfer kommt das Echo. Was antwortet, wird sichtbar; halte es fest, und es klingt weiter.",
         "You sit in the dark and ping. Songs answer from their direction, above you, below you, behind you, and from their year: the further a year is, the later and duller the echo. What answers becomes visible; hold it and it keeps sounding.")
     needs: t(
-        "Stimmung und Energie je Lied aus AudioMuse-AI (Richtung und Höhe), das Hörprotokoll von klang (Jahr), Alben aus Navidrome. Quellen mit Ort, oben und hinten nur über Kopfhörer.",
-        "Mood and energy per song from AudioMuse-AI (direction and height), klang's listening log (year), albums from Navidrome. Sources with a place; above and behind only on headphones.")
+        "Stimmung und Energie je Lied aus AudioMuse-AI (Richtung und Höhe), dein Hörverlauf (Jahr), Alben aus Navidrome. Quellen mit Ort, oben und hinten nur über Kopfhörer.",
+        "Mood and energy per song from AudioMuse-AI (direction and height), your listening history (year), albums from Navidrome. Sources with a place; above and behind only on headphones.")
 
     // Songs: this many albums from the log, this many songs of each; or this many of the catalog.
     readonly property int albumCount: 6
@@ -102,7 +104,17 @@ ModePage {
     property string pickId: ""
     // What went differently, in words: shown under the view.
     property var notes: []
+    /** The last `history`, for what it lacks ({by, unread}). */
+    property var told: ({})
+    /** `notes` say what the history lacks: no song came from it. */
+    property bool saidInNotes: false
     property bool built: false
+    /** What the keys play. */
+    readonly property Item stage: sonar
+    /** A window too low for the sonar beside all the words: hints go into a tip. */
+    readonly property bool low: height < KanteStyle.unit(520)
+    readonly property string howTo: t(answered + " von " + songs.length + " Liedern sichtbar. Antwort antippen oder H: festhalten. Zeit: Achse, Mausrad, Pfeiltasten (Bild auf/ab: 5 Jahre).",
+                                      answered + " of " + songs.length + " songs visible. Tap an answer or H: hold it. Time: axis, mouse wheel, arrow keys (page up/down: 5 years).")
 
     // Loading, one after the other: phase history, sounds or catalog.
     property string phase: "history"
@@ -127,6 +139,11 @@ ModePage {
         { color: KanteStyle.focusColor, marker: "ring", text: page.t("Ping: Ring durch Raum und Zeit", "Ping: ring through space and time") },
         { color: KanteStyle.strongTextColor, marker: "ring", text: page.t("Gehalten", "Held") }
     ]
+    // The same keys in one line; what they mean in full is in the tip.
+    readonly property var shortLegend: legendModel.map(function (key, i) {
+        return { color: key.color, marker: key.marker, text: shortKeys[i] }
+    })
+    readonly property var shortKeys: [t("Lied", "Song"), t("Höhe", "Height"), "Ping", t("Gehalten", "Held")]
 
 
     // The wheel moves one step per notch; the small deltas of a touchpad add up to one.
@@ -176,7 +193,10 @@ ModePage {
 
     function begin() {
         phase = "history"
-        load.request = app.loadHistory()
+        notes = []
+        told = {}
+        saidInNotes = false
+        load.request = app.loadHistory(JSON.stringify(Back.years(new Date())))
     }
 
     function viaCatalog(why) {
@@ -209,8 +229,10 @@ ModePage {
     // The songs of the top albums of the log, `perAlbum` of each, dated by the year the album
     // was heard most; then their sounds.
     function onHistory(failed) {
-        var rows = failed || !app.history ? [] : JSON.parse(app.history)
-        var queue = topAlbums(rows)
+        told = failed || !app.history ? {} : JSON.parse(app.history)
+        var queue = topAlbums(told.rows || [])
+        // With songs from the log, the line under the notes says it.
+        var missing = Back.missing(told, app.connection, Lang.de)
         historyFailed = failed
         var failedAlbums = queue.filter(function (a) { return a.state === "failed" }).length
         var goneAlbums = queue.filter(function (a) { return a.state === "gone" }).length
@@ -218,27 +240,32 @@ ModePage {
         queue.forEach(function (a) {
             a.songs.slice(0, perAlbum).forEach(function (s) { pool.push({ song: s, year: a.year, dated: true }) })
         })
+        if (queue.length === 0 && missing !== "") {
+            saidInNotes = true
+            viaCatalog(missing + " " + t("Das Jahr ist das des Liedes.", "A song's year is its own."))
+            return
+        }
         if (queue.length === 0) {
             viaCatalog(failed
-                ? t("Das Hörprotokoll ließ sich nicht laden: das Jahr ist das des Liedes.", "The listening log could not be loaded: a song's year is its own.")
-                : t("Noch kein Hörprotokoll: das Jahr ist das des Liedes.", "No listening log yet: a song's year is its own."))
+                ? t("Der Hörverlauf ließ sich nicht laden: das Jahr ist das des Liedes.", "The listening history could not be loaded: a song's year is its own.")
+                : t("Noch kein Hörverlauf: das Jahr ist das des Liedes.", "No listening history yet: a song's year is its own."))
             return
         }
         if (pool.length === 0) {
             viaCatalog(failedAlbums > 0
-                ? t("Die Alben des Hörprotokolls ließen sich nicht laden (Server nicht erreichbar?): das Jahr ist das des Liedes.",
-                    "The albums of the listening log could not be loaded (server away?): a song's year is its own.")
-                : t("Die Alben des Hörprotokolls liegen nicht in der Bibliothek: das Jahr ist das des Liedes.",
-                    "The albums of the listening log are not in the library: a song's year is its own."))
+                ? t("Die Alben des Hörverlaufs ließen sich nicht laden (Server nicht erreichbar?): das Jahr ist das des Liedes.",
+                    "The albums of the listening history could not be loaded (server away?): a song's year is its own.")
+                : t("Die Alben des Hörverlaufs liegen nicht in der Bibliothek: das Jahr ist das des Liedes.",
+                    "The albums of the listening history are not in the library: a song's year is its own."))
             return
         }
         if (failedAlbums > 0) {
-            notes = notes.concat([t(failedAlbums + " Alben des Hörprotokolls ließen sich nicht laden.",
-                                    failedAlbums + " albums of the listening log could not be loaded.")])
+            notes = notes.concat([t(failedAlbums + " Alben des Hörverlaufs ließen sich nicht laden.",
+                                    failedAlbums + " albums of the listening history could not be loaded.")])
         }
         if (goneAlbums > 0) {
-            notes = notes.concat([t(goneAlbums + " Alben des Hörprotokolls liegen nicht mehr in der Bibliothek.",
-                                    goneAlbums + " albums of the listening log are no longer in the library.")])
+            notes = notes.concat([t(goneAlbums + " Alben des Hörverlaufs liegen nicht mehr in der Bibliothek.",
+                                    goneAlbums + " albums of the listening history are no longer in the library.")])
         }
         phase = "sounds"
         load.request = app.loadSounds(JSON.stringify(pool.map(function (p) { return p.song.id })))
@@ -387,9 +414,9 @@ ModePage {
     // What became of the listening log, in a clause for the empty state.
     function logWords(german) {
         if (historyFailed) {
-            return german ? "das Hörprotokoll ließ sich nicht laden" : "the listening log could not be loaded"
+            return german ? "der Hörverlauf ließ sich nicht laden" : "the listening history could not be loaded"
         }
-        return german ? "das Hörprotokoll nennt keine Lieder" : "the listening log names no songs"
+        return german ? "der Hörverlauf nennt keine Lieder" : "the listening history names no songs"
     }
 
     function heightWords(z) {
@@ -434,6 +461,7 @@ ModePage {
     LoadState {
         id: load
         app: page.app
+        history: page.phase === "history"
         display: false
         onFinished: function (kind, outcome) { page.loaded(kind, outcome === "failed") }
     }
@@ -455,6 +483,7 @@ ModePage {
 
     Item {
         id: sonar
+        objectName: "stage"
         anchors { fill: parent; bottomMargin: bar.height + page.margin + KanteStyle.unit(8) }
         visible: page.songs.length > 0
         clip: true
@@ -508,6 +537,9 @@ ModePage {
                     opacity: 0.35
                 }
                 QQC2.Label {
+                    objectName: "ring " + index
+                    // Rings closer than a number is wide: only the outer one says its distance.
+                    visible: page.gridM * sonar.k >= width + KanteStyle.unit(4) || index + 1 === Math.floor(page.farM / page.gridM)
                     textFormat: Text.PlainText
                     x: Math.min(sonar.cx + parent.r + KanteStyle.unit(4), sonar.width - width)
                     y: sonar.cy - height
@@ -657,6 +689,7 @@ ModePage {
         spacing: KanteStyle.unit(4)
 
         QQC2.Label {
+            id: heading
             textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
@@ -665,28 +698,42 @@ ModePage {
             color: page.picked ? KanteStyle.strongTextColor : KanteStyle.textColor
             font: KanteStyle.headingFont(KanteStyle.defaultFont.pointSize * 1.2)
             elide: Text.ElideRight
+
+            Accessible.description: tip.text
+            KanteHoverTip {
+                id: tip
+                objectName: "echolotTip"
+                text: page.low ? [heading.text, page.howTo, page.earsHint].join(" ").trim() : ""
+            }
         }
         QQC2.Label {
+            objectName: "echolotHint"
             textFormat: Text.PlainText
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            text: page.t(page.answered + " von " + page.songs.length + " Liedern sichtbar. Antwort antippen oder H: festhalten. Zeit: Achse, Mausrad, Pfeiltasten (Bild auf/ab: 5 Jahre).",
-                         page.answered + " of " + page.songs.length + " songs visible. Tap an answer or H: hold it. Time: axis, mouse wheel, arrow keys (page up/down: 5 years).")
+            visible: !page.low
+            text: page.howTo
             color: KanteStyle.mutedTextColor
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap
         }
 
         EcholotTimeline {
+            objectName: "timeline"
             host: page
             Layout.fillWidth: true
             Layout.preferredHeight: page.axisH
         }
 
         KanteLegend {
+            objectName: "echolotKey"
             Layout.fillWidth: true
             visible: sonar.width <= page.legendAt
-            model: page.legendModel
+            model: page.low ? page.shortLegend : page.legendModel
+
+            KanteHoverTip {
+                text: page.low ? page.legendModel.map(function (key) { return key.text }).join(" · ") : ""
+            }
         }
         QQC2.Label {
             textFormat: Text.PlainText
@@ -708,7 +755,17 @@ ModePage {
             font: KanteStyle.smallFont
             wrapMode: Text.WordWrap
         }
+        HistoryNote {
+            Layout.fillWidth: true
+            app: page.app
+            told: page.told
+            worded: !page.saidInNotes
+            visible: worded ? words !== "" : told.by === "plain"
+            stage: sonar
+            onAgreed: page.begin()
+        }
         EarsHint {
+            visible: !page.low && page.earsHint !== ""
             page: page
             Layout.fillWidth: true
         }

@@ -189,6 +189,19 @@ impl Book {
         self.smoothing.store(false, Ordering::Relaxed);
     }
 
+    /// The mode that asked for the history `id` closed.
+    pub(super) fn drop_history(&mut self, id: i32) {
+        // A mode can close after the next one asked: that load stays.
+        if self.newest.get(&Kind::History) != Some(&id) {
+            return;
+        }
+        self.newest.remove(&Kind::History);
+        self.waiting.retain(|(ticket, _)| ticket.id != id);
+        if let Some(flag) = self.reading.get(&Kind::History) {
+            flag.store(false, Ordering::Relaxed);
+        }
+    }
+
     /// The person paused: a station or an order still loading must not start playing. Both
     /// may be on their way: a station refused for want of consent drops no order.
     pub(super) fn hold(&mut self) {
@@ -327,6 +340,22 @@ mod tests {
             }
             assert!(!first.load(Ordering::Relaxed));
         }
+    }
+
+    /// A mode that closes gives its history up: it stops asking and what comes is not told.
+    /// The mode closing after the next one asked drops nothing of that one.
+    #[test]
+    fn a_dropped_history_stops_asking() {
+        let mut book = Book::default();
+        let ticket = book.ticket(Kind::History);
+        let wanted = book.waiting_for(Kind::History);
+
+        book.drop_history(ticket.id - 1);
+        assert!(wanted.load(Ordering::Relaxed));
+
+        book.drop_history(ticket.id);
+        assert!(!wanted.load(Ordering::Relaxed));
+        assert!(book.overtaken(ticket));
     }
 
     /// A history day by day asked anew, or for a window that is gone, stops asking.

@@ -90,7 +90,7 @@ pub use later::Noted;
 pub use library::{
     Error as LibraryError, Headphone, HeadphoneProfile, Library, RadioAge, RulesPage,
 };
-pub use lookback::{HeardAlbum, HeardArtist, HeardBy, HeardHour, HeardSong, LookBack};
+pub use lookback::{HeardAlbum, HeardArtist, HeardBy, HeardHour, HeardSong, History, LookBack};
 pub use mixer::Made;
 pub use path::{Change, Origin, SoundPath};
 pub use picks::Reason;

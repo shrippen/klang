@@ -433,6 +433,8 @@ ColumnLayout {
 
             KanteButton {
                 objectName: "signInAnyway"
+                // Hidden, it must not keep the keys.
+                enabled: visible
                 visible: !!view.missing && view.missing.why === "plain"
                 // Hidden, it takes no room under the text.
                 height: visible ? implicitHeight : 0
