@@ -37,6 +37,8 @@ const FILM: [u32; 2] = [1920, 1080];
 const RATE: u32 = 60;
 const MEASURED: usize = 2400;
 const TILT: f32 = 0.4;
+/// Milliseconds no frame should take.
+const LATE: f32 = 12.0;
 const SEED: u64 = 1;
 /// Seconds of the wildest stretch.
 const WINDOW: f32 = 20.0;
@@ -326,8 +328,16 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
         next += Duration::from_secs_f32(1.0 / RATE as f32);
         std::thread::sleep(next.saturating_duration_since(Instant::now()));
     }
-    let late = card.iter().filter(|&&ms| ms > 12.0).count();
-    println!("from {from} s, {MEASURED} frames; over 12 ms: {late}");
+    let late: Vec<(usize, i32)> = card
+        .iter()
+        .enumerate()
+        .filter(|&(_, &ms)| ms > LATE)
+        .map(|(i, &ms)| (i, ms.round() as i32))
+        .collect();
+    println!(
+        "from {from} s, {MEASURED} frames; over {LATE} ms: {} (frame, ms) {late:?}",
+        late.len()
+    );
     report("card ms", card);
     report("host ms", host);
     for (name, all) in passes {
