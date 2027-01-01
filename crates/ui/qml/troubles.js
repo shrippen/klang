@@ -15,6 +15,11 @@ var NO_DEVICE = "audio device: no audio output device found"
 var NOT_OPENED = ["audio device: the audio device failed: ", "audio device: no exclusive playback: "]
 // `Error::Navidrome` with klang-navidrome's `TimedOut`.
 var TOO_SLOW = "Navidrome: Navidrome took too long to answer"
+// `Error::Navidrome` with klang-navidrome's `Unreachable`.
+var UNREACHED = "Navidrome: Navidrome did not answer"
+// `NO_SERVER_WAYS` and `PLUGIN_FAILED` in klangd's core/way.rs.
+var NO_SERVER_WAYS = "Navidrome finds no ways any more: is its plugin still on?"
+var PLUGIN_FAILED = "Navidrome's plugin failed to find a way; the server's log says why"
 // How `settings_unread` begins (core/settings.rs).
 var UNREAD = "Settings file not read: "
 // `NEWER_SERVICE` and `OLDER_SERVICE` in the window's app/wired.rs.
@@ -34,6 +39,9 @@ WORDS[NOT_SET_UP] = ["Noch kein Server eingerichtet; siehe Einstellungen.", NOT_
 WORDS[NO_KEY_STORE] = ["Das Passwort braucht einen Schlüsselspeicher, z. B. KWallet oder GNOME Keyring; keiner antwortet. Entsperre ihn und drücke dann in den Einstellungen „Verbinden“.", NO_KEY_STORE]
 WORDS[NO_ANSWER] = ["Navidrome antwortet nicht; siehe Einstellungen.", NO_ANSWER]
 WORDS[TOO_SLOW] = ["Navidrome hat zu lange für die Antwort gebraucht.", TOO_SLOW]
+WORDS[UNREACHED] = ["Navidrome antwortet nicht; siehe Einstellungen.", UNREACHED]
+WORDS[NO_SERVER_WAYS] = ["Navidrome findet keine Wege mehr: Ist sein Plugin noch an? Danach in den Einstellungen „Verbinden“ drücken.", NO_SERVER_WAYS]
+WORDS[PLUGIN_FAILED] = ["Das Plugin in Navidrome ist beim Wegsuchen gescheitert; warum, steht im Protokoll des Servers.", PLUGIN_FAILED]
 WORDS[REFUSED] = ["Navidrome lehnt Benutzer oder Passwort ab; siehe Einstellungen.", REFUSED]
 WORDS[NO_DEVICE] = ["Kein Tongerät: klang bleibt stumm. Sobald eines da ist, in den Einstellungen unter „Ausgabe“ neu öffnen.",
                     "No sound device: klang stays silent. Once there is one, open it again in the settings under \"Output\"."]

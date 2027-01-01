@@ -7,18 +7,25 @@
 #   tools/navidrome.sh devices  the queue carried between two devices, each under a machine
 #                               name of its own (crates/player/tests/server_queue.rs)
 #   tools/navidrome.sh check   all of the above on fresh data, then down; for a summary
+#   tools/navidrome.sh way      the way of a Navidrome plugin, from end to end (klangd against
+#                               the plugin in KLANG_NAVIDROME_PLUGIN, a built musicgraph.ndp):
+#                               a second server, without a road to the internet, its graph
+#                               made up (tools/navidrome-graph.py). `check` does it too where
+#                               the variable is set. Before 0.66 the plugin does not load:
+#                               then only that klang offers no way.
 #   tools/navidrome.sh down    stop and remove the container; music and data stay
 #   tools/navidrome.sh reset   down, and delete music and data
 #
-# KLANG_NAVIDROME_DIR moves music and data elsewhere, KLANG_NAVIDROME_VERSION picks the server.
+# KLANG_NAVIDROME_DIR moves music and data elsewhere, KLANG_NAVIDROME_VERSION picks the server,
+# KLANG_NAVIDROME_NAME and KLANG_NAVIDROME_PORT keep two checkouts apart.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NAME=klang-navidrome
+NAME="${KLANG_NAVIDROME_NAME:-klang-navidrome}"
 VERSION="${KLANG_NAVIDROME_VERSION:-0.64.2}"
 IMAGE="deluan/navidrome:$VERSION"
 # Not Navidrome's own 4533, which a real one may hold.
-PORT=4633
+PORT="${KLANG_NAVIDROME_PORT:-4633}"
 URL="http://127.0.0.1:$PORT"
 USER_NAME=admin
 # A throwaway: the server is reachable from this machine only and holds made-up tones.
@@ -26,8 +33,10 @@ PASSWORD=klang-local-test
 DIR="${KLANG_NAVIDROME_DIR:-$HOME/.cache/claude/klang/navidrome}"
 # Says a folder is this script's own, so `reset` deletes no other.
 MARKER="$DIR/.klang-navidrome"
-# One `check` at a time, whatever its folder: container and port are the same for all.
-LOCK="$HOME/.cache/claude/klang/navidrome.lock"
+# One `check` at a time for a container, whatever its folder.
+LOCK="$HOME/.cache/claude/klang/${NAME#klang-}.lock"
+# The way's server and its network: no road outwards, so the plugin cannot ask anybody.
+WAY="$NAME-way"
 # Songs of the album for the long-playlist case.
 LONG_SONGS=400
 JOBS=8
@@ -151,7 +160,7 @@ api() {
 
 wait_for_scan() {
     local songs end=$((SECONDS + WAIT_S)) status
-    songs=$(find "$DIR/music" -name '*.flac' | wc -l)
+    songs=$(find "${1:-$DIR/music}" -name '*.flac' | wc -l)
     while ((SECONDS < end)); do
         status=$(api getScanStatus 2>/dev/null || true)
         if curl -sf "$URL/ping" >/dev/null 2>&1 &&
@@ -166,19 +175,19 @@ wait_for_scan() {
 }
 
 remove_container() {
-    if [ -n "$(docker ps -aq --filter "name=^/$NAME\$")" ]; then
-        docker rm -f "$NAME" >/dev/null
+    local name=${1:-$NAME}
+    if [ -n "$(docker ps -aq --filter "name=^/$name\$")" ]; then
+        docker rm -f "$name" >/dev/null
     fi
 }
 
-up() {
-    claim_dir
-    make_music
-    make_odd
-    remove_container
-    docker run -d --name "$NAME" --restart no --user "$(id -u):$(id -g)" \
-        -p "127.0.0.1:$PORT:4533" \
-        -v "$DIR/data-$VERSION:/data" -v "$DIR/music:/music:ro" \
+# start_server <name> <data> <music> <docker args>...
+start_server() {
+    local name=$1 data=$2 music=$3
+    shift 3
+    remove_container "$name"
+    docker run -d --name "$name" --restart no --user "$(id -u):$(id -g)" "$@" \
+        -v "$data:/data" -v "$music:/music:ro" \
         -e "ND_DEVAUTOCREATEADMINPASSWORD=$PASSWORD" \
         -e ND_AUTHREQUESTLIMIT=0 \
         -e ND_ENABLEINSIGHTSCOLLECTOR=false \
@@ -188,6 +197,13 @@ up() {
         -e ND_DEEZER_ENABLED=false \
         -e ND_LISTENBRAINZ_ENABLED=false \
         "$IMAGE" >/dev/null
+}
+
+up() {
+    claim_dir
+    make_music
+    make_odd
+    start_server "$NAME" "$DIR/data-$VERSION" "$DIR/music" -p "127.0.0.1:$PORT:4533"
     wait_for_scan
 }
 
@@ -198,7 +214,7 @@ reset() {
         echo "$DIR was not made by this script: nothing deleted" >&2
         exit 1
     fi
-    rm -rf "${DIR:?}"/data* "${DIR:?}"/check-*.log "${DIR:?}/gone.flac" \
+    rm -rf "${DIR:?}"/data* "${DIR:?}"/check-*.log "${DIR:?}/gone.flac" "${DIR:?}/way-music" \
         "${DIR:?}/music" "${DIR:?}/music.part" "${DIR:?}/odd.part" "${DIR:?}/tmp" "$MARKER"
     rmdir "$DIR"
 }
@@ -261,6 +277,78 @@ device_tests() {
     rm -rf "${dir:?}"
 }
 
+# The songs of the made-up graph, silent: "Step 01 Again" shares its artist's album.
+make_way_music() {
+    local dir="$DIR/way-music" part="$DIR/way-music.part" artist title
+    [ -d "$dir" ] && return
+    rm -rf "$part"
+    mkdir -p "$part"
+    while IFS=$'\t' read -r artist title; do
+        spawn ffmpeg -v error -nostdin -f lavfi -i anullsrc=r=8000:cl=mono -t 20 -c:a flac \
+            -metadata "artist=$artist" -metadata "album_artist=$artist" -metadata "album=$artist" \
+            -metadata "title=$title" "$part/$title.flac"
+    done < <(python3 tools/navidrome-graph.py --songs)
+    wait
+    mv "$part" "$dir"
+}
+
+# Turns the plugin on; says what the server said where it refuses.
+enable_plugin() {
+    local token answer code
+    token=$(curl -sf "$URL/auth/login" -H 'Content-Type: application/json' \
+        -d "{\"username\":\"$USER_NAME\",\"password\":\"$PASSWORD\"}" |
+        sed 's/.*"token":"\([^"]*\)".*/\1/')
+    answer=$(curl -s -w '\n%{http_code}' -X PUT "$URL/api/plugin/musicgraph" \
+        -H "X-ND-Authorization: Bearer $token" -H 'Content-Type: application/json' \
+        -d '{"enabled":true,"allUsers":true,"allLibraries":true}')
+    code=${answer##*$'\n'}
+    [ "$code" = 200 ] && return
+    echo "$answer" | head -c 200
+    return 1
+}
+
+# The way's tests of klangd against the way's server.
+way_test() {
+    KLANG_TEST_WAY_GRAPH="$1" live_tests klang-daemon -- --ignored --test-threads=1 "${@:2}"
+}
+
+# A server of its own with the plugin: first off, then on over the made-up graph. In a
+# subshell, so that server and network go however it ends.
+way_tests() (
+    local plugin=${KLANG_NAVIDROME_PLUGIN:?set it to a built musicgraph.ndp}
+    local data="$DIR/data-way-$VERSION" refused
+    local storage="$data/plugins/musicgraph/storage"
+
+    claim_dir
+    make_way_music
+    rm -rf "${data:?}"
+    mkdir -p "$storage"
+    cp "$plugin" "$data/plugins/musicgraph.ndp"
+    # There from the start: the plugin then downloads none.
+    python3 tools/navidrome-graph.py "$storage/graph.octograph"
+
+    # What the server said is shown where a part failed.
+    trap '(($?)) && docker logs "$WAY" 2>&1 | sed "s/$PASSWORD/***/g" | tail -50
+          remove_container "$WAY"; docker network rm "$WAY" >/dev/null 2>&1 || true' EXIT
+    remove_container "$WAY"
+    docker network inspect "$WAY" >/dev/null 2>&1 || docker network create --internal "$WAY" >/dev/null
+    start_server "$WAY" "$data" "$DIR/way-music" --network "$WAY" -e ND_PLUGINS_ENABLED=true
+    URL="http://$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$WAY"):4533"
+    wait_for_scan "$DIR/way-music"
+
+    way_test "$storage/graph.octograph" live_way::a_server_without
+    if ! refused=$(enable_plugin); then
+        # Navidrome before 0.66 lacks what the plugin is built on.
+        if [[ $refused == *"is not exported"* ]]; then
+            echo "Navidrome $VERSION does not load the plugin: no way to test"
+            return 0
+        fi
+        echo "the plugin was not turned on: $refused" >&2
+        return 1
+    fi
+    way_test "$storage/graph.octograph" live_way::a_way_of live_way::a_plugin
+)
+
 # What the server said goes into the log before its container is gone, the password it
 # names at its first start blotted out.
 end_check() {
@@ -271,6 +359,9 @@ end_check() {
 # Everything against a server with fresh data, the container gone afterwards however it ends.
 check() {
     local part code lock failed=0 summary="" parts=(client_tests player_tests device_tests)
+    if [ -n "${KLANG_NAVIDROME_PLUGIN:-}" ]; then
+        parts+=(way_tests)
+    fi
     claim_dir
     mkdir -p "${LOCK%/*}"
     exec {lock}>"$LOCK"
@@ -322,8 +413,9 @@ case "$command" in
     test) client_tests "$@" && player_tests "$@" ;;
     check) check ;;
     devices) device_tests ;;
+    way) way_tests ;;
     *)
-        echo "usage: tools/navidrome.sh up|down|reset|test|devices|check" >&2
+        echo "usage: tools/navidrome.sh up|down|reset|test|devices|way|check" >&2
         exit 2
         ;;
 esac
