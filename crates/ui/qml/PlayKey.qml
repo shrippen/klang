@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls as QQC2
 import QtQuick.Templates as T
 import "commands.js" as Commands
 
@@ -18,6 +17,8 @@ Item {
     signal activated()
 
     readonly property Item focused: Window.activeFocusItem
+    // Over Qt's overlay (1000001): the press watcher sees what lands in a popup, too.
+    readonly property real overPopups: 2000000
     property bool byKeys: false
     readonly property var movers: [Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_Up, Qt.Key_Down,
                                    Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End]
@@ -34,10 +35,12 @@ Item {
         }
     }
 
-    // Sees every press over what it fills, and takes none.
-    component Watch: Item {
+    // Sees every press and takes none: over the whole window, also while this page is covered.
+    // Not a child of the overlay: popups there would no longer close by a press beside them.
+    Item {
+        parent: key.Window.contentItem
         anchors.fill: parent
-        z: 1000
+        z: key.overPopups
         PointHandler {
             acceptedButtons: Qt.AllButtons
             onActiveChanged: {
@@ -47,10 +50,6 @@ Item {
             }
         }
     }
-    // The whole window, also while this page is covered; and the popups over it.
-    Watch { parent: key.Window.contentItem }
-    Watch { parent: key.QQC2.Overlay.overlay }
-
     // What Space works, by what the control says it is. A slider or a list of lines has
     // nothing to press.
     function pressable(item) {
