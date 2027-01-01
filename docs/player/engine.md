@@ -38,7 +38,8 @@ the position never jumps.
 
 **A semitone apart from the tempo.** A plan can move the incoming song's pitch
 (`Plan::pitch`, `Source::pitch_back`): it comes in moved, and after the mix finds its own
-pitch again over 20 s, through the same stretcher and past it after that. A seek gives it its
+pitch again over 20 s, through the same stretcher and past it after that. Above 8 kHz it moves
+by as many Hz as there, so cymbals and hisses stay closer to what they were. A seek gives it its
 own pitch at once. Where no stretcher is free it sounds as it is until one is.
 
 AAC-LC is decoded by symphonia. HE-AAC (v1, v2) and more than two channels need the

@@ -183,3 +183,32 @@ fn a_gapless_follower_of_a_moved_song_is_the_file_bit_for_bit() {
     let from = frames(0.1) * 2;
     assert_eq!(out[seam + from..seam + alone.len()], alone[from..]);
 }
+
+/// Above 8 kHz it moves by as many Hz as there, not by a whole semitone: cymbals and hisses
+/// stay closer to what they were.
+#[test]
+fn the_heights_of_a_moved_song_move_less() {
+    const HIGH_HZ: f32 = 12_000.0;
+    let dir = tempfile::tempdir().unwrap();
+    for by in [1.0, -1.0] {
+        let b = tone_at(dir.path(), "b", 10, HIGH_HZ);
+        let mut mix = plan(MIX, |_| 1.0, |_| 1.0);
+        mix.outgoing.volume.fill(0.0);
+        mix.incoming.volume.fill(1.0);
+        let engine = engine();
+        let mut lineup = mixing(&engine, &b, &b, mix);
+        lineup.last_mut().expect("b").pitch_back = Some(moved(by));
+        sing(&engine, lineup, 0.0);
+        let out = render(&engine, 3.0);
+
+        let whole = f64::from(HIGH_HZ) * semitones(by);
+        // The limit lies between what goes in and what comes out.
+        let moved = (semitones(by) - 1.0) * 8_000.0 / semitones(by).sqrt();
+        let less = f64::from(HIGH_HZ) + moved;
+        let there = [less, whole].map(|hz| clean(&out, hz as f32, 2.3));
+        assert!(
+            there[0] > 10.0 * there[1],
+            "{by}: {there:?} at {less} and {whole} Hz"
+        );
+    }
+}
