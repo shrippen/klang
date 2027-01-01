@@ -155,6 +155,33 @@ Item {
             verify(!rowOf(t.page, data.old), "the status row is still there")
         }
 
+        // Over http others can read along; where the server leads to https, one press takes it.
+        function test_http_is_told_and_https_offered() {
+            var t = make({ navidrome: { url: "http://music.lan" } })
+            var row = findChild(t.page, "readable")
+            var take = findChild(t.page, "takeHttps")
+            compare(row.visible, false)
+
+            t.app.connection = JSON.stringify({ navidrome: { state: "ok", readable: "http://music.lan", https: null } })
+            compare(row.visible, true)
+            compare(take.visible, false)
+
+            t.app.connection = JSON.stringify({ navidrome: { state: "ok", readable: "http://music.lan", https: "https://music.lan" } })
+            compare(take.visible, true)
+            verify(row.hint.indexOf("https://music.lan") >= 0, row.hint)
+            take.clicked()
+            var call = t.app.calls[t.app.calls.length - 1]
+            compare(call.kind + " " + call.args.join(","), "setSetting navidrome.url,\"https://music.lan\"")
+
+            // Another server was typed and not asked yet: nothing is known of it.
+            t.app.settings = JSON.stringify({ navidrome: { url: "http://other.lan" } })
+            compare(row.visible, false)
+
+            // Its address is another now; whether it answers, "Connect" tells.
+            t.app.settings = JSON.stringify({ navidrome: { url: "https://music.lan" } })
+            compare(row.visible, false)
+        }
+
         function test_the_secrets_name_the_key_store() {
             var t = make({})
             var store = Lang.t("Schlüsselspeicher", "key store")

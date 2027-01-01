@@ -30,9 +30,11 @@ pub use listens::Scrobbled;
 
 const TOKEN_HEADER: &str = "x-nd-authorization";
 const LOGIN_PATH: &str = "/auth/login";
+const PING_PATH: &str = "/rest/ping";
 const PLAYLISTS_PATH: &str = "/api/playlist";
 const TIMEOUT: Duration = Duration::from_secs(15);
 const INSECURE: &str = "http://";
+const SECURE: &str = "https://";
 const HTTP_UNAUTHORIZED: u16 = 401;
 const HTTP_NOT_FOUND: u16 = 404;
 const HTTP_OK: std::ops::RangeInclusive<u16> = 200..=299;
@@ -89,6 +91,22 @@ fn is_plain(base: &str) -> bool {
     base.to_ascii_lowercase().starts_with(INSECURE)
 }
 
+/// Whether `base` is this computer: what is sent there crosses no network.
+fn is_here(base: &str) -> bool {
+    let rest = base.split_once("://").map_or(base, |(_, rest)| rest);
+    let host = rest.split('/').next().unwrap_or_default();
+    // `[::1]:4533`, `127.0.0.1:4533`, `localhost`
+    let host = match host.strip_prefix('[') {
+        Some(six) => six.split(']').next().unwrap_or_default(),
+        None => host.split(':').next().unwrap_or_default(),
+    };
+
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
 enum Way<'a> {
     Get,
     Post(&'a str),
@@ -102,6 +120,21 @@ impl Client {
     /// before each. Set once; without it none is allowed.
     pub fn follow_consent(&self, consent: Consent) {
         let _ = self.inner.consent.set(consent);
+    }
+
+    /// Whether others in the network can read what goes to this server.
+    pub fn is_readable(&self) -> bool {
+        is_plain(&self.inner.base) && !is_here(&self.inner.base)
+    }
+
+    /// The address over https the server itself leads to from its http one, if it answers
+    /// there. Asked without a secret.
+    pub fn secure_base(&self) -> Option<String> {
+        let asked = format!("{}{PING_PATH}", self.inner.base);
+        let (end, status) = self.inner.agent.destination(&asked, TIMEOUT).ok()??;
+        let base = end.strip_suffix(PING_PATH)?;
+
+        (base.starts_with(SECURE) && HTTP_OK.contains(&status)).then(|| base.to_string())
     }
 
     /// Whether the person allows a readable sign-in for `purpose` at this server now.
@@ -244,8 +277,12 @@ impl Client {
         let asked = format!("{}{LOGIN_PATH}", inner.base);
         let end = inner.agent.destination(&asked, TIMEOUT)?;
         // Led anywhere but to a sign-in: whoever answers there gets no password.
-        let end = end.ok_or(Error::LedAway)?;
+        let (end, status) = end.ok_or(Error::LedAway)?;
         let base = end.strip_suffix(LOGIN_PATH).ok_or(Error::LedAway)?;
+        // Nothing to sign in at: no yes is asked for, no password sent.
+        if status == HTTP_NOT_FOUND {
+            return Err(Error::NoLogin);
+        }
         if is_plain(base) && !self.allowed(purpose) {
             return Err(Error::PlainLogin);
         }

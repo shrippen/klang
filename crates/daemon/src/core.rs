@@ -319,7 +319,7 @@ impl Core {
         let opened = self.open(muse);
         let mut updates = vec![self.connection(views::checks(&checks, opened.as_ref().err()))];
         // Ready means the player is open and Navidrome answered, as it always has.
-        let ready = opened.is_ok() && checks.navidrome == Check::Ok;
+        let ready = opened.is_ok() && checks.navidrome.answers();
         self.reach = match ready {
             true => Reach::Ready,
             false => Reach::No,
@@ -331,7 +331,7 @@ impl Core {
         if opened.is_err() {
             return updates;
         }
-        if checks.navidrome != Check::Ok {
+        if !checks.navidrome.answers() {
             let why = match &self.file {
                 // Its address is not known. One known from before is: then the server says.
                 SettingsFile::Unread(why) if self.settings.get().navidrome.url.is_empty() => {
@@ -365,7 +365,7 @@ impl Core {
         updates
     }
 
-    /// The sentence for a Navidrome whose check is not `Ok`.
+    /// The sentence for a Navidrome that does not answer.
     fn navidrome_says(&self, check: &Check) -> &'static str {
         match check {
             // A first start: the window greets and shows no banner of it.
