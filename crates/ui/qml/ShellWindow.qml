@@ -217,7 +217,7 @@ Kirigami.ApplicationWindow {
             pageStack.pop()
         }
         if (pageName() !== "settings") {
-            pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root })
+            pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root, stepwise: true })
         }
         if (show) {
             pageStack.currentItem.show(show)
