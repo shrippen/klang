@@ -89,6 +89,7 @@ fn a_source_nobody_hears_gives_up_its_deck_and_takes_it_back() {
     stage.set(Scene {
         sources: vec![source.clone()],
         glide_s: 0.0,
+        hurry: None,
     });
     play(&mut stage, 0.2);
     let quiet = stage.lives[0].is_virtual();
@@ -98,6 +99,7 @@ fn a_source_nobody_hears_gives_up_its_deck_and_takes_it_back() {
             ..source
         }],
         glide_s: 0.0,
+        hurry: None,
     });
     play(&mut stage, 0.1);
     let heard = !stage.lives[0].is_virtual();
@@ -143,6 +145,7 @@ fn a_source_coming_in_along_a_curve_keeps_its_deck() {
             ..source
         }],
         glide_s: 0.0,
+        hurry: None,
     });
     // Segment by segment: the curve starts at silence.
     let (mut out, mut scratch) = (vec![0.0; 2 * 64], vec![0.0; 2 * 64]);
@@ -172,6 +175,7 @@ fn a_quiet_loop_of_unknown_length_comes_round() {
     stage.set(Scene {
         sources: vec![source],
         glide_s: 0.0,
+        hurry: None,
     });
     play(&mut stage, 3.0);
     let position = stage.lives[0].position();
@@ -190,6 +194,7 @@ fn a_source_heard_again_is_where_its_time_says() {
     stage.set(Scene {
         sources: vec![source.clone()],
         glide_s: 0.0,
+        hurry: None,
     });
     // Quiet once the pool has opened the file and told its length; then time passes unheard.
     wait_for(&mut stage, |stage| stage.lives[0].is_virtual());
@@ -202,6 +207,7 @@ fn a_source_heard_again_is_where_its_time_says() {
             ..source
         }],
         glide_s: 0.0,
+        hurry: None,
     });
     // As fast as it goes: a fresh deck that waits for the pool falls behind the clock.
     for _ in 0..(0.5 * f64::from(RATE)) as usize / BLOCK {
@@ -233,6 +239,7 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
     stage.set(Scene {
         sources: vec![source.clone()],
         glide_s: 0.0,
+        hurry: None,
     });
     for _ in 0..10 {
         play(&mut stage, 0.05);
@@ -244,6 +251,7 @@ fn a_source_heard_again_glides_in_from_where_it_was() {
             ..source
         }],
         glide_s: 0.5,
+        hurry: None,
     });
 
     // As fast as it goes, so catching up takes many blocks; then the first sound heard.
@@ -279,6 +287,7 @@ fn a_quiet_source_put_into_a_mix_is_heard_again() {
     stage.set(Scene {
         sources: vec![a.clone()],
         glide_s: 0.0,
+        hurry: None,
     });
     play(&mut stage, 0.3);
     let quiet = stage.lives[0].is_virtual();
@@ -306,6 +315,7 @@ fn a_quiet_source_put_into_a_mix_is_heard_again() {
             b,
         ],
         glide_s: 0.0,
+        hurry: None,
     });
     play(&mut stage, 0.2);
     let heard = !stage
@@ -344,6 +354,7 @@ fn a_loading_source_heard_again_plays_before_it_is_whole() {
     stage.set(Scene {
         sources: vec![source.clone()],
         glide_s: 0.0,
+        hurry: None,
     });
     play(&mut stage, 0.4);
     assert!(stage.lives[0].is_virtual(), "it never went quiet");
@@ -353,6 +364,7 @@ fn a_loading_source_heard_again_plays_before_it_is_whole() {
             ..source
         }],
         glide_s: 0.0,
+        hurry: None,
     });
     play(&mut stage, 0.2);
 
@@ -365,4 +377,40 @@ fn a_loading_source_heard_again_plays_before_it_is_whole() {
         (position - expected).abs() < 0.02,
         "at {position} s, its time says {expected} s"
     );
+}
+
+/// A mode as Ouija: a fade of 2 s to the next song, then scenes of 0.6 s over and over.
+/// The song left behind keeps its 2 s.
+#[test]
+fn a_leaving_source_keeps_its_fade_over_later_scenes() {
+    const FADE_S: f32 = 2.0;
+    const SEND_S: f64 = 0.25;
+    const SENT_GLIDE_S: f32 = 0.6;
+    let dir = tempfile::tempdir().unwrap();
+    let mut stage = stage();
+    let source = |id: &str| Source {
+        ending: Ending::Loop,
+        ..Source::new(id, tone_track(dir.path(), 4))
+    };
+    let scene = |id, glide_s| Scene {
+        sources: vec![source(id)],
+        glide_s,
+        hurry: None,
+    };
+    stage.set(scene("a", 0.0));
+    play(&mut stage, 0.2);
+
+    stage.set(scene("b", FADE_S));
+    let from = stage.clock;
+    for _ in 0..4 {
+        play(&mut stage, SEND_S);
+        stage.set(scene("b", SENT_GLIDE_S));
+    }
+
+    // e^-3 over the 2 s, so far through them.
+    let passed = (stage.clock - from) as f32 / RATE as f32;
+    let expected = (-SETTLE * passed / FADE_S).exp();
+    let old = stage.lives.iter().find(|live| live.source.id == "a");
+    let level = old.expect("a still fades").now;
+    assert!((level - expected).abs() < 0.02, "{level}, not {expected}");
 }

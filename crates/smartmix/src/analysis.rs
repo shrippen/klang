@@ -17,7 +17,7 @@ use crate::record::EndBeats;
 
 mod whole;
 
-pub use whole::{SongBeats, whole};
+pub use whole::{Heard, SongBeats, heard, whole};
 
 /// A mono excerpt of one end of a track.
 #[derive(Debug, Clone, PartialEq)]
@@ -204,6 +204,11 @@ fn doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
         };
         return Some(why);
     }
+    tempo_doubt(beats, tag)
+}
+
+/// Why the tempo of `beats`, and with it each beat, cannot be trusted, if so.
+fn tempo_doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
     let Some(tag) = tag.filter(|tag| *tag > 0.) else {
         return (beats.confidence < beat::CONFIDENT).then_some(Doubt::Tempo);
     };

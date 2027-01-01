@@ -186,6 +186,7 @@ fn the_blends_glide_is_not_kept_for_later_scenes() {
     run.picked("c", Transition::Gapless);
 
     assert_eq!(run.scene.as_ref().unwrap().glide_s, 0.0);
+    assert_eq!(run.scene.as_ref().unwrap().hurry, None);
 }
 
 /// Taken over on the bar from a second well into it, "b" has still only just begun: skipped
