@@ -33,6 +33,7 @@ and one engine.
 | `crates/daemon/src/mpris.rs` | klang on the session bus (MPRIS): media keys and Plasma's media controls read what plays and ask for the commands QML also has. Knows D-Bus, not the player; `core/remote.rs` joins the two. |
 | `crates/daemon/src/panel.rs` | The symbol in the panel with its menu (StatusNotifierItem, `ksni`): shows what plays and asks for what MPRIS asks for. Knows D-Bus, not the player; `core/remote.rs` joins the two. |
 | `crates/daemon/src/notify.rs` | A desktop notification (`org.freedesktop.Notifications`): a new song, or that klang plays on without a window. Knows D-Bus, not the player; `core/herald.rs` decides and joins the two. |
+| `crates/daemon/src/awake.rs` | Holds the screen saver and dimming away (`org.freedesktop.ScreenSaver`). Knows D-Bus, not the player; `core/vigil.rs` decides (the window's full screen open and music playing) and joins the two. |
 | `crates/daemon/src/icons.rs`, `icons/` | klang's own icons for the panel, written into the cache folder at `klangd`'s start. |
 | `crates/daemon/src/lang.rs` | German or English for the texts `klangd` shows itself (panel, notices). |
 | `crates/ui/src/offline.rs`, `offline.cpp` | QML loads nothing over the network: texts and pictures come from the service, pictures as files. |
