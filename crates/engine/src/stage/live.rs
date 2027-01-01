@@ -19,6 +19,12 @@ use super::bend::{self, Bend, Bent, Want};
 use super::retune::Held;
 use super::{CORRECT_S, glide, rescaled};
 
+/// Frames a deck catching up skips per frame rendered, at most: eight at once stay near an
+/// eighth of the render thread's time, and it still gains 31 s in a second.
+const SKIP_AHEAD: usize = 32;
+/// A deck reading a file from its start, this far behind once the file is whole, is sought
+/// to its time instead.
+const REOPEN_S: f64 = 5.0;
 /// A level this close to its target, relative to it, is there (0.0001 dB).
 const UNHEARD: f32 = 1e-5;
 
@@ -441,7 +447,7 @@ impl Live {
         if self.deck.is_none() || self.catching_up {
             self.pass(frames, speed, rate);
             self.sounding *= release(rate).powi(frames as i32);
-            self.catch_up(opener);
+            self.catch_up(frames, opener);
             return frames;
         }
 
@@ -585,18 +591,24 @@ impl Live {
     }
 
     /// A fresh deck moves on to the source's time; a loop that came round meanwhile
-    /// opens anew where its time is.
-    fn catch_up(&mut self, opener: Opener) {
+    /// opens anew where its time is, and so does one still reading from the start a file
+    /// that is whole by now.
+    fn catch_up(&mut self, frames: usize, opener: Opener) {
         let Some(deck) = self.deck.as_mut().filter(|_| self.catching_up) else {
             return;
         };
-        if self.at_s < deck.position() {
+        let growing = self.source.track.growing.as_ref();
+        let whole = growing.is_some_and(|growing| growing.state() == growing::State::Done);
+        let far = deck.started_s() == 0.0 && self.at_s - deck.position() > REOPEN_S;
+        if self.at_s < deck.position() || (whole && far) {
             *deck = deck_to_catch_up(&self.source, opener, self.at_s);
             return;
         }
         // Only with stock beyond its time: heard with the last frames the pool had brought,
         // it runs dry at the next stall and stays behind from then on.
-        if deck.skip_to(self.at_s) && deck.ready() {
+        let step = (frames * SKIP_AHEAD) as f64 / f64::from(opener.rate);
+        let to = self.at_s.min(deck.position() + step);
+        if deck.skip_to(to) && to >= self.at_s && deck.ready() {
             self.catching_up = false;
         }
     }
