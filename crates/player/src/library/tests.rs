@@ -373,12 +373,16 @@ fn a_grid_goes_by_the_songs_tempo_tag() {
         env!("CARGO_MANIFEST_DIR"),
         "/../../demo/world.json"
     ));
-    let dir = tempfile::tempdir().unwrap();
-    let library = Library::demo(world, dir.path()).unwrap();
-    let mut song = library.search("Friday, Elbe", 1).unwrap().songs.remove(0);
-    song.bpm = song.bpm.map(|bpm| bpm * 11 / 10);
+    for (tag, told) in [(1.0, true), (1.1, false)] {
+        // A library of its own each: what one found is kept.
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::demo(world, dir.path()).unwrap();
+        let mut song = library.search("Friday, Elbe", 1).unwrap().songs.remove(0);
+        let bpm = f64::from(song.bpm.expect("a tempo tag"));
+        song.bpm = Some((bpm * tag).round() as _);
 
-    assert_eq!(library.grid(&song).unwrap(), None);
+        assert_eq!(library.grid(&song).unwrap().is_some(), told, "{tag}");
+    }
 }
 
 /// What an analysis without a version left is of no use to this one.
