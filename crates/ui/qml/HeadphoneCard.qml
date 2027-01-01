@@ -61,6 +61,7 @@ KanteSettingGroup {
         Layout.fillWidth: true
         app: card.page.app
         curve: card.page.get("dsp.headphone-curve", ({}))
+        limited: card.page.get("dsp.limiter.enabled", true)
         headphones: card.headphones
         device: card.page.soundDevice
         agreed: card.page.get("opra", false)

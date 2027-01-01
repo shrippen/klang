@@ -25,9 +25,11 @@ use std::fmt;
 use klang_dsp::{Plan, WayBack};
 use log::info;
 
-pub use analysis::{Clip, Doubt, EXCERPT_SECONDS, SongBeats, Untrusted, analyse, whole};
+pub use analysis::{
+    Clip, Doubt, EXCERPT_SECONDS, Heard, SongBeats, Untrusted, analyse, heard, whole,
+};
 pub use key::{Key, Mode};
-pub use onbeat::{next_bar, plan_from};
+pub use onbeat::{next_bar, next_beat, plan_from};
 pub use record::EndBeats;
 pub use style::Style;
 

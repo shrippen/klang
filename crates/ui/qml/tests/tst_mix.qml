@@ -231,12 +231,13 @@ Item {
             verify(part(t, "wayBy").visible)
             verify(part(t, "by audiomuse").checked)
             compare(part(t, "by navidrome").Accessible.name, Lang.t("Weg suchen mit Navidrome", "Find the way with Navidrome"))
-            verify(!part(t, "bySays").visible)
+            var alike = part(t, "bySays").text
+            compare(alike, Lang.t("Jeder Song klingt ähnlich wie der davor.", "Each song sounds like the one before it."))
             ends(t)
             part(t, "by navidrome").forceActiveFocus()
             keyClick(Qt.Key_Space)
             verify(part(t, "by navidrome").checked)
-            verify(part(t, "bySays").visible)
+            verify(part(t, "bySays").text !== alike)
             mouseClick(part(t, "search"))
             compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 10, "navidrome"])
 
@@ -250,7 +251,7 @@ Item {
             var t = offered(false)
             verify(!part(t, "by audiomuse").enabled)
             verify(!part(t, "by audiomuse").interactive)
-            verify(part(t, "bySays").text.indexOf(Lang.t("nicht verbunden", "not connected")) > 0)
+            verify(part(t, "bySays").text.indexOf(Lang.t("Für die Wahl AudioMuse fehlt die Verbindung", "The AudioMuse choice needs its connection")) > 0)
             verify(part(t, "by navidrome").checked)
             ends(t)
             mouseClick(part(t, "search"))
@@ -283,6 +284,19 @@ Item {
             var worded = Lang.t("Navidrome hat zu lange für die Antwort gebraucht.", said)
             compare(part(t, "mixStatus").text, Lang.t("Weg suchen fehlgeschlagen: ", "Looking for a way failed: ") + worded)
             compare(Troubles.told(said, "{}", true), "Navidrome hat zu lange für die Antwort gebraucht.")
+        }
+
+        function test_the_reasons_of_navidrome_s_way_are_said_in_german() {
+            var said = {
+                "Navidrome finds no ways any more: is its plugin still on?":
+                    "Navidrome findet keine Wege mehr: Ist sein Plugin noch an? Danach in den Einstellungen „Verbinden“ drücken.",
+                "Navidrome's plugin failed to find a way; the server's log says why":
+                    "Das Plugin in Navidrome ist beim Wegsuchen gescheitert; warum, steht im Protokoll des Servers.",
+                "Navidrome: Navidrome did not answer": "Navidrome antwortet nicht; siehe Einstellungen."
+            }
+            for (var words in said) {
+                compare(Troubles.told(words, "{}", true), said[words])
+            }
         }
 
         // After a reconnect the server's ways are told a moment after the checks.

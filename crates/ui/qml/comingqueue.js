@@ -133,9 +133,10 @@ function savable(queue) {
 // would throw the list back to its top with every song.
 function sync(model, entries) {
     var groups = grouped(entries)
-    var keys = entries.map(function (entry) { return entry.key })
+    // A set: a list of thousands of keys looked through for every row takes a second.
+    var keys = new Set(entries.map(function (entry) { return entry.key }))
     for (var i = model.count - 1; i >= 0; i--) {
-        if (keys.indexOf(model.get(i).key) < 0) {
+        if (!keys.has(model.get(i).key)) {
             model.remove(i)
         }
     }

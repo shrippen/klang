@@ -5,6 +5,7 @@
 //! ```
 
 use std::f32::consts::PI;
+use std::ops::RangeInclusive;
 
 pub(crate) const PITCH_CLASSES: usize = 12;
 /// Samples per analysis block: 0.37 s at 11 kHz, fine enough to tell E2 from F2.
@@ -29,6 +30,30 @@ fn goertzel(block: &[f32], frequency: f32, rate: f32) -> f32 {
         s1 = s0;
     }
     (s1 * s1 + s2 * s2 - coefficient * s1 * s2).max(0.).sqrt()
+}
+
+/// MIDI notes a chord and its bass are heard in.
+pub(crate) const CHORD_NOTES: RangeInclusive<u8> = 52..=HIGHEST_NOTE;
+pub(crate) const BASS_NOTES: RangeInclusive<u8> = 28..=51;
+
+/// Energy per pitch class of `range` in all of `segment`, as one Hann window; sums to 1.
+pub(crate) fn notes(segment: &[f32], rate: f32, range: RangeInclusive<u8>) -> [f32; PITCH_CLASSES] {
+    let step = 2. * PI / segment.len().max(1) as f32;
+    let windowed: Vec<f32> = segment
+        .iter()
+        .enumerate()
+        .map(|(n, sample)| sample * (0.5 - 0.5 * (step * n as f32).cos()))
+        .collect();
+
+    let mut classes = [0f32; PITCH_CLASSES];
+    for note in range {
+        classes[note as usize % PITCH_CLASSES] += goertzel(&windowed, note_hz(note), rate);
+    }
+    let total: f32 = classes.iter().sum();
+    if total <= f32::EPSILON {
+        return [0.; PITCH_CLASSES];
+    }
+    classes.map(|class| class / total)
 }
 
 /// Samples each entry of [`chroma_blocks`] stands for.

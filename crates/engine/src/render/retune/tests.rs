@@ -74,6 +74,7 @@ fn wishing() -> (Render, Consumer<f32>, Receiver<Event>, tempfile::TempDir) {
     render.mixer.handle(Command::Set(Scene {
         sources: vec![Source::new("a", track)],
         glide_s: 0.0,
+        hurry: None,
     }));
     let limit = Instant::now() + Duration::from_secs(5);
     while render.mixer.wish().is_none() {

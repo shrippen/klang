@@ -32,7 +32,12 @@ Item {
     readonly property string sleepWaits: sleeper.waitsFor
     signal turn()
     signal bookletWanted()
-    signal magicWanted()
+    signal magicWanted(Item anchor)
+    /** Klangzauber's popup is open: it says more than the tooltip. */
+    property bool magicOpen: false
+    /** The booklet is in sight. */
+    property bool bookletOpen: false
+    readonly property alias magicButton: magicKey
     signal setUpWanted()
     /** Klangzauber's variant while one is heard, else "". */
     property string magic: ""
@@ -117,11 +122,17 @@ Item {
         x: keys.places.at[2].x
         y: keys.places.at[2].y
         visible: keys.booked
-        enabled: !keys.air
+        // A station has no booklet; an open one can still be closed.
+        enabled: !keys.air || keys.bookletOpen
         display: QQC2.AbstractButton.IconOnly
         icon.name: "documentinfo"
         text: Lang.t("Beiheft", "Booklet")
-        QQC2.ToolTip.text: text
+        checked: keys.bookletOpen
+        // `checked` only shows the mark, as on Klangzauber below.
+        checkable: false
+        icon.color: checked && !KanteStyle.themed ? KanteStyle.accentColor : "transparent"
+        Accessible.description: checked ? Lang.t("Offen", "Open") : ""
+        QQC2.ToolTip.text: KanteStyle.tipText(checked ? Lang.t("Beiheft schließen", "Close the booklet") : text)
         QQC2.ToolTip.visible: hovered
         onClicked: keys.bookletWanted()
     }
@@ -134,6 +145,7 @@ Item {
         songs: keys.added ? [keys.air.song] : []
     }
     KanteToolButton {
+        id: magicKey
         objectName: "magic"
         x: keys.places.at[4].x
         y: keys.places.at[4].y
@@ -148,8 +160,8 @@ Item {
         // In Kante the button itself does, and the symbol keeps its ink.
         icon.color: checked && !KanteStyle.themed ? KanteStyle.accentColor : "transparent"
         QQC2.ToolTip.text: text
-        QQC2.ToolTip.visible: hovered
-        onClicked: keys.magicWanted()
+        QQC2.ToolTip.visible: hovered && !keys.magicOpen
+        onClicked: keys.magicWanted(magicKey)
     }
     SleepButton {
         id: sleeper

@@ -335,3 +335,117 @@ fn a_file_ending_early_during_a_mix_is_caught() {
 
     carried_over(&mut room, out, full);
 }
+
+/// Seconds the mix of its own lasts, and how far into it the person skips.
+const MIX_S: f64 = 8.0;
+const INTO_S: f64 = 2.0;
+/// The old song is gone this long after the skip.
+const GONE_S: f64 = 1.5;
+/// A low shelf high enough to hold back the tone of "1".
+const CUT_HZ: f32 = 1_000.0;
+const CUT_DB: f32 = -24.0;
+
+/// Both songs at full level for as long as the mix lasts, "1" with its bass held back:
+/// what is dropped is heard at once.
+fn own_mix() -> klang_dsp::Plan {
+    let mut plan = klang_dsp::Plan::crossfade(MIX_S, MIX_S);
+    plan.start = SKIP_S + 1.0;
+    plan.bands.bass_hz = CUT_HZ;
+    plan.incoming.bass_db.fill(CUT_DB);
+    plan
+}
+
+#[test]
+fn a_skip_in_a_mix_of_its_own_takes_the_old_song_out_without_a_click() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut room = Room::new(dir.path());
+    room.plan_late(Transition::Plan(own_mix()));
+    let mut out = playing(&mut room);
+    let full = tone_at(&out, out.len() - WINDOW, TONES_HZ[0]);
+    hear(&mut room, &mut out, 1.0 + INTO_S);
+    let pressed = out.len();
+
+    room.step(Input::Skip);
+    hear(&mut room, &mut out, GONE_S);
+
+    let end = out.len() - WINDOW;
+    assert!(
+        tone_at(&out, end, TONES_HZ[0]) < HEARD,
+        "the old song stays"
+    );
+    let share = tone_at(&out, end, TONES_HZ[1]) / full;
+    assert!(POWER.contains(&share), "the new song is not full: {share}");
+    let sounding = TONES_HZ
+        .iter()
+        .filter(|&&hz| tone_at(&out, end, hz) > HEARD);
+    assert_eq!(sounding.count(), 1);
+    no_click(&out[pressed - WINDOW..], MOST_BEND);
+}
+
+/// How soon the person presses again, and how long after that the old song may be heard.
+const AGAIN_S: f64 = 0.1;
+const STALE_GONE_S: f64 = 0.15;
+
+/// Pressed twice in quick succession, the song the first press took out does not stay for
+/// its second: at once and with the next song waiting for a bar.
+#[test]
+fn a_second_quick_skip_takes_the_hurried_song_out_at_once() {
+    for on_the_bar in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut room = Room::new(dir.path());
+        room.plan_late(Transition::Plan(own_mix()));
+        let mut out = playing(&mut room);
+        hear(&mut room, &mut out, 1.0 + INTO_S);
+
+        room.step(Input::Skip);
+        hear(&mut room, &mut out, AGAIN_S);
+        if !on_the_bar {
+            room.step(Input::Beats(Found::Grid("1".into(), None)));
+        }
+        let pressed = out.len();
+        room.step(Input::Skip);
+        assert_eq!(room.run.core.skip_waits(), on_the_bar);
+        hear(&mut room, &mut out, 0.5);
+
+        let at = pressed + (STALE_GONE_S * f64::from(RATE)) as usize;
+        let old = tone_at(&out, at, TONES_HZ[0]);
+        assert!(old < HEARD, "{on_the_bar}: {old}");
+        no_click(&out[pressed - WINDOW..], MOST_BEND_OF_THREE);
+    }
+}
+
+/// Seconds after the skip the level of both songs together is watched, and how often.
+const WATCH_S: f64 = 1.2;
+const LOOK: usize = WINDOW / 8;
+/// The power of both songs together, against one alone: no hole, no bump.
+const TOGETHER: std::ops::RangeInclusive<f64> = 0.85..=1.1;
+
+/// Wherever in the mix "next" comes, the two songs together stay as loud as one.
+#[test]
+fn a_hurried_mix_has_no_hole_and_no_bump() {
+    for into_s in [0.3, INTO_S, 4.0, 7.0] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut room = Room::new(dir.path());
+        let mut plan = klang_dsp::Plan::crossfade(MIX_S, MIX_S);
+        plan.start = SKIP_S + 1.0;
+        room.plan_late(Transition::Plan(plan));
+        let mut out = playing(&mut room);
+        let full = tone_at(&out, out.len() - WINDOW, TONES_HZ[0]);
+        hear(&mut room, &mut out, 1.0 + into_s);
+        let pressed = out.len();
+
+        room.step(Input::Skip);
+        hear(&mut room, &mut out, WATCH_S + 0.2);
+
+        let end = pressed + (WATCH_S * f64::from(RATE)) as usize;
+        for at in (pressed - WINDOW..end).step_by(LOOK) {
+            let squares = [0, 1].map(|n| (tone_at(&out, at, TONES_HZ[n]) / full).powi(2));
+            let power = (squares[0] + squares[1]).sqrt();
+            let since_s = (at as f64 - pressed as f64) / f64::from(RATE);
+            assert!(
+                TOGETHER.contains(&power),
+                "{into_s} s into the mix, {since_s:.2} s on: {power:.3}"
+            );
+        }
+    }
+}

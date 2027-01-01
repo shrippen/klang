@@ -17,6 +17,7 @@ use super::{Error, Library};
 use crate::cache::AudioCache;
 use crate::grid;
 use crate::names::safe;
+use crate::verdict::Verdict;
 use crate::waveform::{self, FineWave};
 
 /// Songs whose bands are held in memory: the one heard, the next and a few just passed.
@@ -42,6 +43,15 @@ impl Library {
             grid::write(&self.grids, &song.id, &kept);
             Ok(kept.result().ok())
         })
+    }
+
+    /// The beats of `song` where [`Library::grid`] found them sure but not which is a
+    /// bar's first; only of what is kept already.
+    pub(crate) fn pulse(&self, song: &Song) -> Option<SongBeats> {
+        match grid::read(&self.grids, &song.id)? {
+            Verdict::Pulse(beats) => Some(beats),
+            Verdict::Beats(_) | Verdict::Untrusted(_) => None,
+        }
     }
 
     /// The loudness of `song` over its length, `waveform::POINTS` values from 0 to 1. Kept

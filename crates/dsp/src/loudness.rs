@@ -63,6 +63,11 @@ fn high_pass(rate: u32) -> Coeffs {
     ]
 }
 
+/// The two stages of the K-weighting: what the ear counts of a tone.
+pub(crate) fn weighting(rate: u32) -> [Coeffs; 2] {
+    [shelf(rate), high_pass(rate)]
+}
+
 /// Mean square to LUFS.
 fn lufs(power: f64) -> f32 {
     if power <= 0.0 {

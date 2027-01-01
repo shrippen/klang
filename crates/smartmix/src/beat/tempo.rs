@@ -16,7 +16,7 @@ const CONFIDENCE_SCALE: f32 = 0.3;
 const OCTAVE_RATIO: f32 = 0.9;
 /// A rival tempo (not an octave of the pick) scoring this share of the pick
 /// makes the result ambiguous, e.g. 3:2.
-const AMBIGUITY_RATIO: f32 = 0.8;
+const AMBIGUITY_RATIO: f32 = 0.75;
 /// Confidence ceiling when ambiguous; stays under `super::CONFIDENT`.
 const AMBIGUOUS_CONFIDENCE: f32 = 0.4;
 /// Search band and step of `refine`, relative.

@@ -34,6 +34,14 @@ KanteToolButton {
         writeRequest = app.newPlaylist(name, Albums.ids(songs))
     }
 
+    /** Drops the menu, what is waited for and the tick: the button is about other songs now. */
+    function forget() {
+        menu.close()
+        listRequest = 0
+        writeRequest = 0
+        told.stop()
+    }
+
     objectName: "toPlaylist"
     display: QQC2.AbstractButton.IconOnly
     icon.name: told.running ? "checkmark" : "list-add"

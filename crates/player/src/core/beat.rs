@@ -11,13 +11,18 @@
 //!  tempo of next           lead's ‾‾‾╲___ its own: its way back after the mix
 //!
 //!  no mix on the beat      │▚▞ 1 s on the bar, both at their own tempo and pitch
-//!  no bars of the lead  ▚▞ 1 s at once
+//!  beats only, no bar one │▚▞ 1 s on the next beat
+//!  neither              ▚▞ 1 s at once
+//!
+//!  skip in a transition of the player's own: nothing new comes, the old song just goes
+//!  old   ▇▇▆▅▄▂▁ skip ▶▂▁           1 s
+//!  new   ▁▂▃▄▅▆  skip ▶▇████         full within a third of a second, way back as before
 //! ```
 
 use std::path::PathBuf;
 
 use klang_dsp::{Plan, WayBack};
-use klang_engine::{Side, Source};
+use klang_engine::{Hurry, Side, Source};
 use klang_navidrome::Song;
 use klang_smartmix::{END_ROOM_S, EndBeats, SongBeats, Style};
 
@@ -33,6 +38,9 @@ const BLEND_S: f64 = 1.0;
 /// How fast a song already on its way out goes when another skip comes: without a click. No
 /// blend is shorter.
 const STALE_S: f32 = 0.1;
+/// How fast the song that stays reaches its level when "next" hurries a mix: three times as
+/// fast as the other goes, so the two together stay about as loud as one.
+const RISE_S: f32 = BLEND_S as f32 / 3.0;
 
 /// What a job analyses for a skip to come.
 #[derive(Debug)]
@@ -47,6 +55,8 @@ pub(crate) enum Wanted {
 pub(crate) enum Found {
     Grid(String, Option<SongBeats>),
     Head(String, Option<EndBeats>),
+    /// Of the song playing: beats, which of them is a bar's first unknown.
+    Pulse(String, SongBeats),
 }
 
 /// The bars known, and the skip that waits for one.
@@ -55,6 +65,12 @@ pub(super) struct Beats {
     /// The song asked about, and what was found.
     grid: Option<(String, Option<SongBeats>)>,
     head: Option<(String, Option<EndBeats>)>,
+    /// Of the song asked about, where only its beats are sure.
+    pulse: Option<(String, Option<SongBeats>)>,
+    /// The song a transition of the player's own brought, not a skip.
+    own: Option<String>,
+    /// For the next scene alone: how fast "next" wants it.
+    hurry: Option<Hurry>,
     /// How the next song would have come, while it waits for a bar instead.
     waiting: Option<Waiting>,
     /// The song a skip goes to: it blends over what sounds as it is placed.
@@ -81,6 +97,23 @@ impl Beats {
     /// The wait is over, however: whether there was one.
     pub(super) fn settle(&mut self) -> bool {
         self.waiting.take().is_some()
+    }
+
+    /// The source `id` came in by a transition no skip asked for, or (`None`) by one.
+    pub(super) fn came_by_itself(&mut self, id: Option<String>) {
+        self.own = id;
+    }
+
+    pub(super) fn take_hurry(&mut self) -> Option<Hurry> {
+        self.hurry.take()
+    }
+
+    /// A song hurried out before does not stay for this press.
+    fn drop_leaving(&mut self) {
+        self.hurry = Some(Hurry {
+            out_s: STALE_S,
+            in_s: None,
+        });
     }
 
     /// The skip goes to `song`.
@@ -143,6 +176,7 @@ impl Core {
         match found {
             Found::Grid(song, beats) => answer(&mut self.beats.grid, &song, beats),
             Found::Head(song, beats) => answer(&mut self.beats.head, &song, beats),
+            Found::Pulse(song, beats) => self.beats.pulse = Some((song, Some(beats))),
         }
     }
 
@@ -181,6 +215,7 @@ impl Core {
             transition: std::mem::replace(&mut next.transition, Transition::OnBeat(plan, back)),
             made: std::mem::replace(&mut next.made, here),
         });
+        self.beats.drop_leaving();
         self.queue_next();
         true
     }
@@ -206,36 +241,109 @@ impl Core {
         }
     }
 
-    /// What the next bar brings: the mix, or else the short blend. `None` without a bar of
-    /// the song playing to wait for.
+    /// What the next bar brings: the mix, or else the short blend; with only the beats of
+    /// the song playing sure, the blend on its next beat. `None` with neither to wait for.
     fn beat_plan(&self) -> Option<(Plan, Option<WayBack>, Made)> {
         let style = self.tuning.skip?;
         let (lead, next) = self.skippable()?;
-        let grid = answered(&self.beats.grid, &lead.song.id)?;
         let head = answered(&self.beats.head, &next.song.id);
         let tempo = self.tempo().unwrap_or(Tempo::NORMAL);
         let from_s = self.rendered_s() + MARGIN_S * tempo.ratio();
+
+        let Some(grid) = answered(&self.beats.grid, &lead.song.id) else {
+            let pulse = answered(&self.beats.pulse, &lead.song.id)?;
+            let beat_s = klang_smartmix::next_beat(pulse, from_s)?;
+            return self.blend_at(beat_s, head, "skipped on a beat");
+        };
         let duration_s = next.song.duration_s;
         let mix = head.and_then(|head| self.mix_at(lead, grid, head, from_s, style, duration_s));
         if let Some((plan, back)) = mix {
             let here = Made::here(&plan);
             return Some((plan, back, here));
         }
-
         let bar_s = klang_smartmix::next_bar(grid, from_s)?;
-        // No room left for one after the bar: at once.
+        self.blend_at(bar_s, head, "skipped on a bar")
+    }
+
+    /// The short blend from the lead's second `at_s`, into the first bar of `head`.
+    fn blend_at(
+        &self,
+        at_s: f64,
+        head: Option<&EndBeats>,
+        why: &str,
+    ) -> Option<(Plan, Option<WayBack>, Made)> {
+        // No room left for one after `at_s`: at once.
         let length_s = self.lead_length();
-        if length_s > 0.0 && length_s - bar_s < f64::from(STALE_S) {
+        if length_s > 0.0 && length_s - at_s < f64::from(STALE_S) {
             return None;
         }
-        let blend_s = self.blend_s(bar_s);
+        let blend_s = self.blend_s(at_s);
         let mut plan = Plan::crossfade(blend_s, blend_s);
-        plan.start = bar_s;
-        // Its first beat on the bar, where known.
+        plan.start = at_s;
+        // Its first beat there, where known.
         let first = head.and_then(|head| head.downbeats.first());
         plan.entry = first.copied().unwrap_or(0.0);
-        let why = "skipped on a bar".into();
-        Some((plan, None, Made::Crossfade { why }))
+        Some((plan, None, Made::Crossfade { why: why.into() }))
+    }
+
+    /// "Next" while a transition of the player's own runs: nothing further is skipped, the
+    /// old song goes within `BLEND_S`, the new one is at its level within `RISE_S`. The engine
+    /// glides out what leaves the scene, along its curves, and says nothing of its end.
+    pub(super) fn hurry_mix(&mut self) -> bool {
+        let Some(lead) = self.mixing_by_itself() else {
+            return false;
+        };
+        let old: Vec<String> = self
+            .scene
+            .iter()
+            .filter(|source| source.id != lead && !waiting(source))
+            .map(|source| source.id.clone())
+            .collect();
+        for id in old {
+            if let Some(song) = self.song(&id) {
+                self.listen(&id, song);
+            }
+            self.leave(&id);
+        }
+        // What is shown of the mix no longer runs.
+        self.mixed = None;
+        self.beats.hurry = Some(Hurry {
+            out_s: BLEND_S as f32,
+            in_s: Some(RISE_S),
+        });
+        self.dirty = true;
+        true
+    }
+
+    /// The lead, while a transition into it runs that no skip asked for.
+    fn mixing_by_itself(&self) -> Option<String> {
+        let lead = self.lead.as_ref().filter(|lead| lead.onset.on())?;
+        let own = self.beats.own.as_ref() == Some(&lead.id);
+        let single = matches!(self.want, Want::Single(_));
+        let stands = self.paused || self.losses.deaf();
+        // Another song asked for and still on its way: "next" goes on from that one.
+        if !own || !single || stands || self.making_way() || self.parts_sound() {
+            return None;
+        }
+        let since_s = self.mix_second(&lead.id);
+        let runs = self.scene.iter().any(|source| {
+            let mut ramps = source.ramps.iter();
+            source.id != lead.id
+                && !waiting(source)
+                && ramps.any(|ramp| {
+                    let out = ramp.side == Side::Outgoing && ramp.clock == lead.id;
+                    out && since_s < ramp.plan.length
+                })
+        });
+        runs.then(|| lead.id.clone())
+    }
+
+    /// The second of the mix into `id`: plans count in it, which a song on its way back
+    /// runs apart from.
+    fn mix_second(&self, id: &str) -> f64 {
+        let (_, heard_s) = self.heard(id);
+        let way = self.way_back(id);
+        way.map_or(heard_s, |(_, back)| back.time_of(heard_s))
     }
 
     /// How long a blend out of the lead from its second `from_s` lasts: no longer than it
@@ -313,16 +421,14 @@ impl Core {
         let blend_s = self.blend_s(self.rendered_s());
         self.fade_in(lead, blend_s);
         self.glide_s = STALE_S;
+        self.beats.drop_leaving();
     }
 
     /// The source that blends out: the lead, but in the first half of its way in, where it
     /// is the quieter one, the song it came over.
     fn going_out(&self) -> Option<String> {
         let lead = self.lead.as_ref()?;
-        let (_, heard_s) = self.heard(&lead.id);
-        // The plans count in the mix's seconds, which a song on its way back runs apart from.
-        let way = self.way_back(&lead.id);
-        let since_s = way.map_or(heard_s, |(_, back)| back.time_of(heard_s));
+        let since_s = self.mix_second(&lead.id);
         let older = self.scene.iter().rev().find(|source| {
             let mut ramps = source.ramps.iter();
             let quieter = ramps.any(|ramp| {

@@ -17,7 +17,7 @@ use crate::record::EndBeats;
 
 mod whole;
 
-pub use whole::{SongBeats, whole};
+pub use whole::{Heard, SongBeats, heard, whole};
 
 /// A mono excerpt of one end of a track.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,7 +42,8 @@ pub enum Untrusted {
     },
 }
 
-/// What tipped a grid over to untrusted.
+/// What tipped a grid over to untrusted. The beats are asked first, so `Meter` and
+/// `One` say they are sure and only the bars are not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Doubt {
     /// The bars are not four beats.
@@ -102,7 +103,7 @@ const TAG_TOLERANCE: f32 = 0.02;
 /// Tempos the tag may state at half or double time.
 const TAG_MULTIPLES: [f32; 3] = [0.5, 1., 2.];
 /// Below this the bar's first beat may be its second, which puts kick on snare.
-pub const DOWNBEAT_MIN: f32 = 0.08;
+pub const DOWNBEAT_MIN: f32 = beat::DOWNBEAT_SURE;
 /// Loudness of a bar with no signal, so the log stays finite.
 const QUIET_DB: f32 = -120.;
 
@@ -195,17 +196,29 @@ fn unsure(beats: &EndBeats, why: Doubt) -> Untrusted {
 /// confirms needs little confidence, a contradicted one none is enough, and
 /// a track with no tag has to sound steady on its own.
 fn doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
-    if beats.downbeat_confidence < DOWNBEAT_MIN {
-        // Only music in four gets downbeats.
-        let why = if beats.downbeats.is_empty() {
-            Doubt::Meter
-        } else {
-            Doubt::One
-        };
+    if let Some(why) = tempo_doubt(beats, tag) {
         return Some(why);
     }
+    if beats.downbeat_confidence >= DOWNBEAT_MIN {
+        return None;
+    }
+
+    // Only music in four gets downbeats.
+    Some(if beats.downbeats.is_empty() {
+        Doubt::Meter
+    } else {
+        Doubt::One
+    })
+}
+
+/// Why the tempo of `beats`, and with it each beat, cannot be trusted, if so. Asked
+/// before the bars: a refusal that names the bars says the beats are sure.
+fn tempo_doubt(beats: &EndBeats, tag: Option<f32>) -> Option<Doubt> {
     let Some(tag) = tag.filter(|tag| *tag > 0.) else {
-        return (beats.confidence < beat::CONFIDENT).then_some(Doubt::Tempo);
+        // Bars not in four lower the confidence too; then they are what is said.
+        let off_meter = beats.downbeats.is_empty() && beats.downbeat_confidence < DOWNBEAT_MIN;
+        let needed = beat::CONFIDENT * if off_meter { beat::OFF_METER } else { 1. };
+        return (beats.confidence < needed).then_some(Doubt::Tempo);
     };
 
     let confirmed = TAG_MULTIPLES.iter().any(|multiple| {
@@ -392,6 +405,17 @@ pub(crate) mod tests {
         };
         assert!(!trusted(&unsure, None));
         assert!(!trusted(&unsure, Some(128.)));
+    }
+
+    /// "Unsure which beat is beat one" promises sure beats.
+    #[test]
+    fn the_beats_are_asked_before_the_bars() {
+        let unsure = EndBeats {
+            downbeat_confidence: 0.,
+            ..beats(128., 0.9)
+        };
+        assert_eq!(doubt(&unsure, Some(90.)), Some(Doubt::Tag));
+        assert_eq!(doubt(&unsure, Some(128.)), Some(Doubt::Meter));
     }
 
     #[test]

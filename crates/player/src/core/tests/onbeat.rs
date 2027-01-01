@@ -20,6 +20,7 @@ use crate::settings::Dj;
 mod heard;
 mod random;
 mod shift;
+mod shorten;
 mod skips;
 mod way_back;
 

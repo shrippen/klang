@@ -176,6 +176,7 @@ ColumnLayout {
                 text: Lang.t("Ähnliche Künstler", "Similar artists")
             }
             Flow {
+                id: similar
                 Layout.fillWidth: true
                 spacing: KanteStyle.unit(6)
                 Repeater {
@@ -183,6 +184,8 @@ ColumnLayout {
                     KanteChip {
                         required property var modelData
                         objectName: "similar"
+                        // A long name elides within the card.
+                        width: Math.min(implicitWidth, similar.width)
                         text: modelData.name
                         onClicked: view.artistPicked(modelData.id)
                     }

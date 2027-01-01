@@ -1,4 +1,6 @@
-//! Onset envelope: how sharply the energy rises, per frame, in two bands.
+//! Onset envelopes: how sharply the energy rises, per frame.
+
+use super::spectral;
 
 /// Target rate after decimation; plenty for kicks and hats.
 const TARGET_RATE: f32 = 11_025.0;
@@ -21,14 +23,17 @@ pub(crate) struct Envelope {
     pub hop: usize,
     /// Decimated sample rate.
     pub sample_rate: f32,
-    /// Bass and broadband flux, each scaled to a mean of 1, summed.
+    /// Flux of many bands, scaled to a mean of 1: where the beat is.
     pub onset: Vec<f32>,
+    /// Bass and broadband flux, each scaled to a mean of 1, summed: when exactly.
+    pub sharp: Vec<f32>,
     /// Bass flux alone, scaled to a mean of 1; marks bar accents.
     pub bass: Vec<f32>,
-    /// Flux above `HIGH_HZ`, scaled to a mean of 1; marks backbeats.
-    pub high: Vec<f32>,
     /// The decimated signal, for the harmony at each beat.
     pub samples: Vec<f32>,
+    /// `samples` below `BASS_HZ` and below `HIGH_HZ`, for each beat's loudness.
+    pub low: Vec<f32>,
+    pub below_high: Vec<f32>,
 }
 
 /// `None` for silence.
@@ -49,22 +54,21 @@ pub(crate) fn compute(mono: &[f32], rate: u32) -> Option<Envelope> {
         return None;
     }
     let below_high = low_pass(&full, HIGH_HZ, sample_rate as f64);
-    let high_signal: Vec<f32> = full
-        .iter()
-        .zip(&below_high)
-        .map(|(x, low)| x - low)
-        .collect();
-    let high = unit_mean(flux(&high_signal, hop));
-
-    let onset = bass.iter().zip(&broad).map(|(a, b)| a + b).collect();
+    let sharp = bass.iter().zip(&broad).map(|(a, b)| a + b).collect();
+    let onset = unit_mean(spectral::flux(&full, hop, sample_rate));
+    if onset.is_empty() {
+        return None;
+    }
     Some(Envelope {
         rate: sample_rate / hop as f32,
         hop,
         sample_rate,
         onset,
+        sharp,
         bass,
-        high,
         samples: full,
+        low: bass_signal,
+        below_high,
     })
 }
 

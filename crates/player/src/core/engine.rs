@@ -142,14 +142,18 @@ impl Core {
     /// What follows is the lead from now on, not begun yet.
     fn take_over(&mut self) {
         self.note_mixed();
-        self.beats.settle();
+        let skipped = self.beats.settle();
         let Pick::Ready(next) = std::mem::replace(&mut self.pick, Pick::None) else {
             return;
         };
         if let Some(old) = self.lead.take() {
             self.history.push(old.song);
         }
+        // A song mixing into itself (repeat) is no transition a skip would only hurry.
+        let again = self.follows.is_some() && self.follows == self.queue.playing();
+        let own = !skipped && !again;
         self.advance(&next);
+        self.beats.came_by_itself(own.then(|| next.id.clone()));
         self.want = Want::Single(next.song.clone());
         self.lead = Some(Lead {
             id: next.id,
@@ -163,7 +167,7 @@ impl Core {
 
     /// Source `id` left the engine. The mix it led out of is over: the song that came
     /// in plays on as it is; a song waiting next keeps the curve it will come in along.
-    fn leave(&mut self, id: &str) {
+    pub(super) fn leave(&mut self, id: &str) {
         let mix = self
             .scene
             .iter()

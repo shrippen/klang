@@ -56,7 +56,7 @@ pub use growing::{Growing, State as GrowingState};
 pub use output::{
     DEFAULT_OUTPUT, Format, Held, Opened, OutputDevice, Sink, SinkNews, SinkWatch, devices,
 };
-pub use scene::{Begin, Ending, Ramp, Scene, Side, Source};
+pub use scene::{Begin, Ending, Hurry, Ramp, Scene, Side, Source};
 pub use stream::{FILL_AHEAD, STREAM_LOST, Stream};
 pub use tempo::{FASTEST, NORMAL, SLOWEST};
 

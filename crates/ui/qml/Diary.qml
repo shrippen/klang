@@ -283,17 +283,17 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
 
-        ListView {
+        KanteListView {
             id: list
             objectName: "diaryList"
             anchors.fill: parent
             visible: view.listed
-            clip: true
+            reuseItems: true
             leftMargin: sizes.margin
             rightMargin: sizes.margin
-            bottomMargin: sizes.margin
+            // Not `bottomMargin`: the bar would end that much before the list does.
+            footer: Item { height: sizes.margin }
             readonly property real inner: width - leftMargin - rightMargin
-            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
             Wheel { target: list }
 
             model: rows
@@ -327,6 +327,18 @@ ColumnLayout {
                 readonly property bool radio: !!heardRun && heardRun.kind === "radio"
                 readonly property bool inside: !head && !!heardRun && Days.folds(heardRun)
 
+                property PressGuard press: PressGuard { target: row }
+
+                // The next song in this row does not get the keys.
+                ListView.onPooled: {
+                    var held = activeFocus
+                    focus = false
+                    if (held) {
+                        list.forceActiveFocus()
+                    }
+                    press.pooled()
+                }
+
                 objectName: type + " " + day + "." + run + (head ? "" : "." + song)
                 width: list.inner
                 text: !shown ? "" : !head ? shown.title : radio ? Lang.t("Radio", "Radio") : shown.album
@@ -335,7 +347,16 @@ ColumnLayout {
                 meta: shown ? view.clockOf(shown.at) : ""
                 Accessible.description: [subtitle, meta, !head ? "" : opened ? Lang.t("aufgeklappt", "expanded") : Lang.t("zugeklappt", "collapsed")]
                     .filter(function (s) { return s !== "" }).join(", ")
-                onClicked: head ? view.toggle(index) : view.tap(day, run, song)
+                onClicked: {
+                    if (press.stale) {
+                        return
+                    }
+                    if (head) {
+                        view.toggle(index)
+                        return
+                    }
+                    view.tap(day, run, song)
+                }
                 onActiveFocusChanged: {
                     if (activeFocus) {
                         list.currentIndex = index
@@ -356,6 +377,8 @@ ColumnLayout {
                         height: sizes.thumb
                         app: view.app
                         art: row.shown ? row.shown.cover || null : null
+                        // Never another song's picture in a reused row.
+                        change: Cover.Change.AtOnce
                         cut: KanteStyle.chamferSmall
                     }
                 }

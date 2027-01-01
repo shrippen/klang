@@ -39,11 +39,13 @@ fn a_source_nobody_hears_keeps_its_time() {
     engine.set(Scene {
         sources: vec![quiet.clone()],
         glide_s: 0.0,
+        hurry: None,
     });
     let _ = render(&engine, 1.0);
     engine.set(Scene {
         sources: vec![Source { gain: 1.0, ..quiet }],
         glide_s: 0.0,
+        hurry: None,
     });
     let out = render(&engine, 0.5);
 

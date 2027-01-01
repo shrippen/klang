@@ -20,17 +20,24 @@ within seconds; it holds in silence, follows much quieter music after 3 s and an
 variant at once), no latency. Pause, stop and a song's end: the tail rings out (below -80 dB
 the engine rests again); a seek or another song only cuts what goes in; a card following
 rates fades a tail out in 0.3 s and changes, so no song waits longer for it. A change of the
-output's rate or layout cuts it. The page
-`MagicPage.qml` (words in `magic.js`): a card per variant, "Off", one slider; reached by the
-button beside the song (`HeadKeys.qml`, marked while on), the equalizer card of the settings
-and the palette. Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs`,
+output's rate or layout cuts it. The popup
+`MagicPopup.qml` (words in `magic.js`): a card per variant, what the chosen one does, "Off",
+one slider, the way to the equalizer. Opened by the button beside the song (`HeadKeys.qml`,
+marked while on), the equalizer card of the settings (`MagicRow.qml`) and the palette (at that
+button, or at the player's card where it is not in sight); Escape or a press beside closes it.
+Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs`,
 `tst_magic.qml`.
 
 **Equalizer and headphone curve** are two stages of the chain, each with its own preamp (the
 gains add; the limiter holds the sum). `dsp.eq` with `dsp.preamp-db` is the person's taste,
 heard on speakers and headphones. `dsp.headphone-curve` (`{name, preamp-db, enabled, bands}`)
 corrects the headphones and is heard only with `dsp.hearing: headphones`, also on the
-binaural way. Crossfeed too is heard only there. Off, neither changes a bit. A `settings.yaml` of a build between 0.1 and 0.2,
+binaural way. On average it sounds as loud as none (`dsp/src/makeup.rs`): a fixed makeup
+from the curve's response, K-weighted over a spectrum close to the mean of recordings, is added
+to its preamp, 10 dB at most; a single song may differ by a dB or two. Without the limiter
+only as far as preamps, curve and equalizer stay at or under 0 dB; the card says it may then
+sound quieter. The signal path names preamp and makeup. Crossfeed too is heard only
+there. Off, neither changes a bit. A `settings.yaml` of a build between 0.1 and 0.2,
 where a profile was written into the equalizer (`eq-profile`, `profile` of a device), is read
 as the curve, the equalizer then neutral (`settings/old.rs`). The signal path shows the curve
 as a station of its own (change `headphone-curve`).

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 /// {origin: "song" | "radio" | "mode", file: {codec, samples: "int" | "float" | "lossy" |
 /// "unknown", bits (null unless lossless), channels, rate},
 /// transfer: {format: "original" | "opus" | "mp3", kbps}, volume (1 = full),
-/// levelDb (the ReplayGain heard), changes: [name]}: `changes` empty means unchanged.
+/// levelDb (the ReplayGain heard), curveMakeupDb (what the headphones' curve is made up for), changes: [name]}: `changes` empty means unchanged.
 pub(super) fn path(path: &SoundPath) -> Value {
     let origin = match path.origin {
         Origin::Song => "song",
@@ -24,6 +24,7 @@ pub(super) fn path(path: &SoundPath) -> Value {
         "transfer": {"format": format, "kbps": path.transfer.kbps},
         "volume": path.volume,
         "levelDb": level_db(path.correction),
+        "curveMakeupDb": path.curve_makeup,
         "changes": path.changes.iter().copied().map(change).collect::<Vec<_>>(),
     })
 }

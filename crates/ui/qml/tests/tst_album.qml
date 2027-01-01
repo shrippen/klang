@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Kante
 import "../lang.js" as Lang
 
 // The album page: what the tags say about the release, its discs and the notes.
@@ -41,6 +42,21 @@ Item {
         }
         function list(view) { return findChild(view, "songs") }
         function disc(view, index) { return findChild(list(view).itemAtIndex(index), "disc") }
+
+        // The symbol buttons are lower than "Play"; a flow does not centre them by itself.
+        function test_the_buttons_share_a_middle_line() {
+            var kind = KanteStyle.kind
+            KanteStyle.kind = KanteStyle.Kind.Kante
+            var view = opened(createTemporaryObject(fakeMaker, root))
+            var play = findChild(view, "playAlbum")
+            var middle = play.y + play.height / 2
+            var names = ["addAlbum", "playlistAlbum", "laterAlbum", "albumRadio", "albumHeart"]
+            names.forEach(function (name) {
+                var button = findChild(view, name)
+                compare(button.y + button.height / 2, middle, name)
+            })
+            KanteStyle.kind = kind
+        }
 
         function test_the_release_is_told_in_two_lines() {
             var app = createTemporaryObject(fakeMaker, root)

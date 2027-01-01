@@ -1,15 +1,12 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
-import org.kde.kirigami as Kirigami
 import Kante
 import "lang.js" as Lang
 import "magic.js" as Magic
 import "comingqueue.js" as Coming
-import "time.js" as Time
 import "commands.js" as Commands
 import "radio.js" as Radio
-import "dj.js" as Dj
 import "tempo.js" as Tempo
 
 // "Jetzt": on top the cover and the controls, below them what comes next. It scrolls.
@@ -34,8 +31,14 @@ FocusScope {
     signal albumsWanted()
     /** The booklet of this song is asked for. */
     signal bookletWanted(var song)
-    /** The page "Klangzauber" is asked for. */
-    signal magicWanted()
+    /** Klangzauber's popup is asked for, to open at `anchor`. */
+    signal magicWanted(Item anchor)
+    /** Klangzauber's popup is open. */
+    property bool magicOpen: false
+    /** The booklet is in sight beside this tab. */
+    property bool bookletOpen: false
+    /** Klangzauber's button, where its popup opens; null until the head is built. */
+    property Item magicButton: null
     /** The headphones' settings are asked for. */
     signal headphonesWanted()
     /** Room beside the card: only then there is a place for the booklet. */
@@ -131,6 +134,35 @@ FocusScope {
 
     // Rows move under the hand while one is dragged; the queue's own word comes after.
     property bool dragging: false
+    // The song in the hand and the row that shows it: -1 and null while the hand is free.
+    property int held: -1
+    property Item handRow: null
+
+    // The list never pools nor drops its current row, however far it is scrolled from it.
+    function pickUp(row, key, index) {
+        held = key
+        handRow = row
+        // The row made current takes the keys: whoever had them keeps them, as in `show`.
+        var holder = page.Window.activeFocusItem
+        list.currentIndex = index
+        if (holder) {
+            holder.forceActiveFocus(Qt.MouseFocusReason)
+        }
+    }
+    function putDown(key) {
+        if (key === held) {
+            held = -1
+            handRow = null
+        }
+    }
+    // Takes the song out of the hand: the drag handle hears a cancelled press.
+    function letGo() {
+        var row = handRow
+        if (row) {
+            row.enabled = false
+            row.enabled = true
+        }
+    }
     Settle {
         id: rowsSettle
         onTriggered: page.refresh()
@@ -151,12 +183,13 @@ FocusScope {
         }
         refocus = null
         // The list, or its current row as a whole, has them once theirs is gone. Else the
-        // person went elsewhere since: they stay there.
+        // person went elsewhere since: they stay there. Laid out first: far down the row
+        // taken out still stands, with the keys, until then.
+        list.forceLayout()
         var holder = list.Window.activeFocusItem
         if (holder !== list && holder !== list.currentItem) {
             return
         }
-        list.forceLayout()
         for (var i = 0; i < rows.count; i++) {
             if (rows.get(i).key === gone.then) {
                 list.itemAtIndex(i)?.takeKeys()
@@ -164,12 +197,35 @@ FocusScope {
             }
         }
     }
-    onComingChanged: refresh()
+    onComingChanged: {
+        // Gone, or playing by now: there is no place left to move it to.
+        if (handRow && !coming.some(function (e) { return e.key === held })) {
+            letGo()
+        }
+        refresh()
+    }
     onDraggingChanged: rowsSettle.restart()
 
+    function rowOf(key) {
+        for (var i = 0; i < rows.count; i++) {
+            if (rows.get(i).key === key) {
+                return i
+            }
+        }
+        return -1
+    }
+    /** The row that has the keys once row `index` is taken out, or undefined. */
+    function beside(index) {
+        return rows.get(index + 1 < rows.count ? index + 1 : index - 1)
+    }
+
     // One step of a drag, or of the arrow keys on the handle.
-    function moveRow(from, to) {
+    function moveRow(key, to) {
         rowsSettle.restart()
+        var from = rowOf(key)
+        if (from < 0 || from === to) {
+            return
+        }
         rows.move(from, to, 1)
         var after = to + 1 < rows.count ? rows.get(to + 1).key : -1
         app.queueMove(rows.get(to).key, after)
@@ -189,6 +245,7 @@ FocusScope {
         if (side === page.side || (side === NowTab.Side.Past && past.length === 0)) {
             return
         }
+        letGo()
         var at = list.contentY - list.originY
         // A view hands the focus to its first row as the other list comes in: whoever had it
         // outside the rows keeps it.
@@ -266,12 +323,12 @@ FocusScope {
     ListModel { id: rows }
     ListModel { id: earlier }
 
-    ListView {
+    KanteListView {
         id: list
         objectName: "coming"
         anchors.fill: parent
-        QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
-        clip: true
+        // A row made anew while scrolling costs a frame.
+        reuseItems: true
         model: page.showsPast ? earlier : rows
         HoverHandler {
             id: pointer
@@ -403,6 +460,7 @@ FocusScope {
                     }
                     HeadKeys {
                         id: headKeys
+                        Component.onCompleted: page.magicButton = magicButton
                         app: page.app
                         wide: page.wide
                         on: page.on
@@ -412,10 +470,12 @@ FocusScope {
                         sleep: page.sleep
                         nextFace: page.nextFace
                         onTurn: page.turn()
+                        bookletOpen: page.bookletOpen
+                        magicOpen: page.magicOpen
                         onSetUpWanted: page.headphonesWanted()
                         onBookletWanted: page.bookletWanted(page.song)
                         magic: Magic.said(page.app ? JSON.parse(page.app.settings).dsp || {} : {})
-                        onMagicWanted: page.magicWanted()
+                        onMagicWanted: function (anchor) { page.magicWanted(anchor) }
                     }
                 }
                 // The stars, and whether it arrives unchanged. A station has no row for them:
@@ -679,94 +739,9 @@ FocusScope {
             }
         }
 
-        // [handle][song: a tap jumps to it][take out], before the song only
-        // [song][play next]. A guest of the DJ's has "✦" before its title and says why; it is
-        // not `selected`, which a screen reader would say. The drag handle needs what it drags as
-        // a child of the delegate.
-        delegate: Item {
-            id: slot
-            objectName: "row"
-            width: list.inner
-            height: row.implicitHeight
-
-            readonly property int key: model.key
-
-            function takeKeys() {
-                songRow.forceActiveFocus(Qt.TabFocusReason)
-            }
-
-            RowLayout {
-                id: row
-                width: slot.width
-                spacing: 0
-
-                Kirigami.ListItemDragHandle {
-                    objectName: "handle"
-                    visible: !page.showsPast
-                    implicitWidth: Kirigami.Units.iconSizes.medium
-                    listItem: row
-                    listView: list
-                    onMoveRequested: function (from, to) { page.moveRow(from, to) }
-                    onDragActiveChanged: page.dragging = dragActive
-                    // Kirigami has it from 6.33 on; before, naming it kept the page from loading.
-                    Component.onCompleted: {
-                        if ("text" in this) {
-                            this.text = page.t("Verschieben", "Move")
-                        }
-                    }
-                }
-                KanteListRow {
-                    id: songRow
-                    objectName: "song"
-                    Layout.fillWidth: true
-                    readonly property bool guest: model.guest !== ""
-                    text: model.title
-                    subtitle: model.broken ? page.t("Nicht abspielbar", "Cannot be played")
-                        : guest ? Dj.said(model.guest, model.starred) + " · " + model.artist : model.artist
-                    meta: Time.clock(model.duration)
-                    rule: false
-                    opacity: model.broken ? KanteStyle.dimOpacity : 1
-                    onClicked: page.app.jump(slot.key)
-
-                    // Empty on an own song: the row then leaves no room for it.
-                    KanteText {
-                        objectName: "djMark"
-                        text: songRow.guest ? "✦" : ""
-                        color: KanteStyle.accentTextColor
-                        Accessible.ignored: true
-                    }
-                }
-                KanteToolButton {
-                    objectName: "remove"
-                    visible: !page.showsPast
-                    display: QQC2.AbstractButton.IconOnly
-                    icon.name: "list-remove"
-                    text: page.t("Aus der Warteschlange nehmen", "Take out of the queue")
-                    QQC2.ToolTip.text: text
-                    QQC2.ToolTip.visible: hovered
-                    onClicked: {
-                        var then = rows.get(model.index + 1 < rows.count ? model.index + 1 : model.index - 1)
-                        page.refocus = visualFocus && then ? { key: slot.key, then: then.key } : null
-                        page.app.queueRemove(slot.key)
-                    }
-                }
-                // The list before the song does not change by it: a tick says it was done.
-                KanteToolButton {
-                    objectName: "again"
-                    visible: page.showsPast
-                    display: QQC2.AbstractButton.IconOnly
-                    icon.name: told.running ? "checkmark" : "media-playlist-append-next"
-                    text: page.t("Als Nächstes spielen", "Play next")
-                    Accessible.name: text
-                    QQC2.ToolTip.text: text
-                    QQC2.ToolTip.visible: hovered
-                    onClicked: {
-                        page.app.queueAdd(JSON.stringify([model.songId]), "next")
-                        told.restart()
-                    }
-                    Timer { id: told; interval: 1500 }
-                }
-            }
+        delegate: QueueRow {
+            tab: page
+            view: list
         }
     }
 }

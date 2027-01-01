@@ -223,7 +223,8 @@ var RUNNERS = {
     tab: function (page, parts) { page.goTo(parts[1]) },
     // Opening a mode or the settings removes the page: later, as `leaveFor` does.
     settings: function (page) { Qt.callLater(page.window.openSettings) },
-    magic: function (page) { Qt.callLater(page.window.openMagic) },
+    // Later: the palette hands the keys back first.
+    magic: function (page) { Qt.callLater(page.openMagic) },
     quit: function (page) { page.window.quit() },
     mode: function (page, parts) { page.leaveFor(parts[1]) },
     lookback: function (page) { page.openLookBack() },
