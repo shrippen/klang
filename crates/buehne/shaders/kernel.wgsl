@@ -237,10 +237,10 @@ fn sunslope(n: vec3f) -> vec2f {
 }
 
 // How far out `at` is in the sun's map: 1 at its rim, and 1 where its depth ends. That lies
-// two radii behind the middle (`pass/shade.rs`): a slope facing the sun passes it all at once.
+// two radii behind the middle, ten after its beginning (`TOWARDS_FAR` in `pass/shade.rs`): a slope facing the sun passes it all at once.
 fn outward(at: vec3f) -> f32 {
     let q = frame.sunmap * vec4f(at, 1.);
-    return max(max(abs(q.x), abs(q.y)), q.z * 3. - 2.);
+    return max(max(abs(q.x), abs(q.y)), q.z * 6. - 5.);
 }
 
 // How much of the far map counts at `out`, and how much light it has there at least. Both go

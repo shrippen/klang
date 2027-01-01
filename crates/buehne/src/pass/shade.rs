@@ -15,6 +15,12 @@ const FAR: u32 = LAYERS;
 /// so that it stays put in the world when the pictures' zero moves.
 const FAR_STEP: f32 = 16.0;
 
+/// Radii towards the sun within which things still throw shadows into its map. With a low sun
+/// trees on a crest do from far off: where a far map follows (`outward` in `kernel.wgsl`),
+/// both have to know the same ones, or their shadows jump where one goes over into the other.
+pub const TOWARDS: f32 = 4.0;
+pub const TOWARDS_FAR: f32 = 10.0;
+
 /// The sun's view of `radius` metres about `sun.about`, for the far shadows.
 pub fn farmap(sun: &Sun, radius: f32, side: u32) -> Mat4 {
     let about = (sun.about / FAR_STEP).round() * FAR_STEP;
@@ -23,7 +29,7 @@ pub fn farmap(sun: &Sun, radius: f32, side: u32) -> Mat4 {
         radius,
         ..*sun
     };
-    sunmap(&wide, side)
+    sunmap(&wide, side, TOWARDS)
 }
 
 /// What the sun's maps are drawn with this frame.
@@ -81,7 +87,7 @@ pub fn from_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 
 /// The sun's view of the things near `about`. It moves in whole pixels of its map: edges of
 /// shadows do not crawl while the scene glides.
-pub fn sunmap(sun: &Sun, side: u32) -> Mat4 {
+pub fn sunmap(sun: &Sun, side: u32, towards: f32) -> Mat4 {
     let way = sun.way.normalize_or(Vec3::Y);
     let up = if way.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
     let turn = Mat4::look_to_rh(Vec3::ZERO, -way, up);
@@ -92,7 +98,7 @@ pub fn sunmap(sun: &Sun, side: u32) -> Mat4 {
     let y = (middle.y / pixel).round() * pixel;
     // Things outside, between the sun and the circle, throw shadows into it as well.
     let z = -middle.z;
-    Mat4::orthographic_rh(x - r, x + r, y - r, y + r, z - 4.0 * r, z + 2.0 * r) * turn
+    Mat4::orthographic_rh(x - r, x + r, y - r, y + r, z - towards * r, z + 2.0 * r) * turn
 }
 
 pub fn spotmap(lamp: &Lamp) -> Mat4 {
@@ -257,7 +263,7 @@ mod tests {
             about: Vec3::new(x, 0.0, -5.0),
             radius: 20.0,
         };
-        let map = sunmap(&sun(100.0), 1024);
+        let map = sunmap(&sun(100.0), 1024, TOWARDS);
         let p = map.project_point3(Vec3::new(105.0, 2.0, -12.0));
         assert!(
             p.x.abs() < 1.0 && p.y.abs() < 1.0 && (0.0..1.0).contains(&p.z),
@@ -265,7 +271,8 @@ mod tests {
         );
 
         let still = Vec3::new(101.0, 0.0, -4.0);
-        let moved = sunmap(&sun(100.3), 1024).project_point3(still) - map.project_point3(still);
+        let moved =
+            sunmap(&sun(100.3), 1024, TOWARDS).project_point3(still) - map.project_point3(still);
         let pixels = moved.x * 512.0;
         assert!((pixels - pixels.round()).abs() < 0.02, "{pixels}");
     }

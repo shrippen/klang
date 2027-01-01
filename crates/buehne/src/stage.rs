@@ -259,13 +259,18 @@ impl Stage {
         let (lamps, shades) = chosen(&setting.lamps, from, &self.quality);
         let spotmaps: Vec<_> = lamps[..shades.len()].iter().map(shade::spotmap).collect();
         let side = self.shade.side();
+        let towards = if self.far > 0.0 {
+            shade::TOWARDS_FAR
+        } else {
+            shade::TOWARDS
+        };
         let far = (self.far > 0.0).then(|| shade::farmap(&setting.sun, self.far, side));
         let moment = Moment {
             setting,
             sound: now.sound,
             quality: &self.quality,
             time: now.time,
-            sunmap: shade::sunmap(&setting.sun, side),
+            sunmap: shade::sunmap(&setting.sun, side, towards),
             far: far.map(|map| (map, self.far)),
             lamps: &lamps,
             spotmaps: &spotmaps,
