@@ -66,4 +66,7 @@ In the wide window, "Now playing" has a "Booklet" button for the song on (`Bookl
 artists, album, work and movement (classical), album artists, contributors by role, year and
 decade, genres. Every name with an
 id leads on in the side card (`ArtistView`, `AlbumView`; the decade: `DecadeView`, which loads
-`years:1990:1999`). Narrow, there is no booklet. Test: `tst_booklet.qml`.
+`years:1990:1999`). The button is a toggle, marked while the booklet is in sight: pressed again
+it leads back like "Back"; with an earlier song's booklet open it turns to the song on; from a
+page opened out of the booklet, or from another tab, it returns to it. There is never a second
+booklet in a tab. Narrow, there is no booklet. Test: `tst_booklet.qml`.

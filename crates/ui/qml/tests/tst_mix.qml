@@ -231,12 +231,13 @@ Item {
             verify(part(t, "wayBy").visible)
             verify(part(t, "by audiomuse").checked)
             compare(part(t, "by navidrome").Accessible.name, Lang.t("Weg suchen mit Navidrome", "Find the way with Navidrome"))
-            verify(!part(t, "bySays").visible)
+            var alike = part(t, "bySays").text
+            compare(alike, Lang.t("Jeder Song klingt ähnlich wie der davor.", "Each song sounds like the one before it."))
             ends(t)
             part(t, "by navidrome").forceActiveFocus()
             keyClick(Qt.Key_Space)
             verify(part(t, "by navidrome").checked)
-            verify(part(t, "bySays").visible)
+            verify(part(t, "bySays").text !== alike)
             mouseClick(part(t, "search"))
             compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 10, "navidrome"])
 

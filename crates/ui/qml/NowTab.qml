@@ -35,7 +35,13 @@ FocusScope {
     /** The booklet of this song is asked for. */
     signal bookletWanted(var song)
     /** The page "Klangzauber" is asked for. */
-    signal magicWanted()
+    signal magicWanted(Item anchor)
+    /** Klangzauber's popup is open. */
+    property bool magicOpen: false
+    /** The booklet is in sight beside this tab. */
+    property bool bookletOpen: false
+    /** Klangzauber's button, where its popup opens; null until the head is built. */
+    property Item magicButton: null
     /** The headphones' settings are asked for. */
     signal headphonesWanted()
     /** Room beside the card: only then there is a place for the booklet. */
@@ -408,6 +414,7 @@ FocusScope {
                     }
                     HeadKeys {
                         id: headKeys
+                        Component.onCompleted: page.magicButton = magicButton
                         app: page.app
                         wide: page.wide
                         on: page.on
@@ -417,9 +424,11 @@ FocusScope {
                         sleep: page.sleep
                         nextFace: page.nextFace
                         onTurn: page.turn()
+                        bookletOpen: page.bookletOpen
+                        magicOpen: page.magicOpen
                         onBookletWanted: page.bookletWanted(page.song)
                         magic: Magic.said(page.app ? JSON.parse(page.app.settings).dsp || {} : {})
-                        onMagicWanted: page.magicWanted()
+                        onMagicWanted: function (anchor) { page.magicWanted(anchor) }
                     }
                 }
                 // The stars, and whether it arrives unchanged. A station has no row for them:

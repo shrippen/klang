@@ -229,6 +229,13 @@ Kirigami.Page {
     Key { sequence: Commands.keys("tab:modes", "en"); onActivated: page.goTo("modes") }
 
     function playPause() { now.toggle() }
+    // From the palette: at the button where it is in sight, else at the card.
+    function openMagic() {
+        if (!wide) {
+            tab = PlayerPage.Tab.Now
+        }
+        magic.openAt(now.magicButton && now.magicButton.visible ? now.magicButton : card)
+    }
     // From the palette: the station plays, and its dial is shown.
     function tuneTo(station) {
         app.tune(station)
@@ -245,6 +252,12 @@ Kirigami.Page {
         searching().home()
         field.text = words
         field.forceActiveFocus()
+    }
+
+    MagicPopup {
+        id: magic
+        app: page.app
+        onSetUp: page.window.openSettings("equalizer")
     }
 
     KanteCommandPalette {
@@ -309,13 +322,27 @@ Kirigami.Page {
         }
     }
 
-    // The booklet opens on the side card: over the albums if they are open, else over the search.
-    function openBooklet(song) {
-        if (tab !== PlayerPage.Tab.Albums) {
-            tab = PlayerPage.Tab.Search
+    // The booklet in sight on the side card, else null.
+    readonly property Item bookletShown: {
+        var pages = [search.item, albums.item][stack.currentIndex]
+        return rest.visible && pages ? pages.bookletOnTop : null
+    }
+    // The button's second press leads back; for another song it turns the booklet to that one.
+    function toggleBooklet(song) {
+        if (bookletShown && bookletShown.song.id === song.id) {
+            [search, albums][stack.currentIndex].item.back()
+            return
         }
-        var pages = tab === PlayerPage.Tab.Albums ? albums : search
-        pages.item.openBooklet(song)
+        openBooklet(song)
+    }
+    // The booklet opens on the side card: where one is open already, else over the albums if
+    // they are shown, else over the search.
+    function openBooklet(song) {
+        var over = tab === PlayerPage.Tab.Albums ? [albums, search] : [search, albums]
+        var held = over.find(function (late) { return late.item && late.item.hasBooklet() })
+        var late = held || (tab === PlayerPage.Tab.Albums ? albums : search)
+        tab = late === albums ? PlayerPage.Tab.Albums : PlayerPage.Tab.Search
+        late.item.openBooklet(song)
     }
 
     // What was put on is seen at once, from its cover on.
@@ -432,8 +459,10 @@ Kirigami.Page {
         milk: page.window && page.window.milk || null
         coverColor: page.coloured ? colors.average : "transparent"
         onAlbumsWanted: page.tab = PlayerPage.Tab.Albums
-        onBookletWanted: function (song) { page.openBooklet(song) }
-        onMagicWanted: page.window.openMagic()
+        bookletOpen: page.bookletShown !== null
+        magicOpen: magic.visible
+        onBookletWanted: function (song) { page.toggleBooklet(song) }
+        onMagicWanted: function (anchor) { magic.openAt(anchor) }
         onHeadphonesWanted: page.window.openSettings("headphones")
     }
 

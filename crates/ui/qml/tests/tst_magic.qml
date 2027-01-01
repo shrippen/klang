@@ -2,8 +2,8 @@ import QtQuick
 import QtTest
 import Kante
 
-// Klangzauber: the page's cards and its one control, the button beside the song that leads
-// there, and the ways from the settings and the palette.
+// Klangzauber: the popup's cards and its one control, the button beside the song that opens
+// it, and the ways from the settings and the palette.
 Item {
     id: root
     width: 900
@@ -21,12 +21,21 @@ Item {
                                                     "old-record": 0.5, dream: 0.5 } } })
         }
 
-        function open(variant) {
+        function popup(t) { return findChild(page(t), "magicPopup") }
+        function inside(t, name) {
+            var found = findChild(popup(t).contentItem, name)
+            verify(found, name)
+            return found
+        }
+        function player(variant) {
             var t = start("jetzt", {}, { status: playing, settings: magic(variant) })
             arrive(t, "jetzt")
-            t.window.openMagic()
-            tryVerify(function () { return page(t).objectName === "magic" && page(t).isCurrentPage }, 5000)
-            tryVerify(function () { return page(t).mapToItem(null, 0, 0).x === 0 }, 5000)
+            return t
+        }
+        function open(variant) {
+            var t = player(variant)
+            mouseClick(part(t, "magic"))
+            tryCompare(popup(t), "opened", true)
             return t
         }
 
@@ -38,25 +47,25 @@ Item {
 
         function test_a_card_sets_its_variant_at_once() {
             var t = open(null)
-            verify(part(t, "magicOff").checked)
-            verify(!part(t, "magicAmount").enabled)
+            verify(inside(t, "magicOff").checked)
+            verify(!inside(t, "magicAmount").enabled)
 
-            mouseClick(part(t, "magic-hall"))
+            mouseClick(inside(t, "magic-hall"))
             compare(asked(t.app), ['dsp.magic.variant "hall"'])
 
             t.app.settings = magic("hall")
-            verify(!part(t, "magicOff").checked)
-            verify(part(t, "magic-hall").Accessible.checked)
-            compare(part(t, "magicPercent").text, "25 %")
+            verify(!inside(t, "magicOff").checked)
+            verify(inside(t, "magic-hall").Accessible.checked)
+            compare(inside(t, "magicPercent").text, "25 %")
 
-            mouseClick(part(t, "magicOff"))
+            mouseClick(inside(t, "magicOff"))
             compare(asked(t.app)[1], "dsp.magic.variant null")
             t.window.destroy()
         }
 
         function test_the_one_control_sets_the_amount_of_the_variant_chosen() {
             var t = open("hall")
-            var slider = part(t, "magicAmount")
+            var slider = inside(t, "magicAmount")
             compare(slider.value, 0.25)
 
             slider.forceActiveFocus()
@@ -72,7 +81,7 @@ Item {
         // Plasma's style marks no button that cannot be toggled: a tick says it.
         function test_off_is_marked_while_chosen() {
             var t = open(null)
-            var off = part(t, "magicOff")
+            var off = inside(t, "magicOff")
             verify(off.icon.name !== "", "no mark")
             if (!KanteStyle.themed) {
                 compare(off.icon.color, KanteStyle.accentColor)
@@ -85,29 +94,48 @@ Item {
         function test_an_amount_out_of_range_is_shown_within() {
             var t = open("hall")
             t.app.settings = JSON.stringify({ dsp: { magic: { variant: "hall", hall: 5 } } })
-            compare(part(t, "magicPercent").text, "100 %")
+            compare(inside(t, "magicPercent").text, "100 %")
             t.app.settings = JSON.stringify({ dsp: { magic: { variant: "hall", hall: -1 } } })
-            compare(part(t, "magicPercent").text, "0 %")
+            compare(inside(t, "magicPercent").text, "0 %")
             t.window.destroy()
         }
 
-        // A window too low for the page.
-        function low(variant) {
-            var t = open(variant)
-            t.window.width = 420
-            t.window.height = 330
-            tryVerify(function () { return view(t).contentHeight > view(t).height + 100 })
-            return t
-        }
-        function view(t) { return page(t).pager.target }
+        function view(t) { return inside(t, "magicView") }
 
-        // The wheel scrolls the page, also over the slider.
+        function test_it_says_what_the_chosen_sound_does() {
+            var t = open("room")
+            verify(inside(t, "magicSays").text.length > 0)
+            var said = inside(t, "magicSays").text
+            t.app.settings = magic("hall")
+            verify(inside(t, "magicSays").text !== said)
+            t.window.destroy()
+        }
+
+        function test_it_fits_a_narrow_window() {
+            var t = player("hall")
+            t.window.width = 360
+            t.window.height = 640
+            wait(100)
+            mouseClick(part(t, "magic"))
+            tryCompare(popup(t), "opened", true)
+            var left = popup(t).contentItem.mapToItem(null, 0, 0).x - popup(t).leftPadding
+            verify(left >= 0 && left + popup(t).width <= 360, left + " + " + popup(t).width)
+            compare(view(t).contentHeight, view(t).height, "scrolls although it has room")
+            t.window.destroy()
+        }
+
+        // The wheel scrolls a low popup, also over the slider.
         function test_the_wheel_leaves_the_amount() {
-            var t = low("hall")
-            var slider = part(t, "magicAmount")
-            // The end of the page: there the slider is in sight.
+            var t = player("hall")
+            t.window.width = 420
+            t.window.height = 260
+            wait(100)
+            popup(t).openAt(part(t, "magic"))
+            tryCompare(popup(t), "opened", true)
             var end = view(t).contentHeight - view(t).height
+            verify(end > 0, "nothing to scroll")
             view(t).contentY = end
+            var slider = inside(t, "magicAmount")
             mouseWheel(slider, slider.width / 2, slider.height / 2, 0, 120)
             tryVerify(function () { return view(t).contentY < end })
             compare(slider.value, 0.25)
@@ -115,36 +143,35 @@ Item {
             t.window.destroy()
         }
 
-        function test_keys_scroll_it_as_soon_as_it_is_open() {
-            var t = low("hall")
-            keyClick(Qt.Key_End)
-            tryVerify(function () { return view(t).contentY > 0 })
-            t.window.destroy()
-        }
-
         function test_keys_reach_and_choose_a_card() {
             var t = open(null)
-            var card = part(t, "magic-dream")
-            card.forceActiveFocus(Qt.TabFocusReason)
+            inside(t, "magic-dream").forceActiveFocus(Qt.TabFocusReason)
 
             keyClick(Qt.Key_Space)
             keyClick(Qt.Key_Return)
 
             compare(asked(t.app), ['dsp.magic.variant "dream"', 'dsp.magic.variant "dream"'])
+            compare(t.app.count("pause"), 0)
             t.window.destroy()
         }
 
-        function test_escape_leads_back_to_the_player() {
+        function test_escape_closes_it() {
             var t = open(null)
             keyClick(Qt.Key_Escape)
-            arrive(t, "jetzt")
-            tryVerify(function () { return page(t).objectName !== "magic" })
+            tryCompare(popup(t), "visible", false)
+            compare(page(t).objectName !== "settings", true)
             t.window.destroy()
         }
 
-        function test_the_button_beside_the_song_shows_it_is_on_and_leads_there() {
-            var t = start("jetzt", {}, { status: playing, settings: magic(null) })
-            arrive(t, "jetzt")
+        function test_a_press_beside_closes_it() {
+            var t = open(null)
+            mouseClick(t.window.contentItem, t.window.width - 5, 5)
+            tryCompare(popup(t), "visible", false)
+            t.window.destroy()
+        }
+
+        function test_the_button_beside_the_song_shows_it_is_on_and_opens_it() {
+            var t = player(null)
             var button = part(t, "magic")
             verify(!button.checked)
 
@@ -153,36 +180,54 @@ Item {
             verify(button.text.indexOf("Traum") >= 0 || button.text.indexOf("Dream") >= 0, button.text)
 
             mouseClick(button)
-            tryVerify(function () { return page(t).objectName === "magic" }, 5000)
+            tryCompare(popup(t), "opened", true)
             t.window.destroy()
         }
 
-        function test_the_equalizer_is_one_click_away_and_leads_back() {
+        function test_the_equalizer_is_one_click_away() {
             var t = open("room")
-            mouseClick(part(t, "magicEqualizer"))
+            mouseClick(inside(t, "magicEqualizer"))
             settings(t)
             tryVerify(function () { return page(t).flickable.contentY > 0 }, 5000)
 
-            // And from there Klangzauber again, without a second settings page.
-            mouseClick(part(t, "openMagic"))
-            tryVerify(function () { return page(t).objectName === "magic" && page(t).isCurrentPage }, 5000)
-            tryVerify(function () { return page(t).mapToItem(null, 0, 0).x === 0 }, 5000)
+            // And from there Klangzauber again, over the settings.
             var deep = t.window.pageStack.depth
-            mouseClick(part(t, "magicEqualizer"))
-            settings(t)
-            compare(t.window.pageStack.depth, deep - 1)
+            wait(500)
+            mouseClick(part(t, "openMagic"))
+            tryCompare(popup(t), "opened", true)
+            mouseClick(inside(t, "magic-hall"))
+            compare(asked(t.app).pop(), 'dsp.magic.variant "hall"')
+            mouseClick(inside(t, "magicEqualizer"))
+            tryCompare(popup(t), "visible", false)
+            compare(t.window.pageStack.depth, deep)
             t.window.destroy()
         }
 
-        function test_the_palette_opens_it() {
-            var t = start("jetzt", {}, { status: playing })
-            arrive(t, "jetzt")
+        function test_escape_in_the_settings_closes_the_popup_alone() {
+            var t = player(null)
+            t.window.openSettings("equalizer")
+            settings(t)
+            wait(500)
+            mouseClick(part(t, "openMagic"))
+            tryCompare(popup(t), "opened", true)
+            keyClick(Qt.Key_Escape)
+            tryCompare(popup(t), "visible", false)
+            compare(page(t).objectName, "settings")
+            t.window.destroy()
+        }
+
+        function test_the_palette_opens_it_data() {
+            return [{ tag: "jetzt", tab: 0 }, { tag: "modes", tab: 4 }]
+        }
+        function test_the_palette_opens_it(data) {
+            var t = player(null)
+            page(t).tab = data.tab
             keyClick(Qt.Key_K, Qt.ControlModifier)
             var palette = findChild(page(t), "palette")
             tryVerify(function () { return palette.opened })
             palette.triggered("magic")
             palette.close()
-            tryVerify(function () { return page(t).objectName === "magic" }, 5000)
+            tryCompare(popup(t), "opened", true)
             t.window.destroy()
         }
     }

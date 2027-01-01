@@ -41,7 +41,11 @@ Item {
             path = next
         }
     }
-    onSongChanged: refresh()
+    // Another song's booklet starts at its top.
+    onSongChanged: {
+        scroll.contentY = 0
+        refresh()
+    }
     onAppChanged: refresh()
     Component.onCompleted: refresh()
     Connections {

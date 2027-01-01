@@ -479,7 +479,8 @@ Kirigami.ScrollablePage {
                 }
             }
             MagicRow {
-                onWanted: page.window.openMagic()
+                app: page.app
+                onSetUp: page.show("equalizer")
             }
             EqDeviceRow {
                 Layout.fillWidth: true

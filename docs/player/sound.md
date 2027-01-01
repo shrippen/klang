@@ -20,10 +20,12 @@ within seconds; it holds in silence, follows much quieter music after 3 s and an
 variant at once), no latency. Pause, stop and a song's end: the tail rings out (below -80 dB
 the engine rests again); a seek or another song only cuts what goes in; a card following
 rates fades a tail out in 0.3 s and changes, so no song waits longer for it. A change of the
-output's rate or layout cuts it. The page
-`MagicPage.qml` (words in `magic.js`): a card per variant, "Off", one slider; reached by the
-button beside the song (`HeadKeys.qml`, marked while on), the equalizer card of the settings
-and the palette. Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs`,
+output's rate or layout cuts it. The popup
+`MagicPopup.qml` (words in `magic.js`): a card per variant, what the chosen one does, "Off",
+one slider, the way to the equalizer. Opened by the button beside the song (`HeadKeys.qml`,
+marked while on), the equalizer card of the settings (`MagicRow.qml`) and the palette (at that
+button, or at the player's card where it is not in sight); Escape or a press beside closes it.
+Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs`,
 `tst_magic.qml`.
 
 **Equalizer per output device** (setting `eq-per-device`, default true; `core/device.rs`):
