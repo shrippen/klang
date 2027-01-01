@@ -51,18 +51,10 @@ pub(super) struct Camera {
 }
 
 impl Camera {
-    /// The camera called `name`, or the first that works. It films from the first `next` on.
+    /// The camera called `name`, or the first that sends what klang can read. It films from the
+    /// first `next` on.
     pub(super) fn open(name: Option<&str>) -> Result<Camera, Trouble> {
-        let nodes = asked(nodes(), name)?;
-        let mut first = Trouble::NoCamera;
-        for (path, name) in nodes {
-            match Camera::start(&path, name) {
-                Ok(camera) => return Ok(camera),
-                Err(why) if first == Trouble::NoCamera => first = why,
-                Err(_) => {}
-            }
-        }
-        Err(first)
+        first(asked(nodes(), name)?, Camera::start)
     }
 
     pub(super) fn name(&self) -> &str {
@@ -272,6 +264,23 @@ fn asked(
     }
 }
 
+/// The first camera that `start` gets going. Only one klang could never use is passed over:
+/// where the first is busy, in a video call say, no other begins to film.
+fn first<T>(
+    nodes: Vec<(PathBuf, String)>,
+    start: impl Fn(&Path, String) -> Result<T, Trouble>,
+) -> Result<T, Trouble> {
+    let mut first = Trouble::NoCamera;
+    for (path, name) in nodes {
+        match start(&path, name) {
+            Ok(camera) => return Ok(camera),
+            Err(why @ (Trouble::Unfit | Trouble::NoCamera)) => first = why,
+            Err(why) => return Err(why),
+        }
+    }
+    Err(first)
+}
+
 /// The smallest picture that is wide enough, else the widest.
 fn size(device: &Device) -> Result<(u32, u32), Trouble> {
     let sizes = device
@@ -404,6 +413,27 @@ mod tests {
         assert_eq!(asked(nodes(), None), Ok(nodes()));
         assert_eq!(asked(nodes(), Some("B")), Ok(vec![node("2", "B")]));
         assert_eq!(asked(nodes(), Some("C")), Err(Trouble::Gone));
+    }
+
+    /// In a video call the first is taken: the other one in the room films nobody unasked.
+    #[test]
+    fn no_other_camera_stands_in_for_a_busy_one() {
+        let tried = |troubles: &[(&'static str, Trouble)]| {
+            let nodes = ["A", "B"].map(|name| (PathBuf::new(), name.to_string()));
+            first(nodes.into(), |_, name| {
+                let why = troubles.iter().find(|(of, _)| *of == name);
+                why.map_or(Ok(name), |(_, why)| Err(why.clone()))
+            })
+        };
+        assert_eq!(tried(&[("A", Trouble::Busy)]), Err(Trouble::Busy));
+        assert_eq!(tried(&[("A", Trouble::Denied)]), Err(Trouble::Denied));
+        let broken = Trouble::Failed("broken".into());
+        assert_eq!(tried(&[("A", broken.clone())]), Err(broken));
+
+        // A laptop's infrared camera comes first at times and sends nothing klang can read.
+        assert_eq!(tried(&[("A", Trouble::Unfit)]), Ok("B".into()));
+        let both = [("A", Trouble::Unfit), ("B", Trouble::Busy)];
+        assert_eq!(tried(&both), Err(Trouble::Busy));
     }
 
     #[test]

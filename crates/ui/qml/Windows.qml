@@ -201,6 +201,8 @@ QtObject {
         made.screen = big.screen
         made.showFullScreen()
         made.requestActivate()
+        // klangd keeps the screen on while music plays.
+        klang.setFullScreen(true)
     }
 
     function closeFull() {
@@ -209,6 +211,7 @@ QtObject {
             full = null
             gone.visible = false
             gone.destroy()
+            klang.setFullScreen(false)
         }
     }
 

@@ -103,7 +103,8 @@ pub enum Layer {
     /// Solid; its shadow would not be seen or is not worth its time.
     Bare,
     /// As `Bare`, and no water shows it: what stands too low or too near for any surface to
-    /// mirror it into sight, such as grass by the eye.
+    /// mirror it into sight, such as grass by the eye. Its depth is not drawn ahead: for
+    /// thin things the corners twice cost more than the pixels spared.
     Unmirrored,
     /// Seen through, drawn last by the scene's `sheet`: glass.
     Sheet,

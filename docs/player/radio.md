@@ -8,7 +8,7 @@
 
 **Internet radio** (`Player::tune_live(radio)`, `tuneLive(id)`, #202; a station of the list:
 `tune_listed(station, place)`, `status.on_air.origin` says `Listed`): the station plays without end and the queue waits at its second. `status.on_air`
-(`onAir` in QML) is `{id, name, cover, home_page, state, title, song, why}` (and `station`,
+(the window's `onAir`, its fields in `status.md`) is `{id, name, cover, home_page, state, title, song, why}` (and `station`,
 `placeId`, and `tape`; in QML `held`, `behind`, `marks`); `song`, `next`
 and `station` are empty (`airWaits`, shaped like `onAir`, is the station waiting under a mode), `position` counts the seconds heard of the connection (anew from each
 `seek`), `length` is empty. `state`: `Connecting`, `Playing`, `Buffering`, `Retrying` (the connection is lost and

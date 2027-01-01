@@ -25,17 +25,19 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use klang_dsp::settings::EqSettings;
-use klang_dsp::{DspSettings, Layout, Loose, known, known_some};
+use klang_dsp::{DspSettings, Layout, Loose, known};
 use klang_navidrome::{Codec, Delivery};
 use serde::{Deserialize, Serialize};
 
 use crate::secrets::KeyStore;
 
 mod file;
+mod head;
 mod merge;
 
 pub use file::write_private;
 pub(crate) use file::{OWNER_ONLY, put};
+pub use head::{HeadTracking, Middle};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -89,11 +91,13 @@ pub struct Settings {
     /// holds that of the one open.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub device_eqs: BTreeMap<String, DeviceEq>,
-    /// The device `dsp.eq` and the preamp belong to; none while they belong to none.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The device `dsp.eq` and the preamp belong to; none while they belong to none. State
+    /// of the run, in a file of its own (`keep::SoundOwner`).
+    #[serde(skip)]
     pub eq_device: Option<String>,
-    /// The last device `dsp.eq` belonged to, while it is not known what is open.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The last device `dsp.eq` belonged to, while it is not known what is open; kept with
+    /// `eq_device`.
+    #[serde(skip)]
     pub eq_left: Option<String>,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
@@ -416,65 +420,6 @@ pub struct Haptik {
     pub prefs: klang_haptik::Prefs,
 }
 
-/// On headphones the music stays where it is while the head turns.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(from = "HeadWritten")]
-pub struct HeadTracking {
-    /// Off until the person says yes: it may switch a camera on.
-    pub follow: bool,
-    pub source: klang_head::Source,
-    /// The name of the camera to look through; none is the first there is.
-    pub camera: Option<String>,
-    /// The middle set for a camera, by its name; without one it is where the head looks first.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub middles: BTreeMap<String, Middle>,
-}
-
-/// Where the listener's middle is for one camera.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Middle {
-    /// The head looking there, in the camera's frame: a quaternion [w, x, y, z].
-    pub front: [f32; 4],
-    /// Where the camera stands from that middle, in degrees: to the right, and up.
-    pub yaw: f32,
-    pub pitch: f32,
-}
-
-/// [`HeadTracking`] as the file has it; `source` is none for one klang does not know.
-#[derive(Deserialize)]
-#[serde(default)]
-struct HeadWritten {
-    follow: bool,
-    #[serde(deserialize_with = "known_some")]
-    source: Option<klang_head::Source>,
-    camera: Option<String>,
-    middles: BTreeMap<String, Middle>,
-}
-
-impl Default for HeadWritten {
-    fn default() -> Self {
-        HeadWritten {
-            follow: false,
-            source: Some(klang_head::Source::default()),
-            camera: None,
-            middles: BTreeMap::new(),
-        }
-    }
-}
-
-impl From<HeadWritten> for HeadTracking {
-    /// The yes was to a source: for one klang does not know it follows nothing, rather
-    /// than switch on a camera nobody agreed to.
-    fn from(written: HeadWritten) -> Self {
-        HeadTracking {
-            follow: written.follow && written.source.is_some(),
-            source: written.source.unwrap_or_default(),
-            camera: written.camera,
-            middles: written.middles,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Cache {
@@ -762,6 +707,12 @@ impl Settings {
         }
     }
 
+    /// The device whose sound is shown and changed: the one it belongs to, or the last one
+    /// known while what is open is not.
+    pub fn sound_of(&self) -> Option<&str> {
+        self.eq_device.as_deref().or(self.eq_left.as_deref())
+    }
+
     /// What is heard, kept under the device it belongs to.
     pub(crate) fn keep_device_eq(&mut self) {
         if let Some(device) = self.eq_device.clone().filter(|_| self.eq_per_device) {
@@ -776,11 +727,14 @@ impl Settings {
         self.dsp.eq = sound.eq;
     }
 
-    /// These settings with the secrets of `other`, and what it knows of the key store and
-    /// the file: for settings made anew from their file form, which holds neither.
+    /// These settings with the secrets of `other`, whose sound `dsp` is, and what it knows of
+    /// the key store and the file: for settings made anew from their file form, which holds
+    /// none of that.
     pub fn with_secrets_of(mut self, other: &Settings) -> Settings {
         self.navidrome.password = other.navidrome.password.clone();
         self.audiomuse.token = other.audiomuse.token.clone();
+        self.eq_device = other.eq_device.clone();
+        self.eq_left = other.eq_left.clone();
         self.kept = other.kept.clone();
         self.seen = other.seen.clone();
         self

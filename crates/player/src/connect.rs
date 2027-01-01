@@ -22,7 +22,20 @@ pub enum Check {
     /// Not set up (an optional server without address).
     Off,
     Ok,
+    /// It answers over http at `url`: others in the network can read along. `https`: the
+    /// address it leads to, if it does.
+    Readable {
+        url: String,
+        https: Option<String>,
+    },
     Failed(Problem),
+}
+
+impl Check {
+    /// Whether the server answered as it should.
+    pub fn answers(&self) -> bool {
+        matches!(self, Check::Ok | Check::Readable { .. })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +69,16 @@ pub(crate) fn navidrome_client(
     })
 }
 
+/// Whether Navidrome finds ways itself (`findSonicPath`, from a plugin); no answer is a no.
+/// Blocking.
+pub fn server_ways(settings: &Settings) -> bool {
+    let answer = navidrome_client(settings).and_then(|client| client.finds_sonic_paths());
+    answer.unwrap_or_else(|why| {
+        log::warn!("could not ask for Navidrome's extensions: {why}");
+        false
+    })
+}
+
 /// The AudioMuse-AI client for `settings`, or `None` when it is not set up (blank address).
 pub(crate) fn audiomuse_client(
     settings: &Settings,
@@ -81,9 +104,13 @@ fn ask_navidrome(settings: &Settings) -> Check {
     if settings.navidrome.url.trim().is_empty() {
         return Check::Failed(Problem::Missing);
     }
-    let answer = navidrome_client(settings).and_then(|client| client.ping());
+    let answer = navidrome_client(settings).and_then(|client| client.ping().map(|()| client));
     match answer {
-        Ok(()) => Check::Ok,
+        Ok(client) if client.is_readable() => Check::Readable {
+            url: settings.navidrome.url.clone(),
+            https: client.secure_base(),
+        },
+        Ok(_) => Check::Ok,
         Err(Error::BadUrl) => Check::Failed(Problem::BadAddress),
         Err(Error::Unreachable) => Check::Failed(Problem::Unreachable),
         Err(Error::TimedOut) => Check::Failed(Problem::TimedOut),
@@ -112,6 +139,9 @@ fn ask_audiomuse(settings: &Settings) -> Check {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
     use super::*;
 
     #[test]
@@ -139,5 +169,37 @@ mod tests {
             check(&settings).audiomuse,
             Check::Failed(Problem::BadAddress)
         );
+    }
+
+    /// A server on this machine that answers one request with `body`.
+    fn answering(body: &'static str) -> Settings {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut settings = Settings::default();
+        settings.navidrome.url = format!("http://{}", listener.local_addr().unwrap());
+
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut asked = [0; 4096];
+            let _ = socket.read(&mut asked).unwrap();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(reply.as_bytes()).unwrap();
+        });
+
+        settings
+    }
+
+    #[test]
+    fn the_server_has_ways_where_navidrome_lists_the_extension() {
+        let listed = r#"{"subsonic-response":{"status":"ok",
+            "openSubsonicExtensions":[{"name":"sonicSimilarity","versions":[1]}]}}"#;
+        assert!(server_ways(&answering(listed)));
+
+        let none = r#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[]}}"#;
+        assert!(!server_ways(&answering(none)));
+        assert!(!server_ways(&Settings::default()));
     }
 }

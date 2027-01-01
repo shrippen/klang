@@ -109,7 +109,7 @@ klang am 11.12.2026.
 - Genres (vorhanden)
 - Filter merken und wieder abrufen (vorhanden)
 - Merkliste „später hören“ (vorhanden)
-- Klangpfad zwischen zwei Songs (vorhanden: Seite „Mischung“ und Modi)
+- Klangpfad zwischen zwei Songs (vorhanden: Seite „Mischung“, mit AudioMuse oder Navidrome, und Modi)
 - Mix aus mehreren Songs oder Künstlern
 - DJ, der Passendes einstreut (vorhanden)
 - Suche mit einem Satz (vorhanden)
@@ -208,7 +208,7 @@ Abgeglichen am 11.12.2026 mit der OpenSubsonic-Beschreibung und dem Quelltext vo
 | Lesezeichen | Stelle in einem Song | fehlt | Weiterhören |
 | Internetradio | Name, Adresse, Webseite, Cover | spielt sie ab; Name und Cover sichtbar | unter den Sendern (6), als eigene Gruppe |
 | Kennzeichen | anstößige Texte, Kommentar, Sortiername, ISRC, MusicBrainz | fehlt | Sortierung, Beiheft |
-| Klangähnlichkeit | nur mit Erweiterung auf dem Server | über AudioMuse-AI | Beiheft, Radio |
+| Klangähnlichkeit | nur mit Erweiterung auf dem Server | über AudioMuse-AI; Wege in „Mischung“ auch über `sonicSimilarity` | Beiheft, Radio, Mischung |
 | Transkodieren | Entscheidung des Servers, Start mitten im Song | Einstellung „Übertragung“ (Original, Opus 128/192, MP3 320); der Server wandelt um | Einstellungen |
 | Abspielmeldung | Stand der Wiedergabe, nicht nur „gehört“ | nur „läuft“ und „gehört“ | unsichtbar |
 

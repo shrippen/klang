@@ -10,12 +10,15 @@ the queue (`guests`, `by`, `repeat`, a guest's reason, then shown as "from the D
 too) and in every choice of `settings.yaml`. The log says that a value was left aside, not which
 (`klang_dsp::known`; `theme` says nothing). Only the file is read so: `setSetting` with a value
 klang does not know fails (`theme` takes it and shows the default). A value of the wrong kind
-where a number or a text is meant still makes the file unreadable.
+where a number or a text is meant still makes the file unreadable. Not so a camera's middle
+(`head.middles`): one that cannot be read is left aside alone, a `middles` of another shape as
+a whole.
 
 Saving `settings.yaml` keeps what klang does not know there (`settings/merge.rs`): names on any
 level, and an unknown word of a choice until the person changes that very setting. Another shape
 (a number, a list, a tag) is not kept. An unknown name in an equalizer band stays only while that
-band is unchanged and no other is its equal. Nothing that may hold a password or token is kept;
+band is unchanged and no other is its equal. A camera's middle klang cannot read stays too,
+until one is set for that camera. Nothing that may hold a password or token is kept;
 neither are tags on names, names that are no text, or comments, nor what stands in one section
 with them. An unknown number is written as YAML reads it (`1.10` becomes `1.1`); a number beyond 64 bits or a name
 twice loses everything unknown. The queue's files keep nothing unknown.
@@ -24,3 +27,6 @@ A file klang cannot read is set aside (`….yaml.unreadable`, a further one with
 name), never over one set aside before.
 
 Of the files klang writes only `stations.yaml` names its version; one without is of 0.1.
+
+Which device the sound in `settings.yaml` belongs to is state, kept in `eq-device.yaml` beside
+`history.yaml` (`docs/player/sound.md`).

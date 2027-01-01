@@ -8,15 +8,23 @@
 
 use klang_dsp::{DeckFilter, DeckState, Place, Strip, StripFilter, WayBack, db};
 
-use crate::Signal;
 use crate::deck::{Deck, Opener};
+use crate::growing;
 use crate::scene::{Ending, Ramp, Side, Source};
 use crate::spatial::{Spatial, Spot};
+
+mod told;
 
 use super::bend::{self, Bend, Bent, Want};
 use super::retune::Held;
 use super::{CORRECT_S, glide, rescaled};
 
+/// Frames a deck catching up skips per frame rendered, at most: eight at once stay near an
+/// eighth of the render thread's time, and it still gains 31 s in a second.
+const SKIP_AHEAD: usize = 32;
+/// A deck reading a file from its start, this far behind once the file is whole, is sought
+/// to its time instead.
+const REOPEN_S: f64 = 5.0;
 /// A level this close to its target, relative to it, is there (0.0001 dB).
 const UNHEARD: f32 = 1e-5;
 
@@ -163,6 +171,8 @@ impl Live {
     pub(super) fn reopen(&mut self, opener: Opener, seconds: f64) {
         self.at_s = seconds.max(0.0);
         self.deck = Some(deck_at(&self.source, opener, self.at_s));
+        // Sought, it is where it was asked to be: nothing left to catch up with.
+        self.catching_up = false;
         self.next = None;
         self.fresh = None;
         self.bent = None;
@@ -318,32 +328,18 @@ impl Live {
         curve_at(&self.source.ramps, &self.runs, clock, rate)
     }
 
-    /// Its way back to its own tempo and the frame it counts from.
-    fn way_back(&self) -> Option<(WayBack, u64)> {
-        self.source.way_back.zip(self.began)
+    /// Its ways back to its own tempo and pitch, once it has begun.
+    fn ways(&self) -> Option<Ways> {
+        self.began.map(|began| Ways {
+            tempo: self.source.way_back,
+            pitch: self.source.pitch_back,
+            began,
+        })
     }
 
     /// The level heard now, curves included.
     pub(super) fn heard(&self, clock: u64, rate: u32) -> f32 {
         self.now * self.curve(clock, rate).map_or(1.0, |state| state.volume)
-    }
-
-    /// What becomes of its file on the way into the mix, at frame `clock`; none while
-    /// virtual or its format is unknown.
-    pub(super) fn signal(&self, clock: u64, rate: u32) -> Option<Signal> {
-        let deck = self.deck.as_ref().filter(|_| !self.catching_up)?;
-        let ramped = self.running(clock, rate).next().is_some();
-        Some(Signal {
-            file: deck.format()?,
-            rate: deck.rate(),
-            between: deck.between(),
-            level: self.heard(clock, rate),
-            correction: self.correction,
-            joined: ramped || self.strip.is_some() || self.source.place != Place::Flat,
-            room: false,
-            stretched: self.bent.is_some(),
-            limited: false,
-        })
     }
 
     /// How loud it sounds now: the signal after its strip, gain and curve, scaled by the
@@ -387,7 +383,7 @@ impl Live {
                 self.catching_up = false;
             }
             (None, true) => {
-                self.deck = Some(deck_at(&self.source, opener, self.at_s));
+                self.deck = Some(deck_to_catch_up(&self.source, opener, self.at_s));
                 self.catching_up = true;
                 self.skew_s = 0.0;
             }
@@ -405,7 +401,7 @@ impl Live {
         want(
             &self.source.ramps,
             &self.runs,
-            self.way_back(),
+            self.ways(),
             clock,
             rate,
             ahead,
@@ -448,12 +444,12 @@ impl Live {
     ) -> usize {
         let rate = opener.rate;
         let curve = self.curve(clock, rate);
-        let speed = speed_at(&self.source.ramps, &self.runs, self.way_back(), clock, rate);
+        let speed = speed_at(&self.source.ramps, &self.runs, self.ways(), clock, rate);
         let frames = out.len() / 2;
         if self.deck.is_none() || self.catching_up {
             self.pass(frames, speed, rate);
             self.sounding *= release(rate).powi(frames as i32);
-            self.catch_up(opener);
+            self.catch_up(frames, opener);
             return frames;
         }
 
@@ -488,7 +484,7 @@ impl Live {
         speed: f64,
         scratch: &mut [f32],
     ) -> usize {
-        let back = self.way_back();
+        let ways = self.ways();
         let Some(deck) = self.deck.as_mut() else {
             return 0;
         };
@@ -496,8 +492,8 @@ impl Live {
         let ahead = bend.ahead();
         let played = bend.play(deck, scratch, |from| {
             let clock = clock + from as u64;
-            let now = speed_at(ramps, runs, back, clock, rate);
-            (now, want(ramps, runs, back, clock, rate, ahead))
+            let now = speed_at(ramps, runs, ways, clock, rate);
+            (now, want(ramps, runs, ways, clock, rate, ahead))
         });
         self.at_s += played.moved / f64::from(rate);
 
@@ -597,16 +593,24 @@ impl Live {
     }
 
     /// A fresh deck moves on to the source's time; a loop that came round meanwhile
-    /// opens anew where its time is.
-    fn catch_up(&mut self, opener: Opener) {
+    /// opens anew where its time is, and so does one still reading from the start a file
+    /// that is whole by now.
+    fn catch_up(&mut self, frames: usize, opener: Opener) {
         let Some(deck) = self.deck.as_mut().filter(|_| self.catching_up) else {
             return;
         };
-        if self.at_s < deck.position() {
-            *deck = deck_at(&self.source, opener, self.at_s);
+        let growing = self.source.track.growing.as_ref();
+        let whole = growing.is_some_and(|growing| growing.state() == growing::State::Done);
+        let far = deck.started_s() == 0.0 && self.at_s - deck.position() > REOPEN_S;
+        if self.at_s < deck.position() || (whole && far) {
+            *deck = deck_to_catch_up(&self.source, opener, self.at_s);
             return;
         }
-        if deck.skip_to(self.at_s) {
+        // Only with stock beyond its time: heard with the last frames the pool had brought,
+        // it runs dry at the next stall and stays behind from then on.
+        let step = (frames * SKIP_AHEAD) as f64 / f64::from(opener.rate);
+        let to = self.at_s.min(deck.position() + step);
+        if deck.skip_to(to) && to >= self.at_s && deck.ready() {
             self.catching_up = false;
         }
     }
@@ -657,17 +661,20 @@ fn curve_at(ramps: &[Ramp], runs: &[Run], clock: u64, rate: u32) -> Option<DeckS
         })
 }
 
+/// A source's ways back after a mix, counted from the frame it began.
+#[derive(Clone, Copy)]
+struct Ways {
+    tempo: Option<WayBack>,
+    pitch: Option<WayBack>,
+    began: u64,
+}
+
 /// The song seconds heard in a second at frame `clock`: the curves' speeds and the way back's.
-fn speed_at(
-    ramps: &[Ramp],
-    runs: &[Run],
-    back: Option<(WayBack, u64)>,
-    clock: u64,
-    rate: u32,
-) -> f64 {
+fn speed_at(ramps: &[Ramp], runs: &[Run], ways: Option<Ways>, clock: u64, rate: u32) -> f64 {
     let curve = curve_at(ramps, runs, clock, rate);
     let curves = curve.map_or(1.0, |state| f64::from(state.speed));
-    let back = back.map_or(1.0, |(back, began)| back.speed(since(began, clock, rate)));
+    let back = ways.and_then(|ways| Some(ways.tempo?.speed(since(ways.began, clock, rate))));
+    let back = back.unwrap_or(1.0);
     curves * back
 }
 
@@ -675,23 +682,30 @@ fn since(began: u64, clock: u64, rate: u32) -> f64 {
     clock.saturating_sub(began) as f64 / f64::from(rate)
 }
 
-/// What the plans and the way back ask of the stretcher at frame `clock`, their values as
-/// `ahead` frames on; none once neither needs it any more.
+/// What the plans and the ways back ask of the stretcher at frame `clock`, their values as
+/// `ahead` frames on; none once none needs it any more.
 fn want(
     ramps: &[Ramp],
     runs: &[Run],
-    back: Option<(WayBack, u64)>,
+    ways: Option<Ways>,
     clock: u64,
     rate: u32,
     ahead: usize,
 ) -> Option<Want> {
     let ramped = running(ramps, runs, clock, rate).any(|(at, _, t)| t < runs[at].stretched_s);
-    let returning = back.is_some_and(|(back, began)| since(began, clock, rate) < back.end_s());
+    let returning = ways.is_some_and(|ways| {
+        let t = since(ways.began, clock, rate);
+        let mut ways = [ways.tempo, ways.pitch].into_iter().flatten();
+        ways.any(|way| t < way.end_s())
+    });
     if !ramped && !returning {
         return None;
     }
+    let then = clock + ahead as u64;
+    let pitch = ways.and_then(|ways| Some(ways.pitch?.speed(since(ways.began, then, rate))));
     Some(Want {
-        tempo: speed_at(ramps, runs, back, clock + ahead as u64, rate),
+        tempo: speed_at(ramps, runs, ways, then, rate),
+        pitch: pitch.unwrap_or(1.0),
     })
 }
 
@@ -736,6 +750,14 @@ fn deck_at(source: &Source, opener: Opener, seconds: f64) -> Deck {
     }
 }
 
+/// A deck to catch `source` up to `seconds`. A file still loading cannot be sought before
+/// it is whole: read from its start and skipped through, it is there as soon as its bytes are.
+fn deck_to_catch_up(source: &Source, opener: Opener, seconds: f64) -> Deck {
+    let growing = source.track.growing.as_ref();
+    let loading = growing.is_some_and(|growing| growing.state() != growing::State::Done);
+    deck_at(source, opener, if loading { 0.0 } else { seconds })
+}
+
 pub(super) fn side_at(ramp: &Ramp, t: f64) -> DeckState {
     match ramp.side {
         Side::Outgoing => ramp.plan.outgoing_at(t),
@@ -756,13 +778,4 @@ fn filter(live: &mut Live, clock: u64, rate: u32, samples: &mut [f32]) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_loop_of_unknown_length_opens_its_next_round_at_once() {
-        assert!(opens_next(None));
-        assert!(opens_next(Some(LOOP_AHEAD_S / 2.0)));
-        assert!(!opens_next(Some(LOOP_AHEAD_S * 2.0)));
-    }
-}
+mod tests;

@@ -150,6 +150,7 @@ const MIX_AT_S: f64 = 90.0;
 
 fn transitions() -> [Transition; 2] {
     let plan = klang_dsp::Plan {
+        pitch: None,
         start: MIX_AT_S,
         ..klang_dsp::Plan::crossfade(8.0, 8.0)
     };

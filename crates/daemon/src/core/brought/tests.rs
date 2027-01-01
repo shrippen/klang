@@ -407,6 +407,7 @@ fn grid_case() -> Case {
         confidence: 0.9,
         downbeats: vec![0.5],
         loudness_db: vec![-12.0],
+        keys: Vec::new(),
     };
     let json = views::grid("s1", Some(&beats));
     let full = Ok(Brought::grid(("s1".into(), Some(beats))));

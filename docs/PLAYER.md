@@ -97,8 +97,3 @@ AudioMuse-AI.
   beside its settings (`Player::open_in`, `Player::demo_in`), unless `Core::new` made it: that
   is the person's. A test in another crate takes `klang_daemon::serve_scratch` (feature
   `testing`), never `serve`.
-
-## Coming (rework, `ARCHITECTURE.md`)
-
-What is still open stands under "Known deviations" in `ARCHITECTURE.md`. Update this
-file with each step.

@@ -19,8 +19,8 @@ Kirigami.ScrollablePage {
     function t(de, en) { return Lang.t(de, en) }
     // The device the equalizer and preamp belong to now, or the last one known while it is
     // not; "" while to none.
-    readonly property string soundDevice: get("eq-device", "") || get("eq-left", "")
-    readonly property bool soundUnsure: get("eq-left", "") !== ""
+    readonly property string soundDevice: get("sound-of.id", "")
+    readonly property bool soundUnsure: get("sound-of.unsure", false)
     // A key still repeating from before another device moves the preamp no further.
     property bool slipping: false
 

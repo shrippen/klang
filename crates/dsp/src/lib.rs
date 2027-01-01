@@ -6,7 +6,7 @@
 //!  deck B ─▶ DeckFilter (plan curves) ─┘          │
 //!                                                 └─▶ Analyzer ─▶ Levels (haptics, modes)
 //!
-//!  Chain:  preamp ─▶ EQ ─▶ compressor ─▶ width ─▶ crossfeed ─▶ upmix ─▶ limiter
+//!  Chain:  preamp ─▶ EQ ─▶ width ─▶ crossfeed ─▶ compressor ─▶ magic ─▶ upmix ─▶ limiter
 //! ```
 //!
 //! Every block works on interleaved `f32` frames. Everything before the upmix is stereo;
@@ -28,12 +28,13 @@ pub mod loudness;
 pub mod magic;
 pub mod mix;
 pub mod place;
+pub mod predict;
 pub mod settings;
 pub mod strip;
 pub mod upmix;
 pub mod way_back;
 
-pub use known::{Loose, known, known_some, left_aside};
+pub use known::{Loose, known, known_some, left_aside, quietly};
 mod util;
 pub mod waveform;
 pub mod width;

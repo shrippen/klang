@@ -47,10 +47,12 @@ pub enum HeadWish {
     Reset,
 }
 
-/// A camera's middle to put into the settings, or to take out.
+/// What a camera changes in the settings: its middle, set or taken out, or itself as the one
+/// to look through.
 pub(super) enum Change {
     Set(String, Middle),
     Forget(String),
+    Keep(String),
 }
 
 impl Change {
@@ -62,6 +64,7 @@ impl Change {
             Change::Forget(camera) => {
                 head.middles.remove(camera);
             }
+            Change::Keep(camera) => head.camera = Some(camera.clone()),
         }
     }
 }
@@ -249,7 +252,8 @@ impl Heeding {
 
         self.start(&settings.head);
         self.hand_front(&settings.head);
-        self.calibrate(now)
+        let kept = self.keep_camera(&settings.head);
+        kept.or_else(|| self.calibrate(now))
     }
 
     /// A wish of the person; what it changes in the settings at once.
@@ -390,6 +394,15 @@ impl Heeding {
             eyes,
             camera: None,
         });
+    }
+
+    /// With none chosen, the first camera at work becomes the chosen one: after that no other
+    /// films unasked, whatever is plugged in or comes first.
+    fn keep_camera(&mut self, asked: &HeadTracking) -> Option<Change> {
+        let running = self.tracker.as_mut().filter(|_| asked.camera.is_none())?;
+        let camera = running.eyes.camera().filter(|name| !name.is_empty())?;
+        running.of.camera = Some(camera.clone());
+        Some(Change::Keep(camera))
     }
 
     /// Hands the camera at work the middle kept for it, else where it last had the front.

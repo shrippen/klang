@@ -195,6 +195,7 @@ const SHELL: &[&str] = &[
     "qml/connection.js",
     "qml/troubles.js",
     "qml/QuitKey.qml",
+    "qml/PlayKey.qml",
     "qml/PageRowKeys.qml",
     "qml/NowTab.qml",
     "qml/HeadKeys.qml",

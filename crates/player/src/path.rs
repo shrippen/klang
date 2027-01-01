@@ -46,6 +46,8 @@ pub enum Change {
     /// Read between decoded frames: after a new output rate, or a mix that had no stretcher.
     Interpolated,
     Tempo,
+    /// Moved in pitch for a mix, or on its way back.
+    Pitch,
     /// A transition, or another sound beside it.
     Mixing,
     ReplayGain,
@@ -160,6 +162,7 @@ fn mixed(facts: &Facts, changes: &mut Vec<Change>) {
     add(changes, resampled, Change::Resampled);
     add(changes, signal.between, Change::Interpolated);
     add(changes, signal.stretched, Change::Tempo);
+    add(changes, signal.pitched, Change::Pitch);
     add(changes, signal.joined, Change::Mixing);
     add(changes, signal.correction != 1.0, Change::ReplayGain);
     add(changes, signal.level != 1.0, Change::Fading);

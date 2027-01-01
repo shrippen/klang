@@ -167,6 +167,13 @@ fn the_status_says_where_two_songs_meet() {
     assert_eq!(told["next"]["mix"], met);
     assert_eq!(told["mixed"], met);
     assert_eq!(super::status(&Status::default())["mixed"], Value::Null);
+
+    let moved = Status {
+        next: Some((song("b"), Made::HereShifted { semitones: -1 })),
+        ..Status::default()
+    };
+    let made = &super::status(&moved)["next"]["made"];
+    assert_eq!(made, &json!({"by": "here", "semitones": -1}));
 }
 
 #[test]

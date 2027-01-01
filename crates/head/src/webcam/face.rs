@@ -235,6 +235,24 @@ mod tests {
         image::load_from_memory(bytes).expect("a picture").to_rgb8()
     }
 
+    /// Whoever exchanges a model has to say so in the list of sums as well.
+    #[test]
+    fn the_models_are_the_ones_listed() {
+        use sha2::{Digest, Sha256};
+
+        let listed = include_str!("../../models/SHA256SUMS");
+        let models = [
+            ("face_detector.onnx", DETECTOR),
+            ("face_landmarks_detector.onnx", LANDMARKS),
+        ];
+        let sums = models.map(|(name, bytes)| {
+            let sum = Sha256::digest(bytes);
+            let sum: String = sum.iter().map(|byte| format!("{byte:02x}")).collect();
+            format!("{sum}  {name}\n")
+        });
+        assert_eq!(sums.concat(), listed);
+    }
+
     /// A rendered head, turned by 54°: the piece around it has to be tighter than usual.
     #[test]
     fn a_face_far_aside_is_still_found() {

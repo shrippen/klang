@@ -541,3 +541,27 @@ fn a_camera_that_does_not_work_is_named_until_something_new() {
     rig.wish(HeadWish::Test);
     assert_eq!(rig.heeding.status().calibration, None);
 }
+
+/// The one at work first is kept: what is plugged in later, or comes first after a restart,
+/// films nobody unasked.
+#[test]
+fn the_first_camera_is_kept_by_its_name() {
+    let mut rig = rig();
+    rig.settings.head.follow = true;
+    rig.play();
+    rig.room.lock().unwrap().camera = "";
+    rig.tick(0);
+    assert_eq!(rig.settings.head.camera, None);
+
+    rig.room.lock().unwrap().camera = "A";
+    rig.tick(100);
+    rig.tick(200);
+    assert_eq!(rig.settings.head.camera.as_deref(), Some("A"));
+    // It films on, and nothing was opened anew.
+    assert_eq!((rig.on(), rig.room.lock().unwrap().opened), (1, 1));
+
+    // Another one is asked for: that is opened.
+    rig.settings.head.camera = Some("B".into());
+    rig.tick(300);
+    assert_eq!((rig.on(), rig.room.lock().unwrap().opened), (1, 2));
+}

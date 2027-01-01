@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls as QQC2
-import QtQuick.Templates as T
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import Kante
@@ -113,7 +112,7 @@ Kirigami.Page {
     }
 
     // The window's keys. Space stays a space in a text field (the field takes it first) and
-    // presses a focused button.
+    // works a control that the keys reached (`PlayKey`).
     readonly property real volumeStep: Volume.STEP
     component Key: Shortcut {
         objectName: "key " + sequence
@@ -207,9 +206,8 @@ Kirigami.Page {
             event.accepted = false
         }
     }
-    Key {
-        sequence: Commands.keys("toggle", "en")
-        enabled: page.isCurrentPage && !page.greets && !(page.Window.activeFocusItem instanceof T.AbstractButton)
+    PlayKey {
+        armed: page.isCurrentPage && !page.greets
         onActivated: now.toggle()
     }
     Key { sequence: Commands.keys("skip", "en"); onActivated: app.skip() }
@@ -254,6 +252,7 @@ Kirigami.Page {
         objectName: "palette"
         commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)),
                                       radios: JSON.parse(page.app.radios), live: now.air !== null, muse: page.app.muse,
+                                      serverWays: JSON.parse(page.app.connection).serverWays === true,
                                       tempo: Tempo.changeable(page.app) !== null,
                                       head: Tracking.films(Tracking.of(JSON.parse(page.app.status))),
                                       follow: Tracking.switchable(JSON.parse(page.app.settings || "{}")) },

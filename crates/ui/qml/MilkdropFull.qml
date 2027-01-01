@@ -123,10 +123,11 @@ FocusScope {
         onActivated: full.wake()
     }
     Shortcut { sequences: ["Escape", "F11"]; autoRepeat: false; onActivated: full.leave() }
-    Key {
-        sequence: Commands.keys("toggle", "en")
-        enabled: !(full.Window.activeFocusItem instanceof T.AbstractButton)
-        onActivated: Commands.playPause(full.app, full.heard.running)
+    PlayKey {
+        onActivated: {
+            full.wake()
+            Commands.playPause(full.app, full.heard.running)
+        }
     }
     Key { sequence: Commands.keys("skip", "en"); enabled: !full.air; onActivated: full.app.skip() }
     Key { sequence: Commands.keys("back", "en"); enabled: !full.air; onActivated: full.app.back() }

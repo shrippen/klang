@@ -21,7 +21,8 @@ A few decode threads (`decoders.rs`) feed all decks; a loop's rounds join withou
 A track may be a file still being written (`Track::growing`): it starts once the first
 bytes are there, waits (silent) when decoding catches up with the download, and seeks only
 once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
-it.
+it. Catching up (a source heard again) is the exception: such a file is read from its start
+and skipped through, and sought to its time once it is whole and that is still far off.
 
 **A plan's tempo keeps the pitch.** While a curve of a mix plan plays a song faster or
 slower, the song goes through the tempo's stretcher (`engine/src/stage/bend.rs`): the deck is
@@ -35,6 +36,12 @@ slower, pitch and all, until there is one. A seek leaves the stretcher; at a cha
 rate a new one goes on with what was not heard yet, converted: no gap, the pitch stays. The
 up to 5 ms the joins leave between `position` and the deck are given up at 1 ms a second, so
 the position never jumps.
+
+**A semitone apart from the tempo.** A plan can move the incoming song's pitch
+(`Plan::pitch`, `Source::pitch_back`): it comes in moved, and after the mix finds its own
+pitch again over 20 s, through the same stretcher and past it after that. Above 8 kHz it moves
+by as many Hz as there, so cymbals and hisses stay closer to what they were. A seek gives it its
+own pitch at once. Where no stretcher is free it sounds as it is until one is.
 
 AAC-LC is decoded by symphonia. HE-AAC (v1, v2) and more than two channels need the
 system's `libfdk-aac.so.2` (`engine/src/fdk.rs`, loaded if there); AAC at a core rate of
