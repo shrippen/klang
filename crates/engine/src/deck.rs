@@ -185,6 +185,12 @@ impl Deck {
         (deck, feed)
     }
 
+    /// A pooled deck whose feed the test steps itself: a pool as late as it likes.
+    #[cfg(test)]
+    pub(crate) fn by_hand(track: Track, rate: u32, start_s: f64) -> (Deck, Feed) {
+        Deck::pooled(track, rate, start_s)
+    }
+
     /// Like `open`, but decoding inside `read`: no thread.
     fn inline(track: Track, rate: u32, start_s: f64) -> Deck {
         let (producer, ring) = RingBuffer::new(rate as usize * 2 * AHEAD_S);
