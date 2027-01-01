@@ -381,3 +381,35 @@ fn a_skip_in_a_mix_of_its_own_takes_the_old_song_out_without_a_click() {
     assert_eq!(sounding.count(), 1);
     no_click(&out[pressed - WINDOW..], MOST_BEND);
 }
+
+/// How soon the person presses again, and how long after that the old song may be heard.
+const AGAIN_S: f64 = 0.1;
+const STALE_GONE_S: f64 = 0.15;
+
+/// Pressed twice in quick succession, the song the first press took out does not stay for
+/// its second: at once and with the next song waiting for a bar.
+#[test]
+fn a_second_quick_skip_takes_the_hurried_song_out_at_once() {
+    for on_the_bar in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut room = Room::new(dir.path());
+        room.plan_late(Transition::Plan(own_mix()));
+        let mut out = playing(&mut room);
+        hear(&mut room, &mut out, 1.0 + INTO_S);
+
+        room.step(Input::Skip);
+        hear(&mut room, &mut out, AGAIN_S);
+        if !on_the_bar {
+            room.step(Input::Beats(Found::Grid("1".into(), None)));
+        }
+        let pressed = out.len();
+        room.step(Input::Skip);
+        assert_eq!(room.run.core.skip_waits(), on_the_bar);
+        hear(&mut room, &mut out, 0.5);
+
+        let at = pressed + (STALE_GONE_S * f64::from(RATE)) as usize;
+        let old = tone_at(&out, at, TONES_HZ[0]);
+        assert!(old < HEARD, "{on_the_bar}: {old}");
+        no_click(&out[pressed - WINDOW..], MOST_BEND_OF_THREE);
+    }
+}

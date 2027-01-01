@@ -165,6 +165,8 @@ impl Stage {
                     held_dropped |= live.held.is_some();
                     continue;
                 }
+                // A scene in more of a hurry takes it along: a cut leaves it be.
+                State::Leaving if glide < 1.0 => live.glide = live.glide.max(glide),
                 State::Leaving => {}
                 State::Sounding if glide >= 1.0 => {
                     cut = true;

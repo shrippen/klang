@@ -68,3 +68,49 @@ fn with_sure_beats_only_a_skip_blends_on_the_next_beat() {
     // 10.3 s, half a second ahead: the beat at 11 s, not the bar line at 12 s.
     assert!(blends_on_bar(&run, 11.0, 0.0), "{:?}", run.scene);
 }
+
+/// A jump whose song is still loading, then "next": the song after the one jumped to.
+#[test]
+fn a_skip_after_a_jump_in_a_transition_goes_past_the_song_jumped_to() {
+    let mut run = Run::new();
+    run.step(Input::Settings(smart(false)));
+    run.step(Input::List {
+        songs: ["a", "b", "c", "d", "e"].map(song).to_vec(),
+        at: 0,
+        how: crate::Start::Cut,
+        pause: crate::core::Pause::Keep,
+    });
+    run.local("a");
+    let a = run.id_of("a");
+    run.engine(EngineEvent::Started { id: a });
+    run.picked("b", Transition::Crossfade(CROSSFADE_S));
+    let b = source(&run, "b").id;
+    run.engine(EngineEvent::Started { id: b });
+    let d = run.core.queue().entries()[3].key;
+    run.step(Input::Jump(d));
+
+    run.step(Input::Skip);
+
+    run.local("d");
+    run.local("e");
+    assert_eq!(run.core.named(None), Some(song("e")), "{:?}", run.scene);
+}
+
+/// A song mixing into itself is no next song: "next" goes on as ever.
+#[test]
+fn a_skip_while_a_repeated_song_mixes_into_itself_goes_to_the_next() {
+    for tuning in [smart(false), tuned(Loudness::Off, CROSSFADE_S)] {
+        let mut run = listed();
+        run.step(Input::Settings(tuning));
+        run.step(Input::Edit(Edit::Repeat(Repeat::One)));
+        run.picked("a", Transition::Crossfade(CROSSFADE_S));
+        let again = run.scene.as_ref().unwrap().sources[1].id.clone();
+        run.engine(EngineEvent::Started { id: again });
+        run.picked("a", Transition::Crossfade(CROSSFADE_S));
+
+        run.step(Input::Skip);
+        run.local("b");
+
+        assert_eq!(run.core.playing(None), Some(song("b")), "{:?}", run.scene);
+    }
+}

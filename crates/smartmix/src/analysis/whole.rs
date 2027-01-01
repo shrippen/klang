@@ -74,7 +74,6 @@ pub enum Heard {
     Beats(SongBeats),
 }
 
-/// As [`whole`], but the beats are handed out where only the bars are unsure.
 /// The bars of the whole track `clip` holds, trusted as a mix's grid is (`tempo_tag` as
 /// for `analyse`). The tracker runs over all of it, so a break keeps the count.
 pub fn whole(clip: &Clip, tempo_tag: Option<f32>) -> Result<SongBeats, Untrusted> {

@@ -198,6 +198,8 @@ impl Core {
             transition: std::mem::replace(&mut next.transition, Transition::OnBeat(plan, back)),
             made: std::mem::replace(&mut next.made, here),
         });
+        // A song hurried out just before does not stay for this press.
+        self.glide_s = STALE_S;
         self.queue_next();
         true
     }
@@ -300,7 +302,8 @@ impl Core {
         let own = self.beats.own.as_ref() == Some(&lead.id);
         let single = matches!(self.want, Want::Single(_));
         let stands = self.paused || self.losses.deaf();
-        if !own || !single || stands || self.parts_sound() {
+        // Another song asked for and still on its way: "next" goes on from that one.
+        if !own || !single || stands || self.making_way() || self.parts_sound() {
             return None;
         }
         let since_s = self.mix_second(&lead.id);

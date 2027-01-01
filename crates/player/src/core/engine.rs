@@ -149,9 +149,11 @@ impl Core {
         if let Some(old) = self.lead.take() {
             self.history.push(old.song);
         }
+        // A song mixing into itself (repeat) is no transition a skip would only hurry.
+        let again = self.follows.is_some() && self.follows == self.queue.playing();
+        let own = !skipped && !again;
         self.advance(&next);
-        self.beats
-            .came_by_itself((!skipped).then(|| next.id.clone()));
+        self.beats.came_by_itself(own.then(|| next.id.clone()));
         self.want = Want::Single(next.song.clone());
         self.lead = Some(Lead {
             id: next.id,
