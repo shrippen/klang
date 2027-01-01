@@ -1,8 +1,11 @@
 //! The song leading the scene, and what stands for it until the engine plays it: a card
 //! that follows each song's rate begins it a moment late.
 
+use klang_dsp::Plan;
+use klang_engine::{Ramp, Side, Source};
 use klang_navidrome::Song;
 
+use super::next::waiting;
 use super::{Core, Want};
 
 /// The song leading the scene.
@@ -112,5 +115,27 @@ impl Core {
         }
         lead.position_s = seconds.max(0.0);
         self.begun.insert(lead.id.clone(), lead.position_s);
+    }
+
+    /// `lead` comes in over `seconds` while every single song sounding leads out.
+    pub(super) fn fade_in(&mut self, mut lead: Source, seconds: f64) {
+        let plan = Plan::crossfade(seconds, seconds);
+        let ramp = |side| Ramp {
+            plan: plan.clone(),
+            side,
+            clock: lead.id.clone(),
+        };
+        let mut sources: Vec<Source> = Vec::new();
+        for mut source in std::mem::take(&mut self.scene) {
+            if waiting(&source) {
+                continue;
+            }
+            source.ramps.retain(|ramp| ramp.side == Side::Incoming);
+            source.ramps.push(ramp(Side::Outgoing));
+            sources.push(source);
+        }
+        lead.ramps.push(ramp(Side::Incoming));
+        sources.push(lead);
+        self.set_scene(sources, 0.0);
     }
 }
