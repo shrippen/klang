@@ -110,13 +110,17 @@ pub fn height(way: &Way, at: Vec2) -> f32 {
         if r >= 1.6 {
             continue;
         }
-        let r = r * (0.82 + 0.45 * rolling(at / 17.0, 4));
-        let around = (at - peak.at).to_angle();
-        let flutes = ridged(vec2(around * 4.5, r * 0.4 + peak.reach), 4) - 0.45;
+        // Spurs run down from the summit, gullies between them: by the way out from the
+        // middle, so they close round the back.
+        let out = (at - peak.at).normalize_or(Vec2::X);
+        let spur = ridged(out * 2.3 + peak.at / 97.0 + r * 0.5, 3) - 0.4;
+        let flutes = ridged(out * 7.0 + r * 0.7 + 31.0, 3) - 0.45;
+        let r = r * (0.82 + 0.45 * rolling(at / 17.0, 4)) * (1.0 - 0.38 * spur * rise(0.0, 0.3, r));
         let cone = peak.top - (peak.top - level + 90.0) * r.max(0.0).powf(0.8);
-        let rough = ((ridged(at / 13.0, 4) - 0.4) * 10.0 + flutes * 0.14 * peak.reach)
-            * rise(0.06, 0.25, r);
-        h = h.max(cone + rough);
+        let crags = (ridged(at / 13.0, 4) - 0.4) * 11.0 + flutes * 0.1 * peak.reach;
+        // The summit is broken too, a little less.
+        let teeth = (ridged(at / 21.0 + 5.0, 4) - 0.55) * 22.0 * (1.0 - rise(0.1, 0.4, r));
+        h = h.max(cone + crags * rise(0.04, 0.2, r) + teeth);
     }
 
     // The valley under a bridge.

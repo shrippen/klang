@@ -90,7 +90,8 @@ fn crag(p: vec3f, n: vec3f, px: f32) -> Crag {
     var big = vec4f(1., 0., 0., 0.);
     var mid = big;
     if a > 0. { big = blocks(bent * vec2f(.22, .55), 1.); }
-    if b > 0. { mid = blocks(bent * vec2f(.75, 1.8), 2.); }
+    // Smaller in some of the big blocks than in others: one size everywhere is paving.
+    if b > 0. { mid = blocks(bent * vec2f(.75, 1.8) * select(.7, 1.6, big.y > 0.), 2.); }
     let wall = vec2f(p.x * .8 + p.z * .6, p.y);
     let high = p.y + grain(wall * vec2f(.03, .02), 1.) * 11. + grain(wall * vec2f(.3, .25), 2.) * 1.7;
     let id = floor(high / 5.);
@@ -108,8 +109,11 @@ fn crag(p: vec3f, n: vec3f, px: f32) -> Crag {
     let fine = shows(px, 2.8);
     colour *= 1. + big.y * .22 * a + mid.y * .22 * b;
     if fine > 0. { colour *= 1. + fine * (.4 * grain(wall * 3.1, 14.) + .25 * grain(wall * 9., 15.) - .33); }
-    let cracked = max(cleft(px, big.x, .35) * a, cleft(px, mid.x, 1.3) * b * smoothstep(-.2, .2, big.y + mid.z));
-    colour *= 1. - .6 * cracked;
+    // No joint runs on for ever: each fades out along its way.
+    let long = cleft(px, big.x, .35) * a * smoothstep(.38, .62, grain(wall * .3, 16.));
+    let short = cleft(px, mid.x, 1.3) * b * smoothstep(.45, .7, grain(wall * .9, 17.));
+    let cracked = max(long, short);
+    colour *= 1. - .55 * cracked;
     // Rust and damp in blotches.
     colour = mix(colour, colour * vec3f(1.28, .96, .74), smoothstep(.55, .75, grain(wall * vec2f(.21, .34), 5.)));
     // Each block leans its own way, along the wall and up.
