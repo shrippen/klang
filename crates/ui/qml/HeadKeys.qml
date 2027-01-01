@@ -88,7 +88,7 @@ GridLayout {
         checkable: false
         icon.color: checked && !KanteStyle.themed ? KanteStyle.accentColor : "transparent"
         Accessible.description: checked ? Lang.t("Offen", "Open") : ""
-        QQC2.ToolTip.text: checked ? Lang.t("Beiheft schließen", "Close the booklet") : text
+        QQC2.ToolTip.text: KanteStyle.tipText(checked ? Lang.t("Beiheft schließen", "Close the booklet") : text)
         QQC2.ToolTip.visible: hovered
         onClicked: keys.bookletWanted()
     }
