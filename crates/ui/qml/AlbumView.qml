@@ -245,13 +245,15 @@ Item {
                 }
             }
         }
-        // A flow: on a narrow card the buttons wrap.
+        // A flow: on a narrow card the buttons wrap. It does not centre them, so the symbol
+        // buttons are as high as "Play".
         Flow {
             visible: view.loaded
             Layout.fillWidth: true
             Layout.bottomMargin: KanteStyle.unit(8)
             spacing: KanteStyle.unit(8)
             KanteButton {
+                id: play
                 objectName: "playAlbum"
                 emphasis: KanteButton.Emphasis.Primary
                 text: Lang.t("Abspielen", "Play")
@@ -259,16 +261,19 @@ Item {
             }
             AddButton {
                 objectName: "addAlbum"
+                height: play.height
                 app: view.app
                 songs: view.album.songs
             }
             PlaylistButton {
                 objectName: "playlistAlbum"
+                height: play.height
                 app: view.app
                 songs: view.album.songs
             }
             LaterButton {
                 objectName: "laterAlbum"
+                height: play.height
                 app: view.app
                 albumId: view.albumId
             }
@@ -281,6 +286,7 @@ Item {
             }
             HeartButton {
                 objectName: "albumHeart"
+                height: play.height
                 app: view.app
                 what: "album"
                 item: view.album

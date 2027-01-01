@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtTest
+import org.kde.kirigami as Kirigami
+import Kante
 import "../lang.js" as Lang
 import "probe.js" as Probe
 
 // No control of the everyday player's pages reaches past its card, in either language and at
-// any window width. Strips that scroll sideways may.
+// any width the window can have, in Kante, the app's own style. Strips that scroll sideways may.
 Item {
     id: root
     width: 1200
@@ -26,6 +28,9 @@ Item {
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component playerMaker: Qt.createComponent(Qt.resolvedUrl("../PlayerPage.qml"))
         property Component settingsMaker: Qt.createComponent(Qt.resolvedUrl("../SettingsPage.qml"))
+
+        // As `Main.qml`'s minimumWidth.
+        readonly property real narrowest: Kirigami.Units.gridUnit * 24
 
         readonly property string longName: "Die Vermessung der nächtlichen Küstenlandschaft"
 
@@ -132,7 +137,7 @@ Item {
         function rows(names) {
             var out = []
             names.forEach(function (name) {
-                [360, 420, 800, 1200].forEach(function (width) {
+                [narrowest, 800, 1200].forEach(function (width) {
                     [true, false].forEach(function (de) {
                         out.push({ tag: name + " " + width + (de ? " de" : " en"), page: name, width: width, de: de })
                     })
@@ -140,6 +145,9 @@ Item {
             })
             return out
         }
+
+        function initTestCase() { KanteStyle.kind = KanteStyle.Kind.Kante }
+        function cleanupTestCase() { KanteStyle.kind = KanteStyle.Kind.System }
 
         // The texts are read when a page is made.
         function make(maker, data, properties) {
