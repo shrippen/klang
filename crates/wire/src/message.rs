@@ -86,7 +86,7 @@ pub enum Command {
         /// JSON text, as QML gave it; may be a password: never logged.
         value: String,
     },
-    /// Changes to what each output device has its own, meant for `device` (`eq-device` as
+    /// Changes to what each output device has its own, meant for `device` (`sound-of` as
     /// the window saw it, none for none): all of them, or none where another is there.
     SetSound {
         device: Option<String>,

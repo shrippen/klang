@@ -137,6 +137,10 @@ impl Core {
         let mut tree = serde_json::to_value(&settings).unwrap_or(Value::Null);
         tree["navidrome"]["password"] = json!(settings.navidrome.password);
         tree["audiomuse"]["token"] = json!(settings.audiomuse.token);
+        if let Some(id) = settings.sound_of() {
+            // Unsure: the last one known, while what is open is not.
+            tree["sound-of"] = json!({"id": id, "unsure": settings.eq_device.is_none()});
+        }
         tree["read"] = json!(self.reads);
         tree.to_string()
     }
@@ -237,9 +241,7 @@ impl Core {
         changes: &[(&str, &str)],
         made: MadeFor,
     ) -> Result<Option<Vec<(&'static str, String)>>, String> {
-        // While it is not known what is open, the window shows the last one known.
-        let there = held.eq_device.as_deref().or(held.eq_left.as_deref());
-        if matches!(made, MadeFor::Device(device) if device != there) {
+        if matches!(made, MadeFor::Device(device) if device != held.sound_of()) {
             return Ok(None);
         }
 

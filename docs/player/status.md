@@ -17,7 +17,8 @@ restart and across players opened anew (a closed player's waiting job sends noth
 answer or an error: again after 30 s, doubling to 30 min, at once when the server answers
 something else or another song counts. A refused sign-in keeps the list and waits for such a
 sign. Only code 70 ("no such song") drops a play. A list that cannot be written is not sent
-from; the song just heard is then told once and not kept.
+from; the song just heard is then told once and not kept. An entry that cannot be read is
+dropped alone, unknown fields are ignored, and an unknown `sent` counts as `maybe`.
 
 A try that surely did nothing (it failed before a connection stood: name, TCP refused,
 unreachable or too late, proxy, TLS; or HTTP 404; `klang_http::Arrival`) is simply sent

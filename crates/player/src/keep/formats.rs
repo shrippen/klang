@@ -198,8 +198,6 @@ fn settings() -> Settings {
     settings.eq_profile = Some("Example Audio Studio 400 · Anna Muster".into());
     settings.eq_per_device = false;
     settings.device_eqs = [(HEADSET.to_string(), headset())].into();
-    settings.eq_device = Some(HEADSET.into());
-    settings.eq_left = Some(HEADSET.into());
     settings
 }
 
@@ -228,8 +226,6 @@ fn settings_file_of_0_1() {
     expected.audiomuse.token_of.clear();
     expected.eq_per_device = true;
     expected.device_eqs.clear();
-    expected.eq_device = None;
-    expected.eq_left = None;
     expected.dsp.magic = MagicSettings::default();
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
@@ -553,6 +549,23 @@ fn unsent_file() {
     );
 }
 
+/// New since 0.1: whose sound the settings' `dsp` is.
+#[test]
+fn eq_device_file() {
+    let owner = |device: &str, last: &str| SoundOwner {
+        device: Some(device.into()),
+        last: Some(last.into()),
+    };
+    holds(
+        SETTINGS_WRITTEN,
+        OWNER_FILE,
+        owner(HEADSET, "alsa:hw:CARD=Studio"),
+        &owner("", ""),
+        |path| read_owner(path).unwrap(),
+        |owner, path| write_owner(path, owner).unwrap(),
+    );
+}
+
 /// The one file held as the YAML it is: written by keeping a station, read by listing them.
 #[test]
 fn stations_file() {
@@ -650,6 +663,8 @@ fn the_files_stay_where_0_1_puts_them() {
     let beside = [BEGUN_FILE, LATER_FILE, STATE_FILE];
     assert_eq!(beside, ["begun.yaml", "later.yaml", "serverqueue.yaml"]);
     assert_eq!(crate::favourites::FILE, "stations.yaml");
+    let owner = owner_file(&crate::settings::path());
+    assert_eq!(owner, data.join("klang/eq-device.yaml"));
 
     // window.conf names the folder of a downloaded preset collection.
     assert_eq!(crate::presets::preset_home(), data.join("klang/milkdrop"));
