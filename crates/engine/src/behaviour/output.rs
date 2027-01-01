@@ -415,6 +415,26 @@ fn a_gapless_seam_misses_no_frame() {
     assert!(step < MAX_STEP, "a step of {step} at the seam");
 }
 
+/// The song playing when the rate changes is read between its frames, its last one too:
+/// that must lead on to the next song, not down to silence.
+#[test]
+fn the_first_seam_after_a_change_of_rate_does_not_click() {
+    // Its first second ends a quarter turn past zero, at the peak.
+    const HZ: f32 = 440.25;
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 1, HZ);
+    let b = crate::testwav::tone_from(dir.path(), "b", 1, HZ, RATE);
+    let engine = engine();
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
+    let _ = render(&engine, 0.5);
+    engine.move_to(OTHER);
+    let out = other(&engine, 1.0);
+
+    let step = steepest(&out);
+    assert!(step < MAX_STEP, "a step of {step} at the seam");
+}
+
 /// The largest step between two frames of the left channel.
 fn steepest(out: &[f32]) -> f32 {
     let left: Vec<f32> = out.iter().step_by(2).copied().collect();
