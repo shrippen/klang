@@ -14,6 +14,7 @@ workspace = true
 klang-dsp.workspace = true
 serde.workspace = true
 log.workspace = true
+realfft.workspace = true
 
 [dev-dependencies]
 serde_norway.workspace = true

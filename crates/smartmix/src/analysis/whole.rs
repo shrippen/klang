@@ -10,9 +10,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{
-    ANALYSIS_SECONDS, Clip, Doubt, Untrusted, bar_loudness, doubt, music_span, tempo_doubt, unsure,
-};
+use super::{ANALYSIS_SECONDS, Clip, Doubt, Untrusted, bar_loudness, doubt, music_span, unsure};
 use crate::beat::{self, CHROMA_BLOCK, chroma_blocks, chroma_sum};
 use crate::grid;
 use crate::key::{self, Key};
@@ -106,10 +104,10 @@ pub fn heard(clip: &Clip, tempo_tag: Option<f32>) -> Result<Heard, Untrusted> {
     };
     let too_few = (beats.downbeats.len() < 2).then_some(Doubt::Meter);
     let doubted = doubt(&beats, tempo_tag).or(too_few);
-    let pulse_sure = too_few.is_none() && tempo_doubt(&beats, tempo_tag).is_none();
     let kind = match doubted {
         None => Heard::Bars,
-        Some(Doubt::One) if pulse_sure => Heard::Beats,
+        // `doubt` asks the tempo first: here the beats are sure.
+        Some(Doubt::One) if too_few.is_none() => Heard::Beats,
         Some(why) => return Err(unsure(&beats, why)),
     };
 

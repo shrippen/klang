@@ -2,20 +2,25 @@
 //! no I/O, no allocation beyond the analysis itself.
 //!
 //! ```text
-//! pcm -> decimate -> bass + broadband log-energy flux (onset envelope)
-//!     -> autocorrelation (tempo) -> pulse-train fit (beat grid)
-//!     -> bass against snare per beat parity, chord changes within it
+//! pcm -> decimate -> flux of many bands (onset), of bass and whole (sharp onsets)
+//!     -> autocorrelation of onset (tempo) -> path over onset, placed on sharp (beats)
+//!     -> kick, snare, chord, bass and sound changes voting per stretch
 //!        (downbeats, only for 4/4)
 //! ```
 
 mod bars;
 mod chroma;
 mod envelope;
+mod features;
 mod meter;
 mod peaks;
 mod quality;
+mod spectral;
 mod tempo;
 mod track;
+
+#[cfg(test)]
+mod bench;
 
 #[cfg(test)]
 mod tests;
@@ -26,9 +31,10 @@ const MIN_SECONDS: f32 = 8.0;
 /// Fewer tracked beats than this give no tempo.
 const MIN_BEATS: usize = 4;
 use bars::BEATS_PER_BAR;
+pub(crate) use bars::SURE as DOWNBEAT_SURE;
 pub(crate) use chroma::{CHROMA_BLOCK, PITCH_CLASSES, chroma, chroma_blocks, chroma_sum};
 /// Confidence factor for music that is not in 4/4.
-const OFF_METER: f32 = 0.3;
+pub(crate) const OFF_METER: f32 = 0.3;
 /// `Beats::confidence` at or above this is a steady tempo.
 pub(crate) const CONFIDENT: f32 = 0.5;
 
@@ -66,7 +72,7 @@ pub(crate) fn analyze(mono: &[f32], rate: u32, edge: Edge) -> Option<Beats> {
 
     let env = envelope::compute(mono, rate)?;
     let tempo = tempo::estimate(&env.onset, env.rate)?;
-    let frames = track::track(&env.onset, tempo.period as f64);
+    let frames = track::track(&env.onset, &env.sharp, tempo.period as f64);
     if frames.len() < MIN_BEATS {
         return None;
     }
@@ -75,20 +81,24 @@ pub(crate) fn analyze(mono: &[f32], rate: u32, edge: Edge) -> Option<Beats> {
     let beats: Vec<f64> = frames.iter().map(|f| f * frame_s).collect();
     let residual_ms = quality::residual_ms(&beats);
     let mut confidence = tempo.confidence
-        * quality::onset_share(&env.onset, &frames)
+        * quality::onset_share(&env.sharp, &frames)
         * quality::steadiness(residual_ms)
         * quality::continuity(&beats);
 
     let mut downbeats = Vec::new();
     let mut downbeat_confidence = 0.0;
-    if meter::is_four(&env.onset, &frames) {
+    if meter::is_four(&env.sharp, &frames) {
         let start = bars::bar_start(&env, &frames, tempo.period as f64, edge);
         downbeat_confidence = start.confidence;
+        // The tracker carries beats to the very end: a bar needs half of itself there.
+        let half_bar = (BEATS_PER_BAR / 2) as f64 * f64::from(tempo.period) * frame_s;
+        let last = mono.len() as f64 / f64::from(rate) - half_bar;
         downbeats = beats
             .iter()
             .skip(start.first)
             .step_by(BEATS_PER_BAR)
             .copied()
+            .filter(|&at| at < last)
             .collect();
     } else {
         confidence *= OFF_METER;

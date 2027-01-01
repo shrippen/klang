@@ -19,8 +19,9 @@ const SUPPORT_MIN: f32 = 1.0;
 const REFINE_FRAMES: f64 = 2.0;
 
 /// Beat positions in (fractional) frames, ascending, for target `period`
-/// frames. Empty when the envelope is flat.
-pub(crate) fn track(env: &[f32], period: f64) -> Vec<f64> {
+/// frames: the path follows `env`, each beat sits on the `sharp` onset next
+/// to it. Empty when the envelope is flat.
+pub(crate) fn track(env: &[f32], sharp: &[f32], period: f64) -> Vec<f64> {
     let strength = normalize(&peaks::smooth(env));
     let (score, from) = accumulate(&strength, period);
     let Some(end) = last_peak(&score) else {
@@ -35,7 +36,7 @@ pub(crate) fn track(env: &[f32], period: f64) -> Vec<f64> {
     }
     frames.reverse();
 
-    refine(env, &frames)
+    refine(sharp, &frames)
 }
 
 /// Onset strength in units of its standard deviation, so `TIGHTNESS` does not
