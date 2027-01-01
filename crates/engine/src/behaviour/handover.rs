@@ -215,3 +215,29 @@ fn a_track_following_itself_twice_waits_its_turn() {
         .count();
     assert_eq!(started, 2, "the third copy began early");
 }
+
+/// Called off while it waits: it has nothing to jump from and begins at its level.
+#[test]
+fn a_waiting_track_whose_curve_is_dropped_begins_full() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 1, A_HZ);
+    let b = tone_at(dir.path(), "b", 2, B_HZ);
+    let engine = engine();
+
+    let mut lineup = solo(&engine, track(&a, "a"));
+    follow(&engine, &mut lineup, track(&b, "b"), Join::Gapless);
+    lineup[1].ramps = vec![Ramp {
+        plan: Plan::crossfade(0.5, 0.5),
+        side: Side::Incoming,
+        clock: "b".into(),
+    }];
+    sing(&engine, lineup.clone(), 0.0);
+    let mut out = render(&engine, 0.5);
+    lineup[1].ramps.clear();
+    sing(&engine, lineup, 0.0);
+    out.extend(render(&engine, 1.0));
+
+    // Early in "b", past what the output holds back of "a": as loud as "a" was.
+    let (full, first) = (peak(&out, frames(0.9), 480), peak(&out, frames(1.01), 480));
+    assert!(first > full * 0.9, "{first} of {full}");
+}

@@ -247,7 +247,8 @@ impl Stage {
         // Curves dropped or changed: carry on from what is heard, not from the bare level.
         let changed = !old.is_empty();
         let scale = live.curve(clock, rate).map_or(1.0, |state| state.volume);
-        if changed && scale > 0.0 {
+        // Nothing is heard of a waiting source: it begins as asked.
+        if changed && scale > 0.0 && live.state != State::Waiting {
             live.now = heard / scale;
             // This source alone: one opened in the same scene begins as asked.
             live.glide = glide.min(self::glide(DROPPED_S, rate));
