@@ -51,6 +51,7 @@ pub(super) fn part(kind: Kind) -> Part {
         Kind::Neon => ("neon", include_str!("../../shaders/neon.wgsl")),
         Kind::Ghost => ("ghost", include_str!("../../shaders/ghost.wgsl")),
         Kind::Fair => ("fair", include_str!("../../shaders/fair.wgsl")),
+        Kind::Studio => ("studio", include_str!("../../shaders/studio.wgsl")),
     };
     Part { name, code }
 }

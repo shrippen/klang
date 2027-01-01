@@ -79,6 +79,7 @@ fn kind(name: &str) -> Kind {
         "neon" => Kind::Neon,
         "geisterwald" => Kind::Ghost,
         "rummel" => Kind::Fair,
+        "atelier" => Kind::Studio,
         _ => Kind::Coast,
     }
 }

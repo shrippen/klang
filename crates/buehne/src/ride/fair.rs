@@ -22,6 +22,7 @@ use std::f32::consts::TAU;
 
 use glam::vec3;
 
+use super::studio;
 use super::world::{Here, Kind, Mood, PERIOD, World};
 use crate::light::{Fog, Lamp, kelvin, smoothstep};
 use crate::mesh;
@@ -30,6 +31,8 @@ use crate::props::Props;
 pub struct Fair;
 
 const KIND: Kind = Kind::Fair;
+/// Draft: how far off the styles' models stand here.
+const STYLE_LINE: f32 = -14.0;
 /// The meadow below the train.
 pub const FLOOR: f32 = -4.2;
 /// The ground by the track.
@@ -66,7 +69,11 @@ impl World for Fair {
     fn props(&self, props: &mut Props) {
         green::ground(props);
         green::growth(props);
-        relics::relics(props);
+        // Draft: the styles' models in place of what lies about.
+        match studio::chosen().filter(|_| studio::in_the_fair()) {
+            Some(style) => studio::sets(props, KIND, style, STYLE_LINE, height),
+            None => relics::relics(props),
+        }
         rides::wheels(props);
         rides::carousels(props);
         rides::coasters(props);
@@ -111,6 +118,9 @@ impl World for Fair {
             }
         }
         stalls::lamps(here, weight, lamps);
+        if studio::in_the_fair() {
+            studio::set_lamps(here, weight, STYLE_LINE, height, lamps);
+        }
     }
 }
 

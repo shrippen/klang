@@ -10,7 +10,9 @@ mod build;
 mod carriage;
 mod city;
 pub mod coast;
+mod studio;
 mod fair;
+mod folk;
 mod ghost;
 mod hole;
 mod mine;
@@ -100,6 +102,7 @@ fn world(kind: Kind) -> &'static dyn World {
         Kind::Neon => &neon::Neon,
         Kind::Ghost => &ghost::Ghost,
         Kind::Fair => &fair::Fair,
+        Kind::Studio => &studio::Studio,
     }
 }
 

@@ -1,9 +1,10 @@
 //! What lies beside the track in every world: masts, the parapet, and the platforms with
 //! the name of the song on their sign.
 
-use glam::{Vec3, vec2, vec3};
+use glam::{Vec3, vec2, vec3, vec4};
 
-use super::build::{Look, Looks, aboard, at, beside, platform, turned};
+use super::build::{Look, Looks, Place, aboard, at, beside, platform, turned};
+use super::studio;
 use super::world::{PERIOD, TRACK};
 use crate::light::{Lamp, kelvin};
 use crate::mesh::{self, Mesh, hash};
@@ -28,7 +29,12 @@ pub fn props(props: &mut Props) {
     roof(props);
     benches(props);
     sign(props);
-    people(props);
+    // Draft: the new people; `KLANG_OLDFOLK` keeps those of before.
+    if std::env::var_os("KLANG_OLDFOLK").is_some() || studio::chosen().is_some() {
+        people(props);
+    } else {
+        super::folk::props(props);
+    }
 }
 
 fn masts(props: &mut Props) {
@@ -334,7 +340,22 @@ fn people(props: &mut Props) {
             .rough(0.85)
             .seed(hash(n * 9.0))
     });
-    props.add(TRACK, Layer::Solid, person_mesh(), waiting.collect());
+    let Some(style) = studio::chosen() else {
+        props.add(TRACK, Layer::Solid, person_mesh(), waiting.collect());
+        return;
+    };
+    // Draft: who waits is the style's figure.
+    for (mat, piece) in studio::waiting(style).pieces() {
+        let code = (mat as u32 + 16 * style as u32) as f32;
+        let figures = places.iter().enumerate().map(|(i, &x): (usize, &f32)| {
+            let place = vec3(x, FLOOR, -4.7 - hash(i as f32 * 3.0) * 1.9);
+            platform(at(place, Vec3::ONE), style.colour(mat))
+                .home(vec4(Place::Platform as i32 as f32, 0.0, 0.0, code))
+                .rough(style.rough(mat))
+                .look(Look::Model)
+        });
+        props.add(TRACK, Layer::Solid, piece, figures.collect());
+    }
 }
 
 /// The light of a platform `x` metres ahead.

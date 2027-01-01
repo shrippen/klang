@@ -22,7 +22,7 @@ macro_rules! kinds {
     };
 }
 
-kinds!(City, Mine, Hole, Coast, Neon, Ghost, Fair);
+kinds!(City, Mine, Hole, Coast, Neon, Ghost, Fair, Studio);
 
 /// The morning a coast shows: the song's, and the song's for as long as it plays.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

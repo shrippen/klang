@@ -112,6 +112,7 @@ looks! {
     Canvas = 72,
     Bulb = 73,
     Leaf = 74,
+    Model = 80,
 }
 
 pub trait Looks {

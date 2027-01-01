@@ -69,6 +69,35 @@ fn lampglow() -> f32 { return .6 + .8 * frame.sound.x + .2 * frame.hits.x; }
 
 fn turn2(a: f32) -> mat2x2f { return mat2x2f(cos(a), sin(a), -sin(a), cos(a)); }
 
+// Draft: who waits breathes, and shifts the weight from leg to leg.
+fn folk_sway(c: Corner, high: f32) -> vec3f {
+    let own_ = c.stuff.w * 40.;
+    return vec3f(.016 * sin(swing(.5) + own_), 0., .006 * sin(swing(.33) + own_ * 3.)) * saturate(high);
+}
+
+fn folk_body(c: Corner) -> vec3f {
+    let own_ = c.stuff.w * 40.;
+    let chest = smoothstep(.8, 1.25, c.raw.y) * smoothstep(1.55, 1.3, c.raw.y);
+    let breath = .007 * sin(swing(1.6) + own_) * chest;
+    let bob = .01 * heard(c.stuff.w, 0.) * saturate(c.raw.y);
+    return folk_sway(c, c.raw.y) + vec3f(c.raw.x * breath * 4., bob, breath * sign(c.raw.z));
+}
+
+// The head (its mesh stands on the neck) turns to the train as it comes.
+fn folk_head(c: Corner, x: f32) -> vec3f {
+    let own_ = c.stuff.w * 40.;
+    let faces = c.home.w;
+    let near_ = smoothstep(34., 12., abs(x));
+    let to = clamp(atan2(-(x + c.at.x), -c.at.z) - faces, -.9, .9);
+    let idle = .35 * sin(swing(.21) + own_) * sin(swing(.13) + own_ * 2.);
+    let turn = faces + mix(idle, to, near_ * .85);
+    let q = c.raw;
+    let turned_ = vec3f(q.x * cos(turn) + q.z * sin(turn), q.y, q.z * cos(turn) - q.x * sin(turn));
+    let before = vec3f(q.x * cos(faces) + q.z * sin(faces), q.y, q.z * cos(faces) - q.x * sin(faces));
+    let bob = .01 * heard(c.stuff.w, 0.);
+    return turned_ - before + folk_sway(c, 1.) + vec3f(0., bob + .004 * sin(swing(1.6) + own_), 0.);
+}
+
 fn bend(at: vec3f, c: Corner) -> vec3f {
     let world = min(u32(max(c.home.y, 0.)), WORLDS - 1u);
     var p = at;
@@ -93,6 +122,8 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
             let there = weights(x);
             let seaside = of_world(there, COAST) + of_world(there, NEON) + of_world(there, GHOST) + of_world(there, FAIR) > .5;
             if (c.home.z == 1. && seaside) || (c.home.z == 2. && !seaside) { p.y -= 60.; }
+            if c.home.z == 3. { return p + folk_body(c); }
+            if c.home.z == 4. { return p + folk_head(c, x); }
             if c.stuff.w > 0. { p.y += .02 * heard(c.stuff.w, 0.) * max(c.raw.y, 0.); }
             return p;
         }
@@ -267,6 +298,7 @@ fn material(p: Point) -> Stuff {
         case LOOK_CANVAS: { return canvas(p, plain); }
         case LOOK_BULB: { return lightbulb(p, plain); }
         case LOOK_LEAF: { return leaf(p, plain); }
+        case LOOK_MODEL: { return studio_look(p, plain); }
         default: {}
     }
     return s;
