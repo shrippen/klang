@@ -224,12 +224,12 @@ Flickable {
         columnSpacing: KanteStyle.unit(28)
         rowSpacing: KanteStyle.unit(20)
 
-        // Without AudioMuse-AI there is no way to look for.
+        // Without AudioMuse-AI or ways by listening habits there is no way to look for.
         KanteListRow {
             objectName: "mixRow"
             Layout.columnSpan: blocks.columns
             Layout.fillWidth: true
-            visible: !!start.app && start.app.muse
+            visible: !!start.app && (start.app.muse || JSON.parse(start.app.connection).habitWays === true)
             text: Lang.t("Mischung", "Mix")
             subtitle: Lang.t("Ein Weg von einem Song zum anderen", "A way from one song to another")
             overflow: KanteListRow.Overflow.Wrap

@@ -5,7 +5,7 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::word::{
-    After, Feed, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window,
+    After, Feed, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, WayBy, What, Window,
 };
 
 /// JSON that is finished text already: embedded as it is, not escaped again.
@@ -250,6 +250,9 @@ pub enum Load {
         from: WayEnd,
         to: WayEnd,
         count: usize,
+        /// Left out for sound, as before there was a choice.
+        #[serde(default, skip_serializing_if = "WayBy::is_sound")]
+        by: WayBy,
     },
     Lyrics {
         id: String,

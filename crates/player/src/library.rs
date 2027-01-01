@@ -549,6 +549,11 @@ impl Library {
         self.source()?.path(from, to, steps)
     }
 
+    /// Up to `count` songs from one to another by listening habits; none: there is no way.
+    pub fn habit_path(&self, from: &str, to: &str, count: usize) -> Result<Vec<Song>, Error> {
+        self.source()?.habit_path(from, to, count)
+    }
+
     /// Tempo, energy, key, moods and genres as AudioMuse-AI hears them.
     pub fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {
         self.source()?.scores(ids)

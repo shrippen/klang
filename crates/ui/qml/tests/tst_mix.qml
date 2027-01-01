@@ -75,7 +75,7 @@ Item {
             ends(t)
             mouseClick(part(t, "length 20"))
             mouseClick(part(t, "search"))
-            compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 20])
+            compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 20, "sound"])
         }
 
         function test_the_way_is_looked_over_before_it_plays() {
@@ -212,6 +212,60 @@ Item {
             t.app.loaded(old, "way", "ok", "")
             verify(part(t, "mixForm").visible)
             verify(part(t, "search").enabled)
+        }
+
+        function habits(muse) {
+            var t = opened()
+            t.app.muse = muse
+            t.app.connection = JSON.stringify({ habitWays: true })
+            wait(50)
+            return t
+        }
+
+        function test_the_way_by_is_offered_only_where_the_server_finds_habits() {
+            var t = opened()
+            verify(!part(t, "wayBy").visible)
+
+            t = habits(true)
+            verify(part(t, "wayBy").visible)
+            verify(part(t, "by sound").checked)
+            compare(part(t, "by habit").Accessible.name, Lang.t("Weg nach Hörgewohnheit", "Way by listening habits"))
+            ends(t)
+            part(t, "by habit").forceActiveFocus()
+            keyClick(Qt.Key_Space)
+            verify(part(t, "by habit").checked)
+            mouseClick(part(t, "search"))
+            compare(asked(t.app, "way").pop().args, ["song", "a", "artist", "ar", 10, "habit"])
+
+            t.app.way = way([])
+            t.app.end("way", "empty")
+            verify(part(t, "mixStatus").text.indexOf("AudioMuse") < 0)
+            verify(part(t, "mixStatus").text.indexOf(Lang.t("Kein Weg gefunden", "No way found")) === 0)
+        }
+
+        function test_without_audiomuse_the_habits_are_the_way() {
+            var t = habits(false)
+            verify(!part(t, "by sound").enabled)
+            verify(part(t, "by habit").checked)
+            ends(t)
+            mouseClick(part(t, "search"))
+            compare(asked(t.app, "way").pop().args[5], "habit")
+
+            var start = createTemporaryObject(startMaker, root, { app: t.app, width: 600, height: 700 })
+            verify(findChild(start, "mixRow").visible)
+            verify(Commands.commands({ muse: false, habitWays: true }, "en").some(function (c) { return c.id === "mix" }))
+        }
+
+        function test_the_way_by_fits_a_phone_width() {
+            var t = habits(true)
+            t.view.width = 360
+            wait(50)
+            var names = ["by sound", "by habit", "search"]
+            names.forEach(function (name) {
+                var item = part(t, name)
+                var x = item.mapToItem(t.view, 0, 0).x
+                verify(item.width > 0 && x >= 0 && x + item.width <= 360, name + " at " + x + ", " + item.width)
+            })
         }
 
         function test_without_audiomuse_there_is_no_way_in() {

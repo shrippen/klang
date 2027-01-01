@@ -21,6 +21,7 @@ use crate::wire::{
 };
 use klang_http::Arrival;
 
+mod extensions;
 mod native;
 pub use native::{Consent, SignInFor};
 mod report;
@@ -28,6 +29,9 @@ mod report;
 pub use native::{Scrobbled, SmartList};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
+const SONIC_PATH: &str = "findSonicPath";
+/// A plugin may take some 10 s to find a way: longer than other calls get.
+const PATH_TIMEOUT: Duration = Duration::from_secs(25);
 const HTTP_OK_FIRST: u16 = 200;
 const HTTP_OK_LAST: u16 = 299;
 const HTTP_UNAUTHORIZED: u16 = 401;
@@ -210,7 +214,7 @@ impl Client {
             ("endSongId", to.to_string()),
             ("count", count.to_string()),
         ];
-        let answer = self.call("findSonicPath", &params)?;
+        let answer = self.call(SONIC_PATH, &params)?;
         let matches: Vec<SonicMatch> = wire::field(&answer, "sonicMatch")?;
 
         Ok(matches
@@ -564,7 +568,13 @@ impl Client {
                 .map(|(key, value)| (key.to_string(), value.clone())),
         );
         let timeout = match kind {
-            Kind::Json => Some(CALL_TIMEOUT.min(self.limit.unwrap_or(CALL_TIMEOUT))),
+            Kind::Json => {
+                let longest = match endpoint {
+                    SONIC_PATH => PATH_TIMEOUT,
+                    _ => CALL_TIMEOUT,
+                };
+                Some(longest.min(self.limit.unwrap_or(longest)))
+            }
             Kind::File => None,
         };
         let request = Request {

@@ -97,6 +97,8 @@ enum Arrived {
     Read(Box<Found>),
     /// Of which `connect`, and what it found.
     Checked(u32, Checks),
+    /// Of which `connect`: Navidrome finds ways by listening habits.
+    HabitWays(u32),
     Cover(covers::Done),
     Marked(marks::Done),
     /// klang's own answer to a search whose server is away, and why it is.
@@ -158,6 +160,8 @@ pub(crate) struct Core {
     herald: Herald,
     /// Server checks started so far; only the newest counts.
     checks: u32,
+    /// Navidrome finds ways by listening habits, as the last check found.
+    habit_ways: bool,
     reach: Reach,
     last_status: Instant,
     /// Whether a song was heard when the status was last read.
@@ -233,6 +237,7 @@ impl Core {
             panel: None,
             herald: Herald::default(),
             checks: 0,
+            habit_ways: false,
             reach: Reach::No,
             loads,
             pending,
@@ -266,7 +271,9 @@ impl Core {
             self.run_waiting();
             self.tune_in_again();
         }
-        let told = self.connection(views::demo_checks(opened.as_ref().err()));
+        let mut told = views::demo_checks(opened.as_ref().err());
+        told["habitWays"] = true.into();
+        let told = self.connection(told);
         self.pending.push(told);
         self.reach = match opened {
             Ok(()) => Reach::Ready,
@@ -281,6 +288,7 @@ impl Core {
     /// Closes the player and what was asked with it.
     fn leave(&mut self) {
         self.player = None;
+        self.habit_ways = false;
         self.book.hope();
         // An order on its way asks the old server, and would find no player to play on.
         self.book.drop_order();
@@ -305,7 +313,12 @@ impl Core {
         let (settings, results) = (self.settings.get(), self.loads.0.clone());
         let check = self.checks;
         std::thread::spawn(move || {
-            let _ = results.send(Arrived::Checked(check, connect::check(&settings)));
+            let checks = connect::check(&settings);
+            // Before the checks, so that it is known as they are told.
+            if checks.navidrome == Check::Ok && connect::habit_ways(&settings) {
+                let _ = results.send(Arrived::HabitWays(check));
+            }
+            let _ = results.send(Arrived::Checked(check, checks));
         });
     }
 
@@ -317,7 +330,9 @@ impl Core {
             _ => Muse::Skip,
         };
         let opened = self.open(muse);
-        let mut updates = vec![self.connection(views::checks(&checks, opened.as_ref().err()))];
+        let mut told = views::checks(&checks, opened.as_ref().err());
+        told["habitWays"] = self.habit_ways.into();
+        let mut updates = vec![self.connection(told)];
         // Ready means the player is open and Navidrome answered, as it always has.
         let ready = opened.is_ok() && checks.navidrome == Check::Ok;
         self.reach = match ready {
@@ -602,6 +617,10 @@ impl Core {
             // An earlier start asked; its answer may be about another address.
             Arrived::Checked(check, _) if check != self.checks => Vec::new(),
             Arrived::Checked(_, checks) => self.checked(checks),
+            Arrived::HabitWays(check) => {
+                self.habit_ways |= check == self.checks;
+                Vec::new()
+            }
             Arrived::Cover(done) => self.covers.arrived(done).into_iter().collect(),
             Arrived::Marked(done) => {
                 let refused = self.marks.done(done, self.book.last());

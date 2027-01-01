@@ -601,6 +601,31 @@ impl Demo {
             .collect()
     }
 
+    /// A stand-in for a way by listening habits: from `from` to `to` over songs whose play
+    /// counts step from the one's to the other's.
+    pub(crate) fn habit_path(&self, from: &str, to: &str, count: usize) -> Vec<Song> {
+        let (Some(first), Some(last)) = (self.track(from), self.track(to)) else {
+            return Vec::new();
+        };
+        let plays = |track: &Track| i64::from(track.song.play_count);
+        let (start, end) = (plays(first), plays(last));
+        let steps = count.saturating_sub(1).max(1) as i64;
+
+        let mut way = vec![&first.song];
+        for step in 1..steps {
+            let wanted = start + (end - start) * step / steps;
+            let free = self.tracks.iter().filter(|track| {
+                let id = &track.song.id;
+                id != to && way.iter().all(|song| &song.id != id)
+            });
+            let next = free.min_by_key(|track| (plays(track) - wanted).abs());
+            way.extend(next.map(|track| &track.song));
+        }
+        way.push(&last.song);
+
+        way.into_iter().map(|song| self.song_now(song)).collect()
+    }
+
     pub(crate) fn scores(&self, ids: &[String]) -> Vec<Score> {
         ids.iter()
             .filter_map(|id| self.track(id))

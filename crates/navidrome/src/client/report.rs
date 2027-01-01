@@ -1,33 +1,16 @@
 //! OpenSubsonic `playbackReport`: what plays, and where in it.
 
-use serde::Deserialize;
-
 use super::{CLIENT_PARAM, Client, MS_PER_S};
 use crate::auth;
 use crate::error::Error;
 use crate::model::{PlayState, Playback};
-use crate::wire;
 
 const EXTENSION: &str = "playbackReport";
-
-#[derive(Deserialize, Default)]
-#[serde(default)]
-struct RawExtension {
-    name: String,
-}
 
 impl Client {
     /// Whether the server takes [`Client::report_playback`]: it lists the extension.
     pub fn reports_playback(&self) -> Result<bool, Error> {
-        let answer = match self.call("getOpenSubsonicExtensions", &[]) {
-            Ok(answer) => answer,
-            // A plain Subsonic server does not know the call.
-            Err(Error::NotFound | Error::Server { .. }) => return Ok(false),
-            Err(why) => return Err(why),
-        };
-        let listed: Vec<RawExtension> = wire::field(&answer, "openSubsonicExtensions")?;
-
-        Ok(listed.iter().any(|extension| extension.name == EXTENSION))
+        self.lists(EXTENSION)
     }
 
     /// Tells the server where a song of `device` is, for its "now playing" list. It counts

@@ -194,6 +194,10 @@ impl Source for Demo {
         Ok(Demo::path(self, from, to, steps))
     }
 
+    fn habit_path(&self, from: &str, to: &str, count: usize) -> Result<Vec<Song>, Error> {
+        Ok(Demo::habit_path(self, from, to, count))
+    }
+
     fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {
         Ok(Demo::scores(self, ids))
     }

@@ -10,7 +10,10 @@ import "lang.js" as Lang
 //   VON     [ …             ]          7 von 10 Songs
 //   NACH    [ …             ]   ──▶    Morgendunst · Start          −
 //   LÄNGE   [10] [20] [40]             Salzwiesen                   −
+//   WEG NACH [Klang] [Hörgewohnheit]
 //              [Weg suchen]            [Ändern] [Sichern] [Abspielen]
+//
+// "Weg nach" is offered only where the server finds ways by listening habits.
 ColumnLayout {
     id: view
 
@@ -24,6 +27,13 @@ ColumnLayout {
     /** Songs a way may have, both ends among them. */
     readonly property var lengths: [10, 20, 40]
     property int length: 10
+    readonly property bool habitWays: !!app && JSON.parse(app.connection).habitWays === true
+    /** The way chosen: "sound" or "habit". */
+    property string choice: "sound"
+    /** The way that can be asked: habits only where offered, and alone without AudioMuse-AI. */
+    readonly property string by: !habitWays ? "sound" : !app.muse ? "habit" : choice
+    /** What the answer shown was asked by. */
+    property string askedBy: "sound"
     /** The way is shown in place of the two ends. */
     property bool found: false
     /** The way's length when it was asked for. */
@@ -58,7 +68,8 @@ ColumnLayout {
         }
         saved = ""
         wanted = length
-        load.request = app.loadWay(from.picked.what, from.picked.id, to.picked.what, to.picked.id, length)
+        askedBy = by
+        load.request = app.loadWay(from.picked.what, from.picked.id, to.picked.what, to.picked.id, length, by)
     }
     function show(way) {
         songs.clear()
@@ -193,6 +204,36 @@ ColumnLayout {
                     }
                 }
             }
+            ColumnLayout {
+                objectName: "wayBy"
+                visible: view.habitWays
+                Layout.fillWidth: true
+                spacing: KanteStyle.unit(4)
+                KanteSectionLabel { text: Lang.t("Weg nach", "Way by") }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: KanteStyle.unit(6)
+                    Repeater {
+                        model: [{ by: "sound", name: Lang.t("Klang", "Sound") },
+                                { by: "habit", name: Lang.t("Hörgewohnheit", "Listening habits") }]
+                        KanteChip {
+                            required property var modelData
+                            objectName: "by " + modelData.by
+                            text: modelData.name
+                            Accessible.name: Lang.t("Weg nach " + modelData.name, "Way by " + modelData.name.toLowerCase())
+                            // Sound is AudioMuse-AI's.
+                            enabled: modelData.by === "habit" || view.app.muse
+                            checkable: true
+                            choice: true
+                            checked: view.by === modelData.by
+                            onClicked: {
+                                view.choice = modelData.by
+                                view.changed()
+                            }
+                        }
+                    }
+                }
+            }
             QQC2.Label {
                 textFormat: Text.PlainText
                 objectName: "mixStatus"
@@ -206,6 +247,9 @@ ColumnLayout {
                     case "failed": return Lang.t("Weg suchen fehlgeschlagen: ", "Looking for a way failed: ") + load.reason
                     case "empty": return view.same
                         ? Lang.t("Beide Enden sind derselbe Song.", "Both ends are the same song.")
+                        : view.askedBy === "habit"
+                        ? Lang.t("Kein Weg gefunden: Der Server kennt keinen zwischen diesen Songs. Wähle ein anderes Ende.",
+                                 "No way found: the server knows none between these songs. Choose another end.")
                         : Lang.t("Kein Weg gefunden: AudioMuse-AI kennt einen der Songs nicht. Wähle ein anderes Ende.",
                                  "No way found: AudioMuse-AI does not know one of the songs. Choose another end.")
                     default: return ""

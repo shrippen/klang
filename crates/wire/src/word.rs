@@ -56,6 +56,30 @@ impl Spot {
     }
 }
 
+/// What a way from one song to another goes by.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum WayBy {
+    /// How the songs sound (AudioMuse-AI).
+    #[default]
+    Sound,
+    /// What is heard together (Navidrome's `findSonicPath`).
+    Habit,
+}
+
+impl WayBy {
+    /// QML's word; anything but "habit" is "sound".
+    pub fn parse(word: &str) -> WayBy {
+        match word {
+            "habit" => WayBy::Habit,
+            _ => WayBy::Sound,
+        }
+    }
+
+    pub(crate) fn is_sound(&self) -> bool {
+        *self == WayBy::Sound
+    }
+}
+
 /// What a mark or a radio is about.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum What {

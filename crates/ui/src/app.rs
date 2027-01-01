@@ -254,9 +254,8 @@ pub mod qobject {
         #[qinvokable]
         fn find(self: Pin<&mut KlangApp>, text: &QString, count: i32) -> i32;
 
-        /// Up to `count` songs from one end to the other into `way`. An end is a `what`
-        /// ("song", "album", "artist") and its id; an album or artist stands there with its
-        /// most played song.
+        /// Up to `count` songs from one end to the other into `way`, `by` "sound" or "habit". An
+        /// end is a `what` ("song", "album", "artist") and its id, else its most played song.
         #[qinvokable]
         #[cxx_name = "loadWay"]
         fn load_way(
@@ -266,6 +265,7 @@ pub mod qobject {
             to_what: &QString,
             to: &QString,
             count: i32,
+            by: &QString,
         ) -> i32;
 
         /// `count` albums in `order` (as in `loadShelf`, or `artist`, `highest`, `genre:<name>`,
