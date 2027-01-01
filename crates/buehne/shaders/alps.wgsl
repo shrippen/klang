@@ -78,8 +78,9 @@ fn crag(p: vec3f, n: vec3f) -> Crag {
     let sideways = abs(n.x) > abs(n.z);
     let level = select(p.x, p.z, sideways);
     let bent = vec2f(level, p.y) + (grain(vec2f(level, p.y) * .7, 20.) - .5) * vec2f(.8, .5);
-    let a = shows(p, .3);
-    let b = shows(p, 1.);
+    let steep = smoothstep(.92, .68, n.y);
+    let a = shows(p, .3) * steep;
+    let b = shows(p, 1.) * steep;
     var big = vec4f(1., 0., 0., 0.);
     var mid = big;
     if a > 0. { big = blocks(bent * vec2f(.22, .55), 1.); }
@@ -115,15 +116,15 @@ fn crag(p: vec3f, n: vec3f) -> Crag {
     let stones = shows(p, 2.1);
     if scree > 0. && stones > 0. {
         let one = grain(p.xz * 2.1, 8.);
-        colour *= 1. + 1.5 * (one - .5) * scree * stones;
-        normal += vec3f(one - .5, 0., grain(p.xz * 2.1 + 17., 8.) - .5) * 1.6 * scree * stones;
+        colour *= 1. + .5 * (one - .5) * scree * stones;
+        normal += vec3f(one - .5, 0., grain(p.xz * 2.1 + 17., 8.) - .5) * .6 * scree * stones;
     }
     // Moss sits on the ledges and in the cracks that face up.
     let flat_ = smoothstep(.55, .85, normal.y);
     let moss = flat_ * smoothstep(.45, .68, grain(p.xz * .3, 9.) + .25 * cracked);
     colour = mix(colour, vec3f(.065, .1, .022) * (.7 + .6 * grain(p.xz * 1.3, 10.)), moss);
     let patches = smoothstep(.72, .84, grain(wall * 1.9 + p.xz * .7, 11.)) * shows(p, 1.9);
-    colour = mix(colour, vec3f(.25, .24, .13), patches * (.12 + .5 * flat_));
+    colour = mix(colour, vec3f(.25, .24, .13), patches * (.12 + .12 * flat_));
     return Crag(colour, normalize(normal));
 }
 
@@ -214,9 +215,9 @@ fn surface(p: Point) -> Stuff {
             let fine = fbm(p.at * .55);
             let lumps = vec3f(fbm(p.at * .4 + 3.), fbm(p.at * .4 + 11.), fbm(p.at * .4 + 23.)) - .5;
             let rock = crag(p.at, n);
-            s.normal = normalize(rock.normal + lumps);
+            s.normal = normalize(rock.normal + lumps * .5);
             let turf = vec3f(.1, .15, .035) * (.7 + .6 * fine);
-            var colour = mix(rock.colour, turf, smoothstep(.8, .95, s.normal.y));
+            var colour = mix(rock.colour, turf, smoothstep(.55, .8, n.y));
             colour = mix(colour, vec3f(.6, .64, .74), snowed(p.at, 1. - n.y, 0., fine));
             s.colour = colour;
             return s;
