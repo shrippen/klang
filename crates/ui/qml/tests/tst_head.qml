@@ -109,7 +109,8 @@ Item {
                      "wide": { wide: true, on: true, song: song, air: null, status: {} },
                      "wide tempo": { wide: true, on: true, song: song, air: null, status: { tempo: 100 } },
                      "station": { wide: false, on: true, song: null, air: station, status: {} },
-                     "station with song": { wide: true, on: true, song: null, air: named, status: { path: { changes: [], origin: "radio", file: { samples: "lossy" } } } },
+                     "station with song": { wide: true, on: true, song: null, air: named, status: { onAir: named, path: { changes: [], origin: "radio", file: { samples: "lossy" } } } },
+                     "next station": { wide: true, on: true, song: null, air: station, status: { onAir: station, path: null } },
                      "station wide": { wide: true, on: true, song: null, air: station, status: {} },
                      "off": { wide: false, on: false, song: song, air: null, status: {} } }[of]
         }
@@ -131,6 +132,38 @@ Item {
             return JSON.stringify(out)
         }
 
+        // Each visible button has a place of its own.
+        function apart(item, at) {
+            var seen = []
+            for (var i = 0; i < item.children.length; i++) {
+                var b = item.children[i]
+                if (!b.visible) {
+                    continue
+                }
+                var said = at + ": " + b.objectName + " " + stood(item)
+                verify(b.x >= 0 && b.x + b.width <= item.implicitWidth, said)
+                verify(b.y >= 0 && b.y + b.height <= item.implicitHeight, said)
+                seen.forEach(function (o) {
+                    verify(b.x >= o.x + o.width || o.x >= b.x + b.width
+                           || b.y >= o.y + o.height || o.y >= b.y + b.height, said + " over " + o.objectName)
+                })
+                seen.push(b)
+            }
+        }
+        function change(item, name) {
+            var to = state(name)
+            for (var key in to) {
+                item[key] = to[key]
+            }
+            wait(50)
+        }
+        function asAnew(item, name) {
+            var fresh = keys(name)
+            wait(50)
+            compare(stood(item), stood(fresh), name)
+            fresh.destroy()
+        }
+
         // Changed while it runs, each state looks as if loaded in it.
         function test_a_change_arranges_as_anew() {
             failOnWarning(/.?/)
@@ -138,16 +171,25 @@ Item {
                          "off", "station with song", "narrow", "station", "wide tempo", "off", "wide"]
             var changed = keys(order[0])
             order.forEach(function (name) {
-                var to = state(name)
-                for (var key in to) {
-                    changed[key] = to[key]
-                }
-                wait(50)
-                var fresh = keys(name)
-                wait(50)
-                compare(stood(changed), stood(fresh), name)
-                fresh.destroy()
+                change(changed, name)
+                apart(changed, name)
+                asAnew(changed, name)
             })
+        }
+
+        // Another station has no way yet: the badge stays a while, in its own place.
+        function test_a_held_badge_keeps_a_place() {
+            failOnWarning(/.?/)
+            var changed = keys("station with song")
+            var badge = findChild(changed, "pathBadge")
+            verify(badge.visible)
+            change(changed, "next station")
+            verify(badge.visible)
+            apart(changed, "held")
+            tryVerify(function () { return !badge.visible }, 5000)
+            wait(50)
+            apart(changed, "let go")
+            asAnew(changed, "next station")
         }
 
         function test_a_long_name_runs_until_it_is_scrolled_away() {
