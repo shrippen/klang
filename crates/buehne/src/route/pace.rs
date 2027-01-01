@@ -32,6 +32,11 @@ const AROUND: f64 = 9.0;
 const TILT: f64 = 0.75;
 /// The slope of the waves over two bars.
 const WAVE: f64 = 0.055;
+/// Bars of a phrase: within one, the waves are alike.
+const PHRASE: usize = 8;
+/// How a phrase waves: (half waves a bar, share of `WAVE`). All end where they began, so
+/// one goes over into the next without a step.
+const SWELLS: [(f64, f64); 5] = [(1.0, 1.0), (0.5, 1.4), (1.0, 0.35), (0.25, 1.5), (0.5, 0.8)];
 /// A hill of a flat song: its share of the steepest slope, and of the speed it takes.
 const HILL: f64 = 0.4;
 const HILL_SLOWER: f64 = 0.15;
@@ -66,13 +71,39 @@ fn hills(script: &Script, t: f64) -> f64 {
     sum.sum()
 }
 
-/// How far the waves over two bars are at `t`.
+/// The waves along the bars at `t`: long and short, high and low, phrase by phrase.
 fn wave(bars: &[f64], bar: f64, t: f64) -> f64 {
     let i = bars.partition_point(|b| *b <= t).saturating_sub(1);
     let from = bars.get(i).copied().unwrap_or(0.0);
     let to = bars.get(i + 1).copied().unwrap_or(from + bar);
     let at = i as f64 + ((t - from) / (to - from).max(0.1)).clamp(0.0, 1.0);
-    (std::f64::consts::PI * at).sin()
+    // Phrases take the swells in an order that repeats only after many: 0 1 2 3 4 1 3 0 ...
+    let phrase = i / PHRASE;
+    let (rate, share) = SWELLS[(phrase + phrase / SWELLS.len() * 2) % SWELLS.len()];
+    share * (std::f64::consts::PI * rate * (at - (phrase * PHRASE) as f64)).sin()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_waves_differ_from_phrase_to_phrase_without_a_step() {
+        let bars: Vec<f64> = (0..200).map(f64::from).collect();
+        let at = |t: f64| wave(&bars, 1.0, t);
+        let phrase = |n: usize| -> Vec<f64> {
+            (0..PHRASE * 10)
+                .map(|i| at((n * PHRASE) as f64 + i as f64 / 10.0))
+                .collect()
+        };
+        for n in 0..SWELLS.len() - 1 {
+            assert_ne!(phrase(n), phrase(n + 1), "phrase {n}");
+        }
+        for i in 1..1900 {
+            let (a, b) = (at((i - 1) as f64 / 10.0), at(i as f64 / 10.0));
+            assert!((a - b).abs() < 0.5, "a step at {i}: {a} to {b}");
+        }
+    }
 }
 
 fn speed(heard: &Heard, script: &Script, energy: f64, from: &End) -> Vec<f64> {
