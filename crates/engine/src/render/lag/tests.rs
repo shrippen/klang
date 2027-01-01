@@ -8,11 +8,12 @@ use rtrb::{Consumer, RingBuffer};
 use super::super::IDLE;
 use super::super::tests::{OTHER, render_of, want};
 use super::*;
-use crate::mix::BLOCK;
+use crate::deck::{Decoding, Opener};
+use crate::mix::{BLOCK, Mixer};
 use crate::output::Output;
 use crate::pace::Pace;
 use crate::testwav::music;
-use crate::{Command, Scene, Sharing, Source, Track};
+use crate::{Command, Config, Scene, Sharing, Source, Track};
 
 const LATENCY: Duration = Duration::from_millis(200);
 
@@ -113,6 +114,13 @@ fn a_short_lead_moves_neither_place() {
     let dir = tempfile::tempdir().unwrap();
     let mut render = render_with(LATENCY);
     render.out.period_us.store(PERIOD_US, Ordering::Relaxed);
+    // Faster than the song plays, the decode pool may fall behind: the song would stand.
+    let opener = Opener {
+        rate: render.out.rate,
+        decoding: Decoding::Inline,
+    };
+    let events = render.wires.events.clone();
+    render.mixer = Mixer::new(opener, render.out.layout, &Config::default(), events);
     let mut speaker = Speaker::of(&mut render);
     let track = Track {
         id: "a".into(),
