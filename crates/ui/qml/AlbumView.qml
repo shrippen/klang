@@ -245,8 +245,10 @@ Item {
                 }
             }
         }
-        RowLayout {
+        // A flow: on a narrow card the buttons wrap.
+        Flow {
             visible: view.loaded
+            Layout.fillWidth: true
             Layout.bottomMargin: KanteStyle.unit(8)
             spacing: KanteStyle.unit(8)
             KanteButton {
