@@ -171,6 +171,8 @@ impl Live {
     pub(super) fn reopen(&mut self, opener: Opener, seconds: f64) {
         self.at_s = seconds.max(0.0);
         self.deck = Some(deck_at(&self.source, opener, self.at_s));
+        // Sought, it is where it was asked to be: nothing left to catch up with.
+        self.catching_up = false;
         self.next = None;
         self.fresh = None;
         self.bent = None;

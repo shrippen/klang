@@ -144,3 +144,25 @@ fn a_block_skips_no_more_than_its_share() {
     let share = seconds(SKIP_AHEAD);
     assert!(moved <= share + 0.001, "{moved} s in a block, not {share}");
 }
+
+/// A seek while it catches up is a seek like any other: its time stands while the file is
+/// not there yet.
+#[test]
+fn a_seek_while_catching_up_stands_where_it_went() {
+    const TO_S: f64 = 6.0;
+    let dir = tempfile::tempdir().unwrap();
+    let mut spatial = Spatial::new(RATE, klang_dsp::Hearing::Speakers);
+    let (mut live, _, opener) = by_hand(dir.path(), &mut spatial);
+    // Loading: a start point waits for the whole file.
+    live.source.track.growing = Some(crate::Growing::new());
+    live.catching_up = true;
+
+    live.reopen(opener, TO_S);
+    render(&mut live, opener, &mut spatial, STALL);
+
+    let position = live.position();
+    assert!(
+        (position - TO_S).abs() < 0.001,
+        "at {position} s, not {TO_S} s"
+    );
+}
