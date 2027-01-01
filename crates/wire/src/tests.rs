@@ -50,6 +50,7 @@ fn commands() -> Vec<Command> {
             value: "0.5".into(),
         },
         Command::SetWindow(Window::Inactive),
+        Command::SetFullScreen(FullScreen::Open),
         Command::Wave(Feed::On),
         Command::Cover { id: id(), size: 64 },
         Command::Mark {

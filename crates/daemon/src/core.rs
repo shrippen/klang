@@ -51,6 +51,7 @@ mod sleep;
 mod sounds;
 mod station;
 mod tell;
+mod vigil;
 mod way;
 mod window;
 
@@ -77,6 +78,7 @@ use reread::Edits;
 use scene::part;
 use settings::{Found, NO_KEY_STORE, SettingsFile, read_settings, settings_unread, standing};
 pub(crate) use tell::live;
+use vigil::Vigil;
 use window::Reach;
 
 /// How often the status goes to QML.
@@ -156,6 +158,8 @@ pub(crate) struct Core {
     /// The symbol in the panel; none in tests.
     panel: Option<Panel>,
     herald: Herald,
+    /// Keeps the screen on for the full screen.
+    vigil: Vigil,
     /// Server checks started so far; only the newest counts.
     checks: u32,
     reach: Reach,
@@ -188,6 +192,7 @@ impl Core {
         core.mpris = Some(Mpris::open());
         core.panel = Some(Panel::open(icons::write(&core.cache_dir())));
         core.herald = Herald::open();
+        core.vigil = Vigil::open();
         if core.origin == Origin::Servers {
             core.queue_file = Some(klang_player::queue_path());
         }
@@ -232,6 +237,7 @@ impl Core {
             mpris: None,
             panel: None,
             herald: Herald::default(),
+            vigil: Vigil::default(),
             checks: 0,
             reach: Reach::No,
             loads,
@@ -455,6 +461,7 @@ impl Core {
         updates.extend(self.presets_news());
         let Some(player) = &self.player else {
             self.sounding = false;
+            self.keep_awake(None);
             return updates;
         };
 
@@ -507,6 +514,7 @@ impl Core {
             self.herald(&now);
             self.herald_held(&now, Instant::now());
             self.plays_on(&now, Instant::now());
+            self.keep_awake(Some(&now));
         }
         updates
     }

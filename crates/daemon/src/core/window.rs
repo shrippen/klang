@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use klang_player::{Haptics, Player};
-use klang_wire::Feed;
+use klang_wire::{Feed, FullScreen};
 
 use super::herald::Window;
 use super::on_air;
@@ -77,6 +77,7 @@ impl Core {
             self.herald.window_gone(Instant::now());
         }
         self.set_window(Window::Inactive);
+        self.set_full_screen(FullScreen::Closed);
         self.book.disown();
     }
 }
