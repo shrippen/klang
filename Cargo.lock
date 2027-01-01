@@ -2051,6 +2051,7 @@ dependencies = [
  "klang-dsp",
  "log",
  "serde",
+ "sha2",
  "tract-onnx",
  "v4l",
 ]

@@ -423,7 +423,8 @@ pub struct HeadTracking {
     /// Off until the person says yes: it may switch a camera on.
     pub follow: bool,
     pub source: klang_head::Source,
-    /// The name of the camera to look through; none is the first there is.
+    /// The name of the camera to look through; none is the first there is, whose name is
+    /// put here once it works.
     pub camera: Option<String>,
     /// The middle set for a camera, by its name; without one it is where the head looks first.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

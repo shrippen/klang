@@ -19,3 +19,4 @@ v4l = "0.14"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+sha2.workspace = true
