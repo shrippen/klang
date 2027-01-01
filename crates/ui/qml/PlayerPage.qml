@@ -206,7 +206,6 @@ Kirigami.Page {
         }
     }
     PlayKey {
-        anchors.fill: parent
         armed: page.isCurrentPage && !page.greets
         onActivated: now.toggle()
     }

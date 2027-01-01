@@ -1,13 +1,15 @@
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Templates as T
 import "commands.js" as Commands
 
-// Space, the window's key for play and pause. A control that the keys reached takes it instead:
+// Space, the window's key for play and pause. A control that the keys reached takes it instead.
+// The last input decides, not how the focus moved: Qt and the pages hand it back on their own.
 //
-//   focus on a chip, a tab bar, a row …  ── by Tab, arrows ──▶ Space works the control
-//                                        ── by a click ──────▶ Space plays and pauses
+//   Tab, arrows, Home, End ──▶ Space works the focused chip, tab bar, row …
+//   a press, mouse or touch ─▶ Space plays and pauses
 //
-// A button takes it however it got the focus. Fill the window with it: it watches the presses.
+// A button takes it however it got the focus.
 Item {
     id: key
 
@@ -15,33 +17,47 @@ Item {
     property bool armed: true
     signal activated()
 
-    // Over everything, to see every press; it takes none.
-    z: 1000
-
     readonly property Item focused: Window.activeFocusItem
-    // Whether the focus got where it is without the pointer. QML does not tell an Item why.
     property bool byKeys: false
-    onFocusedChanged: byKeys = !press.down
+    readonly property var movers: [Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_Up, Qt.Key_Down,
+                                   Qt.Key_Left, Qt.Key_Right, Qt.Key_Home, Qt.Key_End]
 
-    PointHandler {
-        id: press
-        acceptedButtons: Qt.AllButtons
-        // Held a moment past the release: a row takes the focus by its tap.
-        property bool down: false
-        onActiveChanged: {
-            if (!active) {
-                Qt.callLater(lift)
-                return
+    // Every key asks the focused item first whether a shortcut may have it: heard there, and
+    // left as it is. With Ctrl, Alt or Meta it is a command, not a move.
+    Connections {
+        target: key.focused ? key.focused.Keys : null
+        function onShortcutOverride(event) {
+            var command = event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
+            if (!command && key.movers.indexOf(event.key) >= 0) {
+                key.byKeys = true
             }
-            down = true
-            key.byKeys = false
         }
-        function lift() { down = active }
     }
+
+    // Sees every press over what it fills, and takes none.
+    component Watch: Item {
+        anchors.fill: parent
+        z: 1000
+        PointHandler {
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: {
+                if (active) {
+                    key.byKeys = false
+                }
+            }
+        }
+    }
+    // The whole window, also while this page is covered; and the popups over it.
+    Watch { parent: key.Window.contentItem }
+    Watch { parent: key.QQC2.Overlay.overlay }
 
     // What Space works, by what the control says it is. A slider or a list of lines has
     // nothing to press.
     function pressable(item) {
+        // A row that only tells says so: Kante's rows are all list items.
+        if (item.actionless === true) {
+            return false
+        }
         switch (item.Accessible.role) {
         case Accessible.Button:
         case Accessible.CheckBox:

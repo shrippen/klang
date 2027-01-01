@@ -13,6 +13,11 @@ Item {
         host: root
 
         readonly property var song: ({ id: "s", title: "T", artist: "A", duration: 90 })
+        readonly property var stations: [
+            { id: "one", ids: ["one"], kept: "one", name: "Hafenfunk", placeId: "n", place: "Nordhafen", country: "DE", gone: false },
+            { id: "two", ids: ["two"], kept: "two", name: "Deichwelle", placeId: "n", place: "Nordhafen", country: "DE", gone: false }
+        ]
+        property Component otherWindow: Component { Window { width: 100; height: 100; visible: true } }
 
         function open() {
             var other = { id: "u", title: "U", artist: "B", duration: 90 }
@@ -40,6 +45,38 @@ Item {
             keyClick(Qt.Key_Space)
             wait(20)
             return t.app.count("pause")
+        }
+        // Another program takes the window's place, and gives it back.
+        function away(t) {
+            var other = createTemporaryObject(otherWindow, null)
+            other.requestActivate()
+            tryCompare(t.window, "active", false)
+            other.close()
+            t.window.requestActivate()
+            tryCompare(t.window, "active", true)
+            wait(50)
+        }
+        function click(item) {
+            mouseClick(item, 20, item.height / 2)
+            wait(50)
+        }
+        function clickedSong(t) {
+            var row = find(t, "song")
+            click(row)
+            compare(t.window.activeFocusItem, row)
+            return row
+        }
+        function clickedStation(t) {
+            t.app.settings = '{"radio-browser":true}'
+            keyClick(Qt.Key_4, Qt.ControlModifier)
+            tryVerify(function () { return findChild(page(t), "keptList") !== null })
+            t.app.kept = JSON.stringify(stations)
+            var row = find(t, "kept0")
+            wait(50)
+            click(row)
+            compare(t.window.activeFocusItem, row)
+            compare(t.app.count("tuneStation"), 1)
+            return row
         }
         function mix(t) {
             mouseClick(find(t, "mixRow"))
@@ -114,6 +151,116 @@ Item {
             tabTo(t, mixRow)
             compare(space(t), 0)
             compare(taken, 1)
+        }
+
+        function test_a_row_clicked_leaves_space_after_another_window() {
+            var t = open()
+            var row = clickedSong(t)
+            var jumps = t.app.count("jump")
+            away(t)
+            compare(t.window.activeFocusItem, row)
+            compare(space(t), 1)
+            compare(t.app.count("jump"), jumps)
+        }
+
+        function test_a_row_clicked_leaves_space_after_the_settings() {
+            var t = open()
+            var row = clickedSong(t)
+            var jumps = t.app.count("jump")
+            var player = page(t)
+            mouseClick(find(t, "sideGear"))
+            settings(t)
+            var back = findChild(t.window, "goBack")
+            mouseClick(back)
+            tryVerify(function () { return page(t) === player && player.isCurrentPage })
+            wait(100)
+            compare(t.window.activeFocusItem, row)
+            compare(space(t), 1)
+            compare(t.app.count("jump"), jumps)
+        }
+
+        function test_a_station_clicked_leaves_space_after_another_tab() {
+            var t = open()
+            var row = clickedStation(t)
+            var bar = find(t, "sideBar")
+            mouseClick(bar, bar.tabAt(1).x + 5, bar.height / 2)
+            tryVerify(function () { return t.window.activeFocusItem !== row })
+            wait(50)
+            mouseClick(bar, bar.tabAt(2).x + 5, bar.height / 2)
+            tryVerify(function () { return t.window.activeFocusItem === row })
+            compare(space(t), 1)
+            compare(t.app.count("tuneStation"), 1)
+        }
+
+        function test_a_station_dropped_by_its_star_leaves_space_to_the_player() {
+            var t = open()
+            var row = clickedStation(t)
+            mouseClick(findChild(row, "keep"))
+            compare(t.app.count("dropStation"), 1)
+            t.app.kept = JSON.stringify([stations[1]])
+            tryVerify(function () { var next = findChild(page(t), "kept0"); return next !== null && next.activeFocus })
+            wait(50)
+            compare(space(t), 1)
+            compare(t.app.count("tuneStation"), 1)
+        }
+
+        function test_a_row_reached_by_tab_takes_space_after_another_window() {
+            var t = open()
+            var row = find(t, "mixRow")
+            var taken = 0
+            row.clicked.connect(function () { taken++ })
+            tabTo(t, row)
+            away(t)
+            compare(t.window.activeFocusItem, row)
+            compare(space(t), 0)
+            compare(taken, 1)
+        }
+
+        // A text field keeps keys to itself: Tab from it counts all the same.
+        function test_tab_from_a_text_field_counts() {
+            var t = open()
+            var field = find(t, "words")
+            mouseClick(field)
+            wait(20)
+            keyClick(Qt.Key_Tab)
+            var at = t.window.activeFocusItem
+            verify(at !== field)
+            var row = find(t, "mixRow")
+            var taken = 0
+            row.clicked.connect(function () { taken++ })
+            tabTo(t, row)
+            compare(space(t), 0)
+            compare(taken, 1)
+        }
+
+        // A popup lies over the window: a click in it counts too.
+        function test_a_click_in_a_popup_leaves_space_to_the_player() {
+            var t = open()
+            var row = find(t, "mixRow")
+            tabTo(t, row)
+            var palette = findChild(page(t), "palette")
+            keyClick(Qt.Key_K, Qt.ControlModifier)
+            tryCompare(palette, "opened", true)
+            mouseClick(palette.contentItem, 5, 5)
+            wait(20)
+            keyClick(Qt.Key_Escape)
+            tryCompare(palette, "visible", false)
+            tryVerify(function () { return t.window.activeFocusItem === row })
+            compare(space(t), 1)
+        }
+
+        // A way's song says what is on it and does nothing: the player keeps the key.
+        function test_a_row_without_action_leaves_space_to_the_player() {
+            var t = open()
+            keyClick(Qt.Key_2, Qt.ControlModifier)
+            var view = mix(t).view
+            view.wanted = 10
+            view.show({ songs: [song], same: false })
+            var row = null
+            tryVerify(function () { row = findChild(view, "waySong"); return row !== null })
+            wait(50)
+            tabTo(t, row)
+            compare(space(t), 1)
         }
 
         // Nothing to press on a slider: the player keeps the key.

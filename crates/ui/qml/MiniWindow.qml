@@ -102,7 +102,6 @@ Window {
     // The player's keys, as the buttons' tips name them.
     component Key: Shortcut { autoRepeat: false }
     PlayKey {
-        anchors.fill: parent
         onActivated: Commands.playPause(window.klang, card.heard.running)
     }
     Key { sequence: Commands.keys("skip", "en"); onActivated: window.klang.skip() }

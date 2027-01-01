@@ -124,7 +124,6 @@ FocusScope {
     }
     Shortcut { sequences: ["Escape", "F11"]; autoRepeat: false; onActivated: full.leave() }
     PlayKey {
-        anchors.fill: parent
         onActivated: {
             full.wake()
             Commands.playPause(full.app, full.heard.running)

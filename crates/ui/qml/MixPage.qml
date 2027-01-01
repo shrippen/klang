@@ -253,6 +253,8 @@ ColumnLayout {
             required property string place
             required property string art
             objectName: "waySong"
+            // For `PlayKey`: nothing to press.
+            readonly property bool actionless: true
             width: rows.rowWidth
             text: name
             subtitle: place === "" ? artist : artist + " · " + place
