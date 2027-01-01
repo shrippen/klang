@@ -53,7 +53,7 @@ Item {
                                        { kind: "peak", hz: 4000, "gain-db": -3, q: 1 }]
 
         function sound(device, bands, preamp) {
-            return { "eq-device": device, dsp: { "preamp-db": preamp || 0, eq: { enabled: true, bands: bands } } }
+            return { "sound-of": { id: device }, dsp: { "preamp-db": preamp || 0, eq: { enabled: true, bands: bands } } }
         }
         // As the service does: settings and status name the new device.
         function switchTo(t, device, bands, preamp) {
@@ -160,7 +160,7 @@ Item {
 
         readonly property var all: ["dsp.eq.bands", "dsp.eq.enabled", "dsp.preamp-db"]
         function off(device, preamp) {
-            return { "eq-device": device, dsp: { "preamp-db": preamp || 0, eq: { enabled: false, bands: mine } } }
+            return { "sound-of": { id: device }, dsp: { "preamp-db": preamp || 0, eq: { enabled: false, bands: mine } } }
         }
 
         function test_a_profile_and_its_undo_go_whole_to_one_device() {
@@ -257,8 +257,7 @@ Item {
             wait(150)
 
             var held = JSON.parse(t.app.settings)
-            delete held["eq-device"]
-            held["eq-left"] = "a"
+            held["sound-of"] = { id: "a", unsure: true }
             t.app.settings = JSON.stringify(held)
             t.app.status = "{}"
             t.app.calls = []
@@ -272,8 +271,7 @@ Item {
             var t = make({ eqFor: { id: "a", name: "a" } }, sound("a", mine))
             findChild(t.page, "preset-bass").clicked()
             var held = JSON.parse(t.app.settings)
-            delete held["eq-device"]
-            held["eq-left"] = "a"
+            held["sound-of"] = { id: "a", unsure: true }
             t.app.settings = JSON.stringify(held)
             t.app.status = "{}"
             verify(findChild(t.page, "eqUndo").visible)
@@ -282,7 +280,7 @@ Item {
         function test_an_unknown_device_is_said() {
             var t = make({ eqFor: { id: "a", name: "a" } }, sound("a", mine))
             var usual = hint(t.app, {})
-            t.app.settings = JSON.stringify({ "eq-left": "a" })
+            t.app.settings = JSON.stringify({ "sound-of": { id: "a", unsure: true } })
             var unknown = hint(t.app, {})
             verify(unknown !== usual, unknown)
         }
@@ -292,17 +290,17 @@ Item {
             var said = /noch nicht bekannt|not known yet/
             verify(said.test(t.toggle.Accessible.description), t.toggle.Accessible.description)
             // One the settings name is known, also before the player says so.
-            t.app.settings = JSON.stringify({ "eq-device": "a" })
+            t.app.settings = JSON.stringify({ "sound-of": { id: "a" } })
             verify(!said.test(t.toggle.Accessible.description), t.toggle.Accessible.description)
         }
 
         // What a preset replaced belongs to the device it was chosen on.
         function test_another_device_ends_the_undo() {
-            var t = make({ eqFor: { id: "sink:a", name: "A" } }, { "eq-device": "sink:a" })
+            var t = make({ eqFor: { id: "sink:a", name: "A" } }, { "sound-of": { id: "sink:a" } })
             findChild(t.page, "preset-bass").clicked()
             verify(findChild(t.page, "eqUndo").visible)
             t.app.status = JSON.stringify({ eqFor: { id: "sink:b", name: "B" } })
-            t.app.settings = JSON.stringify(Object.assign(JSON.parse(t.app.settings), { "eq-device": "sink:b" }))
+            t.app.settings = JSON.stringify(Object.assign(JSON.parse(t.app.settings), { "sound-of": { id: "sink:b" } }))
             verify(!findChild(t.page, "eqUndo").visible)
         }
 

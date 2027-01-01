@@ -68,6 +68,13 @@ to-service:
 - {"Do":{"Play":{"Follow":{"ids":[]}}}}
 - {"Do":{"Play":{"Scene":{"parts":[],"fade":2.0}}}}
 - {"Do":{"Queue":{"Add":{"ids":[],"spot":"End"}}}}
+- {"Do":{"Transport":{"Head":{"wish":"Test"}}}}
+- {"Do":{"Transport":{"Head":{"wish":"Done"}}}}
+- {"Do":{"Transport":{"Head":{"wish":"Calibrate"}}}}
+- {"Do":{"Transport":{"Head":{"wish":"Reset"}}}}
+- {"Do":{"Transport":"CentreHead"}}
+- {"Do":{"HeadFeed":"On"}}
+- {"Do":{"HeadFeed":"Off"}}
 - {"Ask":{"id":1,"query":{"Load":{"Catalog":{"count":3}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"CatalogWith":{"count":3,"id":"a"}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Sounds":{"ids":["a\n\"b\"","c"]}}}}}
@@ -87,6 +94,7 @@ to-service:
 - {"Ask":{"id":1,"query":{"Load":{"Smooth":{"id":"a\n\"b\""}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Suggest":{"id":"a\n\"b\""}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Way":{"from":{"what":"Song","id":"a\n\"b\""},"to":{"what":"Album","id":"a\n\"b\""},"count":2}}}}}
+- {"Ask":{"id":1,"query":{"Load":{"Way":{"from":{"what":"Song","id":"a\n\"b\""},"to":{"what":"Album","id":"a\n\"b\""},"count":2,"by":"Navidrome"}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Lyrics":{"id":"a\n\"b\""}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Wave":{"id":"a\n\"b\""}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"WaveFine":{"id":"a\n\"b\""}}}}}
@@ -145,6 +153,7 @@ to-window:
 - {"Update":{"Levels":{"level":0.5,"low":0.25,"mid":0.0,"high":1.0,"beats":3,"spectrum":[0.5]}}}
 - {"Update":{"Wave":{"rate":48000,"samples":[-32768,-1,0,32767]}}}
 - {"Update":{"Trouble":"a\n\"b\""}}
+- {"Update":{"Head":{"yaw":-12.5}}}
 - {"Update":{"Haptik":{"a":"x\ny"}}}
 - {"Update":{"Cover":{"id":"a\n\"b\"","size":64,"url":"file:///a"}}}
 - {"Update":{"Ready":{"ready":true,"muse":false}}}

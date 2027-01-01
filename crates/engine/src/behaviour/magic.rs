@@ -2,8 +2,9 @@
 //! stop or a song's end, and then the engine rests.
 
 use klang_dsp::magic::Variant;
-use klang_dsp::{DspSettings, MagicSettings};
+use klang_dsp::{DspSettings, Hearing, MagicSettings};
 
+use super::head::{on, turned};
 use super::*;
 use crate::mix::BLOCK;
 use crate::testwav::tone_rated;
@@ -126,6 +127,43 @@ fn a_resume_into_the_tail_does_not_click() {
     engine.resume();
     around.extend(take(&engine, 0.3));
 
+    let own = step(from(&playing, 1.0));
+    let worst = step(&around);
+    assert!(worst < own * 1.5, "{worst} against {own}");
+}
+
+/// The room of a followed head lies before the hall in the chain: both at once still ring
+/// out, then rest.
+#[test]
+fn the_tail_rings_out_with_a_followed_head_too() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = tone_at(dir.path(), "a", 6, A_HZ);
+    let engine = on(Hearing::Headphones);
+    engine.set_dsp(&DspSettings {
+        hearing: Hearing::Headphones,
+        ..magic(Some(Variant::Hall), 1.0)
+    });
+    engine.listener().turn(turned(30.0));
+
+    solo(&engine, track(&a, "a"));
+    let playing = take(&engine, 2.0);
+    assert!(engine.status().signal.expect("a signal").room);
+    engine.pause();
+    let mut around = take(&engine, 0.3);
+    engine.resume();
+    around.extend(take(&engine, 0.5));
+    engine.pause();
+    let paused = take(&engine, 5.0);
+
+    assert!(
+        loudest(&from(&paused, 0.2)[..frames(0.3) * 2]) > TAIL,
+        "no tail"
+    );
+    assert!(from(&paused, 4.0).iter().all(|s| *s == 0.0), "never rests");
+    // The camera's time counts from here, however long the tail is.
+    assert!(engine.status().paused);
+
+    around.extend(paused);
     let own = step(from(&playing, 1.0));
     let worst = step(&around);
     assert!(worst < own * 1.5, "{worst} against {own}");

@@ -37,6 +37,7 @@ impl Live {
             level: self.heard(clock, rate),
             correction: self.correction,
             joined: ramped || self.strip.is_some() || self.source.place != Place::Flat,
+            room: false,
             stretched: self.retimed(clock, rate),
             pitched: self.pitched(clock, rate),
             limited: false,

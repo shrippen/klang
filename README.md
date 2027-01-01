@@ -29,6 +29,10 @@ after your system's language.
 - **Sound:** equalizer, compressor, crossfeed, upmix to 2.1 up to 7.1, a device for klang
   alone. Binaural hearing on headphones (Steam Audio) for the modes that place sounds around
   you, up to 48 kHz.
+- **Head tracking** (off at first): on headphones the music stays in the room while you turn
+  your head, watched by a webcam with MediaPipe's face models (Google, Apache-2.0,
+  `crates/head/models`) on your computer; no picture is kept or sent. Switched, tried and
+  centred under "Headphones" in the settings, or with the headphones button in the player.
 - **DJ** (off by default): puts guest songs into your queue, in six modes.
 - **Internet radios** kept on your Navidrome server, with the title the station names (no HLS).
 - **Milkdrop** visualizer, also full screen. klang ships no presets; it can download a

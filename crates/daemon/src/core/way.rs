@@ -9,7 +9,7 @@
 use std::cmp::Reverse;
 
 use klang_player::{Library, LibraryError, Song};
-use klang_wire::{WayEnd, What};
+use klang_wire::{WayBy, WayEnd, What};
 
 use super::loads::Kind;
 use super::{Brought, Core};
@@ -26,21 +26,31 @@ pub(super) enum Way {
 
 impl Core {
     /// Up to `count` songs from `from` to `to`, both among them.
-    pub(crate) fn load_way(&mut self, from: WayEnd, to: WayEnd, count: usize) -> i32 {
+    pub(crate) fn load_way(&mut self, from: WayEnd, to: WayEnd, count: usize, by: WayBy) -> i32 {
         self.spawn(Kind::Way, move |library| {
-            way(&library, &from, &to, count).map(Brought::way)
+            way(&library, &from, &to, count, by).map(Brought::way)
         })
     }
 }
 
-fn way(library: &Library, from: &WayEnd, to: &WayEnd, count: usize) -> Result<Way, String> {
+fn way(
+    library: &Library,
+    from: &WayEnd,
+    to: &WayEnd,
+    count: usize,
+    by: WayBy,
+) -> Result<Way, String> {
     let from = stand_in(library, from)?;
     let to = stand_in(library, to)?;
     if from.id == to.id {
         return Ok(Way::Same);
     }
 
-    let mut songs = match library.path(&from.id, &to.id, count.saturating_sub(1)) {
+    let found = match by {
+        WayBy::AudioMuse => library.path(&from.id, &to.id, count.saturating_sub(1)),
+        WayBy::Navidrome => library.server_path(&from.id, &to.id, count),
+    };
+    let mut songs = match found {
         Err(LibraryError::SameSong) => return Ok(Way::Same),
         found => found.map_err(|why| why.to_string())?,
     };
@@ -48,12 +58,11 @@ fn way(library: &Library, from: &WayEnd, to: &WayEnd, count: usize) -> Result<Wa
         return Ok(Way::Songs(songs));
     }
 
-    songs.retain(|song| song.id != from.id);
+    // The ends are the ones asked for, wherever and whether the source put them.
+    songs.retain(|song| song.id != from.id && song.id != to.id);
+    songs.truncate(count.saturating_sub(2));
     songs.insert(0, from);
-    // A source may give one song more than asked: the end stays.
-    if songs.len() > count && count >= 2 {
-        songs.drain(count - 1..songs.len() - 1);
-    }
+    songs.push(to);
 
     Ok(Way::Songs(without_copies(songs)))
 }
@@ -112,8 +121,8 @@ mod tests {
 
     use super::*;
 
-    /// Navidrome and AudioMuse-AI in one, on this machine: `find_path` gets `status` and
-    /// `body`, a `getSong` the song of its id, titled by the id up to its first '-'.
+    /// Navidrome and AudioMuse-AI in one, on this machine: `find_path` and `findSonicPath`
+    /// get `status` and `body`, a `getSong` the song of its id, titled by the id up to its first '-'.
     fn servers(status: &'static str, body: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
@@ -122,7 +131,8 @@ mod tests {
             for mut socket in listener.incoming().flatten() {
                 let (asked, form) = request(&socket);
 
-                let (status, body) = match asked.contains("/api/find_path") {
+                let path = asked.contains("/api/find_path") || asked.contains("/findSonicPath");
+                let (status, body) = match path {
                     true => (status, body.to_string()),
                     false => ("200 OK", song_answer(&form)),
                 };
@@ -173,6 +183,10 @@ mod tests {
 
     /// The way from "from" to "to" against such servers.
     fn asked(status: &'static str, body: &'static str) -> Result<Way, String> {
+        asked_by(WayBy::AudioMuse, status, body)
+    }
+
+    fn asked_by(by: WayBy, status: &'static str, body: &'static str) -> Result<Way, String> {
         let address = servers(status, body);
         let mut settings = Settings::default();
         settings.navidrome.url = address.clone();
@@ -185,7 +199,7 @@ mod tests {
             what: What::Song,
             id: id.into(),
         };
-        way(&library, &end("from"), &end("to"), 10)
+        way(&library, &end("from"), &end("to"), 10, by)
     }
 
     /// From AudioMuse-AI's refusal through player and service to `Way::Same`.
@@ -206,6 +220,29 @@ mod tests {
         let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
 
         assert_eq!(ids, ["from", "b", "to"]);
+    }
+
+    /// The plugin may leave an end out or put it elsewhere.
+    #[test]
+    fn a_way_of_navidrome_begins_and_ends_on_the_ends_asked_for() {
+        let body = r#"{"subsonic-response":{"status":"ok","sonicMatch":[
+            {"entry":{"id":"to","title":"to"}},{"entry":{"id":"b","title":"b"}}]}}"#;
+        let Ok(Way::Songs(songs)) = asked_by(WayBy::Navidrome, "200 OK", body) else {
+            panic!("no way");
+        };
+        let ids: Vec<&str> = songs.iter().map(|song| song.id.as_str()).collect();
+
+        assert_eq!(ids, ["from", "b", "to"]);
+    }
+
+    #[test]
+    fn navidrome_without_a_way_gives_none_and_a_failing_server_says_so() {
+        let none = r#"{"subsonic-response":{"status":"ok"}}"#;
+        let found = asked_by(WayBy::Navidrome, "200 OK", none);
+        assert!(matches!(found, Ok(Way::Songs(songs)) if songs.is_empty()));
+
+        let failed = asked_by(WayBy::Navidrome, "500 Internal Server Error", "");
+        assert!(failed.is_err());
     }
 
     fn song(id: &str, title: &str) -> Song {

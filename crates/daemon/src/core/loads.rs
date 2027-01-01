@@ -189,6 +189,14 @@ impl Book {
         self.smoothing.store(false, Ordering::Relaxed);
     }
 
+    /// The load of `kind` that runs is no longer wanted: it ends as replaced. One that
+    /// still waits runs on the next player.
+    pub(super) fn drop_running(&mut self, kind: Kind) {
+        if self.waiting_of(kind).is_empty() {
+            self.newest.remove(&kind);
+        }
+    }
+
     /// The mode that asked for the history `id` closed.
     pub(super) fn drop_history(&mut self, id: i32) {
         // A mode can close after the next one asked: that load stays.

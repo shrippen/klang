@@ -8,6 +8,7 @@
 //! loudness: smart
 //! mix: { mode: smart, crossfade-s: 6, audiomuse: ask }
 //! haptics: { url: ws://127.0.0.1:12345 }
+//! head: { follow: true, source: webcam, camera: null }
 //! notify: true
 //! theme: { brightness: light, accent: violet, tone: cool, from: cover }
 //! transcode: { format: opus, kbps: 128 }   # default: { format: original }
@@ -31,10 +32,12 @@ use serde::{Deserialize, Serialize};
 use crate::secrets::KeyStore;
 
 mod file;
+mod head;
 mod merge;
 
 pub use file::write_private;
 pub(crate) use file::{OWNER_ONLY, put};
+pub use head::{HeadTracking, Middle};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
@@ -48,6 +51,7 @@ pub struct Settings {
     pub mix: Mix,
     #[serde(rename = "haptics")]
     pub haptik: Haptik,
+    pub head: HeadTracking,
     pub cache: Cache,
     /// How song files come from the server; a change applies to songs fetched after it.
     pub transcode: Transcode,
@@ -87,11 +91,13 @@ pub struct Settings {
     /// holds that of the one open.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub device_eqs: BTreeMap<String, DeviceEq>,
-    /// The device `dsp.eq` and the preamp belong to; none while they belong to none.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The device `dsp.eq` and the preamp belong to; none while they belong to none. State
+    /// of the run, in a file of its own (`keep::SoundOwner`).
+    #[serde(skip)]
     pub eq_device: Option<String>,
-    /// The last device `dsp.eq` belonged to, while it is not known what is open.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// The last device `dsp.eq` belonged to, while it is not known what is open; kept with
+    /// `eq_device`.
+    #[serde(skip)]
     pub eq_left: Option<String>,
     /// The secrets as the key store has them, so a save leaves an unchanged one alone.
     #[serde(skip)]
@@ -111,6 +117,7 @@ impl Default for Settings {
             dsp: DspSettings::default(),
             mix: Mix::default(),
             haptik: Haptik::default(),
+            head: HeadTracking::default(),
             cache: Cache::default(),
             transcode: Transcode::default(),
             notify: true,
@@ -700,6 +707,12 @@ impl Settings {
         }
     }
 
+    /// The device whose sound is shown and changed: the one it belongs to, or the last one
+    /// known while what is open is not.
+    pub fn sound_of(&self) -> Option<&str> {
+        self.eq_device.as_deref().or(self.eq_left.as_deref())
+    }
+
     /// What is heard, kept under the device it belongs to.
     pub(crate) fn keep_device_eq(&mut self) {
         if let Some(device) = self.eq_device.clone().filter(|_| self.eq_per_device) {
@@ -714,11 +727,14 @@ impl Settings {
         self.dsp.eq = sound.eq;
     }
 
-    /// These settings with the secrets of `other`, and what it knows of the key store and
-    /// the file: for settings made anew from their file form, which holds neither.
+    /// These settings with the secrets of `other`, whose sound `dsp` is, and what it knows of
+    /// the key store and the file: for settings made anew from their file form, which holds
+    /// none of that.
     pub fn with_secrets_of(mut self, other: &Settings) -> Settings {
         self.navidrome.password = other.navidrome.password.clone();
         self.audiomuse.token = other.audiomuse.token.clone();
+        self.eq_device = other.eq_device.clone();
+        self.eq_left = other.eq_left.clone();
         self.kept = other.kept.clone();
         self.seen = other.seen.clone();
         self

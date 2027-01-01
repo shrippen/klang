@@ -2,6 +2,7 @@
 //! reads as the default, in whatever shape it comes, so it never keeps the file from being
 //! read.
 
+use std::cell::Cell;
 use std::fmt;
 
 use serde::de::value::{Error as WordError, StrDeserializer};
@@ -95,8 +96,24 @@ impl<'de> Visitor<'de> for AnyShape {
     }
 }
 
+thread_local! {
+    static QUIET: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `read`, which reads again what was read before: nothing is said of what is left
+/// aside, it was said then.
+pub fn quietly<T>(read: impl FnOnce() -> T) -> T {
+    QUIET.set(true);
+    let out = read();
+    QUIET.set(false);
+    out
+}
+
 /// Says that a value was not taken; never which one, it may be private.
 pub fn left_aside() {
+    if QUIET.get() {
+        return;
+    }
     log::warn!("unknown value for a setting or a queue: left aside");
 }
 

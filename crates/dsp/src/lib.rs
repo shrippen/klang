@@ -20,6 +20,7 @@ pub mod chain;
 pub mod compressor;
 pub mod crossfeed;
 pub mod eq;
+pub mod head;
 mod known;
 pub mod layout;
 pub mod limiter;
@@ -33,13 +34,14 @@ pub mod strip;
 pub mod upmix;
 pub mod way_back;
 
-pub use known::{Loose, known, known_some, left_aside};
+pub use known::{Loose, known, known_some, left_aside, quietly};
 mod util;
 pub mod waveform;
 pub mod width;
 
 pub use analysis::{Analyzer, Levels, WAVE_FRAMES, Wave};
 pub use chain::Chain;
+pub use head::Head;
 pub use layout::Layout;
 pub use mix::{Bands, DeckCurves, DeckFilter, DeckState, End, Plan};
 pub use place::{Panner, Place, Position};

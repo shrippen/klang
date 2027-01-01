@@ -21,7 +21,8 @@ A few decode threads (`decoders.rs`) feed all decks; a loop's rounds join withou
 A track may be a file still being written (`Track::growing`): it starts once the first
 bytes are there, waits (silent) when decoding catches up with the download, and seeks only
 once the file is complete: a start point above 0 (also a smart mix's entry) waits for all of
-it.
+it. Catching up (a source heard again) is the exception: such a file is read from its start
+and skipped through, and sought to its time once it is whole and that is still far off.
 
 **A plan's tempo keeps the pitch.** While a curve of a mix plan plays a song faster or
 slower, the song goes through the tempo's stretcher (`engine/src/stage/bend.rs`): the deck is

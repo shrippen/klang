@@ -1,4 +1,7 @@
-# Crates that ship no licence text: the file here that holds it. All offer Apache-2.0.
+# Crates that ship no licence text: the file here that holds it. Apache-2.0 where offered.
+# The MIT-only ones carry the notice of their repository, as its sister crate ships it:
+# texts/nom-MIT from nom 8.0.0 (github.com/rust-bakery/nom),
+# texts/libv4l-rs-MIT from v4l 0.14.0 (github.com/raymanfx/libv4l-rs).
 cxx-qt: texts/Apache-2.0
 cxx-qt-gen: texts/Apache-2.0
 cxx-qt-lib: texts/Apache-2.0
@@ -16,3 +19,7 @@ dasp_slice: texts/Apache-2.0
 dasp_window: texts/Apache-2.0
 profiling: texts/Apache-2.0
 spirv: texts/Apache-2.0
+nom-language: texts/nom-MIT
+tract-extra: texts/Apache-2.0
+tract-transformers: texts/Apache-2.0
+v4l2-sys-mit: texts/libv4l-rs-MIT

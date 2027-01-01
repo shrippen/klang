@@ -286,7 +286,6 @@ TabPages {
                                 addButton.forceActiveFocus()
                                 list.choose(Filter.toggle(list.picks, slot.modelData.kind, slot.modelData.value))
                             }
-                            Keys.onShortcutOverride: function (event) { event.accepted = event.key === Qt.Key_Space }
                         }
                     }
                 }

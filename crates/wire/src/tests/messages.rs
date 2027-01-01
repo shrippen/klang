@@ -90,7 +90,28 @@ fn commands() -> Vec<Command> {
     .chain(transports().into_iter().map(Command::Transport))
     .chain(changes().into_iter().map(Command::Queue))
     .chain(bare_commands())
+    .chain(head_commands())
     .collect()
+}
+
+/// What is asked of the head tracking.
+fn head_commands() -> Vec<Command> {
+    let wishes = [
+        HeadWish::Test,
+        HeadWish::Done,
+        HeadWish::Calibrate,
+        HeadWish::Reset,
+    ];
+    let mut commands: Vec<Command> = wishes
+        .into_iter()
+        .map(|wish| Command::Transport(Transport::Head { wish }))
+        .collect();
+    commands.extend([
+        Command::Transport(Transport::CentreHead),
+        Command::HeadFeed(Feed::On),
+        Command::HeadFeed(Feed::Off),
+    ]);
+    commands
 }
 
 /// The empty lists and absent values of the commands.
@@ -260,6 +281,25 @@ fn log_loads() -> Vec<(Load, &'static str)> {
     ]
 }
 
+/// AudioMuse, which is left out on the wire, and Navidrome.
+fn way_loads() -> [(Load, &'static str); 2] {
+    [WayBy::AudioMuse, WayBy::Navidrome].map(|by| {
+        let load = Load::Way {
+            from: WayEnd {
+                what: What::Song,
+                id: text(),
+            },
+            to: WayEnd {
+                what: What::Album,
+                id: text(),
+            },
+            count: 2,
+            by,
+        };
+        (load, "way")
+    })
+}
+
 /// Every load with the name of the kind its report carries.
 pub(super) fn loads() -> Vec<(Load, &'static str)> {
     let id = text;
@@ -296,20 +336,9 @@ pub(super) fn loads() -> Vec<(Load, &'static str)> {
             (Load::Lists(Lists::Rules { id: None }), "rules"),
             (Load::Lists(Lists::Smooth { id: id() }), "smooth"),
             (Load::Lists(Lists::Suggest { id: id() }), "suggestions"),
-            (
-                Load::Way {
-                    from: WayEnd {
-                        what: What::Song,
-                        id: id(),
-                    },
-                    to: WayEnd {
-                        what: What::Album,
-                        id: id(),
-                    },
-                    count: 2,
-                },
-                "way",
-            ),
+        ])
+        .chain(way_loads())
+        .chain([
             (Load::Lyrics { id: id() }, "lyrics"),
             (Load::WorkedOut(WorkedOut::Wave { id: id() }), "wave"),
             (
@@ -526,6 +555,7 @@ fn updates() -> Vec<Update> {
             samples: vec![i16::MIN, -1, 0, i16::MAX],
         }),
         Update::Trouble(text()),
+        Update::Head { yaw: -12.5 },
         Update::Haptik(value()),
         Update::Cover {
             id: text(),

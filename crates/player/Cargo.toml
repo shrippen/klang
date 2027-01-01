@@ -22,6 +22,7 @@ klang-radiobrowser.workspace = true
 klang-opra.workspace = true
 klang-smartmix.workspace = true
 klang-haptik.workspace = true
+klang-head.workspace = true
 klang-live.workspace = true
 klang-presets.workspace = true
 serde.workspace = true

@@ -145,6 +145,8 @@ impl Render {
         self.mixer.retune(out.rate, out.layout);
         self.pace = Pace::new(out.rate, super::AHEAD_S, Instant::now());
         self.heard.clear();
+        // Its ring is empty by this change: the speaker did not run dry.
+        self.lead.rest();
         self.out = out;
     }
 }

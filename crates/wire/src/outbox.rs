@@ -9,6 +9,7 @@ use crate::{Property, ToWindow, Update};
 enum Slot {
     Levels,
     Wave,
+    Head,
     Set(Property),
 }
 
@@ -16,6 +17,7 @@ fn slot(message: &ToWindow) -> Option<Slot> {
     match message {
         ToWindow::Update(Update::Levels(_)) => Some(Slot::Levels),
         ToWindow::Update(Update::Wave(_)) => Some(Slot::Wave),
+        ToWindow::Update(Update::Head { .. }) => Some(Slot::Head),
         ToWindow::Update(Update::Set { property, .. }) => Some(Slot::Set(*property)),
         _ => None,
     }
@@ -46,7 +48,7 @@ impl Outbox {
             let old = &self.waiting[index];
             let report = matches!(old, ToWindow::Update(Update::Loaded { .. }));
             // Levels and samples belong to no load.
-            if report && !matches!(new, Slot::Levels | Slot::Wave) {
+            if report && !matches!(new, Slot::Levels | Slot::Wave | Slot::Head) {
                 return;
             }
             if slot(old).as_ref() == Some(&new) {

@@ -4,12 +4,15 @@
 //!  commands ─▶ Mixer ─▶ blocks ─▶ output ring ─▶ cpal callback
 //!                └─ levels, each held until the speaker plays it
 //! ```
-//! Renders only while the ring has room and no more than `AHEAD_S` ahead of the speaker.
+//! Renders only while the ring has room and no more than `AHEAD_S` ahead of the speaker;
+//! less while a head is followed (`lead.rs`).
 
 mod lag;
+mod lead;
 mod retune;
 
 use std::collections::VecDeque;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -23,9 +26,8 @@ use crate::output::{self, Lingering, Output, Wanted};
 use crate::pace::Pace;
 use crate::reserve::Reserved;
 use crate::{Command, Config, Error, Event, Loss, Sharing, Status};
+use lead::{AHEAD_S, Lead};
 
-/// Rendered audio kept ahead of the speaker. More is safer, less reacts faster.
-const AHEAD_S: f64 = 0.12;
 /// Measured windows that may wait to be heard: 3.4 s at 48 kHz, more than `AHEAD_S` and a
 /// slow device's latency. Room for them from the start: each is 8 KB.
 const WINDOWS_AHEAD: usize = 160;
@@ -188,6 +190,7 @@ struct Render {
     wires: Wires,
     mixer: Mixer,
     pace: Pace,
+    lead: Lead,
     heard: VecDeque<(Instant, Levels)>,
     /// Since when the ring of a paused output is empty.
     emptied: Option<Instant>,
@@ -209,6 +212,7 @@ impl Render {
         mixer.follow(retune::follows(&out, &wanted));
         Render {
             pace: Pace::new(out.rate, AHEAD_S, Instant::now()),
+            lead: Lead::new(Instant::now()),
             out,
             wanted,
             wires,
@@ -317,6 +321,7 @@ impl Render {
     fn play_on(&mut self, out: Output) {
         self.mixer.move_to(out.rate, out.layout);
         self.pace = Pace::new(out.rate, AHEAD_S, Instant::now());
+        self.lead = Lead::new(Instant::now());
         self.heard.clear();
         self.out = out;
         self.drain = None;
@@ -329,9 +334,13 @@ impl Render {
     fn wants_block(&mut self) -> bool {
         let channels = self.out.layout.channels();
         let ahead = self.ahead_frames() as f64 / f64::from(self.out.rate);
-        !self.mixer.silent()
-            && self.out.ring.slots() >= BLOCK * channels
-            && ahead < AHEAD_S
+        if self.mixer.silent() {
+            self.lead.rest();
+            return false;
+        }
+        let period_us = self.out.period_us.load(Ordering::Relaxed);
+        self.out.ring.slots() >= BLOCK * channels
+            && ahead < self.lead.seconds(self.mixer.hurried(), period_us)
             && self.pace.allows(Instant::now())
     }
 
@@ -342,6 +351,7 @@ impl Render {
 
     /// One block into the ring; its levels are due when the speaker plays it.
     fn render_block(&mut self) {
+        self.lead.block(self.ahead_frames(), Instant::now());
         let ahead = self.ahead_frames() + self.mixer.latency();
         let device = self.latency();
         let due = Instant::now()

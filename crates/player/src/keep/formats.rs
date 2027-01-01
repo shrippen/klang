@@ -19,6 +19,7 @@
 
 mod names;
 
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use klang_dsp::magic::Variant;
@@ -43,8 +44,8 @@ use crate::secrets::KeyStore;
 use crate::serverqueue::STATE_FILE;
 use crate::settings::{
     AccentFrom, AskServer, AudioMuse, Brightness, Cache, DeviceEq, Dj, DjMode, FrameRate, Haptik,
-    Loudness, Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing, Settings, Theme,
-    Transcode, TransferFormat,
+    HeadTracking, Loudness, Middle, Mix, MixMode, Navidrome, Output, OutputRates, OutputSharing,
+    Settings, Theme, Transcode, TransferFormat,
 };
 
 /// The version whose files klang writes now.
@@ -75,6 +76,9 @@ fn reads<T: PartialEq + Debug>(version: &str, name: &str, expected: &T, read: im
     assert_eq!(&read(&copy), expected, "{version}/{name} reads differently");
 }
 
+/// Names klang has one word for so far: no file can say another than the default.
+const ONE_WORD: [&str; 1] = [".head.source"];
+
 /// Where `file` leaves out a name of `default` or says no more than it does. A list in
 /// `default` holds one entry: the defaults of each of its entries.
 fn unsaid(file: &Value, default: &Value, at: &str, found: &mut Vec<String>) {
@@ -96,7 +100,7 @@ fn unsaid(file: &Value, default: &Value, at: &str, found: &mut Vec<String>) {
                 unsaid(value, entry, &format!("{at}[]"), found);
             }
         }
-        _ if file == default => found.push(format!("{at}: the default")),
+        _ if file == default && !ONE_WORD.contains(&at) => found.push(format!("{at}: the default")),
         _ => {}
     }
 }
@@ -172,6 +176,12 @@ fn settings() -> Settings {
         }))
         .unwrap(),
     };
+    settings.head = HeadTracking {
+        follow: true,
+        camera: Some("Demo Camera".into()),
+        middles: middles(),
+        ..HeadTracking::default()
+    };
     settings.cache = Cache { audio_gb: 12.5 };
     settings.transcode = Transcode {
         format: TransferFormat::Opus,
@@ -198,9 +208,16 @@ fn settings() -> Settings {
     settings.eq_profile = Some("Example Audio Studio 400 · Anna Muster".into());
     settings.eq_per_device = false;
     settings.device_eqs = [(HEADSET.to_string(), headset())].into();
-    settings.eq_device = Some(HEADSET.into());
-    settings.eq_left = Some(HEADSET.into());
     settings
+}
+
+fn middles() -> BTreeMap<String, Middle> {
+    let middle = Middle {
+        front: [1.0, 0.0, 0.0, 0.0],
+        yaw: -12.0,
+        pitch: 4.5,
+    };
+    [("HD Webcam".into(), middle)].into()
 }
 
 const HEADSET: &str = "sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output";
@@ -220,6 +237,7 @@ fn settings_file_of_0_1() {
     expected.time_left = false;
     expected.tap_plays_one = false;
     expected.opra = false;
+    expected.head = HeadTracking::default();
     expected.eq_profile = None;
     expected.frame_rate = FrameRate::Sixty;
     expected.theme.scheme.clear();
@@ -228,8 +246,6 @@ fn settings_file_of_0_1() {
     expected.audiomuse.token_of.clear();
     expected.eq_per_device = true;
     expected.device_eqs.clear();
-    expected.eq_device = None;
-    expected.eq_left = None;
     expected.dsp.magic = MagicSettings::default();
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
@@ -553,6 +569,23 @@ fn unsent_file() {
     );
 }
 
+/// New since 0.1: whose sound the settings' `dsp` is.
+#[test]
+fn eq_device_file() {
+    let owner = |device: &str, last: &str| SoundOwner {
+        device: Some(device.into()),
+        last: Some(last.into()),
+    };
+    holds(
+        SETTINGS_WRITTEN,
+        OWNER_FILE,
+        owner(HEADSET, "alsa:hw:CARD=Studio"),
+        &owner("", ""),
+        |path| read_owner(path).unwrap(),
+        |owner, path| write_owner(path, owner).unwrap(),
+    );
+}
+
 /// The one file held as the YAML it is: written by keeping a station, read by listing them.
 #[test]
 fn stations_file() {
@@ -650,6 +683,8 @@ fn the_files_stay_where_0_1_puts_them() {
     let beside = [BEGUN_FILE, LATER_FILE, STATE_FILE];
     assert_eq!(beside, ["begun.yaml", "later.yaml", "serverqueue.yaml"]);
     assert_eq!(crate::favourites::FILE, "stations.yaml");
+    let owner = owner_file(&crate::settings::path());
+    assert_eq!(owner, data.join("klang/eq-device.yaml"));
 
     // window.conf names the folder of a downloaded preset collection.
     assert_eq!(crate::presets::preset_home(), data.join("klang/milkdrop"));
@@ -689,6 +724,7 @@ const SETTINGS_WORDS: &Choices = &[
     ("transcode: { format: ? }", "original opus mp3"),
     ("haptics: { prefs: { follow: ? } }", "level low beat"),
     ("dj: ?", "off rare sometimes often"),
+    ("head: { source: ? }", "webcam"),
     (
         "dj-mode: ?",
         "discover similar same-artist same-time bridge mood",

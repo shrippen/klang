@@ -39,7 +39,7 @@ Item {
 
         function make(more) {
             var app = createTemporaryObject(fakeMaker, root)
-            var settings = Object.assign({ "eq-device": "a", dsp: { "preamp-db": 0, eq: { enabled: false, bands: mine } } }, more || {})
+            var settings = Object.assign({ "sound-of": { id: "a" }, dsp: { "preamp-db": 0, eq: { enabled: false, bands: mine } } }, more || {})
             app.settings = JSON.stringify(settings)
             app.status = JSON.stringify({ eqFor: { id: "a", name: "a" } })
             var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: root.width, height: root.height })
@@ -220,7 +220,7 @@ Item {
             pick(t)
             t.app.profile = { preamp: -2, bands: mine }
             editor.read("file:///x")
-            change(t, "eq-device", "b")
+            change(t, "sound-of", { id: "b" })
             t.app.calls = []
             child(t, "profileApply").clicked()
             compare(made(t, "setSound").length, 0, JSON.stringify(t.app.calls))
@@ -336,7 +336,7 @@ Item {
             search(t, "studio")
             pick(t)
             var apply = child(t, "profileApply")
-            change(t, "eq-device", "b")
+            change(t, "sound-of", { id: "b" })
             apply.clicked()
             compare(made(t, "setSound").length, 0, JSON.stringify(t.app.calls))
             verify(child(t, "eqFileSaid").visible)

@@ -135,6 +135,7 @@ pub(super) fn now(status: &Status, volume: f64, cover: impl FnOnce(&str) -> Stri
         can_play: shown.is_some() || !queue.entries().is_empty(),
         can_skip: skips && queue.playing().is_some(),
         can_seek: seekable(status),
+        films: status.head.films(),
         track: shown.map(|shown| Track {
             path: shown.path,
             title: shown.title.to_string(),

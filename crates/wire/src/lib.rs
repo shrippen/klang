@@ -14,15 +14,15 @@ mod word;
 
 pub use frame::{FrameError, Lines, send};
 pub use message::{
-    BySound, Change, Collection, Command, Endless, Found, Json, Levels, Lists, Live, Load, Local,
-    Page, Past, Play, Property, Query, Reply, Shelves, ToService, ToWindow, Transport, Update,
-    Wave, WayEnd, WorkedOut, Write,
+    BySound, Change, Collection, Command, Endless, Found, HeadWish, Json, Levels, Lists, Live,
+    Load, Local, Page, Past, Play, Property, Query, Reply, Shelves, ToService, ToWindow, Transport,
+    Update, Wave, WayEnd, WorkedOut, Write,
 };
 pub use outbox::Outbox;
 pub use place::{BUSY_EXIT, World, socket};
 pub use word::{
     After, Counts, Feed, FullScreen, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot,
-    What, Window,
+    WayBy, What, Window,
 };
 
 /// The version of what window and service say to each other; `Welcome` carries it. It goes

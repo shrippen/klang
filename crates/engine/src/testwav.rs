@@ -55,6 +55,35 @@ pub(crate) fn tone_apart(
     path
 }
 
+/// `<dir>/<name>.wav`: noise that falls off towards the treble as music does, half of it
+/// the same on both sides, half each side's own.
+pub(crate) fn music(dir: &Path, name: &str, seconds: u32) -> PathBuf {
+    /// Of the one-pole filter: from about 500 Hz on it falls.
+    const DARK: f32 = 0.06;
+    const LOUD: f32 = 0.6;
+    let path = dir.join(format!("{name}.wav"));
+    write(&path, seconds, |_| 0);
+    let mut bytes = std::fs::read(&path).unwrap();
+    let mut seed = 1u32;
+    let mut noise = || {
+        // Xorshift: the same noise on every run.
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as f32 / u32::MAX as f32 * 2.0 - 1.0
+    };
+    let mut held = [0.0f32; 2];
+    for frame in bytes[HEADER_BYTES..].as_chunks_mut::<4>().0 {
+        let both = noise();
+        for (sample, held) in frame.as_chunks_mut::<2>().0.iter_mut().zip(&mut held) {
+            *held += ((both + noise()) / 2.0 - *held) * DARK;
+            *sample = ((*held * LOUD * f32::from(i16::MAX)) as i16).to_le_bytes();
+        }
+    }
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
 /// `<dir>/<name>.wav`: a 440 Hz tone of `tone` seconds, then `silence` seconds.
 pub(crate) fn tone_then_silence(dir: &Path, name: &str, tone: u32, silence: u32) -> PathBuf {
     let path = dir.join(format!("{name}.wav"));

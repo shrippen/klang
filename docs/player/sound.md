@@ -27,13 +27,16 @@ and the palette. Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs
 `tst_magic.qml`.
 
 **Equalizer per output device** (setting `eq-per-device`, default true; `core/device.rs`):
-`dsp.eq` and `dsp.preamp-db` are what is heard, `eq-device` says which device that belongs to,
+`dsp.eq` and `dsp.preamp-db` are what is heard, `eq_device` says which device that belongs to,
 `device-eqs` keeps them for each device: `{<key>: {preamp-db, eq}}`, never removed. Another
 device open (chosen, unplugged, plugged in again) brings its own; one never heard takes what is
-there. A change is kept under `eq-device` by the save that writes it; one made without a player
-stays with that device. While it is not known what is open, `eq-device` is absent and `eq-left`
+there. A change is kept under `eq_device` by the save that writes it; one made without a player
+stays with that device. While it is not known what is open, `eq_device` is absent and `eq_left`
 names the last one: a change then is kept where that one returns and dropped where another does.
-With the setting off both are absent. Off: one sound for all, what was kept stays. The key is
+With the setting off both are absent. Both are state, not settings: kept as `device` and `last`
+in `eq-device.yaml` beside `history.yaml` (`keep.rs`). A save with a new owner writes it into
+`settings.yaml` too (`eq-device`, `eq-left`, one step with the sound), then the file, then takes
+it out again; what stands in `settings.yaml` counts first (`settings/file.rs`). Off: one sound for all, what was kept stays. The key is
 the open device's cpal id (`status.output.id`, e.g. `alsa:front:CARD=…,DEV=0`: by the card's
 name, so the same after a restart or replug; two cards of one name may swap). Behind
 `alsa:default`, `alsa:pipewire` and `alsa:pulse` the sound server is asked with `pactl`
@@ -46,12 +49,13 @@ its own id (asking goes on if `pactl` is there). A card chosen by itself and the
 behind the server are two entries. The window has `status.eqFor` (`{id, name}` or null) for the
 line under the switch (`EqDeviceRow.qml`, `tst_eq_device.qml`), which also says when the device
 is not known, or was never. A profile chosen for a device no longer there is said to be dropped.
-Where `eq-device` changes, the player tells `Event::DeviceSound` and the service saves. In the
+Where `eq_device` changes, the player tells `Event::DeviceSound` and the service saves. In the
 window another device (not an unknown one) ends a drag, a held key, an open list and "Undo".
 Every change the window makes to the equalizer or preamp goes as `Command::SetSound {device,
 changes}` (`setSound`): the device the action began on (press, click, chosen file) and what
-belongs together in one piece. The service takes all or nothing, and nothing where `eq-device`
-(else `eq-left`) is another; its answer shows what holds. `SetSetting` (command line) is for the
+belongs together in one piece. The window's settings name it as `sound-of` (`{id, unsure}`,
+absent for none; `Settings::sound_of`: `eq_device`, else `eq_left`, then unsure). The service
+takes all or nothing, and nothing where that device is another; its answer shows what holds. `SetSetting` (command line) is for the
 device there now.
 
 **Headphone profiles** (OPRA, #292; `klang-opra`, `library/headphones.rs`). Only with `opra:
@@ -74,7 +78,9 @@ OPRA, its licence (CC BY-SA 4.0) and the author beside the list and under the eq
 demo answers with the client's invented headphones. Tests: `klang-opra`, `headphones/tests.rs`,
 `core/tests/headphones.rs`, `tst_eq_opra.qml`.
 
-**Settings page**: "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change of bands or preamp), "Profile from file …" takes a headphone profile (`ParametricEQ.txt`, `dsp/src/eq/file.rs`: `Preamp:` and `Filter n: ON PK|LSC|LS|HSC|HS Fc … Hz Gain … dB Q …`, a shelf also without Q, `OFF` passed over): it replaces bands and preamp, switches the EQ on, and "Undo" brings all three back. Refused with a reason: unreadable, over 64 KiB, no filter on, more than 10, another kind, a broken line. Values beyond the editor's limits (and a preamp outside −30 to +6 dB, the range of the preamp slider, which shows the value beside it) are limited and said; where that would make the curve plus preamp peak higher than the profile's, the preamp is lowered by as much, down to −30 dB, and said, also where that is not enough (also for OPRA's profiles). The window reads the file itself (`eqFile(path)`); nothing is fetched. "Find a profile …" (`HeadphoneSearch.qml`, `HeadphoneHit.qml`, `OpraCredit.qml`) asks the yes, then searches as one types; "Preview" draws a profile's curve, "Apply" takes it for the device there when it was chosen ("Headphone profiles" above), and a switch there takes the yes back. A hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
+**Settings page**: "Headphones" (`HeadphoneCard.qml`) holds "Listen on", crossfeed, the name of
+the headphone profile (chosen in the equalizer, whose bands it is) and headtracking
+(`docs/player/status.md`, "The head"). "Equalizer" is a card of its own (`EqEditor.qml`, `EqGraph.qml`, `eq.js`): switch, up to 10 bands as handles on the frequency response (drag: frequency and gain; Tab reaches each, arrows move it, Shift in larger steps, `+`/`-` change Q, Delete removes it), the chosen band's values as fields, presets (Neutral, More bass, More treble, Voice, Quiet listening; "Undo" brings back what they replaced until the next change of bands or preamp), "Profile from file …" takes a headphone profile (`ParametricEQ.txt`, `dsp/src/eq/file.rs`: `Preamp:` and `Filter n: ON PK|LSC|LS|HSC|HS Fc … Hz Gain … dB Q …`, a shelf also without Q, `OFF` passed over): it replaces bands and preamp, switches the EQ on, and "Undo" brings all three back. Refused with a reason: unreadable, over 64 KiB, no filter on, more than 10, another kind, a broken line. Values beyond the editor's limits (and a preamp outside −30 to +6 dB, the range of the preamp slider, which shows the value beside it) are limited and said; where that would make the curve plus preamp peak higher than the profile's, the preamp is lowered by as much, down to −30 dB, and said, also where that is not enough (also for OPRA's profiles). The window reads the file itself (`eqFile(path)`); nothing is fetched. "Find a profile …" (`HeadphoneSearch.qml`, `HeadphoneHit.qml`, `OpraCredit.qml`) asks the yes, then searches as one types; "Preview" draws a profile's curve, "Apply" takes it for the device there when it was chosen ("Headphone profiles" above), and a switch there takes the yes back. A hint if the curve plus preamp goes above 0 dB with the limiter off. Moving a band sets `dsp.eq.bands` at most every 100 ms. "Output device" (`OutputRow.qml`, `outputs.js`) offers the default device (`output.device` null) and `outputs`, never `alsa:null`; the song plays on there at once. Below it "Exclusive" (`ExclusiveRow.qml`, `output.sharing`): a switch, shown for a device with `exclusive` or while it is on; it says the rate and format once open alone, and why not otherwise, with "Open again" (`reopenOutput`). Test: `tst_exclusive.qml`. While klang plays elsewhere than chosen (`status.output`) the row says where; once the chosen one is listed again it offers "Back to <name>"; with no output open it says so and offers "Open again". "Applies after Connect" only without a player (`connection.player`), not merely without Navidrome. Test: `tst_eq.qml`, `tst_settings.qml`.
 
 **Sound** (all modes share it, settings page): ReplayGain (`loudness`: `off`, `track`,
 `album` or `smart` (default); a missing value of one kind is stood in for by the other.

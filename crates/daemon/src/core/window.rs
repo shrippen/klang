@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use klang_player::{Haptics, Player};
-use klang_wire::{Feed, FullScreen};
+use klang_wire::{Feed, FullScreen, HeadWish};
 
 use super::herald::Window;
 use super::on_air;
@@ -48,6 +48,7 @@ impl Core {
     pub(crate) fn window_came(&mut self) {
         self.beats = 0;
         self.send_wave(Feed::Off);
+        self.send_head(Feed::Off);
         self.herald.window_back();
         self.set_haptics(Haptics::Follow);
         self.covers.retry_failed();
@@ -59,6 +60,36 @@ impl Core {
         self.wave = feed;
     }
 
+    pub(crate) fn send_head(&mut self, feed: Feed) {
+        self.head_feed = feed;
+        self.head_told = None;
+    }
+
+    pub(crate) fn head(&self, wish: HeadWish) {
+        let wish = match wish {
+            HeadWish::Test => klang_player::HeadWish::Test,
+            HeadWish::Done => klang_player::HeadWish::Done,
+            HeadWish::Calibrate => klang_player::HeadWish::Calibrate,
+            HeadWish::Reset => klang_player::HeadWish::Reset,
+        };
+        self.with_player(|player| player.head(wish));
+    }
+
+    /// The head's turn as the music gets it, for a page that draws it; told when it changed
+    /// by half a degree.
+    pub(super) fn head_turned(&mut self) -> Option<Update> {
+        if self.head_feed == Feed::Off {
+            return None;
+        }
+        let head = self.player.as_ref()?.head_now()?;
+        let yaw = (f64::from(head.yaw.to_degrees()) * 2.0).round() / 2.0;
+        if self.head_told == Some(yaw) {
+            return None;
+        }
+        self.head_told = Some(yaw);
+        Some(Update::Head { yaw })
+    }
+
     /// Without a window nobody could stop a device.
     fn set_haptics(&mut self, haptics: Haptics) {
         self.haptics = haptics;
@@ -68,6 +99,9 @@ impl Core {
     /// What was the window's ends with it; the queue plays on.
     pub(crate) fn window_left(&mut self) {
         self.send_wave(Feed::Off);
+        // Nobody is there to see the test, so the camera is not.
+        self.send_head(Feed::Off);
+        self.head(HeadWish::Done);
         self.set_haptics(Haptics::Rest);
         // Does nothing without a scene. The status would not do to ask: it lags behind a
         // scene asked for just now.

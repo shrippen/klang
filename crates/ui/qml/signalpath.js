@@ -159,6 +159,8 @@ var WORDS = {
     equalizer: function () { return "Equalizer" },
     width: function (of) { return Lang.t("Stereobreite ", "Stereo width ") + percent(of.dsp.width === undefined ? 1 : of.dsp.width) },
     crossfeed: function () { return "Crossfeed" },
+    room: function () { return Lang.t("Aus zwei Lautsprechern im Raum, gegen den Kopf gedreht",
+                                      "From two speakers in the room, turned against the head") },
     compressor: function () { return Lang.t("Kompressor", "Compressor") },
     magic: function (of) { return Magic.said(of.dsp) },
     upmix: function (of) { return "Upmix " + (LAYOUT_NAMES[of.status.layout] || "") },

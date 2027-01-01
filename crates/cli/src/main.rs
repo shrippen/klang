@@ -92,9 +92,15 @@ fn write_settings() -> Result<(), String> {
     Ok(())
 }
 
+/// Nothing here would say that the camera is on, so none is switched on.
+fn unwatched(mut settings: Settings) -> Settings {
+    settings.head.follow = false;
+    settings
+}
+
 fn open() -> Result<Player, String> {
     let player = Player::open_in(
-        SettingsCell::new(settings()?),
+        SettingsCell::new(unwatched(settings()?)),
         Muse::Ask,
         klang_player::cache_dir(),
         history_file(),
@@ -259,8 +265,8 @@ fn show(event: &Event) -> Flow {
         Event::Failed { song, why } => println!("  skipped {}: {why}", song.title),
         Event::Trouble(why) => println!("  ! {why}"),
         Event::Title { name, title, .. } => println!("▶ {name}: {title}"),
-        // Nothing is saved here.
-        Event::DeviceSound => {}
+        // Nothing is saved here, and no camera on.
+        Event::DeviceSound | Event::HeadMiddle => {}
         Event::Idle => {
             println!("■ nothing more");
             return Flow::Quit;
@@ -289,6 +295,13 @@ mod tests {
     #[test]
     fn trying_out_leaves_the_listening_log_alone() {
         assert_ne!(history_file(), klang_player::history::path());
+    }
+
+    #[test]
+    fn the_command_line_switches_no_camera_on() {
+        let mut asked = Settings::default();
+        asked.head.follow = true;
+        assert!(!unwatched(asked).head.follow);
     }
 
     #[test]

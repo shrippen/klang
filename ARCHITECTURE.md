@@ -26,6 +26,7 @@ and one engine.
 | `crates/smartmix` | Plans a beat-matched transition from the analysed ends of two tracks, and finds the bars of a whole one. Pure. |
 | `crates/haptik` | Drives buttplug.io devices through Intiface Central, following the levels. |
 | `crates/milkdrop` | Milkdrop presets: finds them in folders, chooses one (by energy, without repeating; how restless a preset looks is known only of measured collections, from `known.bin`, which `examples/measure.rs` writes; those measured to stand still are not chosen on their own), says when to change, and draws it with `lactea` into a view it is given; says afterwards, without waiting, whether such a picture shows anything (`glance.rs`). Knows no song, server or Qt, and not `klang-buehne`: device, queue, samples, times and numbers from 0 to 1 come in. |
+| `crates/head` | Follows how the listener's head is turned: a source says how it stands (`Sensor`; today the webcam, with MediaPipe's face models in `models/`), `follow.rs` makes of it what is heard (front, noise, delay, a head out of sight). |
 | `crates/player` | Decides what is heard: settings, library, what comes next (the stations too, `station.rs`), the transition, scrobbles (also those told later), haptics, the sound for each output device, the tape of an internet radio (`tape.rs`); puts together what was heard (history, looking back). The only crate that knows servers and engine together. Passwords and tokens only in the system's key store, through `secrets.rs`, and never in the log: a program that holds the player starts it with `logging.rs`. A file only its owner may read is written by `write_private` (`settings/file.rs`), by the service too. |
 | `crates/wire` | What window and service say to each other: requests, replies, updates, and their framing on a Unix socket, and the outbox of messages that wait to be read (both ends use it). No player, no Qt. |
 | `crates/daemon` | `klangd`, the service, a program of its own: holds the one player and serves one window at a time on its socket (`listen.rs`: one instance; `host.rs`: which window, when it ends; `program.rs`: whether a new build replaced it; `note.rs`: what it leaves the next one), keeps playing without it. Its `core` turns requests into player commands and what happens into updates. Design and steps: `docs/SERVICE.md`. |
@@ -38,7 +39,7 @@ and one engine.
 | `crates/daemon/src/lang.rs` | German or English for the texts `klangd` shows itself (panel, notices). |
 | `crates/ui/src/offline.rs`, `offline.cpp` | QML loads nothing over the network: texts and pictures come from the service, pictures as files. |
 | `crates/buehne` | The stage, klang's 3D engine (Rust, wgpu on Vulkan): draws a **scene** the way it sounds, for one eye or two. Knows scenes, light, cameras and values from 0 to 1; no songs, no player, no Qt. A scene names what it wants (things, models, swarms, clouds, water, land with plants, pictures, lamps) and says in its own WGSL what they are made of; the passes draw it. Around that: values from the sound (`sound`), pointing and taking by mouse or hand (`pick`, `hands`), and what keeps the frame rate (`quality`). `ride` holds the train ride: the track, the carriage (`carriage/`: window, table, room) and one file per world. `globe` is the night globe of the radios: places with a count, the time, an eye and a chosen place come in, it says which place is at a point; its map (Natural Earth, `data/globe`, made by `tools/globe-map.py`) is shipped with it. |
-| `crates/ui/src/{vulkan_item.{h,cpp},stage.{rs,cpp},stage/}` (the stage's item) | Puts a picture into the window: Qt's Vulkan device in, a texture out. `VulkanItem` meets the window and rests unseen; `stage/made.rs` makes the engine and makes it again where the card was lost, `stage/target.rs` is its texture, `stage/theatre.rs` shows a `Show` on the stage. The C++ here is this, `offline.cpp`, `train_ride.cpp`, `globe_item.cpp` and `milkdrop_item.cpp`. |
+| `crates/ui/src/{vulkan_item.{h,cpp},stage.{rs,cpp},stage/}` (the stage's item) | Puts a picture into the window: Qt's Vulkan device in, a texture out. `VulkanItem` meets the window and rests unseen; `stage/made.rs` makes the engine and makes it again where the card was lost, `stage/target.rs` is its texture, `stage/theatre.rs` shows a `Show` on the stage. The C++ here is this, `offline.cpp`, `exposure.cpp` (whether a window is seen, for QML through `WindowSeen.qml`), `train_ride.cpp`, `globe_item.cpp` and `milkdrop_item.cpp`. |
 | `crates/ui/src/{atlas.rs,atlas/,globe_item.{h,cpp},stage/globe.rs}` (the globe's item) | The night globe in the window: the places QML tells become a `buehne::globe` on a thread of the pool, the names are painted by Qt, drag, zoom and flight move the eye (`atlas/motion.rs`), and it says which place is at a point. Knows places, no songs or stations. |
 | `crates/ui/src/{train_ride.{h,cpp},stage/train.rs,journey.rs,pictures.rs,worlds.rs}` (the train ride's item) | `TrainRide`, a `VulkanItem`: words turned into what the ride understands (a song into a world), its signs and cover. |
 | `crates/ui/src/{milkdrop_item.{h,cpp},stage/milk.rs,stage/dance.rs}` (Milkdrop's item) | `MilkdropItem`, a `VulkanItem`: all items of a window show one picture: while one plays the largest leads, all paused whichever is drawn moves it on for all; an item of another window is given the leader's preset (`follow`). `dance.rs` says which preset and when, and lets a paused picture come to rest; it knows no card and no Qt. `preset_folder.{h,cpp}` with `stage/folder.rs` counts a folder's presets for the settings. In QML `MilkdropState` holds what both windows share; only `MilkdropStage.qml` and `PresetCount.qml` import the items. |
@@ -71,12 +72,14 @@ and one engine.
         │            ├── klang-live ── klang-http
         │            ├── klang-presets ── klang-http
         │            ├── klang-smartmix
-        │            └── klang-haptik
+        │            ├── klang-haptik
+        │            └── klang-head   (its thread tells the engine the head)
  klang-engine   handle: set(scene), events, status, levels
    shell:       output device and pace; `Engine::offline` has neither
    reserve:     asks the session bus for a card before it is opened alone
    mixer core:  render(frames): sources -> flat stereo bus + spatial bus -> chain;
-                the ears (binaural) join the chain after width and crossfeed
+                the ears (binaural) join the chain after width and crossfeed;
+                there a followed head gets the flat mix from speakers in the room
    decode pool: files to frames (a stream: a thread of its own); up to 255 sources, the inaudible ones virtual
    spatial:     the one seam to audionimbus (Steam Audio): binaural, ambisonics
    tempo:       between stage and chain, only off 100 %; in the stage, per song a plan
@@ -109,7 +112,7 @@ and one engine.
 - The service sees the library only as the player hands it out; it never builds one.
 - The player re-exports the value types a mode needs (song, album, levels, devices),
   never a whole crate.
-- Server clients, radiobrowser, opra, smartmix, haptik and live know neither each other, nor
+- Server clients, radiobrowser, opra, smartmix, haptik, head and live know neither each other, nor
   engine, nor player.
 - Only the player uses `klang-live` (its `on_air.rs`); it asks through `klang-http`.
 - Only the player uses `klang-presets` (its `presets.rs`); it needs no open player.
@@ -141,6 +144,7 @@ and one engine.
 | A new source property (place, automation) | The scene type in `crates/engine`, the mixer core that applies it, the maths in `crates/dsp`. The player passes it through `Player::scene`; its core changes only if the player must decide it. |
 | A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Source` trait and both implementations (`player/src/source.rs`, `player/src/demo/source.rs`), and `Library` if every caller needs it. |
 | A new station | Its variant, id, count and pool in `crates/player/src/station.rs` (a new group: also its `kind` in `crates/daemon/src/views.rs` and `GROUPS` in `qml/stations.js`), its names and line in `qml/stations.js`. |
+| A new source for the head (headphones with sensors, a headset, opentrack) | `crates/head`: an entry of `Source`, a module with its `Sensor`. Nothing after it changes; the settings then need a choice (`HeadSection.qml`). |
 | A new setting | `crates/player/src/settings.rs` (the YAML file; names in klang's files are English, small letters, digits and `-`), what the player does with a change in `runner.rs` (`Runner::settings`) or `core.rs` (`Tuning`), and a row in `SettingsPage.qml`. |
 | What was heard (the listening history day by day, looking back) | What Navidrome counted: `crates/navidrome/src/client`, read and put together in `crates/player/src/library/plays.rs` and `library/diary.rs`; the sums `player/src/lookback.rs`, a day `diary.rs`. klang's own log: `history.rs`. |
 | Telling the server what was played | When and in which order: `crates/player/src/core/outbox.rs`; the sending `runner/outbox.rs`; the kept list `library/unsent.rs`. What plays now: `runner/report.rs`. |

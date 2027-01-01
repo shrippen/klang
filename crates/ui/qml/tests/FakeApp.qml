@@ -60,6 +60,7 @@ QtObject {
     property real low: 0
     property real mid: 0
     property real high: 0
+    property real headYaw: 0
     property int beats: 0
 
     signal loaded(int id, string kind, string outcome, string reason)
@@ -144,7 +145,7 @@ QtObject {
     }
     function eqCurve(eq, hz) { return JSON.stringify(fakeCurve(JSON.parse(eq), JSON.parse(hz))) }
     function loadArtist(id) { return begin("artist", [id]) }
-    function loadWay(fromWhat, from, toWhat, to, count) { return begin("way", [fromWhat, from, toWhat, to, count]) }
+    function loadWay(fromWhat, from, toWhat, to, count, by) { return begin("way", [fromWhat, from, toWhat, to, count, by]) }
     function loadLately(n) { return begin("lately", [n]) }
     function loadUnheard(n) { return begin("unheard", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }
@@ -257,6 +258,7 @@ QtObject {
     function raised() { record("raised", []) }
     function quit() { record("quit", []) }
     function connectHaptik() {}
+    function headWish(wish) { record("headWish", [wish]) }
     function poll() {}
     property string presets: "{}"
     function fetchPresets() { record("fetchPresets", []) }

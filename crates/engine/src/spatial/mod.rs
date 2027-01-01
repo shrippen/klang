@@ -5,12 +5,17 @@
 //! ```text
 //!  source (stereo, at its level) ─▶ Spatial::place(spot) ─┬─▶ stereo mix
 //!                                                          └─▶ bus (9 ch) ─▶ binaural ─▶ mix
+//!  the finished flat mix ─▶ Spatial::room ─▶ as it is, or (the head is followed, on
+//!                                            headphones) from two speakers in the room
 //! ```
 
 mod binaural;
+mod room;
+
+use std::f32::consts::{PI, TAU};
 
 use klang_dsp::ambisonics::CHANNELS;
-use klang_dsp::{Hearing, Panner, Place};
+use klang_dsp::{Head, Hearing, Panner, Place};
 
 use crate::mix::BLOCK;
 use binaural::Binaural;
@@ -19,6 +24,9 @@ use binaural::Binaural;
 /// holds the HRTF's tail (measured at 44.1 and 48 kHz, the only rates Steam Audio's HRTF
 /// takes: the block after it is silent).
 const TAIL_BLOCKS: u8 = 2;
+/// Seconds in which the head heard comes most of the way (63 %) to the one last told: a
+/// camera tells 30 times a second, the blocks between glide.
+const TURN_S: f32 = 0.015;
 
 pub(crate) struct Spatial {
     /// As wanted; heard on speakers while the decoder is missing.
@@ -30,6 +38,12 @@ pub(crate) struct Spatial {
     at: usize,
     /// Blocks the decoder still runs.
     ringing: u8,
+    /// The listener's head, as last told; none: it is not followed, the room turns with it.
+    head: Option<Head>,
+    /// As it is heard now, on the way there.
+    turned: Head,
+    /// How much of the way a block takes.
+    turning: f32,
 }
 
 /// One source's state in the spatial renderer: where it was heard last, so a move glides
@@ -57,7 +71,19 @@ impl Spatial {
             bus: vec![0.0; CHANNELS * BLOCK],
             at: 0,
             ringing: 0,
+            head: None,
+            turned: Head::default(),
+            turning: 1.0 - (-(BLOCK as f32) / (TURN_S * rate as f32)).exp(),
         }
+    }
+
+    /// The listener's head from now on; none: it is not followed.
+    pub(crate) fn follow(&mut self, head: Option<Head>) {
+        self.head = head.map(Head::finite);
+    }
+
+    pub(crate) fn followed(&self) -> Option<Head> {
+        self.head
     }
 
     pub(crate) fn hear(&mut self, hearing: Hearing) {
@@ -119,6 +145,48 @@ impl Spatial {
         }
         self.bus.fill(0.0);
     }
+
+    /// The head is followed on headphones: the flat mix goes into the room.
+    pub(crate) fn roomed(&self) -> bool {
+        self.head.is_some() && self.hearing() == Hearing::Headphones
+    }
+
+    /// Once per block of output, after `finish`: while the head is followed on headphones,
+    /// the block's `flat` mix goes to the `ears` as from two speakers that stand still.
+    pub(crate) fn room(&mut self, flat: &mut [f32], ears: &mut [f32]) {
+        let wanted = match self.roomed() {
+            true => 1.0,
+            false => 0.0,
+        };
+        let Some(binaural) = &mut self.binaural else {
+            return;
+        };
+
+        let head = self.head.unwrap_or_default();
+        if self.turned != head {
+            self.turned = nearer(self.turned, head, self.turning);
+            binaural.turn(self.turned);
+        }
+        binaural.room().play(wanted, self.turned, flat, ears);
+    }
+}
+
+/// `head` on its way to `to`, the short way round; there once no one hears the rest.
+fn nearer(head: Head, to: Head, share: f32) -> Head {
+    /// About 0.01°.
+    const THERE: f32 = 2e-4;
+    let step = |from: f32, to: f32| {
+        let way = (to - from + PI).rem_euclid(TAU) - PI;
+        match way.abs() < THERE {
+            true => to,
+            false => from + way * share,
+        }
+    };
+    Head {
+        yaw: step(head.yaw, to.yaw),
+        pitch: step(head.pitch, to.pitch),
+        roll: step(head.roll, to.roll),
+    }
 }
 
 #[cfg(test)]
@@ -169,6 +237,18 @@ mod tests {
         binaural.decode(&spatial.bus, &mut rest);
         let left = rest.iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
         assert!(left < 1e-6, "a tail of {left} was left");
+    }
+
+    #[test]
+    fn a_head_turns_the_short_way_round() {
+        let yaw = |yaw| Head {
+            yaw,
+            ..Head::default()
+        };
+        // From 170° right to 170° left: 20° on, through the back.
+        let half = nearer(yaw(170f32.to_radians()), yaw(-170f32.to_radians()), 0.5);
+        assert!((half.yaw.to_degrees() - 180.0).abs() < 0.01, "{half:?}");
+        assert_eq!(nearer(yaw(0.5), yaw(0.5001), 0.1), yaw(0.5001));
     }
 
     #[test]

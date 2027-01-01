@@ -69,6 +69,7 @@ variants! {
         SetWindow(it): it;
         SetFullScreen(it): it;
         Wave(it): it;
+        HeadFeed(it): it;
         Cover { .. };
         Mark { what, mark, .. }: what mark;
         NoteLater { .. };
@@ -102,6 +103,8 @@ variants! {
         Resume;
         Stop;
         Reopen;
+        CentreHead;
+        Head { wish }: wish;
         Seek { .. };
         Tempo { .. };
         TakeUp { .. };
@@ -110,6 +113,12 @@ variants! {
         Jump { .. };
         Skip;
         Back;
+    }
+    HeadWish {
+        Test;
+        Done;
+        Calibrate;
+        Reset;
     }
     Change {
         Shuffle;
@@ -134,7 +143,7 @@ variants! {
         Find { .. };
         Genres;
         Artist { .. };
-        Way { from, to, .. }: from to;
+        Way { from, to, by, .. }: from to by;
         Lyrics { .. };
         AlbumNotes { .. };
         Albums(it): it;
@@ -211,6 +220,7 @@ variants! {
     Update {
         Set { property, .. }: property;
         Levels(_);
+        Head { .. };
         Wave(_);
         Trouble(_);
         Haptik(_);
@@ -283,6 +293,10 @@ variants! {
     Spot {
         Next;
         End;
+    }
+    WayBy {
+        AudioMuse;
+        Navidrome;
     }
     What {
         Song;

@@ -85,6 +85,8 @@ pub(crate) struct Now {
     pub(crate) can_play: bool,
     pub(crate) can_skip: bool,
     pub(crate) can_seek: bool,
+    /// The camera is on, to follow the listener's head.
+    pub(crate) films: bool,
 }
 
 /// The core's end.

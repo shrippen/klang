@@ -36,6 +36,7 @@ pub mod qobject {
         #[qproperty(f64, high)]
         /// Counts up by one on every beat heard.
         #[qproperty(i32, beats)]
+        #[qproperty(f64, head_yaw, cxx_name = "headYaw")]
         /// 32 values 0..1 from 30 Hz to 16 kHz.
         #[qproperty(QString, spectrum)]
         /// The samples heard last, {rate, samples: [l, r, ...]}; empty without `watchSamples`.
@@ -44,7 +45,7 @@ pub mod qobject {
         #[qproperty(QString, catalog)]
         /// [{id, name, artist, year, genre, duration, plays, lastDays, starred, songs: [...]}].
         #[qproperty(QString, shelf)]
-        /// [{year, albumId, album, artist, hours}].
+        /// {by, unread, rows: [{year, albumId, album, artist, hours}]}.
         #[qproperty(QString, history)]
         /// Songs for the last description, same shape as the catalog's songs.
         #[qproperty(QString, described)]
@@ -69,8 +70,7 @@ pub mod qobject {
         #[qproperty(QString, suggestions)]
         /// What the last `loadRules` brought: {id, name, editable, bpm, plain, rules}.
         #[qproperty(QString, rules)]
-        /// The albums of the last `loadPicks`, as in `albums`, each with its `reason`: often,
-        /// longAgo, barely.
+        /// The last `loadPicks`: `albums`, each with its `reason`: often, longAgo, barely.
         #[qproperty(QString, picks)]
         /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
         #[qproperty(QString, lately)]
@@ -86,8 +86,7 @@ pub mod qobject {
         /// seconds}], hours: [{at, seconds}]}; times are Unix seconds, `hours` the hours that
         /// had music.
         #[qproperty(QString, heard)]
-        /// What the last `loadOnDay` brought: {days, partial}, `days` one entry as `heard`
-        /// per span with an album.
+        /// `loadOnDay`: {days, partial}, `days` one entry as `heard` per span with an album.
         #[qproperty(QString, on_day, cxx_name = "onDay")]
         /// What the last `loadDiary` brought: {days: [{from, runs: [{kind, songs}]}],
         /// missing: null or {why, detail}}; `songs` as in the catalog, each with `at`.
@@ -99,8 +98,7 @@ pub mod qobject {
         #[qproperty(QString, wave)]
         /// The last `loadWaveFine`: {id, rate, low, mid, high}, see `views::fine_wave`.
         #[qproperty(QString, wave_fine, cxx_name = "waveFine")]
-        /// The bars of the last `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]};
-        /// no bars without a grid worth trusting.
+        /// `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]}; no bars if not trusted.
         #[qproperty(QString, grid)]
         /// The notes of the last `loadAlbumNotes`: {id, notes}; `id` is the album's.
         #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
@@ -139,8 +137,7 @@ pub mod qobject {
         #[qproperty(QString, presets)]
         type KlangApp = super::KlangAppRust;
 
-        /// Asks each server, then opens the player (or the demo library with --demo); nothing
-        /// if that is done, under way, or a song is heard.
+        /// Asks each server, then opens the player; nothing if done, under way, or a song plays.
         #[qinvokable]
         fn start(self: Pin<&mut KlangApp>);
 
@@ -158,8 +155,7 @@ pub mod qobject {
         #[cxx_name = "setWindowMini"]
         fn set_window_mini(self: Pin<&mut KlangApp>);
 
-        /// The answer to `raiseAsked` of a window that is open: until it comes, a second
-        /// klang waits to learn whether it may end.
+        /// Answers `raiseAsked`: a second klang waits for it to learn if it may end.
         #[qinvokable]
         fn raised(self: Pin<&mut KlangApp>);
 
@@ -171,6 +167,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "connectHaptik"]
         fn connect_haptik(self: Pin<&mut KlangApp>);
+
+        /// "front", "test", "done", "calibrate", "reset" (the head); "watch", "unwatch" `headYaw`.
+        #[qinvokable]
+        #[cxx_name = "headWish"]
+        fn head_wish(self: Pin<&mut KlangApp>, wish: &QString);
 
         /// Fetches the Milkdrop preset collection from GitHub; the person has said yes.
         #[qinvokable]
@@ -249,9 +250,8 @@ pub mod qobject {
         #[qinvokable]
         fn find(self: Pin<&mut KlangApp>, text: &QString, count: i32) -> i32;
 
-        /// Up to `count` songs from one end to the other into `way`. An end is a `what`
-        /// ("song", "album", "artist") and its id; an album or artist stands there with its
-        /// most played song.
+        /// Up to `count` songs from one end to the other into `way`, `by` "audiomuse" or "navidrome". An
+        /// end is a `what` ("song", "album", "artist") and its id, else its most played song.
         #[qinvokable]
         #[cxx_name = "loadWay"]
         fn load_way(
@@ -261,6 +261,7 @@ pub mod qobject {
             to_what: &QString,
             to: &QString,
             count: i32,
+            by: &QString,
         ) -> i32;
 
         /// `count` albums in `order` (as in `loadShelf`, or `artist`, `highest`, `genre:<name>`,
@@ -311,8 +312,7 @@ pub mod qobject {
         #[cxx_name = "loadRules"]
         fn load_rules(self: Pin<&mut KlangApp>, id: &QString) -> i32;
 
-        /// Writes `name` and the `rules` (JSON) to the smart playlist `id`, or makes one for
-        /// ""; ends as `addToPlaylist` does.
+        /// Writes `name`, `rules` (JSON) to smart playlist `id` ("": new); ends as `addToPlaylist`.
         #[qinvokable]
         #[cxx_name = "saveRules"]
         fn save_rules(

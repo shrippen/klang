@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use crate::lang::Lang;
 
 mod diary;
+mod head;
 mod lookback;
 mod path;
 mod song_pages;
@@ -403,6 +404,7 @@ pub(crate) fn status(status: &Status) -> Value {
         "notExclusive": status.not_alone.map(not_alone),
         "eqFor": status.eq_device.as_ref().map(|device| json!({"id": device.id, "name": device.name})),
         "haptik": status.haptik.as_ref().map(haptik),
+        "head": head::head(&status.head),
         "voices": status.voices.iter().map(|(id, level, heard)| json!({"id": id, "level": level, "heard": heard})).collect::<Vec<_>>(),
     })
 }

@@ -1,4 +1,5 @@
 #include "vulkan_item.h"
+#include "exposure.h"
 
 #include <QtGui/QScreen>
 #include <QtGui/QVulkanInstance>
@@ -92,13 +93,9 @@ void VulkanItem::meet(QQuickWindow *window)
     look();
 }
 
-// Covered counts where the system says so: under Wayland a covered window gets no more frame
-// callbacks, and Qt then calls it unexposed.
 bool VulkanItem::seen() const
 {
-    const QQuickWindow *shown = window();
-    return isVisible() && shown && shown->isExposed() && shown->visibility() != QWindow::Hidden
-        && shown->visibility() != QWindow::Minimized;
+    return isVisible() && klang_window_seen(window());
 }
 
 // Something changed who sees it: rest, or draw a fresh picture at once.

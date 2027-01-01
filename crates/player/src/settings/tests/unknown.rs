@@ -31,6 +31,7 @@ transcode: { kbps: 96, later-transcode: 1 }
 cache: { later-cache: 1 }
 dj: a-later-one
 dj-mode: a-later-one
+head: { middles: { Here: { front: [1.0, 0.0, 0.0, 0.0], yaw: 5.0, pitch: 0.0 }, Later: { front: a-later-one } } }
 ";
 
 fn tree(text: &str) -> Value {
@@ -92,6 +93,31 @@ fn what_is_unknown_survives_a_save() {
     assert_eq!(lost_of(FUTURE, &path), Vec::<String>::new());
     let read = Settings::load(&path, KeyStore::Memory).unwrap();
     assert!(!read.notify);
+}
+
+/// A middle klang cannot read stays, whatever becomes of the ones it can.
+#[test]
+fn an_unreadable_middle_stays_beside_the_others() {
+    const LATER: &str = "head: { middles: { Later: { front: a-later-one } } }";
+    let middle = crate::Middle {
+        front: [1.0, 0.0, 0.0, 0.0],
+        yaw: 5.0,
+        pitch: 0.0,
+    };
+
+    // The only readable one reset.
+    let (_dir, path, mut settings) = loaded(FUTURE);
+    settings.head.middles.clear();
+    settings.save(&path, KeyStore::Memory).unwrap();
+    assert_eq!(lost_of(LATER, &path), Vec::<String>::new());
+
+    // Nothing readable, then one set.
+    let (_dir, path, mut settings) = loaded(LATER);
+    settings.head.middles.insert("New".into(), middle);
+    settings.save(&path, KeyStore::Memory).unwrap();
+    assert_eq!(lost_of(LATER, &path), Vec::<String>::new());
+    let read = Settings::load(&path, KeyStore::Memory).unwrap();
+    assert!(read.head.middles.contains_key("New"));
 }
 
 #[test]

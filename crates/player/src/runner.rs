@@ -37,6 +37,7 @@ use crate::{Command, Event, Haptics, Status, Transport};
 mod bars;
 mod device;
 mod heard;
+mod heed;
 mod next;
 mod openings;
 mod origin;
@@ -48,6 +49,11 @@ mod report;
 mod sync;
 
 use device::Devices;
+use heed::Heeding;
+#[cfg(feature = "demo")]
+pub(crate) use heed::made_up;
+pub use heed::{Calibrating, HeadStatus, HeadWish, Heed};
+pub(crate) use heed::{Cameras, Taps, Turned, cameras};
 use next::NextJob;
 use openings::Openings;
 use origin::Origin;
@@ -79,12 +85,15 @@ pub(crate) struct Parts {
     pub(crate) haptik: crate::HaptikSlot,
     pub(crate) settings: SettingsCell,
     pub(crate) cache: PathBuf,
+    pub(crate) taps: Taps,
 }
 
 struct Runner {
     parts: Parts,
     /// At rest no level reaches a device, also not one connected meanwhile.
     haptics: Haptics,
+    /// The listener's head, followed.
+    heeding: Heeding,
     /// What the engine and the core were last set to, to tell what changed.
     applied: Settings,
     /// What the engine was last asked to play into.
@@ -163,6 +172,7 @@ impl Runner {
         let mail = Mail::new(parts.library.clone());
         let reports = Reports::new(parts.library.clone(), mail.news());
         Runner {
+            heeding: Heeding::new(parts.engine.listener(), parts.taps.clone()),
             parts,
             haptics: Haptics::Follow,
             applied,
@@ -322,6 +332,8 @@ impl Runner {
                 self.step(Input::Stop);
             }
             Transport::Reopen => self.output_asked(),
+            Transport::CentreHead => self.heeding.centre(),
+            Transport::Head(wish) => self.head_wish(wish),
         }
     }
 
@@ -378,6 +390,17 @@ impl Runner {
     fn keep(&mut self) {
         if let Some(keeper) = &mut self.keeper {
             keeper.write(self.core.queue(), &self.core.kept());
+            keeper.write_begun(self.core.begun());
+        }
+    }
+
+    /// Keeps what changed since the last time.
+    fn keep_due(&mut self) {
+        let due = |keeper: &Keeper| keeper.due(&self.core.queue(), self.core.kept_s());
+        if self.keeper.as_ref().is_some_and(due) {
+            self.keep();
+        }
+        if let Some(keeper) = &mut self.keeper {
             keeper.write_begun(self.core.begun());
         }
     }
@@ -632,22 +655,6 @@ impl Runner {
         }
     }
 
-    /// How long the song playing turned out to be, and where it is.
-    fn heard_at(&mut self, engine: &klang_engine::Status) {
-        let Some(id) = engine.playing.clone() else {
-            return;
-        };
-        if let Some(length_s) = engine.length_s {
-            let id = id.clone();
-            self.step(Input::Measured { id, length_s });
-        }
-        self.step(Input::Ahead(engine.rendered_s - engine.position_s));
-        self.step(Input::Position {
-            id,
-            seconds: engine.position_s,
-        });
-    }
-
     /// The engine's position to the core, then the status for the mode.
     fn tick(&mut self) {
         self.step(Input::Tick);
@@ -656,13 +663,8 @@ impl Runner {
             self.step(Input::OutputOpened);
         }
         self.heard_at(&engine);
-        let due = |keeper: &Keeper| keeper.due(&self.core.queue(), self.core.kept_s());
-        if self.keeper.as_ref().is_some_and(due) {
-            self.keep();
-        }
-        if let Some(keeper) = &mut self.keeper {
-            keeper.write_begun(self.core.begun());
-        }
+        self.head_tick(&engine);
+        self.keep_due();
         self.mail.tick(&self.pool);
         self.sync_tick(match engine.paused {
             true => Sound::Off,
@@ -718,6 +720,7 @@ impl Runner {
             not_alone,
             eq_device,
             haptik: self.haptik().map(|haptik| haptik.status()),
+            head: self.heeding.status(),
             voices: self.core.voices(engine.voices),
         };
         self.reports.note(&status, engine.playing.is_some());

@@ -44,7 +44,8 @@ Item {
 
     /** A mouse button is held on the mode. */
     property bool held: false
-    readonly property bool stays: pointed.hovered || strip.activeFocus || list.visible || page.telling || volume.held
+    readonly property bool stays: pointed.hovered || strip.activeFocus || list.visible || headphones.open
+        || page.telling || volume.held
     readonly property bool shown: policy === ModeBar.Policy.Pinned || (!held && (timer.running || stays))
     /** The height it takes from the page's top; 0 while gone. */
     readonly property real covered: shown && visible && edge === Qt.TopEdge ? strip.height : 0
@@ -229,12 +230,12 @@ Item {
         readonly property real gap: KanteStyle.unit(4)
         readonly property real button: KanteStyle.heightMedium
         readonly property real slider: KanteStyle.unit(150)
-        readonly property real leastSlider: KanteStyle.unit(100)
+        readonly property real leastSlider: KanteStyle.unit(64)
         readonly property real leastTitle: KanteStyle.unit(80)
         readonly property real wordRoom: KanteStyle.unit(20)
         readonly property real popupWidth: KanteStyle.unit(700)
-        // Five buttons and the volume, without any words.
-        readonly property real bare: 5 * button + leastSlider + button + 6 * gap + 2 * margin
+        // Six buttons and the volume, without any words.
+        readonly property real bare: 6 * button + leastSlider + button + 7 * gap + 2 * margin
         readonly property real modeWord: modeWords.width + wordRoom
         readonly property real otherWords: playerWords.width + ideaWords.width + 2 * wordRoom
     }
@@ -334,6 +335,13 @@ Item {
                     color: KanteStyle.mutedTextColor
                 }
             }
+            HeadphoneButton {
+                id: headphones
+                app: bar.page.app
+                status: bar.page.status
+                focusPolicy: Qt.TabFocus
+                onSetUp: bar.window.openSettings("headphones")
+            }
             Part {
                 objectName: "barPlay"
                 readonly property bool play: bar.stopped || bar.waiting
@@ -349,6 +357,8 @@ Item {
                 id: volume
                 app: bar.page.app
                 partsFocus: Qt.TabFocus
+                // Gives way in a narrow window: without filling it would keep its width.
+                Layout.fillWidth: true
                 Layout.preferredWidth: sizes.slider
                 Layout.minimumWidth: sizes.leastSlider
                 Layout.maximumWidth: sizes.slider

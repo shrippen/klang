@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Templates as T
 import org.kde.kirigami as Kirigami
 import Kante
 import "commands.js" as Commands
@@ -20,6 +19,7 @@ Window {
     /** As `Mini.corner` says. */
     property var corner: Mini.corner(null, [])
     signal openAsked()
+    signal headphonesAsked()
     signal closeAsked()
     signal abandoned()
 
@@ -102,9 +102,7 @@ Window {
 
     // The player's keys, as the buttons' tips name them.
     component Key: Shortcut { autoRepeat: false }
-    Key {
-        sequence: Commands.keys("toggle", "en")
-        enabled: !(window.activeFocusItem instanceof T.AbstractButton)
+    PlayKey {
         onActivated: Commands.playPause(window.klang, card.heard.running)
     }
     Key { sequence: Commands.keys("skip", "en"); onActivated: window.klang.skip() }
@@ -120,6 +118,7 @@ Window {
         milk: window.milk
         seen: window.revealed
         onOpenAsked: window.openAsked()
+        onHeadphonesAsked: window.headphonesAsked()
         opacity: window.revealed ? 1 : 0
         Behavior on opacity {
             NumberAnimation { duration: KanteStyle.motion ? Kirigami.Units.longDuration : 0 }
