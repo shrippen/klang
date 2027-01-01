@@ -141,6 +141,9 @@ and one engine.
 | A new server or library feature | The client (`crates/navidrome` or `crates/audiomuse`, with a fixture), then the `Source` trait and both implementations (`player/src/source.rs`, `player/src/demo/source.rs`), and `Library` if every caller needs it. |
 | A new station | Its variant, id, count and pool in `crates/player/src/station.rs` (a new group: also its `kind` in `crates/daemon/src/views.rs` and `GROUPS` in `qml/stations.js`), its names and line in `qml/stations.js`. |
 | A new setting | `crates/player/src/settings.rs` (the YAML file; names in klang's files are English, small letters, digits and `-`), what the player does with a change in `runner.rs` (`Runner::settings`) or `core.rs` (`Tuning`), and a row in `SettingsPage.qml`. |
+| What was heard (the listening history day by day, looking back) | What Navidrome counted: `crates/navidrome/src/client`, read and put together in `crates/player/src/library/plays.rs` and `library/diary.rs`; the sums `player/src/lookback.rs`, a day `diary.rs`. klang's own log: `history.rs`. |
+| Telling the server what was played | When and in which order: `crates/player/src/core/outbox.rs`; the sending `runner/outbox.rs`; the kept list `library/unsent.rs`. What plays now: `runner/report.rs`. |
+| Sound for each output device | Whose sound it is and when it changes: `crates/player/src/core/device.rs`; the devices heard of `runner/device.rs`; its values in `settings.rs`. |
 | A new shader | `crates/ui/qml/shaders/<mode>-<what>.frag`; the build compiles every `.frag` and `.vert` of the folder. Hashes and value noise: `#include "noise.glsl"` (not compiled on its own), never a copy. |
 | A new world of the train ride | `crates/buehne/src/ride/<world>.rs` (things, mood, lamps), `crates/buehne/shaders/<world>.wgsl` (what `ride.wgsl` lists), its `Kind` in `ride/world.rs`, its file in `ride/shader.rs`, its case in `ride/mod.rs`, its surfaces (a `Look` in `ride/build.rs`, its case in `material()` of `ride.wgsl`), what it shares with its Rust file as constants in `ride/shader.rs`, its row in the table that gives songs their world (`crates/ui/src/worlds.rs`), its name in `worlds` of `crates/ui/qml/modes/LinieRide.qml`, its line in `worlds!` of `crates/buehne/tests/sound.rs` (whether it shows the sound; a test tells if it is missing). |
 | A new scene for another mode | A module of `crates/buehne` that implements `Scene`; the core stays as it is. In the window (`crates/ui/src`): a `VulkanItem` with its `Show` and its `Slot` (as `train_ride.cpp` and `stage/train.rs`), registered in `stage.cpp`, its slot emptied by `klang_stage_forget`. |
@@ -154,9 +157,7 @@ and one engine.
 
 ## Known deviations
 
-Numbers are findings of the audit of 30.11.2026 (`AUDIT.md`). Steps: 1 offline engine,
-2 player seams, 3 scene in engine, 4 player core, 5 scale, 6 place, 7 audionimbus. No PR
-changes the engine's render path and the player's runner together.
+No PR changes the engine's render path and the player's runner together.
 
 - Opening a deck (a source begins, a loop's next round, a virtual source heard again)
   allocates its ring on the render thread; offline, decks decode inside the mixer core.
