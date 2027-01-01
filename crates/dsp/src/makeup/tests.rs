@@ -285,3 +285,87 @@ fn k_power(hz: f32) -> f32 {
     }
     sum / (frames / 2) as f32
 }
+
+/// By how much `peak_db` may miss the highest gain.
+const MISSED_DB: f32 = 0.1;
+
+/// The highest gain of `bands` on a grid far finer than the one looked at.
+fn true_peak_db(bands: &[Band], rate: u32) -> f32 {
+    let all = EqSettings {
+        enabled: true,
+        bands: bands.to_vec(),
+    };
+    let (low, top) = (20.0, rate as f32 * 0.49);
+    let points = ((top / low).log2() * 400.0) as usize;
+    let mut hz: Vec<f32> = (0..=points)
+        .map(|i| low * (i as f32 / 400.0).exp2())
+        .collect();
+    hz.push(top);
+    response_db(&all, rate, &hz)
+        .into_iter()
+        .fold(f32::MIN, f32::max)
+}
+
+/// Fixed random curves, up to ten bands of any kind that has a gain, Q up to 10.
+fn random_bands(seed: &mut u64) -> Vec<Band> {
+    let mut next = move || {
+        *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        (*seed >> 40) as f32 / (1u64 << 24) as f32
+    };
+    let count = 1 + (next() * 10.0) as usize;
+    (0..count)
+        .map(|_| {
+            let kind = match (next() * 5.0) as usize {
+                0 => FilterKind::LowShelf,
+                1 => FilterKind::HighShelf,
+                _ => FilterKind::Peak,
+            };
+            let hz = 20.0 * 1000f32.powf(next());
+            band(
+                kind,
+                hz,
+                next() * 24.0 - 12.0,
+                0.3 * (10.0f32 / 0.3).powf(next()),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn no_peak_is_missed() {
+    use FilterKind::{HighShelf, Peak};
+
+    let mut cases = vec![
+        // The f32 coefficients move the peak beside the band's frequency.
+        (192_000, vec![band(Peak, 32.0, 8.0, 8.0)]),
+        // Highest at the very top.
+        (
+            44_100,
+            vec![
+                band(HighShelf, 6000.0, 5.0, 0.8),
+                band(Peak, 12_000.0, -8.0, 0.7),
+            ],
+        ),
+    ];
+    let mut seed = 1;
+    for i in 0..400 {
+        let rate = [44_100, 48_000, 96_000, 192_000][i % 4];
+        cases.push((rate, random_bands(&mut seed)));
+    }
+
+    let mut missed = Vec::new();
+    for (i, (rate, bands)) in cases.iter().enumerate() {
+        let (curve, eq) = bands.split_at(bands.len().div_ceil(2));
+        let by = true_peak_db(bands, *rate) - peak_db(curve, eq, *rate);
+        if by > MISSED_DB {
+            missed.push((i, *rate, by));
+        }
+    }
+    let worst = missed.iter().map(|m| m.2).fold(0.0, f32::max);
+    assert!(
+        missed.is_empty(),
+        "{} missed, {worst} dB at worst: {:?}",
+        missed.len(),
+        &missed[..missed.len().min(8)]
+    );
+}

@@ -28,11 +28,17 @@ const FALL_DB_PER_OCTAVE: f64 = 4.0;
 /// the limiter would then work all through loud music without ReplayGain.
 const MOST_DB: f32 = 10.0;
 
-/// Points per octave: within 0.1 dB of a grid far finer.
+/// Points per octave: the loudness is mostly within 0.1 dB of a grid far finer, 0.45 dB off
+/// at worst.
 const PER_OCTAVE: f64 = 12.0;
 
-/// Points of a grid at most: from 20 Hz to 0.49 of 384 kHz, and every band's own frequency.
-const POINTS: usize = 256;
+// A narrow peak falls between such points, so peaks are also looked for around each filter's
+// pole: this many points to each side, this far apart in widths of the pole (1 - radius).
+const AT_A_POLE: i32 = 4;
+const POLE_STEP: f64 = 0.25;
+
+/// Points of a response at most: 20 Hz to 0.49 of 192 kHz, the top, and 20 bands' poles.
+const POINTS: usize = 384;
 
 /// The highest point looked at, as a share of the rate.
 const TOP_OF_RATE: f64 = 0.49;
@@ -96,6 +102,23 @@ impl Response {
         }
     }
 
+    /// Points around the pole of `c`, where it is not real: there the filter peaks. From the
+    /// rounded coefficients, which move a low peak beside the band's frequency.
+    fn pole(&mut self, c: &Coeffs, top: f64) {
+        let [_, _, _, a1, a2] = c.map(f64::from);
+        let radius = a2.max(0.0).sqrt();
+        let cos = -a1 / (2.0 * radius);
+        if !(-1.0..1.0).contains(&cos) {
+            return;
+        }
+
+        let (angle, apart) = (cos.acos(), (1.0 - radius) * POLE_STEP);
+        for k in -AT_A_POLE..=AT_A_POLE {
+            let w = angle + f64::from(k) * apart;
+            self.point((w * f64::from(self.rate) / (2.0 * PI)).clamp(0.0, top));
+        }
+    }
+
     /// Another filter behind those before. |H|² in sin²(w / 2): low frequencies do not
     /// cancel in it.
     fn through(&mut self, c: &Coeffs) {
@@ -147,10 +170,10 @@ fn loudness_db(bands: &[Band], rate: u32) -> f32 {
 fn peak_db(curve: &[Band], eq: &[Band], rate: u32) -> f32 {
     let top = f64::from(rate) * TOP_OF_RATE;
     let mut both = Response::new(rate);
+    both.point(top);
     both.span(LOWEST_HZ / 2.0, top);
-    // The bands' own frequencies too: a narrow peak may fall between two points.
-    for band in curve.iter().chain(eq) {
-        both.point(f64::from(band.hz).min(top));
+    for b in curve.iter().chain(eq) {
+        both.pole(&design(b.kind, rate, b.hz, b.gain_db, b.q), top);
     }
 
     both.bands(curve);
