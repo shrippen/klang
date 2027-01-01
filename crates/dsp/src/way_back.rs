@@ -8,13 +8,16 @@
 //!  1                            ╲━━━━━━                ____/           \___
 //!         0         begin_s       end_s                    ease      ease
 //! ```
-//! Times are seconds heard since the source began.
+//! Times are seconds heard since the source began. The speed may as well be a pitch: the
+//! factor on the frequencies of a source moved by a semitone.
+
+use serde::{Deserialize, Serialize};
 
 /// Halvings that find a time to well under a frame.
 const HALVINGS: usize = 50;
 
 /// How a source comes back to tempo 1.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WayBack {
     /// Its speed from the start until the way back begins.
     pub from: f32,

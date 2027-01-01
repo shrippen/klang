@@ -18,7 +18,7 @@ pub(crate) fn too_long(song: &Song) -> bool {
 
 /// Of the kept grids. It goes up when `klang_smartmix::whole` hears bars otherwise, or
 /// what is kept means something else.
-pub(crate) const VERSION: u32 = 1;
+pub(crate) const VERSION: u32 = 2;
 
 /// What was kept of song `id`, if anything.
 pub(crate) fn read(dir: &Path, id: &str) -> Option<Verdict<SongBeats>> {
@@ -57,6 +57,7 @@ mod tests {
             confidence: 0.9,
             downbeats: vec![0.5, 2.5],
             loudness_db: vec![-12., -14.],
+            keys: Vec::new(),
         });
         let none = Verdict::Untrusted("no steady beat".into());
 

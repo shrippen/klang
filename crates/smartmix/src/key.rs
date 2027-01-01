@@ -59,6 +59,26 @@ impl Key {
         (fifths + CAMELOT_C - 1) % PITCH_CLASSES as u8 + 1
     }
 
+    /// The key `semitones` higher.
+    pub(crate) fn raised(self, semitones: i8) -> Key {
+        let classes = PITCH_CLASSES as i8;
+        let tonic = (self.tonic as i8 + semitones).rem_euclid(classes) as u8;
+        Key { tonic, ..self }
+    }
+
+    /// The semitone to move a song in this key by so that it mixes with one in `playing`.
+    /// `None` where it mixes as it is, or a semitone does not help. Up where both do (the
+    /// two a tritone apart): the way back then falls, which draws less attention than a
+    /// rising pitch.
+    pub(crate) fn shift_onto(self, playing: Key) -> Option<i8> {
+        if self.mixes_with(playing) {
+            return None;
+        }
+        [1, -1]
+            .into_iter()
+            .find(|&by| self.raised(by).mixes_with(playing))
+    }
+
     /// Whether the two sit next to each other on the Camelot wheel.
     pub fn mixes_with(self, other: Key) -> bool {
         let (a, b) = (self.camelot(), other.camelot());
@@ -93,11 +113,15 @@ fn fit(chroma: &[f32; PITCH_CLASSES], profile: &[f32; PITCH_CLASSES], tonic: usi
 
 /// The key of `mono`, `None` when no key fits well (drums, noise, atonal).
 pub fn detect(mono: &[f32], rate: u32) -> Option<Key> {
-    let chroma = chroma(mono, rate as f32);
+    of(&chroma(mono, rate as f32))
+}
+
+/// The key that sounds with these pitch classes' energies, as [`detect`].
+pub(crate) fn of(chroma: &[f32; PITCH_CLASSES]) -> Option<Key> {
     let mut best: Option<(f32, Key)> = None;
     for (mode, profile) in [(Mode::Major, &MAJOR_PROFILE), (Mode::Minor, &MINOR_PROFILE)] {
         for tonic in 0..PITCH_CLASSES {
-            let score = fit(&chroma, profile, tonic);
+            let score = fit(chroma, profile, tonic);
             if best.is_none_or(|(top, _)| score > top) {
                 best = Some((
                     score,
@@ -224,6 +248,35 @@ mod tests {
     #[test]
     fn silence_has_no_key() {
         assert_eq!(detect(&vec![0.; 10 * RATE as usize], RATE), None);
+    }
+
+    /// Every pair of the 24 keys: a song moves only where that makes it mix, up if it can.
+    #[test]
+    fn a_key_moves_by_a_semitone_only_where_that_makes_it_mix() {
+        let keys: Vec<Key> = [Mode::Major, Mode::Minor]
+            .into_iter()
+            .flat_map(|mode| (0..12).map(move |tonic| Key { tonic, mode }))
+            .collect();
+        let (mut kept, mut up, mut down, mut left) = (0, 0, 0, 0);
+
+        for &playing in &keys {
+            for &next in &keys {
+                let moved = |by| next.raised(by).mixes_with(playing);
+                match next.shift_onto(playing) {
+                    None if next.mixes_with(playing) => kept += 1,
+                    None => {
+                        assert!(!moved(1) && !moved(-1), "{next:?} onto {playing:?}");
+                        left += 1;
+                    }
+                    Some(1) if !next.mixes_with(playing) && moved(1) => up += 1,
+                    Some(-1) if !next.mixes_with(playing) && !moved(1) && moved(-1) => down += 1,
+                    by => panic!("{next:?} onto {playing:?}: {by:?}"),
+                }
+            }
+        }
+
+        // Of 24 partners 4 mix as they are and 7 more with a semitone.
+        assert_eq!((kept, up, down, left), (96, 96, 72, 312));
     }
 
     #[test]

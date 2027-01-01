@@ -39,6 +39,9 @@ pub struct Source {
     /// Its tempo coming back to its own, counted from when it began: beside the ramps,
     /// whose speed it multiplies.
     pub way_back: Option<WayBack>,
+    /// Its pitch coming back to its own, counted the same, apart from its tempo: a factor
+    /// on its frequencies.
+    pub pitch_back: Option<WayBack>,
     /// Its own effects, before level and place.
     pub strip: Strip,
     /// Its own stereo, or a point around the listener.
@@ -101,6 +104,7 @@ impl Source {
             begin: Begin::Now,
             ramps: Vec::new(),
             way_back: None,
+            pitch_back: None,
             strip: Strip::default(),
             place: Place::Flat,
         }
