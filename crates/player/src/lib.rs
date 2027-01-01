@@ -619,7 +619,8 @@ impl Player {
         self.send(Command::Step(Input::Jump(key)));
     }
 
-    /// Goes to the next song at once, also out of a pause.
+    /// Goes to the next song, also out of a pause; with smart mix never by a cut out of a
+    /// song heard (see `core/beat.rs`).
     pub fn skip(&self) {
         self.send(Command::Step(Input::Skip));
     }

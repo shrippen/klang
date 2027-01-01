@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_norway::Mapping;
 
 use super::merge::{MOVED_NAMES, Seen};
-use super::{Kept, Settings};
+use super::{Kept, Settings, old};
 use crate::keep::{self, SoundOwner};
 use crate::secrets::{self, KeyStore, Secret};
 
@@ -21,6 +21,21 @@ fn reason(error: &serde_norway::Error) -> String {
             at.column()
         ),
         None => "not valid settings".into(),
+    }
+}
+
+/// The settings in `text`, and the text as klang reads it: a profile in the equalizer is
+/// moved to the headphones' curve first (`old.rs`).
+fn parse(path: &Path, text: String) -> Result<(Settings, String), String> {
+    let read = |text: &str| -> Result<Settings, String> {
+        serde_norway::from_str(text).map_err(|e| format!("{}: {}", path.display(), reason(&e)))
+    };
+    // As it stands first: an error then names the file's own line.
+    let settings = read(&text)?;
+
+    match old::curves_apart(&text) {
+        Some(apart) => Ok((read(&apart)?, apart)),
+        None => Ok((settings, text)),
     }
 }
 
@@ -103,8 +118,7 @@ impl Settings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::from("{}"),
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        let mut settings: Settings = serde_norway::from_str(&text)
-            .map_err(|e| format!("{}: {}", path.display(), reason(&e)))?;
+        let (mut settings, text) = parse(path, text)?;
         settings.seen = Seen::of(&text, &settings);
         settings.read_sound_owner(path, &text);
 

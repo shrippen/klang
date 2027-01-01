@@ -230,9 +230,20 @@ const CHANGES: &[Change] = &[
     ("compressor", |s| s.compressor.enabled = true),
     ("compressor off", |s| s.compressor.enabled = false),
     ("width", |s| s.width = 1.6),
+    // Before what only headphones have.
+    ("hearing", |s| s.hearing = Hearing::Headphones),
+    ("curve", |s| {
+        s.headphone_curve.filters.enabled = true;
+        s.headphone_curve.filters.bands = vec![Band {
+            kind: FilterKind::Peak,
+            hz: A_HZ,
+            gain_db: -6.0,
+            q: 1.0,
+        }];
+    }),
+    ("curve off", |s| s.headphone_curve.filters.enabled = false),
     ("crossfeed", |s| s.crossfeed = Crossfeed::Strong),
     ("crossfeed off", |s| s.crossfeed = Crossfeed::Off),
-    ("hearing", |s| s.hearing = Hearing::Headphones),
     ("upmix centre", |s| s.upmix.center = 0.1),
     ("upmix surrounds", |s| s.upmix.surround_db = -12.0),
     ("preamp up", |s| s.preamp_db = 6.0),

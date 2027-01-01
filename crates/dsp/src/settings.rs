@@ -12,6 +12,8 @@ pub struct DspSettings {
     /// Gain before everything else, e.g. -3 to leave room for EQ boosts.
     pub preamp_db: f32,
     pub eq: EqSettings,
+    /// A stage of its own beside `eq`, heard on headphones only.
+    pub headphone_curve: HeadphoneCurve,
     pub compressor: CompressorSettings,
     /// Stereo width: 0 mono, 1 unchanged, 2 twice as wide.
     pub width: f32,
@@ -29,6 +31,7 @@ impl Default for DspSettings {
         DspSettings {
             preamp_db: 0.0,
             eq: EqSettings::default(),
+            headphone_curve: HeadphoneCurve::default(),
             compressor: CompressorSettings::default(),
             width: 1.0,
             crossfeed: Crossfeed::Off,
@@ -116,6 +119,42 @@ pub struct Band {
 pub struct EqSettings {
     pub enabled: bool,
     pub bands: Vec<Band>,
+}
+
+/// The correction of the headphones: filters and a preamp of their own, named after the
+/// profile they come from.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct HeadphoneCurve {
+    /// "Model · Author"; empty: none chosen, or changed by hand.
+    pub name: String,
+    pub preamp_db: f32,
+    #[serde(flatten)]
+    pub filters: EqSettings,
+}
+
+impl DspSettings {
+    /// The crossfeed as heard: none on speakers, which reach both ears by themselves.
+    pub fn crossfeed_heard(&self) -> Crossfeed {
+        match self.hearing {
+            Hearing::Headphones => self.crossfeed,
+            Hearing::Speakers => Crossfeed::Off,
+        }
+    }
+
+    /// The headphones' curve as heard and its preamp in dB: flat on speakers and while off.
+    pub fn curve_heard(&self) -> (&EqSettings, f32) {
+        static FLAT: EqSettings = EqSettings {
+            enabled: false,
+            bands: Vec::new(),
+        };
+        let curve = &self.headphone_curve;
+
+        match self.hearing == Hearing::Headphones && curve.filters.enabled {
+            true => (&curve.filters, curve.preamp_db),
+            false => (&FLAT, 0.0),
+        }
+    }
 }
 
 /// A slow compressor for quiet listening ("night mode"), off by default.

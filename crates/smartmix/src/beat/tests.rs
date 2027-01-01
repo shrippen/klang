@@ -1,4 +1,6 @@
 use super::{CONFIDENT, Edge, analyze, tempo};
+use crate::analysis::{Clip, analyse};
+use klang_dsp::End;
 
 const BPM_TOLERANCE: f32 = 0.001;
 const BEAT_TOLERANCE_S: f64 = 0.015;
@@ -656,4 +658,49 @@ fn a_swell_slower_than_any_tempo_is_no_crash() {
 
         assert!(found <= LONGEST, "{period}: {found}");
     }
+}
+
+const CLIP_RATE: u32 = 11_025;
+
+fn funk_clip(groove: usize, bpm: f64) -> Clip {
+    Clip {
+        mono: funk(&GROOVES[groove], bpm, CLIP_RATE, 0.0),
+        rate: CLIP_RATE,
+        start: 0.0,
+    }
+}
+
+/// The refusal names what tipped it.
+#[test]
+fn a_refusal_names_its_reason() {
+    let why = |clip: &Clip, tag| {
+        analyse(clip, End::Head, tag)
+            .expect_err("refused")
+            .to_string()
+    };
+
+    let wrong_tag = why(&funk_clip(1, 128.0), Some(100.0));
+    assert!(wrong_tag.contains("tempo tag"), "{wrong_tag}");
+
+    // No tag, and a second tempo as strong.
+    let unsure = why(&funk_clip(0, 128.0), None);
+    assert!(unsure.contains("unsure tempo"), "{unsure}");
+
+    // A bar of three.
+    let waltz = Clip {
+        mono: metered(100.0, CLIP_RATE, 45.0, &[1.0, 0.1, 0.1]),
+        rate: CLIP_RATE,
+        start: 0.0,
+    };
+    let three = why(&waltz, Some(100.0));
+    assert!(three.contains("four beats"), "{three}");
+
+    // Kicks alone: no beat of the bar stands out.
+    let flat = Clip {
+        mono: track(124.0, CLIP_RATE, 40.0, 0.0, false),
+        rate: CLIP_RATE,
+        start: 0.0,
+    };
+    let one = why(&flat, Some(124.0));
+    assert!(one.contains("beat one"), "{one}");
 }

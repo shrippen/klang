@@ -346,10 +346,15 @@ impl Heeding {
     /// ```text
     ///  following        10 s after the music (`LINGER`, in `tick`)
     ///  test             2 min without music; 10 min with it, unless followed on headphones
+    ///  speakers         test and calibrating end at once
     ///  calibrating      15 s for a first look, then 4 s (`middle.rs`)
     ///  "Front is here"  never holds it; given up after 5 s (`middle.rs`)
     /// ```
     fn expire(&mut self, settings: &Settings, engine: &EngineStatus, now: Instant) -> bool {
+        // On speakers no camera runs, whatever was asked.
+        if settings.dsp.hearing == Hearing::Speakers {
+            (self.trial, self.calibration, self.calibrating) = (None, None, None);
+        }
         let music = plays(engine);
         let heard = settings.head.follow && audible(settings, engine);
         // How the last calibrating ended is not told for ever; why the camera failed stays

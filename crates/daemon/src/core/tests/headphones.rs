@@ -131,36 +131,40 @@ fn changes(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     pairs.iter().map(owned).collect()
 }
 
-/// The name of the profile stays until bands or preamp are changed by hand.
+/// The name of the profile stays until bands or preamp of the curve are changed by hand.
 #[test]
 fn a_change_by_hand_takes_the_profile_s_name_away() {
     let (_dir, mut core) = core();
     // One sound for all: no output that opens meanwhile takes the change elsewhere.
     core.set_setting("eq-per-device", "false").unwrap();
     let device = None;
-    let bands = r#"[{"kind":"peak","hz":100.0,"gain-db":2.0,"q":1.0}]"#;
-    let apply = changes(&[
-        ("dsp.eq.bands", bands),
-        ("dsp.eq.enabled", "true"),
-        ("dsp.preamp-db", "-4.0"),
-        ("eq-profile", r#""Example · Anna""#),
-    ]);
-    let named = |core: &Core| core.settings.get().eq_profile;
+    let curve = r#"{"name":"Example · Anna","enabled":true,"preamp-db":-4.0,
+        "bands":[{"kind":"peak","hz":100.0,"gain-db":2.0,"q":1.0}]}"#;
+    let apply = changes(&[("dsp.headphone-curve", curve)]);
+    let kept = |core: &Core| core.settings.get().dsp;
 
     core.change_sound(device, &apply);
-    assert_eq!(named(&core).as_deref(), Some("Example · Anna"));
-    // As it was, and what is not the profile's.
-    core.change_sound(device, &changes(&[("dsp.eq.bands", bands)]));
-    core.change_sound(device, &changes(&[("dsp.eq.enabled", "false")]));
-    assert_eq!(named(&core).as_deref(), Some("Example · Anna"));
+    assert_eq!(kept(&core).headphone_curve.name, "Example · Anna");
+    // The equalizer is the person's own: nothing there is the profile's.
+    assert!(!kept(&core).eq.enabled);
+    assert_eq!(kept(&core).preamp_db, 0.0);
+    // What is not the profile's.
+    core.change_sound(
+        device,
+        &changes(&[("dsp.headphone-curve.enabled", "false")]),
+    );
+    core.change_sound(device, &changes(&[("dsp.preamp-db", "-3.0")]));
+    assert_eq!(kept(&core).headphone_curve.name, "Example · Anna");
 
-    let other = changes(&[("dsp.preamp-db", "-3.0")]);
-    core.change_sound(device, &other);
-    assert_eq!(named(&core), None);
+    core.change_sound(
+        device,
+        &changes(&[("dsp.headphone-curve.preamp-db", "-3.0")]),
+    );
+    assert_eq!(kept(&core).headphone_curve.name, "");
 
     core.change_sound(device, &apply);
-    core.set_setting("dsp.eq.bands", "[]").unwrap();
-    assert_eq!(named(&core), None);
+    core.set_setting("dsp.headphone-curve.bands", "[]").unwrap();
+    assert_eq!(kept(&core).headphone_curve.name, "");
 }
 
 /// No Navidrome is needed: the player is open, the list is OPRA's. A young list is kept

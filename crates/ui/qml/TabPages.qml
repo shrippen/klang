@@ -19,6 +19,9 @@ FocusScope {
     signal played()
 
     readonly property int depth: stack.depth
+    /** The booklet on top, else null. */
+    readonly property Item bookletOnTop: stack.currentItem && stack.currentItem.objectName === "bookletPage"
+        ? stack.currentItem : null
 
     function home() {
         var go = function () { stack.pop(null) }
@@ -42,7 +45,22 @@ FocusScope {
     function openArtist(id) { stack.push(artistPage, { artistId: id }) }
     function openPlaylist(id) { stack.push(playlistPage, { playlistId: id }) }
     function openRules(id) { stack.push(rulesPage, { playlistId: id }) }
-    function openBooklet(song) { stack.push(bookletPage, { song: song }) }
+    function hasBooklet() { return lowBooklet() !== null }
+    // Never a second booklet: the one open comes back to the top, with this song's.
+    function openBooklet(song) {
+        var open = lowBooklet()
+        if (!open) {
+            stack.push(bookletPage, { song: song })
+            return
+        }
+        if (stack.currentItem !== open) {
+            stack.pop(open)
+        }
+        open.song = song
+    }
+    function lowBooklet() {
+        return stack.find(function (page) { return page.objectName === "bookletPage" })
+    }
     function openDecade(from) { stack.push(decadePage, { from: from }) }
     function openLookBack() { stack.push(lookBackPage) }
     function openDiary() { stack.push(diaryPage) }
@@ -107,6 +125,7 @@ FocusScope {
     Component {
         id: bookletPage
         Booklet {
+            objectName: "bookletPage"
             app: pages.app
             onBack: pages.back()
             onArtistPicked: function (id) { pages.openArtist(id) }

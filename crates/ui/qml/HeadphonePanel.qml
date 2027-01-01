@@ -12,7 +12,11 @@ import "lang.js" as Lang
 //   The camera is on. Your head: ahead.
 //   [Front is here]
 //   Crossfeed                       [  ]
-//   Equalizer · Example Studio 400  [on]
+//   Headphone curve                 [on]
+//   Example Studio 400
+//
+// On speakers all but "Listen on" and the way to the settings are inactive and off; what
+// is kept comes back with headphones.
 //   [Set up headphones …]
 ColumnLayout {
     id: panel
@@ -31,6 +35,8 @@ ColumnLayout {
     readonly property bool crossed: !!dsp.crossfeed && dsp.crossfeed !== "off"
     /** The crossfeed switched on again. */
     property string level: "light"
+    readonly property var curve: dsp["headphone-curve"] || ({})
+    readonly property bool curved: (curve.bands || []).length > 0
     onCrossedChanged: remember()
     Component.onCompleted: remember()
 
@@ -56,8 +62,8 @@ ColumnLayout {
         KanteSwitch {
             objectName: "panelFollow"
             Accessible.name: "Headtracking"
-            enabled: panel.headphones || panel.follows
-            checked: panel.follows
+            enabled: panel.headphones
+            checked: panel.headphones && panel.follows
             onToggled: panel.set("head.follow", checked)
         }
     }
@@ -68,15 +74,15 @@ ColumnLayout {
     }
     KanteButton {
         objectName: "panelCentre"
-        visible: Tracking.films(panel.head)
-        enabled: !Tracking.calibrating(panel.head)
+        visible: !panel.headphones || Tracking.films(panel.head)
+        enabled: panel.headphones && !Tracking.calibrating(panel.head)
         text: panel.t("Vorn ist hier", "Front is here")
         onClicked: panel.app.headWish("front")
     }
     // "Front is here" found no head.
     Note {
         objectName: "panelMiddle"
-        visible: !!panel.head.calibration && panel.head.calibration.step === "unseen"
+        visible: panel.headphones && !!panel.head.calibration && panel.head.calibration.step === "unseen"
         text: visible ? Tracking.calibration(panel.head) : ""
     }
     Line {
@@ -85,7 +91,7 @@ ColumnLayout {
             objectName: "panelCrossfeed"
             Accessible.name: "Crossfeed"
             enabled: panel.headphones
-            checked: panel.crossed
+            checked: panel.headphones && panel.crossed
             onToggled: panel.set("dsp.crossfeed", checked ? panel.level : "off")
         }
     }
@@ -95,20 +101,23 @@ ColumnLayout {
         text: panel.t("Beim Headtracking ersetzt der Raum den Crossfeed.", "With headtracking the room takes the place of crossfeed.")
     }
     Line {
-        title: "Equalizer"
+        title: panel.t("Kopfhörerkurve", "Headphone curve")
         KanteSwitch {
-            objectName: "panelEq"
-            Accessible.name: "Equalizer"
-            checked: !!panel.dsp.eq && panel.dsp.eq.enabled === true
-            // For the device heard, as the equalizer's own switch.
+            objectName: "panelCurve"
+            Accessible.name: panel.t("Kopfhörerkurve", "Headphone curve")
+            enabled: panel.headphones && panel.curved
+            checked: panel.headphones && panel.curved && panel.curve.enabled === true
+            // For the device heard, as on the settings page.
             onToggled: panel.app.setSound(panel.settings["sound-of"] ? panel.settings["sound-of"].id : "",
-                                          JSON.stringify({ "dsp.eq.enabled": checked }))
+                                          JSON.stringify({ "dsp.headphone-curve.enabled": checked }))
         }
     }
     Note {
         objectName: "panelProfile"
-        visible: text !== ""
-        text: panel.settings["eq-profile"] || ""
+        text: !panel.curved
+            ? panel.t("Noch keine: wähle sie in den Einstellungen unter „Kopfhörer“.",
+                      "None yet: choose one in the settings under \"Headphones\".")
+            : panel.curve.name || panel.t("Profil aus Datei", "Profile from a file")
     }
     KanteButton {
         objectName: "panelSetUp"
