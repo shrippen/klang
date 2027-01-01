@@ -7,7 +7,7 @@
 //!          blocks of 32 nodes: a far place asks a block once, a near one every node
 //! ```
 
-use glam::{Vec2, Vec3, vec2, vec3};
+use glam::{DVec3, Vec2, dvec3, vec2};
 
 use crate::route::{Kind, Leg, POST_APART};
 
@@ -18,10 +18,11 @@ const BLOCK: usize = 32;
 /// Metres over which a bridge's valley and a leap's gap open.
 const OPEN: f32 = 24.0;
 
-/// One node of the way. `at` is the top of the rail.
+/// One node of the way. `at` is the top of the rail, in the world: f64, for f32 steps
+/// in millimetres some kilometres out.
 #[derive(Clone, Copy, Debug)]
 pub struct Node {
-    pub at: Vec3,
+    pub at: DVec3,
     /// Radians, 0 is +x, a quarter turn +z.
     pub heading: f32,
     /// Lean and slope, radians.
@@ -36,7 +37,7 @@ pub struct Node {
     pub air: f32,
     pub tunnel: bool,
     /// Metres along the rails from the first node, up and down counted.
-    pub s: f32,
+    pub s: f64,
 }
 
 impl Node {
@@ -49,8 +50,8 @@ impl Node {
         -self.ahead().perp()
     }
 
-    fn ground(&self) -> Vec2 {
-        vec2(self.at.x, self.at.z)
+    pub fn ground(&self) -> Vec2 {
+        vec2(self.at.x as f32, self.at.z as f32)
     }
 }
 
@@ -82,7 +83,7 @@ pub struct Values {
 impl Values {
     fn of(node: &Node) -> Self {
         Self {
-            height: node.at.y,
+            height: node.at.y as f32,
             form: node.form,
             deck: node.deck,
             air: node.air,
@@ -134,7 +135,7 @@ pub struct Way {
 fn straight(end: Node, step: f32, seconds_apart: f32) -> Node {
     let ahead = end.ahead() * (step * POST_APART as f32);
     Node {
-        at: end.at + vec3(ahead.x, 0.0, ahead.y),
+        at: end.at + dvec3(f64::from(ahead.x), 0.0, f64::from(ahead.y)),
         bank: 0.0,
         pitch: 0.0,
         t: end.t + step * seconds_apart,
@@ -176,7 +177,7 @@ fn song_nodes(leg: &Leg) -> Vec<Node> {
             let now = leg.at(f64::from(post.t));
             let f = post.form;
             Node {
-                at: post.at.as_vec3(),
+                at: post.at,
                 heading: post.heading,
                 bank: now.bank,
                 pitch: now.pitch,
@@ -232,7 +233,7 @@ impl Way {
         Peak {
             at,
             reach,
-            top: self.nodes[index].at.y + radius * 0.19 + 3.0,
+            top: self.nodes[index].at.y as f32 + radius * 0.19 + 3.0,
         }
     }
 
@@ -250,21 +251,22 @@ impl Way {
     }
 
     /// How far along the rails the train is at `t` seconds.
-    pub fn arc(&self, t: f32) -> f32 {
+    pub fn arc(&self, t: f32) -> f64 {
         let (i, share) = self.at_time(t);
         let (a, b) = (&self.nodes[i], &self.nodes[i + 1]);
-        a.s + (b.s - a.s) * share
+        a.s + (b.s - a.s) * f64::from(share)
     }
 
     /// The node `s` metres along the rails, between two as they lie there.
-    pub fn on(&self, s: f32) -> Node {
+    pub fn on(&self, s: f64) -> Node {
         let next = self.nodes.partition_point(|n| n.s <= s);
         let i = next.clamp(1, self.nodes.len() - 1) - 1;
         let (a, b) = (self.nodes[i], self.nodes[i + 1]);
-        let u = ((s - a.s) / (b.s - a.s).max(1e-6)).clamp(0.0, 1.0);
+        let along = ((s - a.s) / (b.s - a.s).max(1e-6)).clamp(0.0, 1.0);
+        let u = along as f32;
         let lerp = |x: f32, y: f32| x + (y - x) * u;
         Node {
-            at: a.at.lerp(b.at, u),
+            at: a.at.lerp(b.at, along),
             heading: lerp(a.heading, b.heading),
             bank: lerp(a.bank, b.bank),
             pitch: lerp(a.pitch, b.pitch),
@@ -355,7 +357,7 @@ impl Way {
         let sum = sum.max(1e-30);
         Near {
             far,
-            rail: lerp(a.at.y, b.at.y),
+            rail: lerp(a.at.y as f32, b.at.y as f32),
             deck: lerp(a.deck, b.deck),
             air: lerp(a.air, b.air),
             side: side / sum,

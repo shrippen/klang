@@ -77,6 +77,8 @@ enum Job {
 #[derive(Default)]
 struct State {
     head: Option<Vec2>,
+    /// Where the pictures' zero lies in the world, metres.
+    origin: IVec2,
     /// `SLOTS` for each level.
     held: Vec<Option<Held>>,
     /// What is being computed into each slot.
@@ -191,6 +193,17 @@ impl Core {
 
     pub fn say_complete(&self, complete: bool) {
         self.complete.store(complete, Ordering::Release);
+    }
+
+    pub fn origin(&self) -> IVec2 {
+        self.lock().origin
+    }
+
+    /// Taken down to whole samples of the coarsest level: every level's samples then stay
+    /// where they are.
+    pub fn shift(&self, origin: IVec2) {
+        let step = (self.size(self.levels - 1) as i32).max(1);
+        self.lock().origin = origin.div_euclid(IVec2::splat(step)) * step;
     }
 
     /// The eye is at `head`: its surroundings are computed from now on.

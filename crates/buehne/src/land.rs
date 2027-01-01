@@ -13,7 +13,7 @@ pub(crate) mod wander;
 
 use std::sync::Arc;
 
-use glam::{Vec2, Vec3};
+use glam::{IVec2, Vec2, Vec3};
 
 use self::wander::{Core, Wander};
 
@@ -187,6 +187,16 @@ impl Land {
     pub fn changed(&self, low: Vec2, high: Vec2) {
         if let Some(wander) = &self.wander {
             wander.core.changed(low, high);
+        }
+    }
+
+    /// From now on pictures are drawn with `origin` (metres of the world) as their zero:
+    /// views, suns and things are given relative to it, so that far out f32 stays fine.
+    /// The land's own places (`height`, `changed`, `follow`, plants) stay those of the
+    /// world. A multiple of 512 suits any land of 1 m cells. On a roaming land only.
+    pub fn shift(&self, origin: IVec2) {
+        if let Some(wander) = &self.wander {
+            wander.core.shift(origin);
         }
     }
 

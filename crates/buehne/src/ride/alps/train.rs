@@ -7,7 +7,7 @@
 //!                        ▲ here sits the eye
 //! ```
 
-use glam::{Affine3A, Vec3, vec2, vec3};
+use glam::{Affine3A, DVec3, Vec3, vec2, vec3};
 
 use super::Surface;
 use super::track::frame;
@@ -87,15 +87,16 @@ fn pieces(engine: bool) -> Vec<Piece> {
 /// Where each car stands at `t` seconds, the engine first: x ahead, its origin on the rails
 /// under its middle. It rests on two bogies, each on the way, so the cars stay coupled on
 /// any curve, through the air too.
-pub fn cars(way: &Way, t: f32) -> [Affine3A; CARS] {
+pub fn cars(way: &Way, t: f32, origin: DVec3) -> [Affine3A; CARS] {
     let here = way.arc(t);
     std::array::from_fn(|car| {
-        let middle = here - (car as f32 - ENGINE) * APART;
-        let (back, front) = (way.on(middle - BOGIE), way.on(middle + BOGIE));
-        let along = front.at - back.at;
+        let middle = here - f64::from((car as f32 - ENGINE) * APART);
+        let bogie = f64::from(BOGIE);
+        let (back, front) = (way.on(middle - bogie), way.on(middle + bogie));
+        let along = (front.at - back.at).as_vec3();
         let pitch = along.y.atan2(vec2(along.x, along.z).length());
         frame(
-            (front.at + back.at) / 2.0,
+            ((front.at + back.at) / 2.0 - origin).as_vec3(),
             along.z.atan2(along.x),
             pitch,
             (front.bank + back.bank) / 2.0,
@@ -137,8 +138,8 @@ impl Train {
     }
 
     /// Puts the cars on the rails: the passenger's coach is where the way is at `t`.
-    pub fn place(&self, props: &mut Props, way: &Way, t: f32) {
-        let cars = cars(way, t);
+    pub fn place(&self, props: &mut Props, way: &Way, t: f32, origin: DVec3) {
+        let cars = cars(way, t, origin);
         for &(id, piece, car) in &self.ids {
             props.set(id, thing(piece, cars[car]));
         }

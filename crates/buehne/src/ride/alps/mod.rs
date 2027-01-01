@@ -6,6 +6,9 @@
 //!                                       ├─► track ───► rails, bridges, tunnels ─┐
 //!  seek(t) ──► where the train is ──────┴─► carriage and train moved there ─────┴─► Props
 //! ```
+//! The way is kept in f64. What is drawn counts from an origin that moves along, in steps
+//! of `GRID`: some kilometres out, f32 would step in millimetres, and hidden faces of
+//! the carriage would pierce what covers them.
 
 mod terrain;
 #[cfg(test)]
@@ -17,7 +20,9 @@ mod way;
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use glam::{Affine3A, EulerRot, Mat3, Quat, Vec2, Vec3, Vec4, vec2, vec3, vec4};
+use glam::{
+    Affine3A, DVec3, EulerRot, IVec2, Mat3, Quat, Vec2, Vec3, Vec4, dvec3, vec2, vec3, vec4,
+};
 
 use self::train::Train;
 use self::way::Way;
@@ -36,6 +41,10 @@ use crate::view::{Lens, View};
 const EYE: f32 = 2.62;
 /// The picture on the carriage's wall (none here).
 const COVER: u32 = super::COVER;
+/// The origin lies on multiples of this, metres, and moves on only once the train is
+/// `STRAY` off: so it does not go to and fro.
+const GRID: f64 = 512.0;
+const STRAY: f64 = 640.0;
 /// Seconds the light outside a tunnel dazzles.
 const GLARE: f32 = 2.5;
 /// Where the sun stands: behind the passenger, on the faces that the window shows.
@@ -84,6 +93,9 @@ pub struct Alps {
     way: Arc<Way>,
     land: Land,
     props: Props,
+    /// The world's place that is zero to the picture; y is never moved.
+    origin: DVec3,
+    built: track::Built,
     /// The carriage's things as it was built, around the passenger's eyes.
     cabin: Vec<(Id, Thing)>,
     train: Train,
@@ -113,9 +125,12 @@ impl Alps {
                 things.map(move |(i, t)| (Id::new(g, group.number(i)), *t))
             })
             .collect();
-        track::props(&mut props, &way);
+        let built = track::props(&mut props, &way);
         let train = Train::new(&mut props);
-        Self {
+        built.place(&mut props, DVec3::ZERO);
+        let mut alps = Self {
+            built,
+            origin: DVec3::ZERO,
             land: terrain::land(&way),
             way,
             leg,
@@ -127,7 +142,32 @@ impl Alps {
             t: 0.0,
             clock: 0.0,
             gusts: 0.0,
+        };
+        alps.follow();
+        alps
+    }
+
+    /// Metres of the world that are zero to views, lamps and things.
+    pub fn origin(&self) -> DVec3 {
+        self.origin
+    }
+
+    /// Moves the origin after the train, if it has strayed.
+    fn follow(&mut self) {
+        let off = self.leg.at(f64::from(self.t)).at - self.origin;
+        if off.x.abs().max(off.z.abs()) <= STRAY {
+            return;
         }
+        let at = self.origin + off;
+        let grid = |v: f64| (v / GRID).round() * GRID;
+        self.rebase(dvec3(grid(at.x), 0.0, grid(at.z)));
+    }
+
+    fn rebase(&mut self, origin: DVec3) {
+        self.origin = origin;
+        self.land
+            .shift(IVec2::new(origin.x as i32, origin.z as i32));
+        self.built.place(&mut self.props, origin);
     }
 
     pub fn seconds(&self) -> f32 {
@@ -146,10 +186,11 @@ impl Alps {
         }
     }
 
-    /// The top of the rails where the passenger is, full lean and slope.
+    /// The top of the rails where the passenger is, full lean and slope, from the origin.
     fn rails(&self) -> (Vec3, f32, f32, f32) {
         let now = self.leg.at(f64::from(self.t));
-        (now.at.as_vec3(), now.heading, now.pitch, now.bank)
+        let at = (now.at - self.origin).as_vec3();
+        (at, now.heading, now.pitch, now.bank)
     }
 
     /// The carriage around the eyes, leaning only as far as `tilt` says.
@@ -193,13 +234,16 @@ impl Alps {
             Some(out) if self.event() == Some(Kind::Tunnel) => self.way.arc(out),
             _ => here,
         };
-        let node = self.way.on(from + spot.at.x);
+        let node = self.way.on(from + f64::from(spot.at.x));
         let right = node.ahead().perp();
         let beside = vec3(right.x, 0.0, right.y);
-        let mut eye = node.at + beside * spot.at.y + Vec3::Y * spot.at.z;
-        let floor = terrain::ground(&self.way, vec2(eye.x, eye.z)).y + 2.5;
+        let here = (node.at - self.origin).as_vec3();
+        let mut eye = here + beside * spot.at.y + Vec3::Y * spot.at.z;
+        let over = node.at + (beside * spot.at.y).as_dvec3();
+        let floor = terrain::ground(&self.way, vec2(over.x as f32, over.z as f32)).y + 2.5;
         eye.y = eye.y.max(floor);
-        let mut target = self.way.on(from + spot.to.x).at + Vec3::Y * spot.to.y;
+        let ahead = self.way.on(from + f64::from(spot.to.x)).at - self.origin;
+        let mut target = ahead.as_vec3() + Vec3::Y * spot.to.y;
         if matches!(self.event(), Some(Kind::Turn { .. })) {
             // Towards the rock the way turns about.
             target -= beside * 30.0;
@@ -252,7 +296,8 @@ impl Alps {
         let from = i.saturating_sub(10) / track::LAMPS * track::LAMPS;
         let nodes = self.way.nodes().iter().enumerate().skip(from).take(30);
         for (_, node) in nodes.filter(|(k, n)| n.tunnel && k % track::LAMPS == 0) {
-            let at = track::frame(node.at, node.heading, node.pitch, node.bank);
+            let at = (node.at - self.origin).as_vec3();
+            let at = track::frame(at, node.heading, node.pitch, node.bank);
             // On the window's side, a little off the wall.
             let place = vec3(0.0, track::LAMP_HIGH, 0.7 - track::BORE);
             let lamp = Lamp::bulb(at.transform_point3(place), 11.0, kelvin(2300.0) * 5.0);
@@ -286,11 +331,13 @@ impl Alps {
 
     /// Puts the carriage around the eyes and the train on the rails.
     fn place(&mut self) {
+        self.follow();
         let car = self.carriage_frame();
         for &(id, thing) in &self.cabin {
             self.props.set(id, thing.moved(car));
         }
-        self.train.place(&mut self.props, &self.way, self.t);
+        self.train
+            .place(&mut self.props, &self.way, self.t, self.origin);
     }
 }
 
@@ -357,6 +404,8 @@ impl Scene for Alps {
         let mut own = [Vec4::ZERO; OWN];
         own[0] = vec4(self.clock, self.gusts, sound.low, sound.high);
         own[1] = vec4(sound.beat, sound.swell, sound.mid, sound.count);
+        // For the grain of things, which stays with the world (`alps.wgsl`).
+        own[2] = vec4(self.origin.x as f32, self.origin.z as f32, 0.0, 0.0);
         let hidden = match self.camera {
             Camera::Seat => 1 << train::PART,
             Camera::Outside => 1 << CARRIAGE,

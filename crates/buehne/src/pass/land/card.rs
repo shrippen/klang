@@ -128,8 +128,8 @@ impl Card {
         held.filter(|(k, _)| *k == key).map(|(_, chunk)| chunk)
     }
 
-    /// Takes the chunks newly computed around `head` to the card, coarse and near first,
-    /// and says what is held.
+    /// Takes the chunks newly computed around `head` (in the world) to the card, coarse
+    /// and near first, and says what is held.
     pub fn take(&mut self, queue: &wgpu::Queue, head: Vec2) {
         self.core.follow(head);
         // Asked before the chunks are read: what is settled now is among them.
@@ -195,6 +195,8 @@ impl Card {
                 let size = self.core.size(level);
                 let low = ((middle - ring) * CHUNK + 1).as_vec2() * size;
                 let high = ((middle + ring) * CHUNK - 1).as_vec2() * size;
+                let origin = self.core.origin().as_vec2();
+                let (low, high) = (low - origin, high - origin);
                 rects[level as usize] = [low.x, low.y, high.x, high.y];
             }
         }
@@ -233,12 +235,14 @@ impl Card {
         Some([lo - room, hi + room])
     }
 
-    /// The nodes within sight of `head` that `wanted` asks for, none finer than `base`, as
-    /// (first corner x, z, level, 0).
+    /// The nodes within sight of `head` (in the world) that `wanted` asks for, none finer
+    /// than `base`, as (first corner x, z, level, 0). `wanted` and the corners count from
+    /// `origin`.
     pub fn nodes(
         &self,
         head: Vec2,
         base: u32,
+        origin: Vec2,
         wanted: impl Fn(Vec3, Vec3) -> bool,
         out: &mut Vec<[f32; 4]>,
     ) {
@@ -250,6 +254,7 @@ impl Card {
             card: self,
             head,
             base,
+            origin,
             wanted,
         };
         for z in from.y..=to.y {
@@ -267,6 +272,7 @@ struct Walk<'a, F: Fn(Vec3, Vec3) -> bool> {
     card: &'a Card,
     head: Vec2,
     base: u32,
+    origin: Vec2,
     wanted: F,
 }
 
@@ -278,8 +284,9 @@ impl<F: Fn(Vec3, Vec3) -> bool> Walk<'_, F> {
         let Some([lo, hi]) = self.card.bounds(level, node) else {
             return;
         };
-        let box_low = Vec3::new(low.x, lo, low.y);
-        let box_high = Vec3::new(low.x + size, hi, low.y + size);
+        let near = low - self.origin;
+        let box_low = Vec3::new(near.x, lo, near.y);
+        let box_high = Vec3::new(near.x + size, hi, near.y + size);
         if !(self.wanted)(box_low, box_high) {
             return;
         }
@@ -290,6 +297,6 @@ impl<F: Fn(Vec3, Vec3) -> bool> Walk<'_, F> {
             }
             return;
         }
-        out.push([low.x, low.y, level as f32, 0.0]);
+        out.push([near.x, near.y, level as f32, 0.0]);
     }
 }

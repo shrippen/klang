@@ -33,7 +33,8 @@ struct Grounds {
     levels: f32,
     base: f32,
     samples: u32,
-    pad: vec2f,
+    // The pictures' zero in the world (`Land::shift`), in samples of the finest level.
+    off: vec2i,
 }
 @group(2) @binding(11) var<uniform> land: Grounds;
 // Its maps are read through `land_square.wgsl` or `land_wander.wgsl`.

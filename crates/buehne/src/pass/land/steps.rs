@@ -144,7 +144,9 @@ impl Drawn {
 
 /// What a frame is chosen by.
 pub struct Choice<'a> {
+    /// In the world, as tiles are; `origin` is taken off for `sight` and `sun`.
     pub head: Vec2,
+    pub origin: Vec2,
     pub sight: Sight,
     pub sun: &'a Sun,
     pub leaves: f32,
@@ -201,9 +203,10 @@ impl Lists {
         };
 
         let room = plant.tall;
-        let box_low = Vec3::new(low.x - room, tile.heights[0] - room, low.y - room);
+        let (near_low, near_high) = (low - choice.origin, high - choice.origin);
+        let box_low = Vec3::new(near_low.x - room, tile.heights[0] - room, near_low.y - room);
         let top = tile.heights[1] + 1.4 * room;
-        let box_high = Vec3::new(high.x + room, top, high.y + room);
+        let box_high = Vec3::new(near_high.x + room, top, near_high.y + room);
         if choice.sight.sees(box_low, box_high) {
             for (slot, step) in drawn.steps.iter().enumerate() {
                 if far >= step.come[0] && near < step.go[1] {
@@ -217,7 +220,7 @@ impl Lists {
             }
         }
 
-        let about = Vec2::new(choice.sun.about.x, choice.sun.about.z);
+        let about = Vec2::new(choice.sun.about.x, choice.sun.about.z) + choice.origin;
         if !plant.form.low() && away(about, low, high) < choice.sun.radius {
             let fine = if choice.leaves >= HALF {
                 Fine::Mid

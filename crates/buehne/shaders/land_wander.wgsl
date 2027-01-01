@@ -15,7 +15,8 @@ const LAND_WIDE = 512;
 fn land_unit(l: u32) -> f32 { return land.cell * exp2(f32(l)); }
 
 fn land_stored(l: u32, i: vec2i) -> f32 {
-    return textureLoad(height_, i & vec2i(LAND_WIDE - 1), l, 0).r;
+    let world = i + (land.off >> vec2u(l));
+    return textureLoad(height_, world & vec2i(LAND_WIDE - 1), l, 0).r;
 }
 
 // The height of the mesh of level `l` at `xz`: as `Land::height`, on its own samples.
@@ -75,7 +76,8 @@ fn land_shaded(xz: vec2f, lod: f32) -> f32 {
 
 fn land_lie_at(l: u32, xz: vec2f) -> vec4f {
     let k = land_level(xz, l);
-    let uv = (xz / land_unit(k) + .5) / f32(LAND_WIDE);
+    let off = vec2f((land.off >> vec2u(k)) & vec2i(LAND_WIDE - 1));
+    let uv = (xz / land_unit(k) + .5 + off) / f32(LAND_WIDE);
     return textureSampleLevel(lie_, land_wrap, uv, k, 0.);
 }
 

@@ -62,7 +62,8 @@ fn blown(i: Sprig, size: f32, seed: f32, normal: vec3f) -> vec3f {
 
 // Where the corner of a plant is; one that is not to be seen collapses into a point.
 fn grown(i: Sprig) -> Grown {
-    let xz = i.place.xy;
+    // Places are those of the world; what is drawn counts from the pictures' zero.
+    let xz = i.place.xy - vec2f(land.off) * land.cell;
     let d = distance(xz, land.head.xz);
     let thinned = mix(1., brood.least, smoothstep(brood.thin.x, brood.thin.y, d));
     let keep = brood.keep * thinned;

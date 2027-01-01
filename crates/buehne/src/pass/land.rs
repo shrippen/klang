@@ -73,7 +73,7 @@ struct Numbers {
     levels: f32,
     base: f32,
     samples: u32,
-    pad: [f32; 2],
+    off: [i32; 2],
 }
 
 /// A mesh on the card.
@@ -368,7 +368,7 @@ impl Maps {
     fn nodes(
         &self,
         land: &Land,
-        (head, base): (Vec2, u32),
+        (head, base, origin): (Vec2, u32, Vec2),
         wanted: impl Fn(Vec3, Vec3) -> bool,
         out: &mut Vec<[f32; 4]>,
     ) {
@@ -383,7 +383,7 @@ impl Maps {
                 };
                 walk.nodes(relief.top(), 0, 0, out);
             }
-            Self::Wandering(wandering) => wandering.0.nodes(head, base, wanted, out),
+            Self::Wandering(wandering) => wandering.0.nodes(head, base, origin, wanted, out),
         }
     }
 }
@@ -477,7 +477,8 @@ impl Grounds {
         self.frame += 1;
         let eyes = views.len().max(1) as f32;
         let head = views.iter().map(|v| v.at).sum::<Vec3>() / eyes;
-        self.bring(device, queue, Vec2::new(head.x, head.z));
+        let origin = self.origin();
+        self.bring(device, queue, Vec2::new(head.x, head.z) + origin);
         // A headset's head turns on after this choice (`Stage::late`); a window's eye does not.
         let slack = if views.len() > 1 { TURNS } else { 0.0 };
         let wider = |view: &View| View {
@@ -486,7 +487,8 @@ impl Grounds {
         };
         let seen: Vec<_> = views.iter().map(|view| wider(view).matrix()).collect();
         let choice = Choice {
-            head: Vec2::new(head.x, head.z),
+            head: Vec2::new(head.x, head.z) + origin,
+            origin,
             sight: Sight::new(&seen, &self.mirrors),
             sun,
             leaves: quality.leaves,
@@ -500,6 +502,12 @@ impl Grounds {
         self.tell(queue, head, &choice);
         self.walk(device, queue, &choice);
         self.gather(device, &choice);
+    }
+
+    /// Where the pictures' zero lies in the world (`Land::shift`).
+    fn origin(&self) -> Vec2 {
+        let origin = self.land.wander().map(|core| core.origin());
+        origin.unwrap_or_default().as_vec2()
     }
 
     /// Takes to the card what of the maps and tiles has come since the last frame.
@@ -563,7 +571,10 @@ impl Grounds {
             levels: self.maps.top() as f32,
             base: self.base(choice.leaves) as f32,
             samples: self.samples,
-            pad: [0.0; 2],
+            off: (choice.origin / self.land.cell())
+                .round()
+                .as_ivec2()
+                .to_array(),
         };
         queue.write_buffer(&self.numbers, 0, bytemuck::bytes_of(&numbers));
 
@@ -582,7 +593,7 @@ impl Grounds {
 
     /// The nodes the eyes see, and those under the sun's map.
     fn walk(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, choice: &Choice) {
-        let from = (choice.head, self.base(choice.leaves));
+        let from = (choice.head, self.base(choice.leaves), choice.origin);
         let mut seen = Vec::new();
         let sees = |low, high| choice.sight.sees(low, high);
         self.maps.nodes(&self.land, from, sees, &mut seen);
