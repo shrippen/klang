@@ -144,7 +144,7 @@ The middle is kept per camera name in `head.middles`: `{<name>: {front: [w, x, y
 pitch}}`, `front` the head looking there in the camera's frame, `yaw` and `pitch` where the
 camera stands from it (degrees to the right, up). A camera without one takes the first calm
 look. It belongs to the camera at work: with none chosen, another one that the tracker takes
-by itself gets its own. Two cameras of the same name share one middle. A middle klang cannot read is dropped alone, with a log line. However a camera stands, turning the head about the upright it had then reads as pure yaw.
+by itself gets its own. Two cameras of the same name share one middle. A middle klang cannot read is left aside alone (`docs/player/settings.md`). However a camera stands, turning the head about the upright it had then reads as pure yaw.
 
 Without a kept middle the front is the first way the head looks calmly for 0.7 s.
 `headWish("front")` ("Front is here") makes the next look with a face the camera's middle and keeps

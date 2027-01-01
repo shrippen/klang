@@ -14,6 +14,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use klang_dsp::quietly;
 use serde_norway::Value;
 
 use super::Settings;
@@ -139,7 +140,8 @@ impl Seen {
 }
 
 fn reads_as(text: &str, now: &Value) -> bool {
-    let read = serde_norway::from_str::<Settings>(text).and_then(|read| tree(&read));
+    let read = quietly(|| serde_norway::from_str::<Settings>(text));
+    let read = read.and_then(|read| tree(&read));
     read.is_ok_and(|read| read == *now)
 }
 

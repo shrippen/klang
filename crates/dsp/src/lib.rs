@@ -34,7 +34,7 @@ pub mod strip;
 pub mod upmix;
 pub mod way_back;
 
-pub use known::{Loose, known, known_some, left_aside};
+pub use known::{Loose, known, known_some, left_aside, quietly};
 mod util;
 pub mod waveform;
 pub mod width;

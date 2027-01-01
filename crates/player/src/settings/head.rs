@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use klang_dsp::known_some;
+use klang_dsp::{known_some, left_aside};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_norway::Value;
 
@@ -17,7 +17,6 @@ pub struct HeadTracking {
     /// put here once it works.
     pub camera: Option<String>,
     /// The middle set for a camera, by its name; without one it is where the head looks first.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub middles: BTreeMap<String, Middle>,
 }
 
@@ -43,18 +42,25 @@ struct HeadWritten {
     middles: BTreeMap<String, Middle>,
 }
 
-/// A middle that cannot be read (say from a later klang) is dropped alone: the rest of the
-/// settings still counts.
+/// A middle that cannot be read (say from a later klang) is left aside alone, and so is a
+/// list of another shape: the rest of the settings still counts.
 fn readable<'de, D>(from: D) -> Result<BTreeMap<String, Middle>, D::Error>
 where
     D: Deserializer<'de>,
 {
-    let written = BTreeMap::<String, Value>::deserialize(from)?;
-    let readable = |(camera, middle)| {
-        let middle = serde_norway::from_value(middle)
-            .inspect_err(|why| log::warn!("settings: the middle of {camera} dropped: {why}"))
-            .ok()?;
-        Some((camera, middle))
+    let Value::Mapping(written) = Value::deserialize(from)? else {
+        left_aside();
+        return Ok(BTreeMap::new());
+    };
+
+    let readable = |(camera, middle): (Value, Value)| {
+        let camera = camera.as_str().map(String::from);
+        let middle = serde_norway::from_value(middle).ok();
+        let both = camera.zip(middle);
+        if both.is_none() {
+            left_aside();
+        }
+        both
     };
     Ok(written.into_iter().filter_map(readable).collect())
 }
