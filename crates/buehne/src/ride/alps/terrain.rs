@@ -113,7 +113,7 @@ pub fn height(way: &Way, at: Vec2) -> f32 {
         let r = r * (0.82 + 0.45 * rolling(at / 17.0, 4));
         let around = (at - peak.at).to_angle();
         let flutes = ridged(vec2(around * 4.5, r * 0.4 + peak.reach), 4) - 0.45;
-        let cone = peak.top - (peak.top - level + 20.0) * r.max(0.0).powf(0.85);
+        let cone = peak.top - (peak.top - level + 90.0) * r.max(0.0).powf(0.8);
         let rough = ((ridged(at / 13.0, 4) - 0.4) * 10.0 + flutes * 0.14 * peak.reach)
             * rise(0.06, 0.25, r);
         h = h.max(cone + rough);

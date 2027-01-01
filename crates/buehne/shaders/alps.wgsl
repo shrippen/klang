@@ -35,7 +35,10 @@ fn drifting(way: vec3f, cover: f32) -> f32 {
 // The rock's colour in its strata.
 fn crag(p: vec3f, fine: f32) -> vec3f {
     let strata = noise(vec3f(p.y * .09 + fbm(p * .02) * 3., p.x * .004, p.z * .004));
-    return mix(vec3f(.09, .08, .075), vec3f(.27, .23, .2), strata) * (.7 + .6 * fine);
+    // Beds with sharp edges, seen from far too.
+    let bed = fract(p.y * .045 + noise(vec3f(p.x * .007, 0., p.z * .007)) * 2.4);
+    let edge = smoothstep(.0, .12, bed) * smoothstep(.62, .5, bed);
+    return mix(vec3f(.09, .08, .075), vec3f(.27, .23, .2), strata) * (.7 + .6 * fine) * (.89 + .2 * edge);
 }
 
 // How much snow lies: high up, and where it is not steep.
@@ -54,7 +57,7 @@ fn ground(s: Soil) -> Stuff {
     let bare = smoothstep(.22, .38, s.slope + (fine - .5) * .2 + smoothstep(110., 260., p.y) * .3);
     colour = mix(colour, crag(p, fine), bare);
     let snow = snowed(p, s.slope, s.hollow, fine);
-    colour = mix(colour, vec3f(.82, .85, .92), snow);
+    colour = mix(colour, vec3f(.6, .64, .74), snow);
     // Woods too far off to be drawn tree by tree.
     let wood = s.cover * smoothstep(600., 900., s.far);
     colour = mix(colour, vec3f(.018, .05, .035) * (.6 + .8 * noise(p * .13)), wood);
@@ -112,12 +115,16 @@ fn surface(p: Point) -> Stuff {
             s.normal = normalize(n + lumps * 1.5);
             let turf = vec3f(.1, .15, .035) * (.7 + .6 * fine);
             var colour = mix(crag(p.at, fine), turf, smoothstep(.75, .92, s.normal.y));
-            colour = mix(colour, vec3f(.82, .85, .92), snowed(p.at, 1. - n.y, 0., fine));
+            colour = mix(colour, vec3f(.6, .64, .74), snowed(p.at, 1. - n.y, 0., fine));
             s.colour = colour;
             return s;
         }
         case ALPS_LINING: {
-            s.colour *= .6 + .8 * fbm(p.at * 1.3);
+            // Rings of the vault and courses of its stones: they flit past the window.
+            let along = (p.at.x + p.at.z) / 3.;
+            let ring = smoothstep(.9, .97, abs(fract(along) * 2. - 1.));
+            let course = smoothstep(.86, .98, abs(fract(p.at.y / .6) * 2. - 1.));
+            s.colour *= (.6 + .8 * fbm(p.at * 1.3)) * (1. - .65 * max(ring, course));
             return s;
         }
         case ALPS_GLOW, ALPS_PAINT, ALPS_PLAIN: { return s; }

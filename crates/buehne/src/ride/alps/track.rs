@@ -32,11 +32,19 @@ const IRON: Vec3 = vec3(0.09, 0.1, 0.12);
 pub const BORE: f32 = 4.2;
 const SPRING: f32 = 2.6;
 const ARCH: usize = 12;
-/// Metres from the track where the rock over a tunnel ends.
-const LID: [f32; 7] = [-26.0, -15.0, -8.0, 0.0, 8.0, 15.0, 26.0];
+/// Metres from the track where the rock over a tunnel has its corners.
+const LID: [f32; 17] = [
+    -44.0, -34.0, -26.0, -19.0, -14.0, -10.0, -7.0, -3.5, 0.0, 3.5, 7.0, 10.0, 14.0, 19.0, 26.0,
+    34.0, 44.0,
+];
+/// The stone face of a mouth: half its width, its height, and the ring around the bore.
+const HEAD: Vec2 = vec2(6.8, 9.4);
+const RING: f32 = 1.0;
 /// A pillar every so many nodes, a tunnel's lamp every so many.
 const PILLARS: usize = 14;
-const LAMPS: usize = 6;
+pub const LAMPS: usize = 5;
+/// The lamps' height over the rails: in the window's sight.
+pub const LAMP_HIGH: f32 = 3.0;
 
 /// Where a node's track lies: x forward, y up, z right, the origin on the rails' top.
 /// A leaning track turns about its inner rail, which stays at the way's height.
@@ -269,21 +277,24 @@ fn arch() -> Vec<Vec2> {
     out
 }
 
-/// The outline of the rock over a tunnel at `node`, left to right, as (z, y).
-fn lid(way: &Way, node: &Node) -> Vec<Vec2> {
+/// The outline of the rock over a tunnel at `node`, `depth` metres behind the nearer
+/// mouth, left to right, as (z, y): low over the mouth, rising into the mountain, and
+/// going into the ground to both sides.
+fn lid(way: &Way, node: &Node, depth: f32) -> Vec<Vec2> {
     let right = Vec2::from_angle(node.heading).perp();
+    let top = HEAD.y + depth.min(30.0) * 0.7;
     LID.iter()
         .map(|&z| {
             let at = vec2(node.at.x, node.at.z) + right * z;
             let land = ground(way, at).y - node.at.y;
-            let rough = 3.0 * noise(at / 11.0) + 1.2 * noise(at / 3.0);
-            let far = z.abs();
-            let y = if far > 20.0 {
-                land - 1.0
-            } else if far > 12.0 {
-                land.max(SPRING + BORE + 2.0 + rough)
+            let rough = 5.0 * noise(at / 13.0) + 1.6 * noise(at / 4.0) - 2.0;
+            let shoulder = top - (z.abs() - HEAD.x).max(0.0) * 0.22 + rough;
+            let y = if z.abs() > 40.0 {
+                land - 1.5
+            } else if z.abs() <= HEAD.x {
+                top + rough.max(0.0)
             } else {
-                SPRING + BORE + 2.5 + rough
+                shoulder.max(land - 0.6)
             };
             vec2(z, y)
         })
@@ -316,18 +327,112 @@ fn facing(mesh: &mut Mesh, mut corners: [Vec3; 4], toward: Vec3) {
     mesh.face(corners);
 }
 
-/// The wall of rock around the mouth at `node`, looking `toward`.
-fn portal(mesh: &mut Mesh, way: &Way, node: &Node, toward: f32) {
+/// A point of the mouth's plane: (z, y) there, `out` metres before it.
+fn placed(at: &Affine3A, p: Vec2, out: f32) -> Vec3 {
+    at.transform_point3(vec3(out, p.y, p.x))
+}
+
+/// Faces between two outlines of the same many points, looking `toward`.
+fn between(mesh: &mut Mesh, a: &[Vec3], b: &[Vec3], toward: Vec3) {
+    for i in 0..a.len() - 1 {
+        facing(mesh, [a[i], a[i + 1], b[i + 1], b[i]], toward);
+    }
+}
+
+/// The masonry of the mouth at `node`: a ring of stones around the bore before a
+/// headwall with its coping. `toward`: 1 looks ahead, -1 back.
+fn headwall(mesh: &mut Mesh, node: &Node, toward: f32) {
     let at = frame(node.at, node.heading, 0.0, 0.0);
-    let place = |p: Vec2| at.transform_point3(vec3(0.0, p.y, p.x));
     let out = at.transform_vector3(Vec3::X) * toward;
-    let mut outline = vec![vec2(LID[0], -0.6)];
-    outline.extend(lid(way, node));
-    outline.push(vec2(LID[LID.len() - 1], -0.6));
-    let (inner, outer) = (resampled(&arch(), 40), resampled(&outline, 40));
-    for i in 0..39 {
-        let corners = [inner[i], inner[i + 1], outer[i + 1], outer[i]].map(place);
-        facing(mesh, corners, out);
+    let bore = arch();
+    let middle = vec2(0.0, SPRING);
+    let grown = |by: f32| -> Vec<Vec2> {
+        let grow = |p: &Vec2| {
+            let off = *p - middle;
+            let wider = off + off.normalize_or_zero() * by;
+            vec2(wider.x, (middle.y + wider.y).max(-0.6)) - vec2(0.0, 0.0)
+        };
+        bore.iter().map(grow).collect()
+    };
+    let ring: Vec<Vec2> = grown(RING);
+    let place = |line: &[Vec2], off: f32| -> Vec<Vec3> {
+        line.iter().map(|&p| placed(&at, p, off * toward)).collect()
+    };
+    between(mesh, &place(&bore, 0.7), &place(&ring, 0.7), out);
+    between(
+        mesh,
+        &place(&ring, 0.7),
+        &place(&ring, 0.0),
+        at.transform_vector3(Vec3::Y),
+    );
+    between(mesh, &place(&bore, 0.7), &place(&bore, 0.0), -out);
+    let frame_line = [
+        vec2(-HEAD.x, -0.6),
+        vec2(-HEAD.x, HEAD.y),
+        vec2(HEAD.x, HEAD.y),
+        vec2(HEAD.x, -0.6),
+    ];
+    let count = 48;
+    let inner = resampled(&ring, count);
+    let outer = resampled(&frame_line, count);
+    between(mesh, &place(&inner, 0.05), &place(&outer, 0.05), out);
+    let coping = Affine3A::from_scale_rotation_translation(
+        vec3(1.4, 0.6, 2.0 * HEAD.x + 0.8),
+        glam::Quat::IDENTITY,
+        vec3(0.2 * toward, HEAD.y + 0.2, 0.0),
+    );
+    mesh.join(&mesh::block(0.08), at * coping, Vec3::ONE);
+}
+
+/// The rock around the mouth at `node`: above and beside the headwall out to the lid's
+/// outline, column by column, broken up so that it is no slab.
+fn cliff(mesh: &mut Mesh, way: &Way, node: &Node, toward: f32) {
+    const RINGS: usize = 5;
+    let at = frame(node.at, node.heading, 0.0, 0.0);
+    let out = at.transform_vector3(Vec3::X) * toward;
+    let outline = lid(way, node, 0.0);
+    // The height of the outline over `z`, which lies within it.
+    let top = |z: f32| {
+        let k = outline
+            .partition_point(|p| p.x < z)
+            .clamp(1, outline.len() - 1);
+        let (a, b) = (outline[k - 1], outline[k]);
+        a.y + (b.y - a.y) * ((z - a.x) / (b.x - a.x)).clamp(0.0, 1.0)
+    };
+    let side = HEAD.x - 0.4;
+    let beyond = LID.iter().copied().filter(|z| z.abs() > side);
+    let (left, right): (Vec<f32>, Vec<f32>) = beyond.partition(|&z| z < 0.0);
+    let middle = [-side, -3.5, 0.0, 3.5, side];
+    // Beside the headwall the rock reaches down into the ground.
+    let across = node.ahead().perp();
+    let floor = |z: f32| {
+        let at_side = vec2(node.at.x, node.at.z) + across * z;
+        (ground(way, at_side).y - node.at.y - 1.5).min(-0.6)
+    };
+    let parts = [
+        ([left, vec![-side]].concat(), None),
+        (middle.to_vec(), Some(HEAD.y - 0.4)),
+        ([vec![side], right].concat(), None),
+    ];
+    for (columns, fixed) in parts {
+        let rows: Vec<Vec<Vec3>> = (0..=RINGS)
+            .map(|k| {
+                let share = k as f32 / RINGS as f32;
+                columns
+                    .iter()
+                    .map(|&z| {
+                        let foot = fixed.unwrap_or_else(|| floor(z));
+                        let p = vec2(z, foot + (top(z).max(foot) - foot) * share);
+                        let free = k > 0 && k < RINGS && z.abs() > side + 0.1;
+                        let lumps = noise(p / 3.5 + node.at.x) * 2.4 + noise(p / 1.3) * 0.6 - 1.5;
+                        placed(&at, p, if free { lumps } else { -0.1 } * toward)
+                    })
+                    .collect()
+            })
+            .collect();
+        for pair in rows.windows(2) {
+            between(mesh, &pair[0], &pair[1], out);
+        }
     }
 }
 
@@ -344,35 +449,38 @@ fn tunnels(props: &mut Props, way: &Way) {
             thing(STONE * 0.5, Surface::Lining).rough(0.95),
         );
     }
-    let mut rock = Mesh::default();
-    for i in 0..nodes.len().saturating_sub(1) {
-        let (a, b) = (&nodes[i], &nodes[i + 1]);
-        if !a.tunnel {
+    let (mut rock, mut masonry) = (Mesh::default(), Mesh::default());
+    for run in nodes.chunk_by(|a, b| a.tunnel == b.tunnel) {
+        if !run[0].tunnel {
             continue;
         }
-        let places = [a, b].map(|n| {
-            let at = frame(n.at, n.heading, 0.0, 0.0);
-            lid(way, n)
-                .into_iter()
-                .map(|p| at.transform_point3(vec3(0.0, p.y, p.x)))
-                .collect::<Vec<_>>()
-        });
-        for k in 0..LID.len() - 1 {
-            let corners = [
-                places[0][k],
-                places[1][k],
-                places[1][k + 1],
-                places[0][k + 1],
-            ];
-            facing(&mut rock, corners, Vec3::Y);
+        let (first, last) = (run[0], run[run.len() - 1]);
+        let lids: Vec<Vec<Vec3>> = run
+            .iter()
+            .map(|n| {
+                let at = frame(n.at, n.heading, 0.0, 0.0);
+                let depth = (n.s - first.s).min(last.s - n.s);
+                let line = lid(way, n, depth);
+                line.into_iter().map(|p| placed(&at, p, 0.0)).collect()
+            })
+            .collect();
+        for pair in lids.windows(2) {
+            between(&mut rock, &pair[0], &pair[1], Vec3::Y);
         }
-        if i == 0 || !nodes[i - 1].tunnel {
-            portal(&mut rock, way, a, -1.0);
-        }
-        if !b.tunnel {
-            portal(&mut rock, way, b, 1.0);
+        for (node, toward) in [(first, -1.0), (last, 1.0)] {
+            cliff(&mut rock, way, &node, toward);
+            headwall(&mut masonry, &node, toward);
         }
     }
+    add(
+        props,
+        Layer::Solid,
+        masonry,
+        thing(STONE * 1.15, Surface::Stone).rough(0.9),
+    );
+    // One rounded surface, as the ground beside it.
+    mesh::weld(&mut rock);
+    rock.smooth();
     add(
         props,
         Layer::Solid,
@@ -387,9 +495,9 @@ fn tunnels(props: &mut Props, way: &Way) {
             let at = frame_of(n);
             [-1.0, 1.0].map(|side| {
                 let place = Affine3A::from_scale_rotation_translation(
-                    vec3(0.5, 0.12, 0.12),
+                    vec3(0.6, 0.16, 0.12),
                     glam::Quat::IDENTITY,
-                    vec3(0.0, SPRING + 0.9, side * (BORE - 0.12)),
+                    vec3(0.0, LAMP_HIGH, side * (BORE - 0.16)),
                 );
                 Thing::new(at * place, kelvin(2400.0))
                     .glow(6.0)

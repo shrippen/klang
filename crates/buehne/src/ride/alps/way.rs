@@ -35,6 +35,8 @@ pub struct Node {
     pub deck: f32,
     pub air: f32,
     pub tunnel: bool,
+    /// Metres along the rails from the first node, up and down counted.
+    pub s: f32,
 }
 
 impl Node {
@@ -140,6 +142,7 @@ fn straight(end: Node, step: f32, seconds_apart: f32) -> Node {
         deck: 0.0,
         air: 0.0,
         tunnel: false,
+        s: 0.0,
         ..end
     }
 }
@@ -182,6 +185,7 @@ fn song_nodes(leg: &Leg) -> Vec<Node> {
                 deck: deck[i],
                 air: air[i],
                 tunnel: during(Kind::Tunnel, f64::from(post.t)),
+                s: 0.0,
             }
         })
         .collect()
@@ -197,6 +201,9 @@ impl Way {
             .collect();
         nodes.extend(song);
         nodes.extend((1..=TAIL).map(|i| straight(last, i as f32, 0.1)));
+        for i in 1..nodes.len() {
+            nodes[i].s = nodes[i - 1].s + nodes[i - 1].at.distance(nodes[i].at);
+        }
 
         let blocks = nodes.chunks(BLOCK).map(block).collect();
         let mut way = Self {
@@ -220,11 +227,12 @@ impl Way {
     /// The rock in the middle of a great turn: its foot stays clear of the track.
     fn peak(&self, at: Vec2, radius: f32) -> Peak {
         let (index, far) = self.nearest(at);
-        let reach = (far.min(radius) - 14.0).clamp(20.0, 260.0);
+        // A valley lies between track and foot, and the summit stays within the window.
+        let reach = (radius * 0.6).min(far - 40.0).clamp(30.0, 200.0);
         Peak {
             at,
             reach,
-            top: self.nodes[index].at.y + (reach * 0.9).clamp(45.0, 190.0),
+            top: self.nodes[index].at.y + radius * 0.19 + 3.0,
         }
     }
 
@@ -239,6 +247,31 @@ impl Way {
         let i = next.clamp(1, self.nodes.len() - 1) - 1;
         let (a, b) = (self.nodes[i].t, self.nodes[i + 1].t);
         (i, ((t - a) / (b - a).max(1e-6)).clamp(0.0, 1.0))
+    }
+
+    /// How far along the rails the train is at `t` seconds.
+    pub fn arc(&self, t: f32) -> f32 {
+        let (i, share) = self.at_time(t);
+        let (a, b) = (&self.nodes[i], &self.nodes[i + 1]);
+        a.s + (b.s - a.s) * share
+    }
+
+    /// The node `s` metres along the rails, between two as they lie there.
+    pub fn on(&self, s: f32) -> Node {
+        let next = self.nodes.partition_point(|n| n.s <= s);
+        let i = next.clamp(1, self.nodes.len() - 1) - 1;
+        let (a, b) = (self.nodes[i], self.nodes[i + 1]);
+        let u = ((s - a.s) / (b.s - a.s).max(1e-6)).clamp(0.0, 1.0);
+        let lerp = |x: f32, y: f32| x + (y - x) * u;
+        Node {
+            at: a.at.lerp(b.at, u),
+            heading: lerp(a.heading, b.heading),
+            bank: lerp(a.bank, b.bank),
+            pitch: lerp(a.pitch, b.pitch),
+            t: lerp(a.t, b.t),
+            s,
+            ..a
+        }
     }
 
     /// The nearest node on the map and its distance.

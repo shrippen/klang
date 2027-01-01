@@ -1,9 +1,10 @@
 //! The ground keeps off the train and the track.
 
-use glam::{Vec2, vec2, vec3};
+use glam::{Vec2, Vec3, vec2, vec3};
 
 use super::terrain::{BED, height};
 use super::track::{GAUGE, frame};
+use super::train::{APART, cars};
 use super::way::Way;
 use super::{Alps, EYE};
 use crate::gpu::Gpu;
@@ -94,4 +95,25 @@ fn the_ride_goes_on_past_the_first_minute() {
     assert_eq!(alps.t, 90.0);
     alps.step(1.0, &Ear::default().sound);
     assert_eq!(alps.t, 91.0);
+}
+
+/// In the air, too, the cars stay coupled.
+#[test]
+fn the_cars_stay_coupled() {
+    for (name, course) in courses::all() {
+        let leg = plan(&course, &End::start(0.0), 1);
+        let way = Way::new(&leg);
+        let mut t = 10.0;
+        while t < way.seconds {
+            let at = cars(&way, t).map(|car| Vec3::from(car.translation));
+            for pair in at.windows(2) {
+                let apart = pair[0].distance(pair[1]);
+                assert!(
+                    (apart - APART).abs() < 0.5,
+                    "{name} at {t:.1} s: cars {apart} m apart"
+                );
+            }
+            t += 0.25;
+        }
+    }
 }

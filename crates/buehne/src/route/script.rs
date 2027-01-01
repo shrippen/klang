@@ -41,10 +41,12 @@ pub const CALM: Form = Form::new(22.0, 240.0, 30.0, 16.0, 0.5);
 const WAY: Form = Form::new(48.0, 330.0, 50.0, 30.0, 1.0);
 const DEEP: Form = Form::new(70.0, 420.0, 90.0, 45.0, 0.8);
 const TURN: Form = Form::new(85.0, 900.0, 10.0, 34.0, 0.4);
-const GORGE_FORM: Form = Form::new(9.0, 15.0, 75.0, 60.0, 0.0);
+const GORGE_FORM: Form = Form::new(30.0, 36.0, 75.0, 60.0, 0.0);
 const RIDGE: Form = Form::new(150.0, 900.0, 0.0, -120.0, 0.0);
 const PLATEAU: Form = Form::new(5.0, 420.0, 40.0, 3.0, 0.0);
 const TUNNEL: Form = Form::new(2.0, 10.0, 60.0, 60.0, 0.0);
+/// What opens after a tunnel: the valley, wide and deep.
+const VISTA: Form = Form::new(110.0, 800.0, 10.0, 14.0, 0.4);
 const BRIDGE: Form = Form::new(110.0, 500.0, 30.0, -60.0, 0.2);
 
 /// How the train goes through a section.
@@ -331,6 +333,12 @@ fn show(
     sections[i] = sight;
     if s.to - to > 0.5 {
         sections.insert(i + 1, Section { from: to, ..s });
+    }
+    if scene != Scene::Tunnel {
+        return;
+    }
+    if let Some(after) = sections.get_mut(i + 1).filter(|after| plain(after)) {
+        after.form = VISTA;
     }
 }
 

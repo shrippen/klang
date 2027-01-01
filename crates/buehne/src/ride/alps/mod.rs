@@ -25,7 +25,7 @@ use super::carriage;
 use super::shader::looks;
 use super::world::CARRIAGE;
 use crate::land::Land;
-use crate::light::{Fog, Lamp, Sun, kelvin};
+use crate::light::{Fog, Lamp, Sun, kelvin, smoothstep};
 use crate::props::{Id, Props, Thing};
 use crate::route::{Kind, Leg};
 use crate::scene::{OWN, Scene, Setting};
@@ -36,6 +36,8 @@ use crate::view::{Lens, View};
 const EYE: f32 = 2.62;
 /// The picture on the carriage's wall (none here).
 const COVER: u32 = super::COVER;
+/// Seconds the light outside a tunnel dazzles.
+const GLARE: f32 = 2.5;
 /// Where the sun stands: behind the passenger, on the faces that the window shows.
 const SUN: Vec3 = vec3(0.45, 0.42, 0.72);
 
@@ -171,27 +173,38 @@ impl Alps {
         all.next().map(|e| e.kind)
     }
 
+    /// An outside eye: `spot` taken along the rails, so that it follows their curves and
+    /// stays where no trees stand.
     fn outside(&self, aspect: f32) -> View {
-        let (at, heading, ..) = self.rails();
-        let ahead = vec3(heading.cos(), 0.0, heading.sin());
-        let right = vec3(-heading.sin(), 0.0, heading.cos());
-        // Trees keep 20 m off the track: nearer than that, or far out over a valley.
+        let here = self.way.arc(self.t);
         let spot = match self.event() {
-            Some(Kind::Gorge) => stand(-42.0, 1.0, 12.0, 10.0, 2.0),
-            Some(Kind::Turn { .. }) => stand(-44.0, 16.0, 17.0, 30.0, 6.0),
+            Some(Kind::Gorge) => stand(-42.0, 0.0, 15.0, 30.0, 0.0),
+            Some(Kind::Turn { .. }) => stand(-38.0, 12.0, 14.0, 25.0, 6.0),
             Some(Kind::Plateau) => stand(30.0, 15.0, 5.0, -10.0, 2.5),
             Some(Kind::Leap) => stand(6.0, 55.0, 2.0, 0.0, 0.0),
             Some(Kind::Lookout) => stand(-46.0, 12.0, 20.0, 30.0, -4.0),
-            Some(Kind::Tunnel) => stand(-55.0, 5.0, 9.0, 10.0, 4.0),
+            Some(Kind::Tunnel) => stand(38.0, -7.0, 6.0, 0.0, 4.5),
             Some(Kind::Bridge) => stand(10.0, 70.0, -4.0, -6.0, -8.0),
             None => stand(-40.0, 16.0, 12.0, 12.0, 2.0),
         };
-        let mut eye = at + ahead * spot.at.x + right * spot.at.y + Vec3::Y * spot.at.z;
+        // A tunnel is watched from before its way out.
+        let from = match self.way_out() {
+            Some(out) if self.event() == Some(Kind::Tunnel) => self.way.arc(out),
+            _ => here,
+        };
+        let node = self.way.on(from + spot.at.x);
+        let right = node.ahead().perp();
+        let beside = vec3(right.x, 0.0, right.y);
+        let mut eye = node.at + beside * spot.at.y + Vec3::Y * spot.at.z;
         let floor = terrain::ground(&self.way, vec2(eye.x, eye.z)).y + 2.5;
         eye.y = eye.y.max(floor);
-        let target = at + ahead * spot.to.x + Vec3::Y * spot.to.y;
-        let look = (target - eye).normalize_or(ahead);
-        let side = look.cross(Vec3::Y).normalize_or(right);
+        let mut target = self.way.on(from + spot.to.x).at + Vec3::Y * spot.to.y;
+        if matches!(self.event(), Some(Kind::Turn { .. })) {
+            // Towards the rock the way turns about.
+            target -= beside * 30.0;
+        }
+        let look = (target - eye).normalize_or(Vec3::X);
+        let side = look.cross(Vec3::Y).normalize_or(Vec3::Z);
         let turned = Quat::from_mat3(&Mat3::from_cols(side, side.cross(look), -look));
         View {
             at: eye,
@@ -235,18 +248,39 @@ impl Alps {
     /// The tunnel's lamps near the train.
     fn tunnel_lamps(&self, lamps: &mut Vec<Lamp>) {
         let (i, _) = self.way.at_time(self.t);
-        let from = i.saturating_sub(12) / 6 * 6;
-        let nodes = self.way.nodes().iter().enumerate().skip(from).take(36);
-        for (k, node) in nodes.filter(|(k, n)| n.tunnel && k % 6 == 0) {
+        let from = i.saturating_sub(10) / track::LAMPS * track::LAMPS;
+        let nodes = self.way.nodes().iter().enumerate().skip(from).take(30);
+        for (_, node) in nodes.filter(|(k, n)| n.tunnel && k % track::LAMPS == 0) {
             let at = track::frame(node.at, node.heading, node.pitch, node.bank);
-            let side = if k % 12 == 0 { 3.4 } else { -3.4 };
-            let lamp = Lamp::bulb(
-                at.transform_point3(vec3(0.0, 3.4, side)),
-                13.0,
-                kelvin(2400.0) * 2.5,
-            );
+            // On the window's side, a little off the wall.
+            let place = vec3(0.0, track::LAMP_HIGH, 0.7 - track::BORE);
+            let lamp = Lamp::bulb(at.transform_point3(place), 11.0, kelvin(2300.0) * 5.0);
             lamps.push(lamp);
         }
+    }
+
+    /// When the train leaves the tunnel it is in or has just left.
+    fn way_out(&self) -> Option<f32> {
+        let t = f64::from(self.t);
+        let near = |e: &&crate::route::Event| (e.from..e.to + f64::from(GLARE)).contains(&t);
+        let mut all = self.leg.events().iter().filter(near);
+        all.find(|e| e.kind == Kind::Tunnel).map(|e| e.to as f32)
+    }
+
+    /// How the eye fares in a tunnel: the dark, the light growing from the way out, and
+    /// the glare as it leaves, each 0..1.
+    fn adapted(&self) -> (f32, f32, f32) {
+        if self.camera == Camera::Outside {
+            return (0.0, 0.0, 0.0);
+        }
+        let dark = self.dark();
+        let Some(out) = self.way_out() else {
+            return (dark, 0.0, 0.0);
+        };
+        let growing = smoothstep(out - 2.5, out, self.t);
+        let glare =
+            smoothstep(out - 0.8, out, self.t) * (1.0 - smoothstep(out + 0.3, out + GLARE, self.t));
+        (dark, growing, glare)
     }
 
     /// Puts the carriage around the eyes and the train on the rails.
@@ -255,8 +289,7 @@ impl Alps {
         for &(id, thing) in &self.cabin {
             self.props.set(id, thing.moved(car));
         }
-        self.train
-            .place(&mut self.props, &self.way, &self.leg, self.t);
+        self.train.place(&mut self.props, &self.way, self.t);
     }
 }
 
@@ -303,10 +336,17 @@ impl Scene for Alps {
         self.place();
 
         let car = self.carriage_frame();
-        let dark = self.dark();
-        let open = 1.0 - 0.93 * dark;
+        let (dark, growing, glare) = self.adapted();
+        let open = 1.0 - (0.93 - 0.55 * growing) * dark;
         let mut lamps = Vec::new();
-        carriage::lamps(sound, 0.0, kelvin(5200.0) * 0.5 * open, 0.0, &mut lamps);
+        // In the tunnel the windows' own light falls on the wall that flits past.
+        carriage::lamps(
+            sound,
+            0.0,
+            kelvin(5200.0) * 0.5 * open,
+            0.6 * dark,
+            &mut lamps,
+        );
         for lamp in &mut lamps {
             lamp.at = car.transform_point3(lamp.at);
             lamp.way = car.transform_vector3(lamp.way);
@@ -341,8 +381,8 @@ impl Scene for Alps {
             dry: 0,
             sparks: 0,
             close: Vec::new(),
-            exposure: 1.0,
-            bloom: 0.16,
+            exposure: 1.0 + 0.25 * dark + 1.3 * glare,
+            bloom: 0.16 + 0.35 * glare,
         }
     }
 }

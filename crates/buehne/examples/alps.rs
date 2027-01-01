@@ -3,6 +3,9 @@
 //!   cargo run --release -p klang-buehne --example alps -- <song.yaml> pictures <folder>
 //!   cargo run --release -p klang-buehne --example alps -- <song.yaml> at <folder> <second>...
 //!   cargo run --release -p klang-buehne --example alps -- <song.yaml> video <file.mp4> [audio]
+//!   cargo run --release -p klang-buehne --example alps -- <song.yaml> wildest
+//!
+//! `FROM` and `SECS` cut the film to a stretch.
 //!   cargo run --release -p klang-buehne --example alps -- <song.yaml> cost [width height]
 //!
 //! The file holds `loud` (ten values a second, 0..1), `bars` (seconds) and `energy` (0..1);
@@ -35,6 +38,8 @@ const RATE: u32 = 60;
 const MEASURED: usize = 2400;
 const TILT: f32 = 0.4;
 const SEED: u64 = 1;
+/// Seconds of the wildest stretch.
+const WINDOW: f32 = 20.0;
 /// How wild the ride is, whatever the song says (`WILD`).
 const WILD: f32 = 0.8;
 
@@ -194,17 +199,24 @@ fn pictures(gpu: &Gpu, ride: &mut Ride, events: &[Event], folder: &Path) {
             continue;
         }
         seen.push(name);
-        let share = if name == "tunnel" { 0.85 } else { 0.55 };
+        let share = if name == "tunnel" { 0.45 } else { 0.55 };
         let t = (event.from + (event.to - event.from) * share) as f32;
         for (camera, view) in [(Camera::Seat, "abteil"), (Camera::Outside, "aussen")] {
             ride.shot(gpu, t, camera, &folder.join(format!("{name}-{view}.png")));
         }
         println!("{name}: {t:.1} s");
+        if name == "tunnel" {
+            // Into the light: the moment of leaving it.
+            let path = folder.join("tunnel-licht.png");
+            ride.shot(gpu, event.to as f32 + 1.0, Camera::Seat, &path);
+        }
     }
 }
 
 fn video(gpu: &Gpu, ride: &mut Ride, file: &str, audio: Option<&str>) {
-    let frames = (ride.alps.seconds() * RATE as f32) as u32;
+    let from = setting("FROM", 0.0);
+    let seconds = setting("SECS", ride.alps.seconds() - from);
+    let frames = (seconds * RATE as f32) as u32;
     let mut encode = Command::new("ffmpeg");
     encode
         .args([
@@ -219,7 +231,18 @@ fn video(gpu: &Gpu, ride: &mut Ride, file: &str, audio: Option<&str>) {
         .args(["-s", "1920x1080", "-r", "60", "-i", "-"]);
     if let Some(audio) = audio {
         encode.args([
-            "-i", audio, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k",
+            "-ss",
+            &from.to_string(),
+            "-i",
+            audio,
+            "-map",
+            "0:v",
+            "-map",
+            "1:a",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "192k",
         ]);
     }
     encode
@@ -229,9 +252,10 @@ fn video(gpu: &Gpu, ride: &mut Ride, file: &str, audio: Option<&str>) {
         .stdin(Stdio::piped());
     let mut encoder = encode.spawn().expect("ffmpeg");
     let mut pipe = encoder.stdin.take().expect("its input");
+    ride.go_to(from);
     ride.settle(gpu, FILM);
     for i in 0..frames {
-        ride.go(i as f32 / RATE as f32);
+        ride.go(from + i as f32 / RATE as f32);
         // No picture with land missing: wait for the threads.
         let mut picture = ride.picture(gpu, FILM);
         if !ride.alps.land().is_some_and(|l| l.complete()) {
@@ -312,6 +336,22 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
     println!("triangles a frame: {}", triangles / MEASURED as u64);
 }
 
+/// Where the `window` seconds with the most lean and slope begin.
+fn wildest(leg: &Leg, window: f32) -> f32 {
+    let lean = |t: f32| {
+        let now = leg.at(f64::from(t));
+        now.bank.abs() + now.pitch.abs()
+    };
+    let sum = |from: f32| -> f32 {
+        (0..window as u32 * 10)
+            .map(|i| lean(from + i as f32 / 10.0))
+            .sum()
+    };
+    let starts = 0..(leg.seconds() as f32 - window) as u32;
+    let best = starts.max_by(|&a, &b| sum(a as f32).total_cmp(&sum(b as f32)));
+    best.unwrap_or(0) as f32
+}
+
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -322,6 +362,7 @@ fn main() {
     course.energy = setting("WILD", WILD);
     let leg = plan(&course, &End::start(0.0), SEED);
     let events = leg.events().to_vec();
+    let events_leg = leg.clone();
     for e in &events {
         println!("{} {:.1}..{:.1}", name(&e.kind), e.from, e.to);
     }
@@ -333,6 +374,7 @@ fn main() {
     let gpu = gpu.expect("a Vulkan driver");
     let mut ride = Ride::new(&gpu, &course, leg);
     match (*what, rest) {
+        ("wildest", []) => println!("{:.0}", wildest(&events_leg, WINDOW)),
         ("pictures", [folder]) => pictures(&gpu, &mut ride, &events, Path::new(folder)),
         ("at", [folder, times @ ..]) => {
             std::fs::create_dir_all(folder).expect("a folder");

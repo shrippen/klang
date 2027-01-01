@@ -7,7 +7,7 @@
 //!                        ▲ here sits the eye
 //! ```
 
-use glam::{Affine3A, Vec3, vec3};
+use glam::{Affine3A, Vec3, vec2, vec3};
 
 use super::Surface;
 use super::track::frame;
@@ -15,14 +15,15 @@ use super::way::Way;
 use crate::light::kelvin;
 use crate::mesh::{self, Mesh};
 use crate::props::{Id, Layer, Props, Thing};
-use crate::route::{Leg, POST_APART};
 
 /// The part the train is of.
 pub const PART: u32 = 22;
 const CARS: usize = 4;
 /// Metres from one car's middle to the next, and the car's own length.
-const APART: f32 = 20.0;
+pub const APART: f32 = 20.0;
 const LONG: f32 = 19.0;
+/// From a car's middle to each of its bogies.
+const BOGIE: f32 = 6.5;
 /// The engine's place ahead of the passenger's coach, in cars.
 const ENGINE: f32 = 1.0;
 const GREEN: Vec3 = vec3(0.028, 0.12, 0.075);
@@ -83,6 +84,25 @@ fn pieces(engine: bool) -> Vec<Piece> {
     out
 }
 
+/// Where each car stands at `t` seconds, the engine first: x ahead, its origin on the rails
+/// under its middle. It rests on two bogies, each on the way, so the cars stay coupled on
+/// any curve, through the air too.
+pub fn cars(way: &Way, t: f32) -> [Affine3A; CARS] {
+    let here = way.arc(t);
+    std::array::from_fn(|car| {
+        let middle = here - (car as f32 - ENGINE) * APART;
+        let (back, front) = (way.on(middle - BOGIE), way.on(middle + BOGIE));
+        let along = front.at - back.at;
+        let pitch = along.y.atan2(vec2(along.x, along.z).length());
+        frame(
+            (front.at + back.at) / 2.0,
+            along.z.atan2(along.x),
+            pitch,
+            (front.bank + back.bank) / 2.0,
+        )
+    })
+}
+
 pub struct Train {
     /// Things in the order of `pieces`, car by car.
     ids: Vec<(Id, Piece, usize)>,
@@ -117,26 +137,8 @@ impl Train {
     }
 
     /// Puts the cars on the rails: the passenger's coach is where the way is at `t`.
-    pub fn place(&self, props: &mut Props, way: &Way, leg: &Leg, t: f32) {
-        let (node, share) = way.at_time(t);
-        let here = node as f32 + share;
-        let spacing = APART / POST_APART as f32;
-        let cars: Vec<Affine3A> = (0..CARS)
-            .map(|car| {
-                let along = (here - (car as f32 - ENGINE) * spacing).max(0.0);
-                let i = (along as usize).min(way.nodes().len() - 2);
-                let (a, b) = (&way.nodes()[i], &way.nodes()[i + 1]);
-                let u = along - i as f32;
-                let lerp = |x: f32, y: f32| x + (y - x) * u;
-                let now = leg.at(f64::from(lerp(a.t, b.t)));
-                frame(
-                    a.at.lerp(b.at, u),
-                    lerp(a.heading, b.heading),
-                    lerp(a.pitch, b.pitch),
-                    now.bank,
-                )
-            })
-            .collect();
+    pub fn place(&self, props: &mut Props, way: &Way, t: f32) {
+        let cars = cars(way, t);
         for &(id, piece, car) in &self.ids {
             props.set(id, thing(piece, cars[car]));
         }
