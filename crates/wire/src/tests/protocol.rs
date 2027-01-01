@@ -1,9 +1,11 @@
 //! The wording of every message, pinned in `fixtures/protocol-<PROTOCOL>.yaml`: window and
 //! service are two programs and may come from different builds.
 //!
-//! A released `PROTOCOL` keeps its wording; the first change after a release takes a new
-//! number and file (`onDay` made it 2 after 0.1.0). Messages added to a number not yet
-//! released have joined its file without raising it again.
+//! `PROTOCOL` goes up when a side of the version before would misread or reject a message:
+//! a new variant is rejected, an added field that it reads over (and that has a default
+//! here) is not. A released number keeps its wording, so the first such change after a
+//! release takes a new number and file (`onDay` made it 2 after 0.1.0); until that one is
+//! released, further changes join its file.
 
 use std::fmt::Debug;
 use std::io::Cursor;
@@ -70,8 +72,8 @@ where
             );
         panic!(
             "the wording of a message of protocol {PROTOCOL} changed ({list})\n{gone}\n\
-             PROTOCOL must go up and the new wording go into a new file, \
-             fixtures/protocol-<PROTOCOL>.yaml."
+             If the version before would misread or reject it, PROTOCOL must go up and the \
+             new wording go into a new file, fixtures/protocol-<PROTOCOL>.yaml."
         );
     }
 
@@ -82,7 +84,9 @@ where
         .collect();
     assert!(
         spelled.len() == pinned.len(),
-        "add to fixtures/protocol-{PROTOCOL}.yaml under {list}, in the order of messages.rs:\n{}",
+        "missing in fixtures/protocol-{PROTOCOL}.yaml under {list}, in the order of \
+         messages.rs:\n{}\nIf {PROTOCOL} is released already and its side would reject them \
+         (a new variant), PROTOCOL must go up first, with a new file.",
         missing.join("\n")
     );
 

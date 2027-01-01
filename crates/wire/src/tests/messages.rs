@@ -1,4 +1,7 @@
 //! One message of every sort, in the order of `fixtures/protocol-<PROTOCOL>.yaml`.
+//!
+//! Every list stands here filled and empty, every optional field with and without a value:
+//! else a `skip_serializing_if` changes the wording unseen.
 
 use serde_json::json;
 
@@ -6,8 +9,9 @@ use crate::*;
 
 pub(super) fn to_service() -> Vec<ToService> {
     let mut messages: Vec<ToService> = commands().into_iter().map(ToService::Do).collect();
-    let asks = queries().into_iter().zip(1..);
-    messages.extend(asks.map(|(query, id)| ToService::Ask { id, query }));
+    // One id for all: a counted one would shift the lines behind a new message.
+    let asks = queries().into_iter();
+    messages.extend(asks.map(|query| ToService::Ask { id: 1, query }));
     messages.extend([ToService::Raised, ToService::MakeWay]);
     messages
 }
@@ -85,7 +89,41 @@ fn commands() -> Vec<Command> {
     .chain(plays().into_iter().map(Command::Play))
     .chain(transports().into_iter().map(Command::Transport))
     .chain(changes().into_iter().map(Command::Queue))
+    .chain(bare_commands())
     .collect()
+}
+
+/// The empty lists and absent values of the commands.
+fn bare_commands() -> Vec<Command> {
+    let none = Vec::new;
+    vec![
+        Command::SetSound {
+            device: None,
+            changes: Vec::new(),
+        },
+        Command::OrderRadios { ids: none() },
+        Command::OrderKept { ids: none() },
+        Command::Play(Play::List {
+            ids: none(),
+            fade: 1.5,
+            after: After::Next,
+        }),
+        Command::Play(Play::From {
+            ids: none(),
+            at: 0,
+            after: After::Next,
+            guests: Guests::Welcome,
+        }),
+        Command::Play(Play::Follow { ids: none() }),
+        Command::Play(Play::Scene {
+            parts: Vec::new(),
+            fade: 2.0,
+        }),
+        Command::Queue(Change::Add {
+            ids: none(),
+            spot: Spot::End,
+        }),
+    ]
 }
 
 fn plays() -> Vec<Play> {
@@ -291,7 +329,43 @@ pub(super) fn loads() -> Vec<(Load, &'static str)> {
         .chain(endless_loads())
         .chain(albums.map(|(shelves, kind)| (Load::Albums(shelves), kind)))
         .chain(writes)
+        .chain(bare_loads())
         .collect()
+}
+
+/// The empty lists of the loads, and the other side of their optional fields.
+fn bare_loads() -> Vec<(Load, &'static str)> {
+    let id = text;
+    let add = Write::Add {
+        id: id(),
+        ids: Vec::new(),
+    };
+    let new = Write::New {
+        name: id(),
+        ids: Vec::new(),
+    };
+    let rules = Write::SaveRules {
+        id: None,
+        name: id(),
+        rules: id(),
+    };
+    let on_day = Past::OnDay {
+        spans: Vec::new(),
+        named: 3,
+    };
+    vec![
+        (
+            Load::BySound(BySound::Sounds { ids: Vec::new() }),
+            "catalog",
+        ),
+        (Load::Past(Past::History { years: Vec::new() }), "history"),
+        (Load::Past(on_day), "onDay"),
+        (Load::Past(Past::Diary { spans: Vec::new() }), "diary"),
+        (Load::Lists(Lists::Rules { id: Some(id()) }), "rules"),
+        (Load::Write(add), "toPlaylist"),
+        (Load::Write(new), "toPlaylist"),
+        (Load::Write(rules), "toPlaylist"),
+    ]
 }
 
 fn endless_loads() -> Vec<(Load, &'static str)> {
@@ -403,7 +477,34 @@ fn queries() -> Vec<Query> {
             arc: vec![0.1, 0.9],
         },
     ]);
+    queries.extend(bare_queries());
     queries
+}
+
+/// The empty lists of the queries.
+fn bare_queries() -> [Query; 4] {
+    [
+        Query::Nearest {
+            valence: 0.5,
+            energy: 0.25,
+            skip: Vec::new(),
+        },
+        Query::NearestMany {
+            valence: 0.5,
+            energy: 0.25,
+            bpm: 120.0,
+            count: 3,
+            skip: Vec::new(),
+        },
+        Query::ByTempo {
+            bpm: 90.0,
+            skip: Vec::new(),
+        },
+        Query::FillPlan {
+            seconds: 600.0,
+            arc: Vec::new(),
+        },
+    ]
 }
 
 fn value() -> Json {
@@ -446,6 +547,14 @@ fn updates() -> Vec<Update> {
             },
         },
         Update::Quit,
+        Update::Wave(Wave {
+            rate: 48_000,
+            samples: Vec::new(),
+        }),
+        Update::Raise {
+            token: None,
+            show: Show::Mini { at: None },
+        },
     ];
     updates.extend(properties().into_iter().map(|property| Update::Set {
         property,

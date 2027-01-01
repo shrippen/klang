@@ -52,7 +52,8 @@ commands, receives updates, and keeps no player state of its own.
   ends, the window starts the one beside it. With a window open nothing is replaced; then a
   further window of the new build only has to understand the old one's `Taken`.
 - Protocol versions: `Welcome` carries `klang_wire::PROTOCOL`. It goes up when a message
-  changes so that a side of the version before would misread or reject it. What any two
+  changes so that a side of the version before would misread or reject it (a new variant is
+  rejected, an added field that is read over is not). What any two
   versions share never changes: `{"Welcome":{"protocol":N}}` (fields may join), `"MakeWay"`,
   `"Taken"`, and the note's `playing`, `sleep` (`off`, `!left <seconds>`, `song-end`) and
   `on-air` (where a klangd cannot read it or `sleep`, nothing plays by itself). A window that hears an
