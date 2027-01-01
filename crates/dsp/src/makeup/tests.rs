@@ -3,6 +3,7 @@ use std::f32::consts::{PI, TAU};
 use super::*;
 use crate::chain::Chain;
 use crate::db;
+use crate::eq::response_db;
 use crate::layout::Layout;
 use crate::loudness::Meter;
 use crate::settings::{Band, EqSettings, FilterKind, Hearing};
@@ -23,11 +24,15 @@ const PEAK: f32 = 0.2;
 /// dB of a tone at `hz` against pink noise.
 type Tilt = fn(f32) -> f32;
 
+/// About the mean of recordings, and brighter, darker and bassier than that.
 const SPECTRA: [(&str, Tilt); 4] = [
-    ("pink", |_| 0.0),
-    ("dull", |hz| -1.5 * (hz / 250.0).log2().max(0.0)),
-    ("bright", |hz| (hz / 1000.0).log2()),
-    ("bass", |hz| if hz < 150.0 { 8.0 } else { 0.0 }),
+    ("mean", |hz| -4.0 * (hz / 1000.0).log2().max(0.0)),
+    ("bright", |hz| -3.0 * (hz / 1000.0).log2().max(0.0)),
+    ("dull", |hz| -5.0 * (hz / 1000.0).log2().max(0.0)),
+    ("bass", |hz| {
+        let bass = if hz < 100.0 { 3.0 } else { 0.0 };
+        bass - 4.0 * (hz / 1000.0).log2().max(0.0)
+    }),
 ];
 
 fn music(tilt: Tilt) -> Vec<f32> {
@@ -221,4 +226,62 @@ fn nothing_is_made_up_where_no_curve_is_heard() {
     s.hearing = Hearing::Headphones;
     s.headphone_curve.filters.enabled = false;
     assert_eq!(makeup_db(&s, RATE), 0.0);
+}
+
+/// Profiles far beyond the rest would keep the limiter at work all through loud music.
+#[test]
+fn no_more_than_the_most_is_made_up() {
+    let s = curved(-16.0, &[band(FilterKind::Peak, 8000.0, 6.0, 4.0)]);
+    assert_eq!(makeup_db(&s, RATE), 10.0);
+}
+
+/// The coarse grid against one four times as fine, narrow bands among them.
+#[test]
+fn the_grid_is_fine_enough() {
+    use FilterKind::{LowShelf, Peak};
+
+    let mut narrow = profiles();
+    narrow.push((
+        "narrow",
+        -8.0,
+        vec![
+            band(Peak, 55.0, 8.0, 10.0),
+            band(Peak, 1830.0, -9.0, 10.0),
+            band(Peak, 5230.0, 8.0, 10.0),
+            band(LowShelf, 45.0, 6.0, 1.4),
+        ],
+    ));
+
+    for (name, _, bands) in narrow {
+        let s = curved(-8.0, &bands);
+        let heard = &s.headphone_curve.filters;
+        let (mut with, mut without) = (0.0, 0.0);
+        let points = (HIGHEST_HZ / LOWEST_HZ).log2() * 96.0;
+        for i in 0..=points as usize {
+            let hz = LOWEST_HZ * (i as f32 / 96.0).exp2();
+            let fall = 4.0 * (hz / 1000.0).log2().max(0.0);
+            let power = db(-2.0 * fall) * k_power(hz);
+            without += power;
+            with += power * db(response_db(heard, RATE, &[hz])[0]).powi(2);
+        }
+        let wanted = (8.0 - 10.0 * (with / without).log10()).min(10.0);
+        let made = makeup_db(&s, RATE);
+        assert!((made - wanted).abs() < 0.1, "{name}: {made}, {wanted}");
+    }
+}
+
+/// The power the K-weighting leaves of a tone at `hz`.
+fn k_power(hz: f32) -> f32 {
+    let mut chain = crate::loudness::Weighting::new(RATE);
+    let frames = RATE as usize / 2;
+    let mut sum = 0.0;
+    for n in 0..frames {
+        let x = (TAU * hz * n as f32 / RATE as f32).sin();
+        let power = chain.power([x, x]);
+        // Once it has settled.
+        if n >= frames / 2 {
+            sum += power;
+        }
+    }
+    sum / (frames / 2) as f32
 }

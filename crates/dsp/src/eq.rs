@@ -80,7 +80,7 @@ pub fn response_db(settings: &EqSettings, rate: u32, hz: &[f32]) -> Vec<f32> {
 }
 
 /// |H(e^jw)| of one biquad; in f64, as low frequencies cancel badly in f32.
-pub(crate) fn magnitude(c: &Coeffs, w: f64) -> f64 {
+fn magnitude(c: &Coeffs, w: f64) -> f64 {
     let [b0, b1, b2, a1, a2] = c.map(f64::from);
     let (cos1, sin1) = (w.cos(), w.sin());
     let (cos2, sin2) = ((2.0 * w).cos(), (2.0 * w).sin());

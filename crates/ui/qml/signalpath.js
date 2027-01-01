@@ -140,12 +140,12 @@ function tempoChange(percent) {
     return Lang.t("Tempo angeglichen", "Tempo matched")
 }
 
-// The words of each change, from {path, dsp, status}.
 // A gain that is added, with its sign: "+4,8 dB".
 function made(gain) {
     return (gain > 0 ? "+" : "") + Sound.db(gain)
 }
 
+// The words of each change, from {path, dsp, status}.
 var WORDS = {
     transcoded: function () { return Lang.t("Der Server schickt eine umgewandelte Datei", "The server sends a converted file") },
     unknown: function () { return Lang.t("Format oder Bittiefe unbekannt", "Format or bit depth unknown") },
