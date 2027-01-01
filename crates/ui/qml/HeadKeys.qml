@@ -6,13 +6,11 @@ import "lang.js" as Lang
 import "tempo.js" as Tempo
 
 // The buttons beside the song's name in "Jetzt", what is used most first. More than three
-// stand in rows of three at most, so the name keeps the room: two rows for a song, a third
-// only for a station with more than six. The headphones' button
-// (`HeadphoneButton.qml`) stands beside them, so the camera changes no row.
+// stand in two rows, the shorter one centred under the other, so none stands alone.
 //
-//   three (a station)     more (✦ Klangzauber)
-//   [▤][✦][⏱]            [♥][▤][ⓘ]
-//                         [✦][⏱][110 %]
+//   three (a station)     five                       seven
+//   [▤][✦][⏱]            [♥][▤][✦]                 [♥][▤][ⓘ][✦]
+//                           [⏱][🎧]                   [⏱][🎧][110 %]
 GridLayout {
     id: keys
 
@@ -33,6 +31,7 @@ GridLayout {
     signal turn()
     signal bookletWanted()
     signal magicWanted()
+    signal setUpWanted()
     /** Klangzauber's variant while one is heard, else "". */
     property string magic: ""
 
@@ -43,11 +42,31 @@ GridLayout {
     readonly property bool timed: on && Tempo.of(status) !== null
     // A song's badge stands beside its stars; a station has only this place for it.
     readonly property bool pathed: !!air && !!status.path
-    readonly property int shown: [true, hearted, booked, added, on, on, timed, pathed]
-        .filter(function (one) { return one }).length
+    // Which of the buttons below are there, in their order.
+    readonly property var there: [hearted, true, booked, added, on, on, true, pathed, timed]
+    readonly property int shown: there.filter(Boolean).length
     readonly property int inOneRow: 3
+    readonly property int perRow: shown > inOneRow ? Math.ceil(shown / 2) : shown
 
-    columns: shown > inOneRow ? Math.min(inOneRow, Math.ceil(shown / 2)) : shown
+    // A button takes two columns, so the shorter row can start half a button in.
+    function place() {
+        var at = 0
+        for (var i = 0; i < there.length; i++) {
+            if (!there[i]) {
+                continue
+            }
+            var low = at >= perRow
+            var button = children[i]
+            button.Layout.row = low ? 1 : 0
+            button.Layout.column = low ? 2 * (at - perRow) + 2 * perRow - shown : 2 * at
+            button.Layout.columnSpan = 2
+            at += 1
+        }
+    }
+    onThereChanged: place()
+    Component.onCompleted: place()
+
+    columns: 2 * perRow
     rowSpacing: KanteStyle.unit(4)
     columnSpacing: KanteStyle.unit(4)
 
@@ -112,6 +131,12 @@ GridLayout {
         app: keys.app
         sleep: keys.sleep
         live: keys.air !== null
+    }
+    HeadphoneButton {
+        Layout.alignment: Qt.AlignCenter
+        app: keys.app
+        status: keys.status
+        onSetUp: keys.setUpWanted()
     }
     PathBadge {
         Layout.alignment: Qt.AlignCenter

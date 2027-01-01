@@ -38,7 +38,7 @@ than listed), `unknown`, `mode`, `channels` (mono, or folded to stereo), `precis
 bit integer or 32 bit float), `resampled`, `interpolated` (after a change of output rate, or a
 mix that found no free stretcher), `tempo` (the tempo control, or a transition that changes a
 song's tempo), `pitch` (the song moved a semitone for a mix, or on its way back; both
-where its tempo changes too), `mixing`, `replaygain`, `fading`, `preamp`, `equalizer` (with
+where its tempo changes too), `mixing`, `replaygain`, `fading`, `preamp`, `headphone-curve`, `equalizer` (with
 bands), `width`, `crossfeed`, `room` (heard from two speakers in the room while
 the head is followed; no `crossfeed` then), `compressor`, `magic` (Klangzauber), `upmix`,
 `limiter` (it turned peaks of this song

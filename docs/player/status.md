@@ -121,7 +121,8 @@ length, and it can be sought (a step past the end is live); else no seek. Runs o
 Setting `head`: `{follow (default false), source ("webcam"), camera (a name, or null for the
 first), middles}`. On headphones (`dsp.hearing`), in stereo at 44.1 or 48 kHz, the flat mix
 then comes from two speakers at ±30° that stand still while the head turns, points keep their
-place, and crossfeed is off. The camera is on only while music plays and 10 s after, or while a
+place, and crossfeed is off. On speakers the window shows headtracking off and inactive, marks
+nothing, and ends a test. The camera is on only while music plays and 10 s after, or while a
 test or calibrating is on; its pictures stay in memory for the moment they are looked at.
 Without an output, or while a stream has nothing to play, no music plays. A `source` klang does
 not know reads as `follow` false.

@@ -4,7 +4,8 @@ import org.kde.kirigami as Kirigami
 import Kante
 import "../eq.js" as Eq
 
-// "Find a profile": the yes to OPRA, the search, the preview and applying a profile.
+// "Find a profile" for the headphones' curve: the yes to OPRA, the search, the preview and
+// applying a profile.
 Item {
     id: root
     width: 600
@@ -39,18 +40,27 @@ Item {
 
         function make(more) {
             var app = createTemporaryObject(fakeMaker, root)
-            var settings = Object.assign({ "sound-of": { id: "a" }, dsp: { "preamp-db": 0, eq: { enabled: false, bands: mine } } }, more || {})
+            var settings = Object.assign({ "sound-of": { id: "a" }, dsp: { hearing: "headphones", "preamp-db": 0, eq: { enabled: false, bands: mine } } }, more || {})
             app.settings = JSON.stringify(settings)
             app.status = JSON.stringify({ eqFor: { id: "a", name: "a" } })
             var page = createTemporaryObject(pageMaker, root, { app: app, window: fakeWindow, width: root.width, height: root.height })
             verify(page, pageMaker.errorString())
             waitForRendering(page)
-            return { app: app, page: page, editor: findChild(page, "eqEditor") }
+            return { app: app, page: page, editor: findChild(page, "eqEditor"), rows: findChild(page, "headphoneCurve") }
         }
         function change(t, key, value) {
             var settings = JSON.parse(t.app.settings)
             settings[key] = value
             t.app.settings = JSON.stringify(settings)
+        }
+        // The curve as the service would tell it.
+        function has(t, curve) {
+            var dsp = JSON.parse(t.app.settings).dsp
+            dsp["headphone-curve"] = curve
+            change(t, "dsp", dsp)
+        }
+        function named(name, more) {
+            return Object.assign({ name: name, "preamp-db": 0, enabled: true, bands: mine }, more || {})
         }
         function made(t, kind) {
             return t.app.calls.filter(function (c) { return c.kind === kind })
@@ -61,7 +71,7 @@ Item {
             return item
         }
         function open(t) {
-            child(t, "eqSearch").clicked()
+            child(t, "curveSearch").clicked()
             return child(t, "headphoneSearch")
         }
         // Types `text` and answers the search with `profiles`.
@@ -161,20 +171,21 @@ Item {
             var args = made(t, "setSound")[0].args
             compare(args[0], "a")
             var changes = JSON.parse(args[1])
-            compare(Object.keys(changes).sort(), ["dsp.eq.bands", "dsp.eq.enabled", "dsp.preamp-db", "eq-profile"])
-            compare(changes["dsp.preamp-db"], -4.5)
-            compare(changes["dsp.eq.bands"], theirs)
-            compare(changes["eq-profile"], "Example Audio Studio 400 · Anna Muster (Measured by Lab A • Example Target)")
-            verify(child(t, "eqUndo").visible)
+            compare(Object.keys(changes), ["dsp.headphone-curve"])
+            compare(changes["dsp.headphone-curve"],
+                    { name: "Example Audio Studio 400 · Anna Muster (Measured by Lab A • Example Target)",
+                      "preamp-db": -4.5, enabled: true, bands: theirs })
+            verify(child(t, "curveUndo").visible)
         }
 
-        function test_the_name_stands_under_the_equalizer_and_goes_without_it() {
-            var t = make({ opra: true, "eq-profile": "Example Audio Studio 400 · Anna Muster" })
-            var line = child(t, "eqProfile")
-            verify(line.visible)
-            verify(line.text.indexOf("Anna Muster") >= 0 && line.text.indexOf("OPRA") >= 0
-                   && line.text.indexOf("CC BY-SA 4.0") >= 0, line.text)
-            change(t, "eq-profile", "")
+        function test_the_name_stands_in_the_row_and_goes_without_it() {
+            var t = make({ opra: true })
+            has(t, named("Example Audio Studio 400 · Anna Muster"))
+            var row = child(t, "curveRow")
+            var line = child(t, "curveOpraText")
+            verify(row.hint.indexOf("Anna Muster") >= 0, row.hint)
+            verify(line.visible && line.text.indexOf("CC BY-SA 4.0") >= 0, line.text)
+            has(t, named(""))
             verify(!line.visible)
         }
 
@@ -191,40 +202,33 @@ Item {
             var note = child(t, "profileNote")
             verify(note.text.indexOf("um 8 dB gesenkt") >= 0 || note.text.indexOf("by 8 dB") >= 0, note.text)
             child(t, "profileApply").clicked()
-            compare(JSON.parse(made(t, "setSound").pop().args[1])["dsp.preamp-db"], -9)
+            compare(JSON.parse(made(t, "setSound").pop().args[1])["dsp.headphone-curve"]["preamp-db"], -9)
         }
 
-        function test_a_change_of_preamp_by_hand_ends_undo() {
+        function test_a_curve_from_elsewhere_ends_undo() {
             var t = make({ opra: true })
             open(t)
             search(t, "studio")
             pick(t)
             child(t, "profileApply").clicked()
-            var dsp = { "preamp-db": -4.5, eq: { enabled: true, bands: child(t, "eqEditor").bands } }
-            change(t, "dsp", dsp)
-            verify(child(t, "eqUndo").visible, "the echo of the own change")
-            child(t, "preset-bass").clicked()
-            dsp.eq.bands = child(t, "eqEditor").bands
-            change(t, "dsp", dsp)
-            verify(child(t, "eqUndo").visible)
-            dsp["preamp-db"] = 0
-            change(t, "dsp", dsp)
-            verify(!child(t, "eqUndo").visible)
+            has(t, named("Example Audio Studio 400 · Anna Muster (Measured by Lab A • Example Target)"))
+            verify(child(t, "curveUndo").visible, "the echo of the own change")
+            has(t, named("Another · Ben"))
+            verify(!child(t, "curveUndo").visible)
         }
 
         function test_a_file_read_meanwhile_does_not_forget_the_preview_s_device() {
             var t = make({ opra: true })
-            var editor = child(t, "eqEditor")
             open(t)
             search(t, "studio")
             pick(t)
             t.app.profile = { preamp: -2, bands: mine }
-            editor.read("file:///x")
+            t.rows.read("file:///x")
             change(t, "sound-of", { id: "b" })
             t.app.calls = []
             child(t, "profileApply").clicked()
             compare(made(t, "setSound").length, 0, JSON.stringify(t.app.calls))
-            verify(child(t, "eqFileSaid").visible)
+            verify(child(t, "curveSaid").visible)
         }
 
         function test_typing_does_not_ask_again_after_a_failure() {
@@ -276,17 +280,18 @@ Item {
             tryVerify(function () { return findChild(t.page, "hit-0") })
         }
 
-        function test_opra_under_the_equalizer_is_a_button_the_keys_reach() {
-            var t = make({ opra: true, "eq-profile": "Example Audio Studio 400 · Anna Muster" })
-            var link = child(t, "eqProfileOpra")
+        function test_opra_beside_the_curve_is_a_button_the_keys_reach() {
+            var t = make({ opra: true })
+            has(t, named("Example Audio Studio 400 · Anna Muster"))
+            var link = child(t, "curveOpra")
             verify(link.visible)
             compare(link.text, "OPRA")
-            child(t, "eqSearch").forceActiveFocus()
+            child(t, "curveSearch").forceActiveFocus()
             for (var i = 0; i < 4 && !link.activeFocus; i++) {
                 keyClick(Qt.Key_Tab)
             }
             verify(link.activeFocus)
-            change(t, "eq-profile", "")
+            has(t, named(""))
             verify(!link.visible)
         }
 
@@ -298,22 +303,19 @@ Item {
                     "Unsupported kinds of filter are left out: low pass, high pass, band pass, notch, comb.")
         }
 
-        function test_undo_brings_back_bands_preamp_and_the_name_before() {
-            var t = make({ opra: true, "eq-profile": "Old · Carla" })
+        function test_undo_brings_back_the_curve_before() {
+            var t = make({ opra: true })
+            var old = named("Old · Carla")
+            has(t, old)
             open(t)
             search(t, "studio")
             pick(t)
             child(t, "profileApply").clicked()
-            change(t, "dsp", { "preamp-db": -4.5, eq: { enabled: true, bands: theirs } })
-            change(t, "eq-profile", "new")
+            has(t, JSON.parse(made(t, "setSound")[0].args[1])["dsp.headphone-curve"])
             t.app.calls = []
 
-            child(t, "eqUndo").clicked()
-            var changes = JSON.parse(made(t, "setSound")[0].args[1])
-            compare(changes["dsp.eq.bands"], mine)
-            compare(changes["dsp.preamp-db"], 0)
-            compare(changes["dsp.eq.enabled"], false)
-            compare(changes["eq-profile"], "Old · Carla")
+            child(t, "curveUndo").clicked()
+            compare(JSON.parse(made(t, "setSound")[0].args[1]), { "dsp.headphone-curve": old })
         }
 
         function test_what_is_left_out_or_limited_is_said() {
@@ -327,7 +329,7 @@ Item {
             verify(note.text.indexOf("2") >= 0 && note.text.indexOf("low_pass") < 0, note.text)
             child(t, "profileApply").clicked()
             var changes = JSON.parse(made(t, "setSound")[0].args[1])
-            compare(changes["dsp.eq.bands"][0]["gain-db"], 12)
+            compare(changes["dsp.headphone-curve"].bands[0]["gain-db"], 12)
         }
 
         function test_a_profile_chosen_for_another_device_is_not_applied() {
@@ -339,7 +341,7 @@ Item {
             change(t, "sound-of", { id: "b" })
             apply.clicked()
             compare(made(t, "setSound").length, 0, JSON.stringify(t.app.calls))
-            verify(child(t, "eqFileSaid").visible)
+            verify(child(t, "curveSaid").visible)
         }
 
         function test_the_keys_reach_search_profile_and_apply() {

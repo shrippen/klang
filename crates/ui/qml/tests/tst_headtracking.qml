@@ -25,6 +25,9 @@ Item {
         property Component fakeMaker: Qt.createComponent(Qt.resolvedUrl("FakeApp.qml"))
         property Component pageMaker: Qt.createComponent(Qt.resolvedUrl("../SettingsPage.qml"))
 
+        readonly property var curved: ({ hearing: "headphones", "headphone-curve": {
+            name: "Example Studio 400", "preamp-db": 0, enabled: true, bands: [{ kind: "peak", hz: 1000, "gain-db": 2, q: 1 }] } })
+
         function make(hearing, asked, head, width, more) {
             var app = createTemporaryObject(fakeMaker, root)
             app.settings = JSON.stringify(Object.assign({ dsp: { hearing: hearing }, head: asked }, more || {}))
@@ -59,26 +62,84 @@ Item {
 
         function test_one_card_holds_what_only_headphones_have() {
             var t = make("headphones", { follow: false }, { state: "off", cameras: [] }, 900,
-                         { "eq-profile": "Example Studio 400" })
+                         { dsp: curved })
             var card = part(t, "headphoneCard")
             verify(card, "the card")
             compare(card.title, Lang.t("Kopfhörer", "Headphones"))
             ;["hearing", "crossfeed", "headFollow", "headTest"].forEach(function (name) {
                 verify(findChild(card, name), name)
             })
-            verify(findChild(card, "profileRow").hint.indexOf("Example Studio 400") >= 0)
+            verify(findChild(card, "curveRow").hint.indexOf("Example Studio 400") >= 0)
         }
 
         function test_on_speakers_the_rows_say_why_and_offer_headphones() {
             var t = make("speakers", { follow: false }, { state: "off", cameras: [] })
             compare(part(t, "crossfeed").enabled, false)
-            compare(part(t, "toProfile").enabled, false)
+            compare(part(t, "curveSearch").enabled, false)
+            compare(part(t, "curveOn").enabled, false)
             compare(part(t, "headFollow").enabled, false)
             var why = Lang.t("Kopfhörer", "Headphones")
             verify(part(t, "crossfeedRow").hint.indexOf(why) >= 0)
             verify(part(t, "headRow").hint.indexOf(why) >= 0)
             click(t, "headPhones")
             compare(lastSet(t), { key: "dsp.hearing", value: "headphones" })
+        }
+
+        function test_speakers_switch_off_all_the_card_has_for_headphones_data() {
+            var rows = []
+            ;[false, true].forEach(function (follow) {
+                ;["off", "strong"].forEach(function (crossfeed) {
+                    ;["none", "off", "on"].forEach(function (kept) {
+                        ;["off", "seen", "failed"].forEach(function (state) {
+                            rows.push({ tag: [follow, crossfeed, kept, state].join(", "),
+                                        follow: follow, crossfeed: crossfeed, kept: kept, state: state })
+                        })
+                    })
+                })
+            })
+            return rows
+        }
+        function test_speakers_switch_off_all_the_card_has_for_headphones(data) {
+            var bands = data.kept === "none" ? [] : curved["headphone-curve"].bands
+            var dsp = { hearing: "headphones", crossfeed: data.crossfeed,
+                        "headphone-curve": { name: "", "preamp-db": 0, enabled: data.kept === "on", bands: bands } }
+            var head = { follow: data.follow }
+            var t = make("headphones", head, { state: data.state, yaw: 0, cameras: [] }, 900, { dsp: dsp })
+            function hearing(of) {
+                dsp.hearing = of
+                t.app.settings = JSON.stringify({ dsp: dsp, head: head })
+            }
+            function check(name, enabled, checked) {
+                compare(part(t, name).enabled, enabled, name + " enabled")
+                compare(part(t, name).checked, checked, name)
+            }
+            var chosen = ["off", "strong"].indexOf(data.crossfeed) * 3
+            function headphones() {
+                check("headFollow", true, data.follow)
+                check("curveOn", data.kept !== "none", data.kept === "on")
+                compare(part(t, "crossfeed").currentIndex, chosen)
+                ;["crossfeed", "curveFile", "curveSearch", "headTest", "headCalibrate"].forEach(function (name) {
+                    verify(part(t, name).enabled, name)
+                })
+            }
+            headphones()
+            hearing("speakers")
+            check("headFollow", false, false)
+            check("curveOn", false, false)
+            compare(part(t, "crossfeed").currentIndex, 0)
+            ;["crossfeed", "curveFile", "curveSearch", "headTest", "headCalibrate", "headCentre"].forEach(function (name) {
+                verify(!part(t, name).enabled, name)
+            })
+            verify(part(t, "headCentre").visible)
+            hearing("headphones")
+            headphones()
+        }
+
+        function test_speakers_end_a_test_of_the_camera() {
+            var t = make("headphones", { follow: false }, { state: "off", cameras: [] })
+            click(t, "headTest")
+            t.app.settings = JSON.stringify({ dsp: { hearing: "speakers" }, head: {} })
+            compare(wishes(t), ["test", "done"])
         }
 
         function test_the_switch_asks_for_following() {

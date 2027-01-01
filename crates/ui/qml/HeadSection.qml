@@ -31,7 +31,8 @@ ColumnLayout {
 
     readonly property var status: app ? JSON.parse(app.status) : ({})
     readonly property var head: Tracking.of(status)
-    readonly property bool on: asked.follow === true
+    // On speakers it is off; what was asked comes back with headphones.
+    readonly property bool on: headphones && asked.follow === true
     readonly property var cameras: head.cameras || []
     readonly property bool films: Tracking.films(head)
     readonly property bool testing: head.test === true
@@ -57,6 +58,12 @@ ColumnLayout {
         }
     }
 
+    // On speakers no camera stays on for a test or a middle.
+    onHeadphonesChanged: {
+        if (!headphones) {
+            leave()
+        }
+    }
     onShownChanged: {
         if (!shown) {
             leave()
@@ -113,7 +120,7 @@ ColumnLayout {
                 objectName: "headFollow"
                 anchors.right: parent.right
                 Accessible.name: follow.title
-                enabled: section.headphones || section.on
+                enabled: section.headphones
                 checked: section.on
                 onToggled: section.picked("head.follow", checked)
             }
@@ -179,19 +186,20 @@ ColumnLayout {
         spacing: KanteStyle.unit(8)
         KanteButton {
             objectName: "headTest"
+            enabled: section.headphones
             text: section.testing ? section.t("Fertig", "Done") : section.t("Testen", "Test")
             onClicked: section.wish(section.testing ? "done" : "test")
         }
         KanteButton {
             objectName: "headCalibrate"
-            enabled: !Tracking.calibrating(section.head)
+            enabled: section.headphones && !Tracking.calibrating(section.head)
             text: section.t("Mitte einstellen", "Set the middle")
             onClicked: section.wish("calibrate")
         }
         KanteButton {
             objectName: "headCentre"
-            visible: section.films
-            enabled: !Tracking.calibrating(section.head)
+            visible: !section.headphones || section.films
+            enabled: section.headphones && !Tracking.calibrating(section.head)
             text: section.t("Vorn ist hier", "Front is here")
             onClicked: section.app.headWish("front")
         }

@@ -2,9 +2,11 @@
 //!
 //! ```text
 //!           ╭──────────── shape ─────────────╮   ╭───────────── finish ──────────────╮
-//!  stereo in ─▶ preamp ─▶ EQ ─▶ width ─▶ crossfeed ─┬─▶ compressor ─▶ upmix ─▶ limiter ─▶ out
-//!  ears ──────▶ preamp ─▶ EQ ────────────────────────┘                (2 → layout channels)
+//!  stereo in ─▶ preamp ─▶ curve ─▶ EQ ─▶ width ─▶ crossfeed ─┬─▶ compressor ─▶ upmix ─▶ limiter ─▶ out
+//!  ears ──────▶ preamp ─▶ curve ─▶ EQ ────────────────────────┘                (2 → layout channels)
 //! ```
+//! `curve` corrects the headphones (`hearing: headphones` only), `EQ` is the person's taste;
+//! the preamp is the sum of both stages' preamps.
 //! Between the two the engine may move the stereo to the ears (its virtual speakers).
 //!
 //! Klangzauber sits between compressor and upmix: it colours what the person's settings made.
@@ -28,6 +30,8 @@ pub struct Chain {
     rate: u32,
     out: Layout,
     preamp: Glide,
+    curve: Eq,
+    ears_curve: Eq,
     eq: Eq,
     /// The same EQ for the ears: a filter is linear, so this is the EQ of the sum.
     ears_eq: Eq,
@@ -48,10 +52,13 @@ impl Chain {
             _ => Some(Upmix::new(rate, out, &settings.upmix)),
         };
         let (variant, amount) = settings.magic.heard();
+        let (curve, curve_db) = settings.curve_heard();
         Chain {
             rate,
             out,
-            preamp: Glide::new(db(settings.preamp_db)),
+            preamp: Glide::new(db(settings.preamp_db + curve_db)),
+            curve: Eq::new(rate, curve),
+            ears_curve: Eq::new(rate, curve),
             eq: Eq::new(rate, &settings.eq),
             ears_eq: Eq::new(rate, &settings.eq),
             compressor: Compressor::new(rate, &settings.compressor),
@@ -67,8 +74,11 @@ impl Chain {
     ///
     /// Switching the upmix method restarts the upmix, which may click once.
     pub fn update(&mut self, settings: &DspSettings) {
+        let (curve, curve_db) = settings.curve_heard();
         self.preamp
-            .set(db(settings.preamp_db), glide_frames(self.rate));
+            .set(db(settings.preamp_db + curve_db), glide_frames(self.rate));
+        self.curve.update(curve);
+        self.ears_curve.update(curve);
         self.eq.update(&settings.eq);
         self.ears_eq.update(&settings.eq);
         self.compressor.update(&settings.compressor);
@@ -123,9 +133,11 @@ impl Chain {
                 }
             }
         }
+        self.curve.process(input);
         self.eq.process(input);
         self.width.process(input);
         self.crossfeed.process(input);
+        self.ears_curve.process(ears);
         self.ears_eq.process(ears);
     }
 
@@ -149,7 +161,7 @@ impl Chain {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{Band, Crossfeed as Cf, FilterKind};
+    use crate::settings::{Band, Crossfeed as Cf, EqSettings, FilterKind, Hearing};
     use std::f32::consts::PI;
 
     const RATE: u32 = 48_000;
@@ -232,6 +244,66 @@ mod tests {
         let mut work = sine(RATE as usize, 0.9);
         let mut out = vec![0.0; work.len()];
         process(&mut chain, &mut work, &mut [], &mut out);
+        let ceiling = db(s.limiter.ceiling_db);
+        assert!(out.iter().all(|x| x.abs() <= ceiling));
+    }
+
+    /// A boost of the curve and one of the EQ, each with its preamp.
+    fn curved(hearing: Hearing) -> DspSettings {
+        let boost = Band {
+            kind: FilterKind::Peak,
+            hz: 440.0,
+            gain_db: 6.0,
+            q: 1.0,
+        };
+        let mut s = DspSettings {
+            hearing,
+            ..DspSettings::default()
+        };
+        s.headphone_curve.filters = EqSettings {
+            enabled: true,
+            bands: vec![boost],
+        };
+        s.headphone_curve.preamp_db = -6.0;
+        s
+    }
+
+    fn heard(s: &DspSettings) -> (Vec<f32>, Vec<f32>) {
+        let mut chain = Chain::new(RATE, Layout::Stereo, s);
+        let input = sine(RATE as usize / 2, 0.1);
+        let mut work = input.clone();
+        let mut out = vec![0.0; input.len()];
+        process(&mut chain, &mut work, &mut [], &mut out);
+        let delay = chain.latency() * 2;
+        let kept = input.len() - delay;
+        (input[..kept].to_vec(), out[delay..].to_vec())
+    }
+
+    #[test]
+    fn the_curve_is_heard_on_headphones_only() {
+        let (input, out) = heard(&curved(Hearing::Speakers));
+        assert_eq!(out, input);
+
+        let (input, out) = heard(&curved(Hearing::Headphones));
+        let tail = input.len() / 2;
+        // +6 dB at 440 Hz and -6 dB preamp: about as loud, not the same samples.
+        assert_ne!(out[tail..], input[tail..]);
+        let peak = |buf: &[f32]| buf.iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
+        assert!((peak(&out[tail..]) - peak(&input[tail..])).abs() < 0.002);
+
+        let mut off = curved(Hearing::Headphones);
+        off.headphone_curve.filters.enabled = false;
+        let (input, out) = heard(&off);
+        assert_eq!(out, input);
+    }
+
+    #[test]
+    fn curve_and_eq_add_up_and_stay_under_the_ceiling() {
+        let mut s = curved(Hearing::Headphones);
+        s.eq = s.headphone_curve.filters.clone();
+        s.headphone_curve.preamp_db = 12.0;
+        s.preamp_db = 6.0;
+        let (_, out) = heard(&s);
         let ceiling = db(s.limiter.ceiling_db);
         assert!(out.iter().all(|x| x.abs() <= ceiling));
     }
