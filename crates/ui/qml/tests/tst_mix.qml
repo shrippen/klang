@@ -286,6 +286,19 @@ Item {
             compare(Troubles.told(said, "{}", true), "Navidrome hat zu lange für die Antwort gebraucht.")
         }
 
+        function test_the_reasons_of_navidrome_s_way_are_said_in_german() {
+            var said = {
+                "Navidrome finds no ways any more: is its plugin still on?":
+                    "Navidrome findet keine Wege mehr: Ist sein Plugin noch an? Danach in den Einstellungen „Verbinden“ drücken.",
+                "Navidrome's plugin failed to find a way; the server's log says why":
+                    "Das Plugin in Navidrome ist beim Wegsuchen gescheitert; warum, steht im Protokoll des Servers.",
+                "Navidrome: Navidrome did not answer": "Navidrome antwortet nicht; siehe Einstellungen."
+            }
+            for (var words in said) {
+                compare(Troubles.told(words, "{}", true), said[words])
+            }
+        }
+
         // After a reconnect the server's ways are told a moment after the checks.
         function test_the_choice_holds_while_the_ways_are_not_yet_told() {
             var t = offered(true)

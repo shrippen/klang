@@ -325,7 +325,7 @@ impl Core {
         let check = self.checks;
         std::thread::spawn(move || {
             let checks = connect::check(&settings);
-            let reached = checks.navidrome == Check::Ok;
+            let reached = checks.navidrome.answers();
             let _ = results.send(Arrived::Checked(check, checks));
             // After the checks: the player's opening does not wait for it.
             if reached && connect::server_ways(&settings) {

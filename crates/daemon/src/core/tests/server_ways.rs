@@ -85,6 +85,24 @@ fn a_hanging_extensions_call_does_not_hold_up_the_player() {
     assert!(told(&mut core, says_server_ways), "the ways are never told");
 }
 
+/// A Navidrome elsewhere in the network, over http: the check calls it readable, and it
+/// finds ways all the same. `0.0.0.0` reaches this machine and does not count as it.
+#[test]
+fn a_server_over_http_in_the_network_is_asked_for_its_ways() {
+    let (release, held) = channel();
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.yaml");
+    let address = holding(held).replace("127.0.0.1", "0.0.0.0");
+    let settings = format!("navidrome: {{url: \"{address}\", password: pw}}\n");
+    std::fs::write(&file, settings).unwrap();
+    let mut core = Core::at(file, KeyStore::Memory);
+
+    release.send(()).unwrap();
+    core.connect();
+
+    assert!(told(&mut core, says_server_ways), "the ways are never told");
+}
+
 /// An earlier check's answer may be about another address.
 #[test]
 fn a_late_answer_of_an_earlier_check_is_dropped() {
