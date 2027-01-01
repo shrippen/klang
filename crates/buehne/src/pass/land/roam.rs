@@ -13,7 +13,7 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2, Vec3, Vec4};
 
-use crate::land::{Land, NODE, Plant};
+use crate::land::{Land, NODE, Plant, Spot};
 
 /// The finest level reaches this many times its node's size: enough for no cracks.
 pub const RANGE: f32 = 7.2;
@@ -169,6 +169,18 @@ pub fn sow(
     low: Vec2,
     size: f32,
 ) -> (Vec<Place>, [f32; 2]) {
+    let half = land.half();
+    sow_by(kind, plant, (low, size), half, |at| land.spot(at))
+}
+
+/// As `sow`, on ground `half` metres to each side of the origin that `spot` knows.
+pub fn sow_by(
+    kind: usize,
+    plant: &Plant,
+    (low, size): (Vec2, f32),
+    half: f32,
+    spot_at: impl Fn(Vec2) -> Spot,
+) -> (Vec<Place>, [f32; 2]) {
     let apart = plant.apart.max(0.05);
     let high = low + size;
     let (from, to) = ((low / apart).floor(), (high / apart).ceil());
@@ -180,10 +192,10 @@ pub fn sow(
             let at = Vec2::new(x as f32 + off(1), z as f32 + off(2)) * apart;
             // A place belongs to the one square it lies in.
             let ours = at.cmpge(low).all() && at.cmplt(high).all();
-            if !ours || at.abs().max_element() > land.half() {
+            if !ours || at.abs().max_element() > half {
                 continue;
             }
-            let spot = land.spot(at);
+            let spot = spot_at(at);
             if chance(x, z, kind, 3) >= (plant.grows)(spot) {
                 continue;
             }
@@ -204,7 +216,7 @@ mod tests {
     use glam::vec2;
 
     use super::*;
-    use crate::land::{Form, Spot};
+    use crate::land::Form;
 
     fn walk(land: &Land, head: Vec2) -> Vec<[f32; 4]> {
         let relief = Relief::new(land);

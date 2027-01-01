@@ -107,7 +107,8 @@ fn parts(scene: &dyn Scene) -> Vec<Cow<'static, str>> {
         parts.push(include_str!("../../shaders/cloud_kit.wgsl").into());
         parts.push(include_str!("../../shaders/cloud.wgsl").into());
     }
-    if scene.land().is_some() {
+    if let Some(land) = scene.land() {
+        parts.push(super::land::maps_code(land).into());
         parts.push(include_str!("../../shaders/land.wgsl").into());
         parts.push(include_str!("../../shaders/plant.wgsl").into());
     }

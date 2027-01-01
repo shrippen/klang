@@ -2,16 +2,19 @@
 //! meshes of its plants, and what of both is drawn this frame.
 //!
 //! ```text
-//!  Land ──bake──► maps ─────────────┐
-//!  eyes ──roam──► nodes, tiles ─────┼─► plants near to far, then the ground ─► picture
+//!  Land ──bake──► maps ─────────────┐   (roaming: `card.rs` and `sown.rs` instead of
+//!  eyes ──roam──► nodes, tiles ─────┼─►  the baked maps and the tiles sown here)
+//!                                   ├─► plants near to far, then the ground ─► picture
 //!                                   └─► those in the sun's reach ──────────► shadow map
 //! ```
 //! A scene without land has none of this.
 
 mod bake;
+mod card;
 mod pipes;
 mod roam;
 mod shape;
+mod sown;
 mod steps;
 
 use std::collections::BTreeMap;
@@ -19,13 +22,15 @@ use std::collections::BTreeMap;
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};
 
+use self::card::Card;
 use self::pipes::Pipes;
 use self::roam::{Place, Relief, Sight, Walk, away};
 use self::shape::Fine;
+use self::sown::{Need, Sowing, Sown, TileKey};
 use self::steps::{ALWAYS, Brood, Choice, Draw, Drawn, Lists, NEVER, PLAIN_SLOT, SLOTS};
 use super::shade;
 use super::store::{self, SMOOTH};
-use crate::land::{Form, Land, NODE, PLANTS};
+use crate::land::{Form, Land, NODE, PLANTS, Plant};
 use crate::light::Sun;
 use crate::meter::Tally;
 use crate::quality::Quality;
@@ -40,6 +45,10 @@ const GROUNDS: u32 = 11;
 const HEIGHTS: u32 = 12;
 const LIE: u32 = 13;
 const BROOD: u32 = 14;
+const HELD: u32 = 15;
+const WRAP: u32 = 16;
+/// A roaming land keeps the tiles up to this many times a kind's reach.
+const KEEP: f32 = 1.25;
 
 /// Bytes from one kind's numbers to the next: the most a card asks between two.
 const SLOT: u32 = 256;
@@ -82,6 +91,19 @@ struct Tile {
     /// Lowest and highest ground among them.
     heights: [f32; 2],
     used: u64,
+    /// The land has changed under it: drawn until it is sown anew.
+    stale: bool,
+}
+
+/// Where the ground's maps come from.
+enum Maps {
+    Square {
+        maps: [wgpu::Texture; 2],
+        /// The maps' bytes until the first frame takes them to the card.
+        baked: Option<Vec<Vec<u8>>>,
+        relief: Relief,
+    },
+    Wandering(Box<(Card, Sowing)>),
 }
 
 /// The nodes of ground of one list.
@@ -110,23 +132,33 @@ pub struct Grounds {
     samples: u32,
     numbers: wgpu::Buffer,
     broods: wgpu::Buffer,
-    maps: [wgpu::Texture; 2],
+    maps: Maps,
     group: wgpu::BindGroup,
-    /// The maps' bytes until the first frame takes them to the card.
-    baked: Option<Vec<Vec<u8>>>,
-    relief: Relief,
     /// Near, mid and far mesh of each kind.
     shapes: Vec<[Shape; 3]>,
     grid: wgpu::Buffer,
     nodes: Nodes,
     thrown: Nodes,
-    tiles: BTreeMap<(usize, i32, i32), Tile>,
+    tiles: BTreeMap<TileKey, Tile>,
     lists: Lists,
     frame: u64,
 }
 
-fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    let two = wgpu::TextureViewDimension::D2;
+/// What the scene's shader reads the maps of `land` through.
+pub fn maps_code(land: &Land) -> &'static str {
+    match land.wander() {
+        Some(_) => include_str!("../../shaders/land_wander.wgsl"),
+        None => include_str!("../../shaders/land_square.wgsl"),
+    }
+}
+
+fn layout(device: &wgpu::Device, land: &Land) -> wgpu::BindGroupLayout {
+    let wandering = land.wander().is_some();
+    let shape = if wandering {
+        wgpu::TextureViewDimension::D2Array
+    } else {
+        wgpu::TextureViewDimension::D2
+    };
     let mut brood = store::uniform(BROOD);
     if let wgpu::BindingType::Buffer {
         has_dynamic_offset, ..
@@ -135,14 +167,19 @@ fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
         *has_dynamic_offset = true;
     }
     let flat = wgpu::TextureSampleType::Float { filterable: false };
+    let mut entries = vec![
+        store::uniform(GROUNDS),
+        store::texture(HEIGHTS, flat, shape),
+        store::texture(LIE, SMOOTH, shape),
+        brood,
+    ];
+    if wandering {
+        entries.push(store::uniform(HELD));
+        entries.push(store::sampler(WRAP, wgpu::SamplerBindingType::Filtering));
+    }
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("land"),
-        entries: &[
-            store::uniform(GROUNDS),
-            store::texture(HEIGHTS, flat, two),
-            store::texture(LIE, SMOOTH, two),
-            brood,
-        ],
+        entries: &entries,
     })
 }
 
@@ -151,24 +188,33 @@ fn bound(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     [numbers, broods]: [&wgpu::Buffer; 2],
-    maps: &[wgpu::Texture; 2],
+    maps: &Maps,
 ) -> wgpu::BindGroup {
-    let views = maps.each_ref().map(crate::pass::whole);
+    let (textures, card) = match maps {
+        Maps::Square { maps, .. } => (maps, None),
+        Maps::Wandering(wandering) => (&wandering.0.maps, Some(&wandering.0)),
+    };
+    let views = textures.each_ref().map(crate::pass::whole);
     let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
     let brood = wgpu::BindingResource::Buffer(wgpu::BufferBinding {
         buffer: broods,
         offset: 0,
         size: wgpu::BufferSize::new(size_of::<Brood>() as u64),
     });
+    let mut entries = vec![
+        entry(GROUNDS, numbers.as_entire_binding()),
+        entry(HEIGHTS, wgpu::BindingResource::TextureView(&views[0])),
+        entry(LIE, wgpu::BindingResource::TextureView(&views[1])),
+        entry(BROOD, brood),
+    ];
+    if let Some(card) = card {
+        entries.push(entry(HELD, card.rects.as_entire_binding()));
+        entries.push(entry(WRAP, wgpu::BindingResource::Sampler(&card.sampler)));
+    }
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("land"),
         layout,
-        entries: &[
-            entry(GROUNDS, numbers.as_entire_binding()),
-            entry(HEIGHTS, wgpu::BindingResource::TextureView(&views[0])),
-            entry(LIE, wgpu::BindingResource::TextureView(&views[1])),
-            entry(BROOD, brood),
-        ],
+        entries: &entries,
     })
 }
 
@@ -278,28 +324,12 @@ impl Nodes {
     }
 }
 
-impl Grounds {
-    /// `shader` is the scene's whole module, `frame` the layout of group 0.
-    pub fn new(
-        device: &wgpu::Device,
-        shader: &wgpu::ShaderModule,
-        frame: &wgpu::BindGroupLayout,
-        land: &Land,
-        waters: &[Water],
-        samples: u32,
-    ) -> Result<Self, String> {
-        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let layout = layout(device);
-        let lined = |second: &wgpu::BindGroupLayout| {
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("land"),
-                bind_group_layouts: &[Some(frame), Some(second), Some(&layout)],
-                immediate_size: 0,
-            })
-        };
-        let cast = Pipes::new(device, shader, &lined(&shade::from_layout(device)), true, 1);
-        let lined = lined(&shade::layout(device));
-
+impl Maps {
+    fn new(device: &wgpu::Device, land: &Land) -> Self {
+        if let Some(core) = land.wander() {
+            let card = Card::new(device, core.clone());
+            return Self::Wandering(Box::new((card, Sowing::default())));
+        }
         let side = land.side();
         let baked = bake::lie(land);
         let maps = [
@@ -311,6 +341,82 @@ impl Grounds {
                 wgpu::TextureFormat::Rgba8Unorm,
             ),
         ];
+        Self::Square {
+            maps,
+            baked: Some(baked),
+            relief: Relief::new(land),
+        }
+    }
+
+    /// The coarsest level.
+    fn top(&self) -> u32 {
+        match self {
+            Self::Square { relief, .. } => relief.top(),
+            Self::Wandering(wandering) => wandering.0.top(),
+        }
+    }
+
+    /// The finest level drawn when `least` is the finest the quality asks for.
+    fn base(&self, least: u32) -> u32 {
+        match self {
+            Self::Square { relief, .. } => least.min(relief.top()),
+            Self::Wandering(wandering) => wandering.0.base(least),
+        }
+    }
+
+    /// The nodes of ground that `wanted` asks for.
+    fn nodes(
+        &self,
+        land: &Land,
+        (head, base): (Vec2, u32),
+        wanted: impl Fn(Vec3, Vec3) -> bool,
+        out: &mut Vec<[f32; 4]>,
+    ) {
+        match self {
+            Self::Square { relief, .. } => {
+                let walk = Walk {
+                    land,
+                    relief,
+                    head,
+                    base,
+                    wanted,
+                };
+                walk.nodes(relief.top(), 0, 0, out);
+            }
+            Self::Wandering(wandering) => wandering.0.nodes(head, base, wanted, out),
+        }
+    }
+}
+
+/// Metres to a side of a kind's tiles: small enough that a mesh is not drawn far beyond
+/// its distances.
+fn tile_size(plant: &Plant) -> f32 {
+    (plant.reach / 12.0).clamp(8.0, 64.0)
+}
+
+impl Grounds {
+    /// `shader` is the scene's whole module, `frame` the layout of group 0.
+    pub fn new(
+        device: &wgpu::Device,
+        shader: &wgpu::ShaderModule,
+        frame: &wgpu::BindGroupLayout,
+        land: &Land,
+        waters: &[Water],
+        samples: u32,
+    ) -> Result<Self, String> {
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let layout = layout(device, land);
+        let lined = |second: &wgpu::BindGroupLayout| {
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("land"),
+                bind_group_layouts: &[Some(frame), Some(second), Some(&layout)],
+                immediate_size: 0,
+            })
+        };
+        let cast = Pipes::new(device, shader, &lined(&shade::from_layout(device)), true, 1);
+        let lined = lined(&shade::layout(device));
+
+        let maps = Maps::new(device, land);
         let numbers = store::buffer(device, size_of::<Numbers>());
         let broods = store::buffer(device, (PLANTS as u32 * SLOTS * SLOT) as usize);
         let group = bound(device, &layout, [&numbers, &broods], &maps);
@@ -329,8 +435,6 @@ impl Grounds {
             broods,
             maps,
             group,
-            baked: Some(baked),
-            relief: Relief::new(land),
             shapes: land
                 .plants()
                 .iter()
@@ -370,20 +474,10 @@ impl Grounds {
         sun: &Sun,
         quality: &Quality,
     ) {
-        if let Some(lie) = self.baked.take() {
-            upload(
-                queue,
-                &self.maps[0],
-                0,
-                bytemuck::cast_slice(self.land.heights()),
-            );
-            for (level, texels) in lie.iter().enumerate() {
-                upload(queue, &self.maps[1], level as u32, texels);
-            }
-        }
         self.frame += 1;
         let eyes = views.len().max(1) as f32;
         let head = views.iter().map(|v| v.at).sum::<Vec3>() / eyes;
+        self.bring(device, queue, Vec2::new(head.x, head.z));
         // A headset's head turns on after this choice (`Stage::late`); a window's eye does not.
         let slack = if views.len() > 1 { TURNS } else { 0.0 };
         let wider = |view: &View| View {
@@ -408,8 +502,53 @@ impl Grounds {
         self.gather(device, &choice);
     }
 
+    /// Takes to the card what of the maps and tiles has come since the last frame.
+    fn bring(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, head: Vec2) {
+        match &mut self.maps {
+            Maps::Square { maps, baked, .. } => {
+                let Some(lie) = baked.take() else { return };
+                upload(
+                    queue,
+                    &maps[0],
+                    0,
+                    bytemuck::cast_slice(self.land.heights()),
+                );
+                for (level, texels) in lie.iter().enumerate() {
+                    upload(queue, &maps[1], level as u32, texels);
+                }
+            }
+            Maps::Wandering(wandering) => {
+                let (card, sowing) = &mut **wandering;
+                card.take(queue, head);
+                let reaches = |(kind, x, z): TileKey, [low, high]: [Vec2; 2]| {
+                    let size = tile_size(&self.land.plants()[kind]);
+                    let room = 2.0 * card.core().cell();
+                    let from = Vec2::new(x as f32, z as f32) * size - room;
+                    from.cmple(high).all() && (from + size + 2.0 * room).cmpge(low).all()
+                };
+                let changed = sowing.changed(card.core()).to_vec();
+                if !changed.is_empty() {
+                    for (&key, tile) in &mut self.tiles {
+                        tile.stale |= changed.iter().any(|&rect| reaches(key, rect));
+                    }
+                }
+                for sown in sowing.take(reaches) {
+                    let Sown {
+                        key,
+                        places,
+                        heights,
+                        stale,
+                    } = sown;
+                    let mut tile = Tile::new(device, &places, heights);
+                    (tile.used, tile.stale) = (self.frame, stale);
+                    self.tiles.insert(key, tile);
+                }
+            }
+        }
+    }
+
     fn base(&self, leaves: f32) -> u32 {
-        u32::from(leaves < FEW).min(self.relief.top())
+        self.maps.base(u32::from(leaves < FEW))
     }
 
     fn tell(&self, queue: &wgpu::Queue, head: Vec3, choice: &Choice) {
@@ -421,7 +560,7 @@ impl Grounds {
             half: self.land.half(),
             cell: self.land.cell(),
             side: self.land.side() as f32,
-            levels: self.relief.top() as f32,
+            levels: self.maps.top() as f32,
             base: self.base(choice.leaves) as f32,
             samples: self.samples,
             pad: [0.0; 2],
@@ -443,58 +582,80 @@ impl Grounds {
 
     /// The nodes the eyes see, and those under the sun's map.
     fn walk(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, choice: &Choice) {
-        let base = self.base(choice.leaves);
-        let top = self.relief.top();
+        let from = (choice.head, self.base(choice.leaves));
         let mut seen = Vec::new();
-        let walk = Walk {
-            land: &self.land,
-            relief: &self.relief,
-            head: choice.head,
-            base,
-            wanted: |low, high| choice.sight.sees(low, high),
-        };
-        walk.nodes(top, 0, 0, &mut seen);
+        let sees = |low, high| choice.sight.sees(low, high);
+        self.maps.nodes(&self.land, from, sees, &mut seen);
         self.nodes.fill(device, queue, &seen);
 
         let about = Vec2::new(choice.sun.about.x, choice.sun.about.z);
         let mut thrown = Vec::new();
-        let walk = Walk {
-            land: &self.land,
-            relief: &self.relief,
-            head: choice.head,
-            base,
-            wanted: |low: Vec3, high: Vec3| {
-                let (low, high) = (Vec2::new(low.x, low.z), Vec2::new(high.x, high.z));
-                away(about, low, high) < choice.sun.radius * 1.5
-            },
+        let lit = |low: Vec3, high: Vec3| {
+            let (low, high) = (Vec2::new(low.x, low.z), Vec2::new(high.x, high.z));
+            away(about, low, high) < choice.sun.radius * 1.5
         };
-        walk.nodes(top, 0, 0, &mut thrown);
+        self.maps.nodes(&self.land, from, lit, &mut thrown);
         self.thrown.fill(device, queue, &thrown);
     }
 
-    /// The tiles of every kind within its reach, sown where they are new.
+    /// The tile `key` of `size` metres, `far` metres away: sown at once where the land is
+    /// a square, else asked of its threads and None until it comes.
+    fn tile(
+        &mut self,
+        device: &wgpu::Device,
+        key @ (kind, x, z): TileKey,
+        size: f32,
+        (far, need): (f32, Need),
+    ) -> Option<&mut Tile> {
+        if let Maps::Wandering(wandering) = &mut self.maps {
+            if self.tiles.get(&key).is_none_or(|tile| tile.stale) {
+                wandering.1.want(key, far, size, need);
+            }
+            return self.tiles.get_mut(&key);
+        }
+        let (land, corner) = (&self.land, Vec2::new(x as f32, z as f32) * size);
+        Some(self.tiles.entry(key).or_insert_with(|| {
+            let plant = land.plants()[kind];
+            let (places, heights) = roam::sow(land, kind, &plant, corner, size);
+            Tile::new(device, &places, heights)
+        }))
+    }
+
+    /// The tiles of every kind within its reach.
     fn gather(&mut self, device: &wgpu::Device, choice: &Choice) {
         let mut lists = Lists::default();
         for (kind, drawn) in choice.drawn.iter().enumerate() {
             let plant = self.land.plants()[kind];
-            // Small enough that a mesh is not drawn far beyond its distances.
-            let size = (plant.reach / 12.0).clamp(8.0, 64.0);
+            let size = tile_size(&plant);
             let edge = self.land.half();
-            let low = (choice.head - drawn.reach).max(Vec2::splat(-edge));
-            let high = (choice.head + drawn.reach).min(Vec2::splat(edge));
+            // A roaming land sows a tile ahead of its reach: it is there when it shows.
+            let ahead = match self.maps {
+                Maps::Square { .. } => drawn.reach,
+                Maps::Wandering(_) => drawn.reach + size,
+            };
+            let low = (choice.head - ahead).max(Vec2::splat(-edge));
+            let high = (choice.head + ahead).min(Vec2::splat(edge));
             let (from, to) = ((low / size).floor(), (high / size).ceil());
             for z in from.y as i32..to.y as i32 {
                 for x in from.x as i32..to.x as i32 {
                     let corner = Vec2::new(x as f32, z as f32) * size;
                     let square = (corner, corner + size);
-                    if away(choice.head, square.0, square.1) >= drawn.reach {
+                    let far = away(choice.head, square.0, square.1);
+                    if far >= ahead {
                         continue;
                     }
-                    let (land, frame) = (&self.land, self.frame);
-                    let tile = self.tiles.entry((kind, x, z)).or_insert_with(|| {
-                        let (places, heights) = roam::sow(land, kind, &plant, corner, size);
-                        Tile::new(device, &places, heights)
-                    });
+                    let need = if far < drawn.reach {
+                        Need::Now
+                    } else {
+                        Need::Ahead
+                    };
+                    let frame = self.frame;
+                    let Some(tile) = self.tile(device, (kind, x, z), size, (far, need)) else {
+                        continue;
+                    };
+                    if need == Need::Ahead {
+                        continue;
+                    }
                     tile.used = frame;
                     lists.add(choice, kind, &plant, square, tile);
                 }
@@ -503,6 +664,23 @@ impl Grounds {
         // Near first: what lies behind is then not shaded at all.
         lists.seen.sort_by(|a, b| a.far.total_cmp(&b.far));
         self.lists = lists;
+        self.settle(choice);
+    }
+
+    /// Lets go of tiles out of use; a roaming land asks for the missing ones and says
+    /// whether all in sight is there.
+    fn settle(&mut self, choice: &Choice) {
+        if let Maps::Wandering(wandering) = &mut self.maps {
+            let (card, sowing) = &mut **wandering;
+            let sown = sowing.ask(card.core(), self.land.plants());
+            card.core().say_complete(card.whole() && sown);
+            let plants = self.land.plants();
+            self.tiles.retain(|&(kind, x, z), _| {
+                let size = tile_size(&plants[kind]);
+                let corner = Vec2::new(x as f32, z as f32) * size;
+                away(choice.head, corner, corner + size) < choice.drawn[kind].reach * KEEP + size
+            });
+        }
         if self.tiles.len() > MOST_TILES {
             let frame = self.frame;
             self.tiles.retain(|_, tile| tile.used == frame);
@@ -569,6 +747,7 @@ impl Tile {
             ranks: places.iter().map(|p| p.rank).collect(),
             heights,
             used: 0,
+            stale: false,
         }
     }
 }
