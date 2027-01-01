@@ -206,8 +206,9 @@ Kirigami.ScrollablePage {
             }).filter(Boolean).sort(function (a, b) { return a.y - b.y })[0]
         }
         // Scrolls to `wanted`, answering true, once what stands from there on fills the window:
-        // the page then neither moves again nor ends above the scroll. Until then cards are made
-        // within the call, so the scroll does not come late, over what one is about to press.
+        // the page then neither moves again nor ends above the scroll. The cards up to `wanted`
+        // are made within the call; those filling a high window follow one by one, and the scroll
+        // comes after them.
         function reached(wanted) {
             var own = columns.find(function (column) { return column.includes(wanted) })
             var way = own.slice(0, own.indexOf(wanted) + 1).filter(function (card) { return card.status !== Loader.Ready })
