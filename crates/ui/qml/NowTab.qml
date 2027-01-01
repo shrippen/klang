@@ -142,7 +142,12 @@ FocusScope {
     function pickUp(row, key, index) {
         held = key
         handRow = row
+        // The row made current takes the keys: whoever had them keeps them, as in `show`.
+        var holder = page.Window.activeFocusItem
         list.currentIndex = index
+        if (holder) {
+            holder.forceActiveFocus(Qt.MouseFocusReason)
+        }
     }
     function putDown(key) {
         if (key === held) {
@@ -178,12 +183,13 @@ FocusScope {
         }
         refocus = null
         // The list, or its current row as a whole, has them once theirs is gone. Else the
-        // person went elsewhere since: they stay there.
+        // person went elsewhere since: they stay there. Laid out first: far down the row
+        // taken out still stands, with the keys, until then.
+        list.forceLayout()
         var holder = list.Window.activeFocusItem
         if (holder !== list && holder !== list.currentItem) {
             return
         }
-        list.forceLayout()
         for (var i = 0; i < rows.count; i++) {
             if (rows.get(i).key === gone.then) {
                 list.itemAtIndex(i)?.takeKeys()

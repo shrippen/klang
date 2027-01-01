@@ -418,6 +418,42 @@ Item {
         }
         property Component otherWindow: Component { Window { visible: true; width: 50; height: 50 } }
 
+        // The key of the row that has the keys, or -1.
+        function keysAt(t) {
+            for (var p = t.page.Window.activeFocusItem; p; p = p.parent) {
+                if (p.objectName === "row") {
+                    return p.key
+                }
+            }
+            return -1
+        }
+        // Picking a song up makes its row current: the keys stay where they were.
+        function test_picking_up_leaves_the_keys() {
+            var t = queue(many)
+            into(t, 10)
+            t.list.itemAtIndex(11).takeKeys()
+            var key = keysAt(t)
+            pickUp(t, 14, 60)
+            letGo(t)
+            compare(keysAt(t), key)
+            keyClick(Qt.Key_Space)
+            compare(lastCall(t), "jump " + key)
+        }
+        // Far down, as near the top: a row taken out by keys leaves them to its neighbour.
+        function test_the_keys_go_to_the_neighbour_far_down() {
+            var t = queue(many)
+            into(t, 20)
+            var slot = t.list.itemAtIndex(26)
+            var key = slot.key
+            findChild(slot, "remove").forceActiveFocus(Qt.TabFocusReason)
+            keyClick(Qt.Key_Space)
+            compare(lastCall(t), "queueRemove " + key)
+            var left = entries(many).filter(function (e) { return e.key !== key })
+            t.app.queue = JSON.stringify({ playing: 1, waits: null, entries: left })
+            wait(500)
+            compare(keysAt(t), key + 1)
+        }
+
         // A song gone by must not cost a look through the whole queue for every row.
         function test_a_song_gone_by_costs_less_than_the_first_look() {
             var all = entries(20000)
