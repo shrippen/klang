@@ -24,7 +24,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use klang_dsp::settings::EqSettings;
+use klang_dsp::settings::{EqSettings, HeadphoneCurve};
 use klang_dsp::{DspSettings, Layout, Loose, known};
 use klang_navidrome::{Codec, Delivery};
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,7 @@ use crate::secrets::KeyStore;
 mod file;
 mod head;
 mod merge;
+mod old;
 
 pub use file::write_private;
 pub(crate) use file::{OWNER_ONLY, put};
@@ -81,11 +82,7 @@ pub struct Settings {
     pub radio_browser: bool,
     /// The yes to loading the headphone profiles of OPRA; without it nothing is asked.
     pub opra: bool,
-    /// The profile of OPRA that `dsp.eq` and the preamp are, as "Model · Author"; a change
-    /// of either by hand takes it away.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub eq_profile: Option<String>,
-    /// The equalizer and preamp follow the output device; off, one for all.
+    /// The equalizer, headphones' curve and preamp follow the output device; off, one for all.
     pub eq_per_device: bool,
     /// What each output device heard so far sounds like, by its id or `sink:…`; `dsp`
     /// holds that of the one open.
@@ -131,7 +128,6 @@ impl Default for Settings {
             frame_rate: FrameRate::default(),
             radio_browser: false,
             opra: false,
-            eq_profile: None,
             eq_per_device: true,
             device_eqs: BTreeMap::new(),
             eq_device: None,
@@ -148,9 +144,7 @@ impl Default for Settings {
 pub struct DeviceEq {
     pub preamp_db: f32,
     pub eq: EqSettings,
-    /// As `Settings::eq_profile`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
+    pub headphone_curve: HeadphoneCurve,
 }
 
 /// How often the DJ brings a guest: every sixth, fourth or second song.
@@ -703,7 +697,7 @@ impl Settings {
         DeviceEq {
             preamp_db: self.dsp.preamp_db,
             eq: self.dsp.eq.clone(),
-            profile: self.eq_profile.clone(),
+            headphone_curve: self.dsp.headphone_curve.clone(),
         }
     }
 
@@ -723,7 +717,7 @@ impl Settings {
 
     pub(crate) fn hear(&mut self, sound: DeviceEq) {
         self.dsp.preamp_db = sound.preamp_db;
-        self.eq_profile = sound.profile;
+        self.dsp.headphone_curve = sound.headphone_curve;
         self.dsp.eq = sound.eq;
     }
 

@@ -54,6 +54,8 @@ pub enum Change {
     /// Its level is not full: it fades or glides.
     Fading,
     Preamp,
+    /// The correction of the headphones, its preamp with it.
+    HeadphoneCurve,
     Equalizer,
     Width,
     Crossfeed,
@@ -174,8 +176,11 @@ fn chain(facts: &Facts, changes: &mut Vec<Change>) {
     let eq = dsp.eq.enabled && !dsp.eq.bands.is_empty();
     // The speakers in the room reach both ears by themselves: no crossfeed beside them.
     let room = facts.signal.room;
-    let crossfed = !room && dsp.crossfeed != Crossfeed::Off;
+    let crossfed = !room && dsp.crossfeed_heard() != Crossfeed::Off;
+    let (curve, curve_db) = dsp.curve_heard();
+    let curved = curve_db != 0.0 || (curve.enabled && !curve.bands.is_empty());
     add(changes, dsp.preamp_db != 0.0, Change::Preamp);
+    add(changes, curved, Change::HeadphoneCurve);
     add(changes, eq, Change::Equalizer);
     add(changes, dsp.width != 1.0, Change::Width);
     add(changes, crossfed, Change::Crossfeed);

@@ -107,8 +107,10 @@ function place(head) {
     return Lang.t("Die Kamera steht ", "The camera stands ") + aside + height + "."
 }
 
-/** Whether following is on, where it can be switched; undefined where it cannot. */
+/** Whether following is on, where it can be switched (on headphones); undefined elsewhere. */
 function switchable(settings) {
-    var on = !!settings.head && settings.head.follow === true
-    return on || (!!settings.dsp && settings.dsp.hearing === "headphones") ? on : undefined
+    if (!settings.dsp || settings.dsp.hearing !== "headphones") {
+        return undefined
+    }
+    return !!settings.head && settings.head.follow === true
 }

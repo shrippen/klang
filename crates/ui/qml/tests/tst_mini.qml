@@ -311,6 +311,8 @@ Item {
             status.sleep = { kind: "after", left: 750 }
             status.head = { state: "seen", yaw: 0 }
             var t = open({ status: JSON.stringify(status) })
+            // On speakers the button shows nothing of the camera.
+            t.app.settings = JSON.stringify({ dsp: { hearing: "headphones" } })
             var mark = find(t.mini, "headphones")
             verify(mark.visible)
             var sign = findChild(mark, "headSign")

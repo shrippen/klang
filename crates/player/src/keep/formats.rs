@@ -24,8 +24,8 @@ use std::fmt::Debug;
 
 use klang_dsp::magic::Variant;
 use klang_dsp::settings::{
-    Band, CompressorSettings, Crossfeed, EqSettings, FilterKind, LimiterSettings, UpmixMethod,
-    UpmixSettings,
+    Band, CompressorSettings, Crossfeed, EqSettings, FilterKind, HeadphoneCurve, LimiterSettings,
+    UpmixMethod, UpmixSettings,
 };
 use klang_dsp::{DspSettings, Hearing, Layout, MagicSettings};
 use klang_navidrome::{
@@ -205,7 +205,6 @@ fn settings() -> Settings {
     settings.frame_rate = FrameRate::Screen;
     settings.radio_browser = true;
     settings.opra = true;
-    settings.eq_profile = Some("Example Audio Studio 400 · Anna Muster".into());
     settings.eq_per_device = false;
     settings.device_eqs = [(HEADSET.to_string(), headset())].into();
     settings
@@ -226,7 +225,7 @@ fn headset() -> DeviceEq {
     DeviceEq {
         preamp_db: -6.0,
         eq: dsp().eq,
-        profile: Some("Example Audio Buds · Ben Beispiel".into()),
+        headphone_curve: curve("Example Audio Buds · Ben Beispiel"),
     }
 }
 
@@ -238,7 +237,7 @@ fn settings_file_of_0_1() {
     expected.tap_plays_one = false;
     expected.opra = false;
     expected.head = HeadTracking::default();
-    expected.eq_profile = None;
+    expected.dsp.headphone_curve = HeadphoneCurve::default();
     expected.frame_rate = FrameRate::Sixty;
     expected.theme.scheme.clear();
     expected.navidrome.password_of.clear();
@@ -249,6 +248,23 @@ fn settings_file_of_0_1() {
     expected.dsp.magic = MagicSettings::default();
     let name = name_of(&crate::settings::path());
     reads("0.1", &name, &expected, read_settings);
+}
+
+fn curve(name: &str) -> HeadphoneCurve {
+    let band = Band {
+        kind: FilterKind::HighShelf,
+        hz: 8000.0,
+        gain_db: -2.5,
+        q: 0.6,
+    };
+    HeadphoneCurve {
+        name: name.into(),
+        preamp_db: -3.5,
+        filters: EqSettings {
+            enabled: true,
+            bands: vec![band],
+        },
+    }
 }
 
 fn dsp() -> DspSettings {
@@ -272,6 +288,7 @@ fn dsp() -> DspSettings {
             release_ms: 300.0,
             makeup_db: 4.0,
         },
+        headphone_curve: curve("Example Audio Studio 400 · Anna Muster"),
         width: 1.4,
         crossfeed: Crossfeed::Medium,
         hearing: Hearing::Headphones,
@@ -310,8 +327,10 @@ fn plain_settings() -> Settings {
     }];
     settings.haptik.prefs = serde_json::from_value(json!({"devices": {"Demo Toy": {}}})).unwrap();
     let band = settings.dsp.eq.bands.clone();
+    settings.dsp.headphone_curve.filters.bands = band.clone();
     let mut plain = DeviceEq::default();
-    plain.eq.bands = band;
+    plain.eq.bands = band.clone();
+    plain.headphone_curve.filters.bands = band;
     settings.device_eqs.insert(HEADSET.into(), plain);
     settings
 }

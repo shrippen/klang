@@ -355,6 +355,8 @@ Item {
             var t = quiet()
             t.window.width = 360
             tryCompare(page(t), "width", 360)
+            // On speakers the button shows nothing of the camera.
+            t.app.settings = JSON.stringify({ dsp: { hearing: "headphones" } })
             t.app.status = JSON.stringify({ head: { state: "seen", yaw: 3 } })
             move(t)
             here(t)

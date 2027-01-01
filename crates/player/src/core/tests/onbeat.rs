@@ -20,10 +20,12 @@ use crate::settings::Dj;
 mod heard;
 mod random;
 mod shift;
+mod skips;
 mod way_back;
 
 const BAR_S: f64 = 2.0;
 const B_FIRST_S: f64 = 0.5;
+const BLEND_S: f64 = 1.0;
 /// Where "a" is when the person skips, and the bar line after it.
 const AT_S: f64 = 10.3;
 const BAR_AHEAD_S: f64 = 12.0;
@@ -106,7 +108,29 @@ fn on_bar(run: &Run, at_s: f64) -> bool {
     begins && (b.start_s - B_FIRST_S).abs() < 1e-6 && run.core.skip_waits()
 }
 
-/// As a skip went before: "b" alone, at once.
+/// `to` blends over `from` at once, one second.
+fn blends(run: &Run, from: &str, to: &str) -> bool {
+    let scene = run.scene.as_ref().expect("a scene was set");
+    let (out, into) = (source(run, from), source(run, to));
+    let ramped = |source: &Source, side| {
+        let mut ramps = source.ramps.iter();
+        ramps.any(|r| r.side == side && r.clock == into.id && r.plan.length == BLEND_S)
+    };
+    let sides = ramped(&out, Side::Outgoing) && ramped(&into, Side::Incoming);
+    let now = into.begin == Begin::Now && into.start_s == 0.0;
+    scene.sources.len() == 2 && sides && now && !run.core.skip_waits()
+}
+
+/// Whether "b" blends in on the bar line at `at_s` of "a", from its second `entry`.
+fn blends_on_bar(run: &Run, at_s: f64, entry: f64) -> bool {
+    let b = source(run, "b");
+    let begins = matches!(&b.begin, Begin::At { at_s: at, .. } if (at - at_s).abs() < 1e-6);
+    let short = b.ramps.iter().all(|r| r.plan.length == BLEND_S);
+    let own = b.way_back.is_none() && b.pitch_back.is_none();
+    begins && short && own && (b.start_s - entry).abs() < 1e-6 && run.core.skip_waits()
+}
+
+/// A skip without smart mix, out of a pause or an output: "b" alone, at once.
 fn cut_to_b(run: &Run) -> bool {
     let scene = run.scene.as_ref().expect("a scene was set");
     let only = scene.sources.len() == 1 && scene.sources[0].track.id == "b";
@@ -210,17 +234,17 @@ fn a_skip_waits_for_a_bar_not_rendered_yet() {
 }
 
 #[test]
-fn a_second_skip_goes_at_once() {
+fn a_second_skip_blends_at_once() {
     let mut run = known();
     run.step(Input::Skip);
 
     run.step(Input::Skip);
 
-    assert!(cut_to_b(&run), "{:?}", run.scene);
+    assert!(blends(&run, "a", "b"), "{:?}", run.scene);
 }
 
 #[test]
-fn a_skip_during_the_mix_goes_at_once() {
+fn a_skip_during_the_mix_blends_over_at_once() {
     let mut run = known();
     run.step(Input::Skip);
     let b = source(&run, "b").id;
@@ -238,51 +262,12 @@ fn a_skip_during_the_mix_goes_at_once() {
 
     run.step(Input::Skip);
 
-    let scene = run.scene.as_ref().unwrap();
-    assert_eq!(scene.sources.len(), 1, "{scene:?}");
-    assert_eq!(scene.sources[0].track.id, "c");
-    assert_eq!(scene.sources[0].begin, Begin::Now);
+    // Only one song goes out: "a" was the louder one still, "b" a quarter in.
+    assert!(blends(&run, "a", "c"), "{:?}", run.scene);
 }
 
 /// A case's name and what it makes of the listed songs.
 type Case = (&'static str, fn(&mut Run));
-
-/// Where the beat does not reach, a skip is what it was.
-#[test]
-fn without_bars_that_fit_a_skip_cuts_at_once() {
-    let cases: [Case; 6] = [
-        ("no grid", |run| {
-            run.step(Input::Beats(Found::Head("b".into(), Some(head(BAR_S)))));
-        }),
-        ("no head", |run| {
-            run.step(Input::Beats(Found::Grid(
-                "a".into(),
-                Some(grid(BAR_S, 100)),
-            )));
-        }),
-        ("tempos apart", |run| {
-            analysed(run, grid(BAR_S, 100), head(1.6))
-        }),
-        ("the outro has no bars", |run| {
-            analysed(run, grid(BAR_S, 5), head(BAR_S))
-        }),
-        ("too little left", |run| {
-            analysed(run, grid(BAR_S, 8), head(BAR_S))
-        }),
-        ("smart mix off", |run| {
-            analysed(run, grid(BAR_S, 100), head(BAR_S));
-            run.step(Input::Settings(tuned(Loudness::Off, CROSSFADE_S)));
-        }),
-    ];
-    for (case, set) in cases {
-        let mut run = listed();
-        set(&mut run);
-
-        run.step(Input::Skip);
-
-        assert!(cut_to_b(&run), "{case}: {:?}", run.scene);
-    }
-}
 
 #[test]
 fn a_skip_out_of_a_pause_cuts_and_plays() {
@@ -296,22 +281,23 @@ fn a_skip_out_of_a_pause_cuts_and_plays() {
 }
 
 #[test]
-fn a_repeated_song_and_the_timers_last_song_are_skipped_at_once() {
+fn a_repeated_song_and_the_timers_last_song_are_blended_over_at_once() {
     let mut run = known();
     run.step(Input::Edit(Edit::Repeat(Repeat::One)));
     run.picked("a", Transition::Crossfade(CROSSFADE_S));
     run.step(Input::Skip);
-    assert!(!run.core.skip_waits());
+    run.local("b");
+    assert!(blends(&run, "a", "b"), "{:?}", run.scene);
 
     let mut run = known();
     run.step(Input::Sleep(Sleep::SongEnd));
     run.picked("b", Transition::Crossfade(CROSSFADE_S));
     run.step(Input::Skip);
-    assert!(cut_to_b(&run), "{:?}", run.scene);
+    assert!(blends(&run, "a", "b"), "{:?}", run.scene);
 }
 
 #[test]
-fn under_a_mode_and_while_the_next_is_chosen_nothing_waits() {
+fn under_a_mode_nothing_waits() {
     let mut run = known();
     run.step(Input::Scene {
         parts: vec![voice("v", 1.0)],
@@ -319,14 +305,6 @@ fn under_a_mode_and_while_the_next_is_chosen_nothing_waits() {
     });
     run.step(Input::Skip);
     assert!(!run.core.skip_waits());
-
-    let mut run = Run::new();
-    run.step(Input::Settings(smart(false)));
-    run.playing("a");
-    run.step(Input::Skip);
-    assert!(!run.core.skip_waits(), "the radio has not chosen yet");
-    run.picked("b", Transition::Crossfade(CROSSFADE_S));
-    assert!(cut_to_b(&run), "{:?}", run.scene);
 }
 
 /// A plan of the same pick that comes while the skip waits is how b would have come.
@@ -393,10 +371,7 @@ fn an_edit_of_what_comes_next_skips_at_once() {
     run.step(Input::Edit(Edit::Remove { key }));
     run.local("c");
 
-    assert!(!run.core.skip_waits());
-    let scene = run.scene.as_ref().unwrap();
-    assert_eq!(scene.sources.len(), 1, "{scene:?}");
-    assert_eq!(scene.sources[0].track.id, "c");
+    assert!(blends(&run, "a", "c"), "{:?}", run.scene);
 }
 
 #[test]
@@ -411,10 +386,7 @@ fn a_next_song_that_will_not_play_passes_the_skip_on() {
     });
     run.picked("c", Transition::Crossfade(CROSSFADE_S));
 
-    let scene = run.scene.as_ref().unwrap();
-    assert_eq!(scene.sources.len(), 1, "{scene:?}");
-    assert_eq!(scene.sources[0].track.id, "c");
-    assert_eq!(scene.sources[0].begin, Begin::Now);
+    assert!(blends(&run, "a", "c"), "{:?}", run.scene);
 }
 
 #[test]

@@ -6,7 +6,7 @@
 // The words of the sound path (status `path`): a verdict, and four stations, each with what
 // it is and why it changes something. The player decides what changes; here only the words.
 //
-//   file ─▶ transfer ─▶ klang ─▶ output
+//   file ─▶ transfer ─▶ klang ─▶ (headphone curve) ─▶ output
 //   station: {key, label, lines: [text], changes: [text]}
 var SEP = " · "
 var PERCENT = 100
@@ -17,7 +17,7 @@ var DEFAULT_ID = "alsa:default"
 var LAYOUT_NAMES = { stereo: "Stereo", stereo21: "2.1", quad: "4.0", surround51: "5.1", surround71: "7.1" }
 var TRANSFER_NAMES = { opus: "Opus", mp3: "MP3" }
 // Which station names each change.
-var STATIONS = { unknown: "file", transcoded: "transfer", shared: "out", dither: "out", rounded: "out" }
+var STATIONS = { "headphone-curve": "curve", unknown: "file", transcoded: "transfer", shared: "out", dither: "out", rounded: "out" }
 
 /** "unchanged", "decoded" (unchanged from the decoder on), "changed" or "mixed". */
 function verdict(path) {
@@ -156,6 +156,11 @@ var WORDS = {
     replaygain: function (of) { return "ReplayGain " + Sound.db(of.path.levelDb) },
     fading: function () { return Lang.t("Pegel nicht voll: Blende", "Level not full: fading") },
     preamp: function (of) { return Lang.t("Vorverstärkung ", "Preamp ") + Sound.db(of.dsp["preamp-db"] || 0) },
+    "headphone-curve": function (of) {
+        var curve = of.dsp["headphone-curve"] || {}
+        return Lang.t("Korrigiert die Kopfhörer, Vorverstärkung ", "Corrects the headphones, preamp ")
+            + Sound.db(curve["preamp-db"] || 0)
+    },
     equalizer: function () { return "Equalizer" },
     width: function (of) { return Lang.t("Stereobreite ", "Stereo width ") + percent(of.dsp.width === undefined ? 1 : of.dsp.width) },
     crossfeed: function () { return "Crossfeed" },
@@ -187,6 +192,12 @@ function stations(path, song, settings, status) {
         { key: "klang", label: "klang", lines: [] },
         { key: "out", label: Lang.t("Ausgabe", "Output"), lines: outLines(path, status) }
     ]
+    // The headphones' curve is a station of its own, there only while it is heard.
+    if (path.changes.indexOf("headphone-curve") >= 0) {
+        var curve = (settings.dsp || {})["headphone-curve"] || {}
+        made.splice(3, 0, { key: "curve", label: Lang.t("Kopfhörerkurve", "Headphone curve"),
+                            lines: [curve.name || Lang.t("Profil aus Datei", "Profile from a file")] })
+    }
     made.forEach(function (station) {
         station.lines = station.lines.filter(Boolean)
         station.changes = path.changes

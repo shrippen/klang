@@ -89,6 +89,7 @@ impl Core {
         if songs.is_empty() {
             return;
         }
+        self.beats.forget_blend();
         self.lay_aside(LOOKED_INTO_S);
         self.queue_mut().replace(songs);
         let entries = self.queue.entries();
@@ -317,6 +318,7 @@ impl Core {
     }
 
     fn jump(&mut self, key: u32) {
+        self.beats.forget_blend();
         self.go(key, Start::Cut, Pause::End);
     }
 
@@ -405,8 +407,13 @@ impl Core {
             return self.take_next();
         }
         // Straight to the next entry: pressed again, it goes one further.
-        if let Some(key) = self.queue.next().map(|entry| entry.key) {
-            return self.jump(key);
+        if let Some((key, id)) = self
+            .queue
+            .next()
+            .map(|entry| (entry.key, entry.song.id.clone()))
+        {
+            self.beats.blend_to(&id);
+            return self.go(key, Start::Cut, Pause::End);
         }
         self.skip = true;
         self.owed = Owed::Next(Pause::End);

@@ -126,7 +126,13 @@ fn every_step_off_neutral_is_named() {
             Change::Equalizer,
         ),
         (|c| c.dsp.width = 1.1, Change::Width),
-        (|c| c.dsp.crossfeed = Crossfeed::Light, Change::Crossfeed),
+        (
+            |c| {
+                c.dsp.hearing = klang_dsp::Hearing::Headphones;
+                c.dsp.crossfeed = Crossfeed::Light;
+            },
+            Change::Crossfeed,
+        ),
         (|c| c.signal.room = true, Change::Room),
         (|c| c.dsp.compressor.enabled = true, Change::Compressor),
         (
@@ -228,11 +234,19 @@ fn another_file_than_listed_counts_as_converted() {
     assert_eq!(case.changes(), []);
 }
 
+#[test]
+fn on_speakers_no_crossfeed_is_named() {
+    let mut case = Case::neutral();
+    case.dsp.crossfeed = Crossfeed::Strong;
+    assert_eq!(case.changes(), []);
+}
+
 /// The speakers in the room replace the crossfeed.
 #[test]
 fn in_the_room_no_crossfeed_is_named() {
     let mut case = Case::neutral();
     case.signal.room = true;
+    case.dsp.hearing = klang_dsp::Hearing::Headphones;
     case.dsp.crossfeed = Crossfeed::Strong;
     assert_eq!(case.changes(), [Change::Room]);
 }

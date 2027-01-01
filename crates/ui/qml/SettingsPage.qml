@@ -39,6 +39,7 @@ Kirigami.ScrollablePage {
             control.enabled = false
             control.enabled = true
         }
+        headphones.drop()
     }
     function setSound(device, changes) { app.setSound(device, JSON.stringify(changes)) }
 
@@ -496,10 +497,11 @@ Kirigami.ScrollablePage {
                 app: page.app
                 eq: page.get("dsp.eq", ({}))
                 preampDb: page.get("dsp.preamp-db", 0)
+                under: page.get("dsp.hearing", "speakers") === "headphones"
+                       && page.get("dsp.headphone-curve.enabled", false)
+                       ? page.get("dsp.headphone-curve", ({})) : ({})
                 limited: page.get("dsp.limiter.enabled", true)
                 device: page.soundDevice
-                agreed: page.get("opra", false)
-                profileName: page.get("eq-profile", "")
                 onSoundSet: function (device, changes) { page.setSound(device, changes) }
             }
         }
@@ -513,7 +515,7 @@ Kirigami.ScrollablePage {
             KanteSettingRow {
                 Layout.fillWidth: true
                 title: page.t("Art", "Kind")
-                hint: page.t("Smart: im Takt gemischt, wo es passt, sonst überblendet. „Weiter“ wartet dann bis zum nächsten Takt und mischt kurz hinüber. Ein Album der Reihe nach läuft immer lückenlos.", "Smart: mixed on the beat where it fits, else crossfaded. “Next” then waits for the next bar and mixes over briefly. An album in order always plays gapless.")
+                hint: page.t("Smart: im Takt gemischt, wo es passt, sonst überblendet. „Weiter“ schneidet dann nie hart: im nächsten Takt mischt oder blendet es kurz hinüber. Ein Album der Reihe nach läuft immer lückenlos.", "Smart: mixed on the beat where it fits, else crossfaded. “Next” then never cuts: it mixes or blends over briefly, on the next bar. An album in order always plays gapless.")
                 KanteSegmented {
                     model: [page.t("Lückenlos", "Gapless"), page.t("Überblenden", "Crossfade"), "Smart"]
                     currentIndex: Math.max(0, page.mixModes.indexOf(page.get("mix.mode", "smart")))
