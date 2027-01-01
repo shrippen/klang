@@ -219,6 +219,7 @@ fn the_status_says_the_way_of_the_sound() {
         transfer: Transcode::default(),
         volume: 0.5,
         correction: 1.0,
+        curve_makeup: 4.5,
         changes: vec![Change::Limiter, Change::SleepTimer],
     };
     let status = Status {
@@ -228,7 +229,7 @@ fn the_status_says_the_way_of_the_sound() {
 
     assert_eq!(
         super::status(&status)["path"],
-        json!({"origin": "song", "volume": 0.5, "levelDb": 0.0, "changes": ["limiter", "sleep"],
+        json!({"origin": "song", "volume": 0.5, "levelDb": 0.0, "curveMakeupDb": 4.5, "changes": ["limiter", "sleep"],
             "file": {"codec": "FLAC", "samples": "int", "bits": 24, "channels": 2, "rate": 96000},
             "transfer": {"format": "original", "kbps": Transcode::default().kbps}})
     );

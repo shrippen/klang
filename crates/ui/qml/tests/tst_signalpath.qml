@@ -176,6 +176,16 @@ Item {
             verify(said(0.8).indexOf("80 %") >= 0, said(0.8))
         }
 
+        // The preamp alone would read as if the curve made it quieter.
+        function test_the_curve_names_what_is_made_up_for() {
+            var path = way(["headphone-curve"])
+            path.curveMakeupDb = 4.8
+            var settings = { dsp: { "headphone-curve": { name: "Studio", "preamp-db": -6.2 } } }
+            var said = Path.stations(path, song, settings, status(path))[3].changes[0]
+            var words = Lang.t("Vorverstärkung −6,2 dB, Ausgleich +4,8 dB", "preamp −6.2 dB, makeup +4.8 dB")
+            verify(said.indexOf(words) >= 0, said)
+        }
+
         function test_keys_open_and_close_the_card() {
             var made = badge(way(["volume"]))
             made.forceActiveFocus(Qt.TabFocusReason)

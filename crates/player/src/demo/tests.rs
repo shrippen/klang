@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use klang_dsp::End;
+use klang_dsp::loudness::Meter;
+use klang_dsp::settings::{Band, FilterKind};
+use klang_dsp::{Chain, DspSettings, End, Hearing, Layout};
 use klang_smartmix::{Clip, EXCERPT_SECONDS};
 
 use super::*;
@@ -550,4 +552,52 @@ fn the_diarys_today_ends_now() {
     let log = demo().diary(morning);
     let ends = |listen: &crate::history::Listen| listen.at.unwrap_or(0) + listen.seconds as i64;
     assert!(log.iter().all(|listen| ends(listen) <= morning));
+}
+
+/// Stereo `mono` through the sound settings, and how loud that is.
+fn lufs(dsp: &DspSettings, mono: &[f32]) -> f32 {
+    let mut chain = Chain::new(synth::RATE, Layout::Stereo, dsp);
+    let mut input: Vec<f32> = mono.iter().flat_map(|&x| [x, x]).collect();
+    let mut out = vec![0.0; input.len()];
+    chain.shape(&mut input, &mut []);
+    let _ = chain.finish(&mut input, &[], &mut out);
+
+    let mut meter = Meter::new(synth::RATE);
+    meter.feed(&out);
+    meter.integrated()
+}
+
+#[test]
+fn a_headphone_curve_leaves_the_songs_as_loud() {
+    let bass = (FilterKind::LowShelf, 105.0, 5.5, 0.7);
+    let mids = (FilterKind::Peak, 1500.0, -3.0, 1.0);
+    let highs = (FilterKind::Peak, 4000.0, 4.0, 2.0);
+    let mut dsp = DspSettings {
+        hearing: Hearing::Headphones,
+        ..DspSettings::default()
+    };
+    dsp.headphone_curve.preamp_db = -6.0;
+    dsp.headphone_curve.filters.bands = [bass, mids, highs]
+        .map(|(kind, hz, gain_db, q)| Band {
+            kind,
+            hz,
+            gain_db,
+            q,
+        })
+        .to_vec();
+
+    for (bpm, scale, energy) in [(70.0, "minor", 0.2), (120.0, "major", 0.9)] {
+        let song = synth::render(&synth::Spec {
+            bpm,
+            key: "C".to_string(),
+            scale: scale.to_string(),
+            energy,
+            seconds: 8,
+        });
+        dsp.headphone_curve.filters.enabled = false;
+        let without = lufs(&dsp, &song);
+        dsp.headphone_curve.filters.enabled = true;
+        let apart = lufs(&dsp, &song) - without;
+        assert!(apart.abs() <= 1.0, "{bpm} bpm: {apart:.1} LU");
+    }
 }

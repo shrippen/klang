@@ -32,7 +32,12 @@ Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs`,
 gains add; the limiter holds the sum). `dsp.eq` with `dsp.preamp-db` is the person's taste,
 heard on speakers and headphones. `dsp.headphone-curve` (`{name, preamp-db, enabled, bands}`)
 corrects the headphones and is heard only with `dsp.hearing: headphones`, also on the
-binaural way. Crossfeed too is heard only there. Off, neither changes a bit. A `settings.yaml` of a build between 0.1 and 0.2,
+binaural way. On average it sounds as loud as none (`dsp/src/makeup.rs`): a fixed makeup
+from the curve's response, K-weighted over a spectrum close to the mean of recordings, is added
+to its preamp, 10 dB at most; a single song may differ by a dB or two. Without the limiter
+only as far as preamps, curve and equalizer stay at or under 0 dB; the card says it may then
+sound quieter. The signal path names preamp and makeup. Crossfeed too is heard only
+there. Off, neither changes a bit. A `settings.yaml` of a build between 0.1 and 0.2,
 where a profile was written into the equalizer (`eq-profile`, `profile` of a device), is read
 as the curve, the equalizer then neutral (`settings/old.rs`). The signal path shows the curve
 as a station of its own (change `headphone-curve`).

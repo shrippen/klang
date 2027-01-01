@@ -45,6 +45,27 @@ Item {
                 .map(function (call) { return call.args.join(" ") })
         }
 
+        function test_every_frame_is_in_view_data() {
+            return [{ tag: "wide", width: 900 }, { tag: "narrow", width: 360 }]
+        }
+        // A card's frame is one pixel, centred on its shape's edge: hover and focus draw in it.
+        function test_every_frame_is_in_view(data) {
+            var t = open("hall")
+            mouseClick(inside(t, "magicOff"))
+            t.window.width = data.width
+            var view = inside(t, "magicView")
+            var half = 0.5
+            ;["room", "hall", "old-record", "dream"].forEach(function (id) {
+                var shape = inside(t, "magic-" + id + "-frame")
+                var at = shape.mapToItem(view, 0, 0)
+                var said = [id, at.x, at.y, shape.width, view.width].join(" ")
+                verify(at.x - half >= 0 && at.y - half >= 0, said)
+                verify(at.x + shape.width + half <= view.width, said)
+                verify(at.y + shape.height + half <= view.height, said)
+            })
+            t.window.destroy()
+        }
+
         function test_a_card_sets_its_variant_at_once() {
             var t = open(null)
             verify(inside(t, "magicOff").checked)
