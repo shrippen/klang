@@ -151,6 +151,7 @@ var WORDS = {
     interpolated: function () { return Lang.t("Zwischen den Abtastwerten gelesen (nach Übergang oder Gerätewechsel)",
                              "Read between samples (after a transition or a change of device)") },
     tempo: function (of) { return tempoChange(of.status.tempo) },
+    pitch: function () { return Lang.t("Tonhöhe angepasst (ein Halbton)", "Pitch matched (one semitone)") },
     mixing: function () { return Lang.t("Übergang oder weiterer Klang läuft mit", "A transition or another sound plays along") },
     replaygain: function (of) { return "ReplayGain " + Sound.db(of.path.levelDb) },
     fading: function () { return Lang.t("Pegel nicht voll: Blende", "Level not full: fading") },

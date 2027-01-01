@@ -27,13 +27,16 @@ and the palette. Tests: `engine/src/behaviour/magic.rs`, `dsp/src/magic/tests.rs
 `tst_magic.qml`.
 
 **Equalizer per output device** (setting `eq-per-device`, default true; `core/device.rs`):
-`dsp.eq` and `dsp.preamp-db` are what is heard, `eq-device` says which device that belongs to,
+`dsp.eq` and `dsp.preamp-db` are what is heard, `eq_device` says which device that belongs to,
 `device-eqs` keeps them for each device: `{<key>: {preamp-db, eq}}`, never removed. Another
 device open (chosen, unplugged, plugged in again) brings its own; one never heard takes what is
-there. A change is kept under `eq-device` by the save that writes it; one made without a player
-stays with that device. While it is not known what is open, `eq-device` is absent and `eq-left`
+there. A change is kept under `eq_device` by the save that writes it; one made without a player
+stays with that device. While it is not known what is open, `eq_device` is absent and `eq_left`
 names the last one: a change then is kept where that one returns and dropped where another does.
-With the setting off both are absent. Off: one sound for all, what was kept stays. The key is
+With the setting off both are absent. Both are state, not settings: kept as `device` and `last`
+in `eq-device.yaml` beside `history.yaml` (`keep.rs`). A save with a new owner writes it into
+`settings.yaml` too (`eq-device`, `eq-left`, one step with the sound), then the file, then takes
+it out again; what stands in `settings.yaml` counts first (`settings/file.rs`). Off: one sound for all, what was kept stays. The key is
 the open device's cpal id (`status.output.id`, e.g. `alsa:front:CARD=…,DEV=0`: by the card's
 name, so the same after a restart or replug; two cards of one name may swap). Behind
 `alsa:default`, `alsa:pipewire` and `alsa:pulse` the sound server is asked with `pactl`
@@ -46,12 +49,13 @@ its own id (asking goes on if `pactl` is there). A card chosen by itself and the
 behind the server are two entries. The window has `status.eqFor` (`{id, name}` or null) for the
 line under the switch (`EqDeviceRow.qml`, `tst_eq_device.qml`), which also says when the device
 is not known, or was never. A profile chosen for a device no longer there is said to be dropped.
-Where `eq-device` changes, the player tells `Event::DeviceSound` and the service saves. In the
+Where `eq_device` changes, the player tells `Event::DeviceSound` and the service saves. In the
 window another device (not an unknown one) ends a drag, a held key, an open list and "Undo".
 Every change the window makes to the equalizer or preamp goes as `Command::SetSound {device,
 changes}` (`setSound`): the device the action began on (press, click, chosen file) and what
-belongs together in one piece. The service takes all or nothing, and nothing where `eq-device`
-(else `eq-left`) is another; its answer shows what holds. `SetSetting` (command line) is for the
+belongs together in one piece. The window's settings name it as `sound-of` (`{id, unsure}`,
+absent for none; `Settings::sound_of`: `eq_device`, else `eq_left`, then unsure). The service
+takes all or nothing, and nothing where that device is another; its answer shows what holds. `SetSetting` (command line) is for the
 device there now.
 
 **Headphone profiles** (OPRA, #292; `klang-opra`, `library/headphones.rs`). Only with `opra:

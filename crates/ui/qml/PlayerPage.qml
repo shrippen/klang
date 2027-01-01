@@ -254,6 +254,7 @@ Kirigami.Page {
         objectName: "palette"
         commands: Commands.commands({ modes: page.others, stations: Stations.sorted(JSON.parse(page.app.stations)),
                                       radios: JSON.parse(page.app.radios), live: now.air !== null, muse: page.app.muse,
+                                      serverWays: JSON.parse(page.app.connection).serverWays === true,
                                       tempo: Tempo.changeable(page.app) !== null,
                                       head: Tracking.films(Tracking.of(JSON.parse(page.app.status))),
                                       follow: Tracking.switchable(JSON.parse(page.app.settings || "{}")) },

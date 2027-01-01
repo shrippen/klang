@@ -114,4 +114,25 @@ fn a_single_setting_is_for_the_device_there_now() {
 
     core.change("dsp.preamp-db", "-6.0");
     assert_eq!(core.settings.get().dsp.preamp_db, -6.0);
+    assert_eq!(core.settings.get().eq_device.as_deref(), Some("sink:c"));
+}
+
+/// The window is told the device, not how it is kept.
+#[test]
+fn the_window_is_told_whose_sound_it_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = on_b(&dir);
+    let said = || {
+        let told: serde_json::Value = serde_json::from_str(&core.settings_json()).unwrap();
+        told["sound-of"].clone()
+    };
+    assert_eq!(said(), serde_json::json!({"id": "sink:b", "unsure": false}));
+
+    core.settings.change(|settings| {
+        settings.eq_left = settings.eq_device.take();
+    });
+    assert_eq!(said(), serde_json::json!({"id": "sink:b", "unsure": true}));
+
+    core.settings.change(|settings| settings.eq_left = None);
+    assert_eq!(said(), serde_json::Value::Null);
 }

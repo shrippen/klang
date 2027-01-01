@@ -317,3 +317,52 @@ fn a_quiet_source_put_into_a_mix_is_heard_again() {
     assert!(quiet, "it never went quiet");
     assert!(heard, "raised into a mix, it stayed silent");
 }
+
+/// The first `bytes` of a file of 30 seconds, still being written.
+fn loading_track(dir: &std::path::Path, bytes: usize) -> crate::Track {
+    let mut track = tone_track(dir, 30);
+    let mut content = std::fs::read(&track.path).unwrap();
+    content.truncate(bytes);
+    std::fs::write(&track.path, content).unwrap();
+    let growing = crate::Growing::new();
+    growing.grew(bytes as u64);
+    track.growing = Some(growing);
+    track.length_s = Some(30.0);
+    track
+}
+
+#[test]
+fn a_loading_source_heard_again_plays_before_it_is_whole() {
+    // Half of it: 15 seconds, well past where it is heard again.
+    const WRITTEN: usize = 3 * 1024 * 1024;
+    let dir = tempfile::tempdir().unwrap();
+    let mut stage = stage();
+    let source = Source {
+        gain: 1e-5,
+        ..Source::new("a", loading_track(dir.path(), WRITTEN))
+    };
+    stage.set(Scene {
+        sources: vec![source.clone()],
+        glide_s: 0.0,
+    });
+    play(&mut stage, 0.4);
+    assert!(stage.lives[0].is_virtual(), "it never went quiet");
+    stage.set(Scene {
+        sources: vec![Source {
+            gain: 1.0,
+            ..source
+        }],
+        glide_s: 0.0,
+    });
+    play(&mut stage, 0.2);
+
+    assert!(stage.signal().is_some(), "silent until the file is whole");
+    let (position, expected) = (
+        stage.lives[0].position(),
+        stage.clock as f64 / f64::from(RATE),
+    );
+    assert!(
+        (position - expected).abs() < 0.02,
+        "at {position} s, its time says {expected} s"
+    );
+}

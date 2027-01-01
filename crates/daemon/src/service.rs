@@ -26,7 +26,6 @@ use klang_wire::{
     BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Local, Outbox, PROTOCOL,
     Past, Play, Query, Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
 };
-use serde_json::json;
 
 use crate::core::{Core, live};
 use crate::ledger::{Audience, Ledger};
@@ -440,10 +439,11 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         // As "Quit" on the session bus.
         Command::Quit => return vec![wire::Update::Quit],
         Command::Reconnect => core.reconnect(),
-        Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
+        Command::ConnectHaptik => return vec![core.connect_haptik()],
         Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
         Command::SetWindow(_)
+        | Command::SetFullScreen(_)
         | Command::Wave(_)
         | Command::HeadFeed(_)
         | Command::DropHistory { .. } => shown(core, command),
@@ -470,6 +470,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
 fn shown(core: &mut Core, command: Command) {
     match command {
         Command::SetWindow(window) => core.set_window(window),
+        Command::SetFullScreen(full) => core.set_full_screen(full),
         Command::Wave(feed) => core.send_wave(feed),
         Command::HeadFeed(feed) => core.send_head(feed),
         Command::DropHistory { id } => core.drop_history(id),
@@ -574,15 +575,6 @@ fn marked(mark: wire::Mark) -> Mark {
     }
 }
 
-/// The `haptik` part of `connection` after a connect.
-fn haptik(problem: Option<String>) -> wire::Update {
-    let said = match problem {
-        Some(why) => json!({"state": "failed", "problem": "bad-address", "detail": why}),
-        None => json!({"state": "asked"}),
-    };
-    wire::Update::Haptik(Json::new(said.to_string()))
-}
-
 fn answer(core: &mut Core, query: Query) -> Reply {
     match query {
         Query::Load(wanted) => Reply::Id(load(core, wanted)),
@@ -621,7 +613,12 @@ fn load(core: &mut Core, wanted: Load) -> i32 {
         Load::Find { text, count } => core.load_found(&text, count),
         Load::Genres => core.load_genres(),
         Load::Artist { id } => core.load_artist(&id),
-        Load::Way { from, to, count } => core.load_way(from, to, count),
+        Load::Way {
+            from,
+            to,
+            count,
+            by,
+        } => core.load_way(from, to, count, by),
         Load::Lyrics { id } => core.load_lyrics(&id),
         Load::AlbumNotes { id } => core.load_album_notes(&id),
         Load::Albums(wanted) => albums(core, wanted),

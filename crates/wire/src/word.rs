@@ -56,6 +56,30 @@ impl Spot {
     }
 }
 
+/// Who is asked for a way from one song to another.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum WayBy {
+    /// AudioMuse-AI itself: by how the songs sound.
+    #[default]
+    AudioMuse,
+    /// Navidrome's `findSonicPath`: what it goes by is its plugin's choice.
+    Navidrome,
+}
+
+impl WayBy {
+    /// QML's word; anything but "navidrome" is "audiomuse".
+    pub fn parse(word: &str) -> WayBy {
+        match word {
+            "navidrome" => WayBy::Navidrome,
+            _ => WayBy::AudioMuse,
+        }
+    }
+
+    pub(crate) fn is_audiomuse(&self) -> bool {
+        *self == WayBy::AudioMuse
+    }
+}
+
 /// What a mark or a radio is about.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum What {
@@ -157,6 +181,14 @@ pub enum Window {
     Inactive,
     /// The miniplayer: no song notice beside it, no "plays on" after it.
     Mini,
+}
+
+/// Whether the window's full screen is open: while it is and music plays, the screen stays on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum FullScreen {
+    Open,
+    #[default]
+    Closed,
 }
 
 /// Whether the service sends the samples heard ([`crate::Wave`]).

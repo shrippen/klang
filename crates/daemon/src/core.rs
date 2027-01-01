@@ -51,6 +51,7 @@ mod sleep;
 mod sounds;
 mod station;
 mod tell;
+mod vigil;
 mod way;
 mod window;
 
@@ -77,6 +78,7 @@ use reread::Edits;
 use scene::part;
 use settings::{Found, NO_KEY_STORE, SettingsFile, read_settings, settings_unread, standing};
 pub(crate) use tell::live;
+use vigil::Vigil;
 use window::Reach;
 
 /// How often the status goes to QML.
@@ -97,6 +99,8 @@ enum Arrived {
     Read(Box<Found>),
     /// Of which `connect`, and what it found.
     Checked(u32, Checks),
+    /// Of which `connect`: Navidrome finds ways itself.
+    ServerWays(u32),
     Cover(covers::Done),
     Marked(marks::Done),
     /// klang's own answer to a search whose server is away, and why it is.
@@ -156,8 +160,12 @@ pub(crate) struct Core {
     /// The symbol in the panel; none in tests.
     panel: Option<Panel>,
     herald: Herald,
+    /// Keeps the screen on for the full screen.
+    vigil: Vigil,
     /// Server checks started so far; only the newest counts.
     checks: u32,
+    /// What the last checks said of the servers, as told to the window.
+    servers: Value,
     reach: Reach,
     last_status: Instant,
     /// Whether a song was heard when the status was last read.
@@ -191,6 +199,7 @@ impl Core {
         core.mpris = Some(Mpris::open());
         core.panel = Some(Panel::open(icons::write(&core.cache_dir())));
         core.herald = Herald::open();
+        core.vigil = Vigil::open();
         if core.origin == Origin::Servers {
             core.queue_file = Some(klang_player::queue_path());
         }
@@ -235,7 +244,9 @@ impl Core {
             mpris: None,
             panel: None,
             herald: Herald::default(),
+            vigil: Vigil::default(),
             checks: 0,
+            servers: Value::Null,
             reach: Reach::No,
             loads,
             pending,
@@ -271,7 +282,9 @@ impl Core {
             self.run_waiting();
             self.tune_in_again();
         }
-        let told = self.connection(views::demo_checks(opened.as_ref().err()));
+        let mut told = views::demo_checks(opened.as_ref().err());
+        told["serverWays"] = true.into();
+        let told = self.connection(told);
         self.pending.push(told);
         self.reach = match opened {
             Ok(()) => Reach::Ready,
@@ -289,6 +302,7 @@ impl Core {
         self.book.hope();
         // An order on its way asks the old server, and would find no player to play on.
         self.book.drop_order();
+        self.book.drop_running(Kind::Way);
         self.covers.reset();
         self.marks.reset();
         self.refreshed = None;
@@ -310,7 +324,13 @@ impl Core {
         let (settings, results) = (self.settings.get(), self.loads.0.clone());
         let check = self.checks;
         std::thread::spawn(move || {
-            let _ = results.send(Arrived::Checked(check, connect::check(&settings)));
+            let checks = connect::check(&settings);
+            let reached = checks.navidrome == Check::Ok;
+            let _ = results.send(Arrived::Checked(check, checks));
+            // After the checks: the player's opening does not wait for it.
+            if reached && connect::server_ways(&settings) {
+                let _ = results.send(Arrived::ServerWays(check));
+            }
         });
     }
 
@@ -322,9 +342,10 @@ impl Core {
             _ => Muse::Skip,
         };
         let opened = self.open(muse);
-        let mut updates = vec![self.connection(views::checks(&checks, opened.as_ref().err()))];
+        self.servers = views::checks(&checks, opened.as_ref().err());
+        let mut updates = vec![self.connection(self.servers.clone())];
         // Ready means the player is open and Navidrome answered, as it always has.
-        let ready = opened.is_ok() && checks.navidrome == Check::Ok;
+        let ready = opened.is_ok() && checks.navidrome.answers();
         self.reach = match ready {
             true => Reach::Ready,
             false => Reach::No,
@@ -336,7 +357,7 @@ impl Core {
         if opened.is_err() {
             return updates;
         }
-        if checks.navidrome != Check::Ok {
+        if !checks.navidrome.answers() {
             let why = match &self.file {
                 // Its address is not known. One known from before is: then the server says.
                 SettingsFile::Unread(why) if self.settings.get().navidrome.url.is_empty() => {
@@ -370,7 +391,7 @@ impl Core {
         updates
     }
 
-    /// The sentence for a Navidrome whose check is not `Ok`.
+    /// The sentence for a Navidrome that does not answer.
     fn navidrome_says(&self, check: &Check) -> &'static str {
         match check {
             // A first start: the window greets and shows no banner of it.
@@ -421,12 +442,6 @@ impl Core {
         Ok(())
     }
 
-    /// Connects the haptics to the address in the settings; the answer is the problem, if any.
-    pub(crate) fn connect_haptik(&self) -> Option<String> {
-        let player = self.player.as_ref()?;
-        player.connect_haptik(&self.settings.get().haptik.url).err()
-    }
-
     pub(crate) fn has_muse(&self) -> bool {
         self.player
             .as_ref()
@@ -461,6 +476,7 @@ impl Core {
         updates.extend(self.head_turned());
         let Some(player) = &self.player else {
             self.sounding = false;
+            self.keep_awake(None);
             return updates;
         };
 
@@ -513,6 +529,7 @@ impl Core {
             self.herald(&now);
             self.herald_held(&now, Instant::now());
             self.plays_on(&now, Instant::now());
+            self.keep_awake(Some(&now));
         }
         updates
     }
@@ -608,6 +625,11 @@ impl Core {
             // An earlier start asked; its answer may be about another address.
             Arrived::Checked(check, _) if check != self.checks => Vec::new(),
             Arrived::Checked(_, checks) => self.checked(checks),
+            Arrived::ServerWays(check) if check != self.checks => Vec::new(),
+            Arrived::ServerWays(_) => {
+                self.servers["serverWays"] = true.into();
+                vec![self.connection(self.servers.clone())]
+            }
             Arrived::Cover(done) => self.covers.arrived(done).into_iter().collect(),
             Arrived::Marked(done) => {
                 let refused = self.marks.done(done, self.book.last());

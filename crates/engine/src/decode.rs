@@ -108,7 +108,7 @@ fn probe(source: Box<dyn MediaSource>, hint: &Hint) -> Result<Box<dyn FormatRead
 mod fold;
 mod format;
 mod wave;
-use fold::stereo_planes;
+use fold::{copy_tamed, stereo_planes};
 use format::channel_count;
 pub use format::{FileFormat, Samples};
 use wave::Speakers;
@@ -281,8 +281,7 @@ pub(crate) fn each_block(
     let mut track = open_track(path, Default::default(), None)?;
     let mut interleaved = Vec::new();
     let mut give = |decoded: GenericAudioBufferRef| {
-        interleaved.clear();
-        decoded.copy_to_vec_interleaved(&mut interleaved);
+        copy_tamed(&decoded, &mut interleaved);
         take(Block {
             interleaved: &interleaved,
             channels: decoded.num_planes().max(1),

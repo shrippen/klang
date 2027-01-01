@@ -21,11 +21,14 @@ pub use message::{
 pub use outbox::Outbox;
 pub use place::{BUSY_EXIT, World, socket};
 pub use word::{
-    After, Counts, Feed, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window,
+    After, Counts, Feed, FullScreen, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot,
+    WayBy, What, Window,
 };
 
 /// The version of what window and service say to each other; `Welcome` carries it. It goes
-/// up when a message changes so that a side of the version before would misread or reject it.
+/// up when a message changes so that a side of the version before would misread or reject it:
+/// a new variant is rejected; an added field that is read over there and has a default here
+/// is not.
 pub const PROTOCOL: u32 = 2;
 
 /// The setting path of the Navidrome password.

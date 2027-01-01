@@ -27,7 +27,7 @@ Item {
         }
         function on(head) {
             return make({ dsp: { hearing: "headphones", crossfeed: "strong", eq: { enabled: false } },
-                          head: { follow: true }, "eq-profile": "Example Studio 400", "eq-device": "d" }, head)
+                          head: { follow: true }, "eq-profile": "Example Studio 400", "sound-of": { id: "d" } }, head)
         }
         function opened(t) {
             mouseClick(t.button)

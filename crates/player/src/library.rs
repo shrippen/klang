@@ -549,6 +549,11 @@ impl Library {
         self.source()?.path(from, to, steps)
     }
 
+    /// Up to `count` songs from one to another as Navidrome finds them; none: there is no way.
+    pub fn server_path(&self, from: &str, to: &str, count: usize) -> Result<Vec<Song>, Error> {
+        self.source()?.server_path(from, to, count)
+    }
+
     /// Tempo, energy, key, moods and genres as AudioMuse-AI hears them.
     pub fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {
         self.source()?.scores(ids)

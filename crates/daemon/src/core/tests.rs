@@ -32,6 +32,7 @@ mod radio;
 mod reread;
 #[cfg(feature = "demo")]
 mod rules;
+mod server_ways;
 mod told;
 #[cfg(feature = "demo")]
 mod way;

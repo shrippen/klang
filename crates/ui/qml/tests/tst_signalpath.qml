@@ -144,6 +144,16 @@ Item {
             compare(said(125), "Tempo 125 %")
         }
 
+        // A song moved by a semitone keeps its tempo; both at once name both.
+        function test_a_moved_pitch_says_so_and_not_a_tempo() {
+            function said(changes) {
+                return Path.stations(way(changes), song, {}, status(way(changes)))[2].changes
+            }
+            var moved = Lang.t("Tonhöhe angepasst (ein Halbton)", "Pitch matched (one semitone)")
+            compare(said(["pitch"]), [moved])
+            compare(said(["tempo", "pitch"]), [Lang.t("Tempo angeglichen", "Tempo matched"), moved])
+        }
+
         // Nearly full is not "100 %".
         function test_a_volume_just_short_of_full_says_so() {
             function said(volume) {

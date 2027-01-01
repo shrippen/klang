@@ -101,7 +101,7 @@ ColumnLayout {
             Accessible.name: "Equalizer"
             checked: !!panel.dsp.eq && panel.dsp.eq.enabled === true
             // For the device heard, as the equalizer's own switch.
-            onToggled: panel.app.setSound(panel.settings["eq-device"] || panel.settings["eq-left"] || "",
+            onToggled: panel.app.setSound(panel.settings["sound-of"] ? panel.settings["sound-of"].id : "",
                                           JSON.stringify({ "dsp.eq.enabled": checked }))
         }
     }

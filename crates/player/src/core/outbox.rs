@@ -12,7 +12,8 @@
 
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_norway::Value;
 
 /// Plays kept at most; the oldest drop out.
 pub(crate) const MOST: usize = 500;
@@ -38,7 +39,16 @@ pub(crate) enum Sent {
     #[default]
     Never,
     /// Without a clear answer: it may have arrived. `failed` look ups could not say.
-    Maybe { failed: u32 },
+    Maybe {
+        #[serde(default)]
+        failed: u32,
+    },
+}
+
+/// A state a later klang wrote: it may have arrived, so nothing is counted twice.
+fn known_or_maybe<'de, D: Deserializer<'de>>(written: D) -> Result<Sent, D::Error> {
+    let written = Value::deserialize(written)?;
+    Ok(Sent::deserialize(written).unwrap_or(Sent::Maybe { failed: 0 }))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -49,7 +59,7 @@ pub(crate) struct Unsent {
     pub(crate) song_id: String,
     /// Unix seconds when it was heard.
     pub(crate) at: i64,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_or_maybe")]
     pub(crate) sent: Sent,
 }
 

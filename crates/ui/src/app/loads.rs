@@ -4,8 +4,8 @@ use std::pin::Pin;
 
 use cxx_qt_lib::QString;
 use klang_wire::{
-    BySound, Command, Endless, Lists, Load, Local, Past, Query, Shelves, WayEnd, What, WorkedOut,
-    Write,
+    BySound, Command, Endless, Lists, Load, Local, Past, Query, Shelves, WayBy, WayEnd, What,
+    WorkedOut, Write,
 };
 
 use super::{list, qobject, s};
@@ -121,6 +121,7 @@ impl qobject::KlangApp {
         to_what: &QString,
         to: &QString,
         count: i32,
+        by: &QString,
     ) -> i32 {
         let end = |what: &QString, id: &QString| WayEnd {
             what: What::parse(&s(what)),
@@ -130,6 +131,7 @@ impl qobject::KlangApp {
             from: end(from_what, from),
             to: end(to_what, to),
             count: count.max(2) as usize,
+            by: WayBy::parse(&s(by)),
         })
     }
 

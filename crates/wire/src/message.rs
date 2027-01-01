@@ -5,7 +5,8 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::word::{
-    After, Feed, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, What, Window,
+    After, Feed, FullScreen, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot, WayBy,
+    What, Window,
 };
 
 /// JSON that is finished text already: embedded as it is, not escaped again.
@@ -85,7 +86,7 @@ pub enum Command {
         /// JSON text, as QML gave it; may be a password: never logged.
         value: String,
     },
-    /// Changes to what each output device has its own, meant for `device` (`eq-device` as
+    /// Changes to what each output device has its own, meant for `device` (`sound-of` as
     /// the window saw it, none for none): all of them, or none where another is there.
     SetSound {
         device: Option<String>,
@@ -93,6 +94,7 @@ pub enum Command {
         changes: Vec<(String, String)>,
     },
     SetWindow(Window),
+    SetFullScreen(FullScreen),
     /// A display wants `Update::Wave`, or none does any more.
     Wave(Feed),
     /// A page draws the head and wants `Update::Head`, or none does any more.
@@ -270,6 +272,9 @@ pub enum Load {
         from: WayEnd,
         to: WayEnd,
         count: usize,
+        /// Left out for AudioMuse, as before there was a choice.
+        #[serde(default, skip_serializing_if = "WayBy::is_audiomuse")]
+        by: WayBy,
     },
     Lyrics {
         id: String,

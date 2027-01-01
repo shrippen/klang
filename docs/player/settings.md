@@ -24,3 +24,6 @@ A file klang cannot read is set aside (`….yaml.unreadable`, a further one with
 name), never over one set aside before.
 
 Of the files klang writes only `stations.yaml` names its version; one without is of 0.1.
+
+Which device the sound in `settings.yaml` belongs to is state, kept in `eq-device.yaml` beside
+`history.yaml` (`docs/player/sound.md`).

@@ -39,6 +39,7 @@ impl Case {
                 joined: false,
                 room: false,
                 stretched: false,
+                pitched: false,
                 limited: false,
             },
             song: Song {
@@ -102,11 +103,12 @@ type Off = (fn(&mut Case), Change);
 
 #[test]
 fn every_step_off_neutral_is_named() {
-    let off: [Off; 24] = [
+    let off: [Off; 25] = [
         (|c| c.signal.rate = 48_000, Change::Resampled),
         (|c| c.output.rate = 48_000, Change::Resampled),
         (|c| c.signal.between = true, Change::Interpolated),
         (|c| c.signal.stretched = true, Change::Tempo),
+        (|c| c.signal.pitched = true, Change::Pitch),
         (|c| c.signal.joined = true, Change::Mixing),
         (|c| c.signal.correction = 0.5, Change::ReplayGain),
         (|c| c.signal.level = 0.999, Change::Fading),

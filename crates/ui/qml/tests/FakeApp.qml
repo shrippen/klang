@@ -145,7 +145,7 @@ QtObject {
     }
     function eqCurve(eq, hz) { return JSON.stringify(fakeCurve(JSON.parse(eq), JSON.parse(hz))) }
     function loadArtist(id) { return begin("artist", [id]) }
-    function loadWay(fromWhat, from, toWhat, to, count) { return begin("way", [fromWhat, from, toWhat, to, count]) }
+    function loadWay(fromWhat, from, toWhat, to, count, by) { return begin("way", [fromWhat, from, toWhat, to, count, by]) }
     function loadLately(n) { return begin("lately", [n]) }
     function loadUnheard(n) { return begin("unheard", [n]) }
     function loadLyrics(id) { return begin("lyrics", [id]) }
@@ -213,6 +213,7 @@ QtObject {
     }
 
     function setWindowMini() { record("setWindowMini", []) }
+    function setFullScreen(open) { record("setFullScreen", [open]) }
     function watchSamples() { watchers++; record("watchSamples", []) }
     function unwatchSamples() { watchers--; record("unwatchSamples", []) }
     function playList(ids, fade, after) { record("playList", [ids]) }
