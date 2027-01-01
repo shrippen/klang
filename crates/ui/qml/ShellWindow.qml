@@ -213,7 +213,7 @@ Kirigami.ApplicationWindow {
     // Over the open page, which lives on. `show`: a card to scroll to, or "".
     function openSettings(show) {
         if (pageName() !== "settings") {
-            pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root })
+            pageStack.push(Qt.resolvedUrl("SettingsPage.qml"), { app: klang, window: root, stepwise: true })
         }
         if (show) {
             pageStack.currentItem.show(show)
