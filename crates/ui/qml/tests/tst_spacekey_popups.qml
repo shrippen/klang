@@ -122,9 +122,14 @@ Item {
         function test_hover_reaches_a_button() {
             var t = open()
             var sleep = find(t, "sleep")
-            mouseMove(sleep)
-            tryCompare(sleep, "hovered", true)
-            tryVerify(function () { return sleep.QQC2.ToolTip.visible })
+            // Moved a little again and again, as a hand does: a page still laying itself out may
+            // slide the button away from under a pointer that rests.
+            var x = 0
+            tryVerify(function () {
+                x = (x + 1) % 4
+                mouseMove(sleep, sleep.width / 2 + x, sleep.height / 2)
+                return sleep.hovered && sleep.QQC2.ToolTip.visible
+            })
         }
 
         function test_a_double_click_reaches_a_row() {
