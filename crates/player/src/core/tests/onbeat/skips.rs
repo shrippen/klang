@@ -1,6 +1,10 @@
 //! A skip that does not mix on the beat: it blends over, on the bar or at once.
 
+use klang_navidrome::ReplayGain;
+use klang_navidrome::Song;
+
 use super::*;
+use crate::core::Piece;
 
 /// The bar is known, a mix on it is not to be had: one second on the bar line.
 #[test]
@@ -157,4 +161,143 @@ fn a_pause_while_the_skips_song_loads_cuts() {
     run.picked("b", Transition::Crossfade(CROSSFADE_S));
 
     assert!(cut_to_b(&run), "{:?}", run.scene);
+}
+
+/// A head whose first bar lies `first_s` into its song.
+fn late_head(bar_s: f64, first_s: f64) -> EndBeats {
+    EndBeats {
+        downbeats: (0..9).map(|k| first_s + k as f64 * bar_s).collect(),
+        ..head(bar_s)
+    }
+}
+
+/// The 0.1 s are for the scene of the blend alone: later ones open their songs at once.
+#[test]
+fn the_blends_glide_is_not_kept_for_later_scenes() {
+    let mut run = listed();
+    run.step(Input::Skip);
+    assert!(run.scene.as_ref().unwrap().glide_s > 0.0);
+
+    let b = source(&run, "b").id;
+    run.engine(EngineEvent::Started { id: b });
+    run.picked("c", Transition::Gapless);
+
+    assert_eq!(run.scene.as_ref().unwrap().glide_s, 0.0);
+}
+
+/// Taken over on the bar from a second well into it, "b" has still only just begun: skipped
+/// again, "a" is the one that goes out.
+#[test]
+fn a_skip_just_after_a_late_entry_keeps_the_song_going_out() {
+    // A short blend (tempos apart) and a mix of two bars.
+    for (bar_s, first_s) in [(1.6, 0.6), (BAR_S, 2.1)] {
+        let mut run = listed();
+        analysed(&mut run, grid(BAR_S, 100), late_head(bar_s, first_s));
+        run.step(Input::Skip);
+        let b = source(&run, "b").id;
+        run.engine(EngineEvent::Started { id: b.clone() });
+        run.step(Input::Position {
+            id: b,
+            seconds: first_s + 0.1,
+        });
+        run.picked("c", Transition::Gapless);
+
+        run.step(Input::Skip);
+
+        assert!(blends(&run, "a", "c"), "{first_s}: {:?}", run.scene);
+    }
+}
+
+/// What lies before the second a song comes in at was not heard.
+#[test]
+fn a_song_mixed_in_is_logged_from_where_it_came_in() {
+    let mut run = listed();
+    analysed(&mut run, grid(BAR_S, 100), late_head(BAR_S, 2.1));
+    run.step(Input::Skip);
+    let b = source(&run, "b").id;
+    run.engine(EngineEvent::Started { id: b.clone() });
+    run.step(Input::Position {
+        id: b,
+        seconds: 5.1,
+    });
+
+    let effects = run.step(Input::Stop);
+
+    let heard = effects.iter().find_map(|effect| match effect {
+        Effect::Listen(song, heard) if song.id == "b" => Some(*heard),
+        _ => None,
+    });
+    assert!(
+        (heard.expect("b is logged") - 3.0).abs() < 1e-6,
+        "{heard:?}"
+    );
+}
+
+/// "b" skipped while it glides back to its tempo: it goes on gliding as it blends out, "c"
+/// comes as it is.
+#[test]
+fn a_skip_on_the_way_back_blends_and_leaves_the_way_back() {
+    let (mut run, b) = gliding();
+    run.picked("c", Transition::Gapless);
+
+    run.step(Input::Skip);
+
+    assert!(blends(&run, "b", "c"), "{:?}", run.scene);
+    assert!(on_way_back(&source(&run, "b")), "{b}");
+    assert!(!on_way_back(&source(&run, "c")));
+}
+
+const TRACK_DB: [f32; 2] = [-4.0, -9.0];
+
+fn levelled(id: &str, track_db: f32) -> Song {
+    Song {
+        gain: Some(ReplayGain {
+            track_db: Some(track_db),
+            ..ReplayGain::default()
+        }),
+        ..song(id)
+    }
+}
+
+/// Both songs of a blend keep their own loudness correction, at once and on the bar.
+#[test]
+fn a_blend_levels_each_song_by_itself() {
+    for on_the_bar in [false, true] {
+        let mut run = Run::new();
+        run.step(Input::Settings(Tuning {
+            skip: Some(Style::default()),
+            ..tuned(Loudness::Track, CROSSFADE_S)
+        }));
+        let songs = [levelled("a", TRACK_DB[0]), levelled("b", TRACK_DB[1])];
+        run.step(Input::List {
+            songs: songs.to_vec(),
+            at: 0,
+            how: crate::Start::Cut,
+            pause: crate::core::Pause::Keep,
+        });
+        run.step(Input::Local {
+            piece: Piece::Song(songs[0].clone()),
+            path: "a.flac".into(),
+            growing: None,
+        });
+        let id = run.id_of("a");
+        run.engine(EngineEvent::Started { id });
+        let ask = *run.asks.last().expect("asked");
+        run.step(Input::Picked {
+            ask,
+            song: songs[1].clone(),
+            path: "b.flac".into(),
+            transition: Transition::Crossfade(CROSSFADE_S),
+            made: Made::Here,
+        });
+        seen(&mut run, AT_S);
+        if on_the_bar {
+            analysed(&mut run, grid(BAR_S, 100), head(1.6));
+        }
+
+        run.step(Input::Skip);
+
+        let gains = [source(&run, "a"), source(&run, "b")].map(|s| s.track.gain_db);
+        assert_eq!(gains, TRACK_DB, "{on_the_bar}");
+    }
 }

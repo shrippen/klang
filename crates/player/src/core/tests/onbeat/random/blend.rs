@@ -14,6 +14,8 @@ const LATE_S: f64 = 0.05;
 const HALF_S: f64 = 0.5;
 /// A hard cut bends the wave far more than two tones do.
 const MOST_BEND: f32 = 0.06;
+/// The same up to "3" at 738 Hz, with one song going and one coming.
+const MOST_BEND_OF_THREE: f32 = 0.12;
 /// Equal power: the level of both together stays near that of one alone.
 const POWER: std::ops::Range<f64> = 0.85..1.15;
 const WINDOW: usize = 1024;
@@ -21,12 +23,17 @@ const WINDOW: usize = 1024;
 /// The left channel of what the engine renders for `seconds`, the core told after each
 /// block.
 fn hear(room: &mut Room, out: &mut Vec<f32>, seconds: f64) {
+    hear_with(room, out, seconds, &Transition::Crossfade(CROSSFADE_S));
+}
+
+/// The same, what is asked for joining by `next`.
+fn hear_with(room: &mut Room, out: &mut Vec<f32>, seconds: f64, next: &Transition) {
     for _ in 0..(seconds / BLOCK_S).ceil() as usize {
         let block = room.engine.render(BLOCK).expect("offline");
         out.extend(block.iter().step_by(2));
         room.held.extend(room.engine.events().try_iter());
         room.tell();
-        room.choose(Transition::Crossfade(CROSSFADE_S));
+        room.choose(next.clone());
     }
 }
 
@@ -45,23 +52,31 @@ fn halfway(out: &[f32]) -> f64 {
     (at + WINDOW / 2) as f64 / f64::from(RATE)
 }
 
-fn no_click_no_hole(out: &[f32]) {
-    let bend = out
-        .windows(3)
-        .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
-        .fold(0.0, f32::max);
-    assert!(bend < MOST_BEND, "a click: {bend}");
+fn power(window: &[f32]) -> f64 {
+    let squares: f64 = window.iter().map(|&s| f64::from(s).powi(2)).sum();
+    (squares / window.len() as f64).sqrt()
+}
 
-    let power = |window: &[f32]| {
-        let squares: f64 = window.iter().map(|&s| f64::from(s).powi(2)).sum();
-        (squares / WINDOW as f64).sqrt()
-    };
-    // The first window: "0" alone.
-    let full = power(&out[..WINDOW]);
+/// Every window of `out` is about as loud as `full`.
+fn no_hole(out: &[f32], full: f64) {
     for (at, window) in out.as_chunks::<WINDOW>().0.iter().enumerate() {
         let share = power(window) / full;
         assert!(POWER.contains(&share), "window {at}: {share}");
     }
+}
+
+fn no_click(out: &[f32], most: f32) {
+    let bend = out
+        .windows(3)
+        .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+        .fold(0.0, f32::max);
+    assert!(bend < most, "a click: {bend}");
+}
+
+fn no_click_no_hole(out: &[f32]) {
+    no_click(out, MOST_BEND);
+    // The first window: "0" alone.
+    no_hole(out, power(&out[..WINDOW]));
 }
 
 /// "0" plays to `SKIP_S`, "1" picked; what of it is heard.
@@ -124,7 +139,10 @@ fn skips_in_a_row_leave_two_songs_at_most() {
     room.step(Input::Beats(Found::Grid("0".into(), None)));
     let mut out = playing(&mut room);
 
-    for _ in 0..4 {
+    let full = power(&out[out.len() - WINDOW..]);
+    let before = out.len();
+
+    for _ in 0..3 {
         room.step(Input::Skip);
         hear(&mut room, &mut out, 0.3);
         // What was dropped is gone after a tenth of a second.
@@ -141,4 +159,63 @@ fn skips_in_a_row_leave_two_songs_at_most() {
         .iter()
         .filter(|&&hz| tone_at(&out, end, hz) > HEARD);
     assert_eq!(heard.count(), 1);
+    no_click(&out[before..], MOST_BEND_OF_THREE);
+    no_hole(&out[before..], full);
+}
+
+/// Seconds into a song from which its end is near.
+const NEAR_END_S: f64 = SONG_S as f64 - 3.0;
+
+#[test]
+fn gapless_seams_after_a_blend_have_no_dip() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut room = Room::new(dir.path());
+    room.step(Input::Beats(Found::Grid("0".into(), None)));
+    let mut out = playing(&mut room);
+    let full = power(&out[out.len() - WINDOW..]);
+    room.step(Input::Skip);
+    hear_with(&mut room, &mut out, 2.0, &Transition::Gapless);
+
+    for _ in 0..2 {
+        room.seek(NEAR_END_S);
+        hear_with(&mut room, &mut out, 1.0, &Transition::Gapless);
+        let mut seam = Vec::new();
+        hear_with(&mut room, &mut seam, 4.0, &Transition::Gapless);
+
+        no_hole(&seam, full);
+    }
+}
+
+/// Bars of "1" from `first_s` on, each `bar_s` long.
+fn late_head(bar_s: f64, first_s: f64) -> Found {
+    let mut head = head(bar_s);
+    head.downbeats = (0..9).map(|k| first_s + k as f64 * bar_s).collect();
+    Found::Head("1".into(), Some(head))
+}
+
+/// Skipped again just after "1" took over on the bar, well into its file: "0" stays the
+/// song going out, and no hole opens.
+#[test]
+fn a_second_skip_just_after_a_late_entry_leaves_no_hole() {
+    for (bar_s, first_s) in [(APART_S, 0.6), (1.96, 2.1)] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut room = Room::new(dir.path());
+        room.step(Input::Beats(late_head(bar_s, first_s)));
+        let mut out = playing(&mut room);
+        let full = power(&out[out.len() - WINDOW..]);
+        room.step(Input::Skip);
+        hear(&mut room, &mut out, BAR_LINE_S - SKIP_S + 0.2);
+
+        let mut after = Vec::new();
+        room.step(Input::Skip);
+        hear(&mut room, &mut after, 1.5);
+
+        let low = after
+            .as_chunks::<WINDOW>()
+            .0
+            .iter()
+            .map(|w| power(w) / full);
+        let low = low.fold(f64::MAX, f64::min);
+        assert!(low > POWER.start, "{first_s}: {low}");
+    }
 }

@@ -305,11 +305,14 @@ impl Core {
     fn going_out(&self) -> Option<String> {
         let lead = self.lead.as_ref()?;
         let (_, heard_s) = self.heard(&lead.id);
+        // The plans count in the mix's seconds, which a song on its way back runs apart from.
+        let way = self.way_back(&lead.id);
+        let since_s = way.map_or(heard_s, |(_, back)| back.time_of(heard_s));
         let older = self.scene.iter().rev().find(|source| {
             let mut ramps = source.ramps.iter();
             let quieter = ramps.any(|ramp| {
                 let out = ramp.side == Side::Outgoing && ramp.clock == lead.id;
-                out && heard_s < ramp.plan.length / 2.0
+                out && since_s < ramp.plan.length / 2.0
             });
             source.id != lead.id && !waiting(source) && quieter
         });

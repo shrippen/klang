@@ -222,6 +222,8 @@ impl Core {
             source.id = self.renew_next(&song);
         }
         let next_id = source.id.clone();
+        // It comes in there: what lies before is not heard.
+        self.begun.insert(next_id.clone(), start_s);
 
         self.scene.retain(|source| source.id != next_id);
         let mut lead = self.scene.iter_mut().find(|source| source.id == lead_id);
@@ -277,6 +279,7 @@ impl Core {
         if let Pick::Ready(next) = &self.pick {
             let id = next.id.clone();
             self.scene.retain(|source| source.id != id);
+            self.begun.remove(&id);
             for source in &mut self.scene {
                 source.ramps.retain(|ramp| ramp.clock != id);
             }

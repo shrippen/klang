@@ -495,7 +495,8 @@ impl Core {
         if std::mem::take(&mut self.dirty) {
             let scene = Scene {
                 sources: self.scene.clone(),
-                glide_s: self.glide_s,
+                // For this scene alone: later ones open their songs at once.
+                glide_s: std::mem::take(&mut self.glide_s),
             };
             self.effects.push(Effect::Scene(scene));
         }
