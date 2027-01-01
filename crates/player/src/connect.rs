@@ -22,7 +22,17 @@ pub enum Check {
     /// Not set up (an optional server without address).
     Off,
     Ok,
+    /// It answers over http: others in the network can read along. With the address over
+    /// https it leads to, if it does.
+    Readable(Option<String>),
     Failed(Problem),
+}
+
+impl Check {
+    /// Whether the server answered as it should.
+    pub fn answers(&self) -> bool {
+        matches!(self, Check::Ok | Check::Readable(_))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -81,9 +91,10 @@ fn ask_navidrome(settings: &Settings) -> Check {
     if settings.navidrome.url.trim().is_empty() {
         return Check::Failed(Problem::Missing);
     }
-    let answer = navidrome_client(settings).and_then(|client| client.ping());
+    let answer = navidrome_client(settings).and_then(|client| client.ping().map(|()| client));
     match answer {
-        Ok(()) => Check::Ok,
+        Ok(client) if client.is_readable() => Check::Readable(client.secure_base()),
+        Ok(_) => Check::Ok,
         Err(Error::BadUrl) => Check::Failed(Problem::BadAddress),
         Err(Error::Unreachable) => Check::Failed(Problem::Unreachable),
         Err(Error::TimedOut) => Check::Failed(Problem::TimedOut),

@@ -52,6 +52,24 @@ ColumnLayout {
         }
     }
     KanteSettingRow {
+        objectName: "readable"
+        Layout.fillWidth: true
+        narrow: rows.narrow || width < KanteStyle.unit(360)
+        visible: !!rows.check && rows.check.readable === true && /^\s*http:/i.test(rows.settings.url || "")
+        title: Lang.t("Im Netz lesbar", "Readable in the network")
+        hint: Lang.t("Die Adresse beginnt mit http. Wer in deinem Netz mitliest, sieht, was du hörst, und kann sich mit dem Gelesenen an Navidrome anmelden.",
+                     "The address begins with http. Whoever reads along in your network sees what you hear and can sign in to Navidrome with what they read.")
+            + (rows.check && rows.check.https
+               ? "\n" + Lang.t("Dein Server ist auch über %1 erreichbar. Danach „Verbinden“.", "Your server also answers at %1. Then “Connect”.").arg(rows.check.https)
+               : "")
+        KanteButton {
+            objectName: "takeHttps"
+            visible: !!rows.check && !!rows.check.https
+            text: Lang.t("https nehmen", "Use https")
+            onClicked: rows.setSetting("navidrome.url", rows.check.https)
+        }
+    }
+    KanteSettingRow {
         Layout.fillWidth: true
         narrow: rows.narrow || width < KanteStyle.unit(360)
         title: Lang.t("Benutzer", "User")
