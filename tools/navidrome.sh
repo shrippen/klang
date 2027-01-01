@@ -44,7 +44,8 @@ PASSWORD=klang-local-test
 DIR="${KLANG_NAVIDROME_DIR:-$HOME/.cache/claude/klang/navidrome}"
 # Says a folder is this script's own, so `reset` deletes no other.
 MARKER="$DIR/.klang-navidrome"
-# One run at a time for a container, whatever its folder; the folder is locked too.
+# One run at a time for a container, whatever its folder; the folder is locked too. `down`
+# takes no lock on purpose: it also ends a running check.
 LOCK="$HOME/.cache/claude/klang/${NAME#klang-}.lock"
 # The way's server and its network: no road outwards, so the plugin cannot ask anybody.
 WAY="$NAME-way"
@@ -169,6 +170,7 @@ api() {
         -d f=json "$@"
 }
 
+# wait_for_scan [<music> <container>]
 wait_for_scan() {
     local songs end=$((SECONDS + WAIT_S)) status
     songs=$(find "${1:-$DIR/music}" -name '*.flac' | wc -l)
@@ -181,7 +183,7 @@ wait_for_scan() {
         fi
         sleep 0.5
     done
-    echo "no finished scan after ${WAIT_S}s; see: docker logs $NAME (check keeps them in its log)" >&2
+    echo "no finished scan after ${WAIT_S}s; see: docker logs ${2:-$NAME} (check keeps them in its log)" >&2
     exit 1
 }
 
@@ -227,7 +229,15 @@ start_server() {
         "$IMAGE" >/dev/null
 }
 
+# The way's server and network, left behind where a run was killed.
+remove_way() {
+    remove_container "$WAY"
+    require_ours network "$WAY"
+    docker network rm "$WAY" >/dev/null 2>&1 || true
+}
+
 up() {
+    require_ours container "$NAME"
     claim_dir
     make_music
     make_odd
@@ -237,6 +247,7 @@ up() {
 
 reset() {
     remove_container
+    remove_way
     [ -e "$DIR" ] || return 0
     if [ ! -f "$MARKER" ]; then
         echo "$DIR was not made by this script: nothing deleted" >&2
@@ -383,7 +394,7 @@ way_tests() (
         docker network create --internal --label "$LABEL=1" "$WAY" >/dev/null
     start_server "$WAY" "$data" "$DIR/way-music" --network "$WAY" -e ND_PLUGINS_ENABLED=true
     URL="http://$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$WAY"):4533"
-    wait_for_scan "$DIR/way-music" | sed "s/$PASSWORD/***/g"
+    wait_for_scan "$DIR/way-music" "$WAY" | sed "s/$PASSWORD/***/g"
 
     way_test "$storage/graph.octograph" live_way::a_server_without
     if before_way; then
@@ -403,6 +414,8 @@ take_locks() {
     mkdir -p "${LOCK%/*}" "$DIR"
     exec {name_lock}>"$LOCK"
     exec {dir_lock}<"$DIR"
+    # Marked while still empty: a run refused later must not leave a folder `reset` refuses.
+    [ -n "$(ls -A "$DIR")" ] || touch "$MARKER"
     if ! flock -n "$name_lock" || ! flock -n "$dir_lock"; then
         echo "another run uses $NAME or $DIR" >&2
         exit 1
@@ -466,12 +479,15 @@ check() {
 command=${1:-}
 shift || true
 case "$command" in
-    up | check | devices | way) take_locks ;;
+    up | test | check | devices | way) take_locks ;;
     reset) [ ! -d "$DIR" ] || take_locks ;;
 esac
 case "$command" in
     up) up ;;
-    down) remove_container ;;
+    down)
+        remove_container
+        remove_way
+        ;;
     reset) reset ;;
     test)
         require_ours container "$NAME"
