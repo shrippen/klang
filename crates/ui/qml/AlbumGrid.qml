@@ -48,7 +48,29 @@ GridView {
     cellWidth: Math.floor((width - leftMargin - rightMargin) / columns)
     cellHeight: cellWidth + measure.implicitHeight * 2 + KanteStyle.unit(12)
     QQC2.Label { id: measure; textFormat: Text.PlainText; visible: false; text: "X" }
-    QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+    // Kante's bar, wired as KanteListView does it: Kante has none for a grid.
+    KanteScrollBar {
+        id: bar
+        parent: grid
+        z: 1
+        visible: overflows
+        LayoutMirroring.enabled: false
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: KanteStyle.unit(10)
+        viewLength: grid.height
+        contentLength: grid.contentHeight
+        position: grid.contentY - grid.originY
+
+        onDragTo: function (y) {
+            grid.contentY = grid.originY + bounded(y)
+        }
+        onPage: function (direction) {
+            grid.contentY = grid.originY + bounded(position + direction * pageStep)
+        }
+    }
+    reuseItems: true
     Wheel {
         id: pager
         target: grid
@@ -69,7 +91,16 @@ GridView {
         required property var model
         width: grid.cellWidth
         height: grid.cellHeight
+        // The next album in this cell does not get the keys.
+        GridView.onPooled: {
+            var held = tile.activeFocus
+            tile.focus = false
+            if (held) {
+                grid.forceActiveFocus()
+            }
+        }
         AlbumTile {
+            id: tile
             width: grid.cellWidth - grid.gap
             app: grid.app
             album: cell.model.album

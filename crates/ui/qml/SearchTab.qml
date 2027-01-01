@@ -103,15 +103,13 @@ TabPages {
                 onTriggered: page.ask()
             }
 
-            ListView {
+            KanteListView {
                 id: list
                 objectName: "hits"
                 anchors.fill: parent
                 visible: tab.words !== ""
-                clip: true
                 leftMargin: sizes.margin
                 rightMargin: sizes.margin
-                QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
                 Wheel { target: list }
                 model: page.rows
                 // Modes are found without the server: how the rest stands is said below them.

@@ -12,6 +12,11 @@ KanteToolButton {
     property var app
     property var songs: []
 
+    /** Takes the tick away: the button is about other songs now. */
+    function forget() {
+        told.stop()
+    }
+
     objectName: "add"
     display: QQC2.AbstractButton.IconOnly
     icon.name: told.running ? "checkmark" : "media-playlist-append"
