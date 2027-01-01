@@ -47,10 +47,10 @@ Item {
         return {
             catalog: JSON.stringify(list),
             shelf: JSON.stringify(albums),
-            history: JSON.stringify(albums.map(function (a) {
+            history: JSON.stringify({ by: "navidrome", unread: 0, rows: albums.map(function (a) {
                 return { year: a.year, albumId: a.id, name: a.name, artist: a.artist, hours: 3, share: 1,
                          state: "ok", reason: "", songs: a.songs, trackIds: a.trackIds }
-            }))
+            }) })
         }
     }
 

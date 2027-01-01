@@ -330,7 +330,7 @@ fn merged_adds_the_servers_plays() {
     let all = merged(vec![own.clone()], &[&plays[0], &plays[1]], &songs);
 
     let server = Listen {
-        year: 0,
+        year: 1970 + 57,
         ..listen("a1", "a", "Xa", NOW, 200.0)
     };
     assert_eq!(all, [own, server]);

@@ -49,6 +49,14 @@ ColumnLayout {
     readonly property string shown: phase === "ok" && blank ? "empty" : phase
     readonly property bool museMissing: needsMuse && shown === "empty" && app && app.ready && !app.muse
 
+    /** The load asked for is the listening history: leaving before it answers gives it up. */
+    property bool history: false
+    Component.onDestruction: {
+        if (history && running && app) {
+            app.dropHistory(request)
+        }
+    }
+
     /** false: the load asks no Navidrome, so its failure is its own. */
     property bool needsServer: true
     // Nothing failed where there is no server to ask yet.

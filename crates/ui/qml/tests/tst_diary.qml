@@ -160,6 +160,11 @@ Item {
             compare(set[0].args, ["navidrome.plain-login-plays", JSON.stringify("http://navi.lan")])
             compare(t.app.count("diary"), 2)
             verify(!part(t, "missing").visible, "while it loads anew")
+            // Hidden, the button keeps no keys: no second yes.
+            verify(!part(t, "signInAnyway").activeFocus, "the hidden button has the keys")
+            keyClick(Qt.Key_Space)
+            compare(t.app.calls.filter(function (c) { return c.kind === "setSetting" }).length, 1)
+            compare(t.app.count("diary"), 2)
         }
 
         function test_a_server_not_reached_says_why_and_asks_again() {

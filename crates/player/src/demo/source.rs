@@ -202,8 +202,8 @@ impl Source for Demo {
         Err(Error::NoAudioMuse)
     }
 
-    fn history(&self, _log: &Path) -> Result<Vec<YearShare>, String> {
-        Ok(Demo::history(self))
+    fn made_history(&self) -> Option<Vec<YearShare>> {
+        Some(Demo::history(self))
     }
 
     /// The made past only, as `history`. Up to the clock's day, not `DEMO_TODAY`: the window

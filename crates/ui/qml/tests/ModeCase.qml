@@ -36,6 +36,9 @@ TestCase {
         })
     }
 
+    // The visible item of that objectName, or null.
+    function shown(page, name) { return Probe.named(page, name) }
+
     // True when a visible label (or empty state) has `part` in its text.
     function labelSays(page, part) {
         return Probe.states(page).some(function (s) { return s.text.indexOf(part) >= 0 })

@@ -28,3 +28,26 @@ function walk(item, found) {
 function states(page) {
     return walk(page, [])
 }
+
+// The visible item of that objectName, or null.
+function named(item, name) {
+    var kids = []
+    for (var i = 0; i < item.data.length; i++) {
+        if (item.data[i] && item.data[i].children !== undefined) {
+            kids.push(item.data[i])
+        }
+    }
+    if (item.contentItem && kids.indexOf(item.contentItem) < 0) {
+        kids.push(item.contentItem)
+    }
+    for (var k = 0; k < kids.length; k++) {
+        if (kids[k].visible && kids[k].objectName === name) {
+            return kids[k]
+        }
+        var found = named(kids[k], name)
+        if (found !== null) {
+            return found
+        }
+    }
+    return null
+}

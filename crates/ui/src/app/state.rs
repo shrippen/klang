@@ -108,7 +108,7 @@ impl Default for KlangAppRust {
             watchers: samples::Watchers::default(),
             catalog: QString::from("[]"),
             shelf: QString::from("[]"),
-            history: QString::from("[]"),
+            history: QString::from("{}"),
             described: QString::from("[]"),
             found: QString::from(r#"{"songs":[],"albums":[],"artists":[]}"#),
             way: QString::from(r#"{"songs":[],"same":false}"#),
