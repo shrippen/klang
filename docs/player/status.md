@@ -51,6 +51,9 @@ bars or not analysed yet, too short for its way back), both keep tempo and pitch
 in 1 s, equal power, on that bar line; the next song's first beat lies on it, or its start where
 that is not known.
 
+A blend lasts no longer than the song going out has left (0.1 s at least). Should that song end
+earlier than said, the one coming in reaches its level within 0.1 s.
+
 A skip never waits for an analysis: without the bars of the song playing it blends over in 1 s
 at once. So it does with repeat one, the sleep timer's "end of song", while a mix runs, near the
 end of a song, and while the next song is still being chosen or fetched (once it is there, if the

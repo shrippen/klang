@@ -35,6 +35,9 @@ const GONE: f32 = 1e-4;
 const SETTLE: f32 = 3.0;
 /// Seconds a song's level takes to a new loudness correction: heard as a change, no click.
 const CORRECT_S: f32 = 0.1;
+/// A source whose curve was dropped reaches its level this fast at most: at once it would
+/// jump, as when the song it mixed with ran out early.
+const DROPPED_S: f32 = 0.1;
 
 pub(crate) struct Stage {
     opener: Opener,
@@ -246,7 +249,8 @@ impl Stage {
         let scale = live.curve(clock, rate).map_or(1.0, |state| state.volume);
         if changed && scale > 0.0 {
             live.now = heard / scale;
-            live.glide = glide;
+            // This source alone: one opened in the same scene begins as asked.
+            live.glide = glide.min(self::glide(DROPPED_S, rate));
         }
     }
 

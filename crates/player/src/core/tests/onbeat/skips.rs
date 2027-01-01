@@ -57,7 +57,10 @@ fn without_bars_of_the_song_playing_a_skip_blends_at_once() {
         ("the song ends before the bar", |run| {
             analysed(run, grid(BAR_S, 100), head(1.6));
             let id = run.id_of("a");
-            run.step(Input::Measured { id, length_s: 12.5 });
+            run.step(Input::Measured {
+                id,
+                length_s: BAR_AHEAD_S,
+            });
         }),
     ];
     for (case, set) in cases {
@@ -299,5 +302,42 @@ fn a_blend_levels_each_song_by_itself() {
 
         let gains = [source(&run, "a"), source(&run, "b")].map(|s| s.track.gain_db);
         assert_eq!(gains, TRACK_DB, "{on_the_bar}");
+    }
+}
+
+/// The length of the crossfade that takes "a" out and "b" in.
+fn blend_s(run: &Run) -> f64 {
+    let b = source(run, "b");
+    let ramp = b.ramps.iter().find(|r| r.side == Side::Incoming);
+    ramp.expect("b comes along a plan").plan.length
+}
+
+/// A blend lasts no longer than the song going out, at once and on the bar, and a short
+/// moment at least.
+#[test]
+fn a_blend_is_no_longer_than_what_is_left() {
+    // (seconds "a" is long, bars known, seconds the blend lasts, on the bar)
+    let cases = [
+        (AT_S + 0.3, false, 0.3, false),
+        (AT_S + 0.01, false, 0.1, false),
+        (BAR_AHEAD_S + 0.5, true, 0.5, true),
+        (BAR_AHEAD_S + 0.05, true, 1.0, false),
+    ];
+    for (length_s, bars, seconds, on_bar) in cases {
+        let mut run = listed();
+        if bars {
+            analysed(&mut run, grid(BAR_S, 100), head(1.6));
+        }
+        let id = run.id_of("a");
+        run.step(Input::Measured { id, length_s });
+
+        run.step(Input::Skip);
+
+        assert!(
+            (blend_s(&run) - seconds).abs() < 1e-6,
+            "{length_s}: {}",
+            blend_s(&run)
+        );
+        assert_eq!(run.core.skip_waits(), on_bar, "{length_s}");
     }
 }

@@ -30,7 +30,8 @@ use crate::mixer::{Made, Transition, semitones};
 const MARGIN_S: f64 = 0.5;
 /// Length of the equal-power crossfade of a skip that does not mix on the beat.
 const BLEND_S: f64 = 1.0;
-/// How fast a song already on its way out goes when another skip comes: without a click.
+/// How fast a song already on its way out goes when another skip comes: without a click. No
+/// blend is shorter.
 const STALE_S: f32 = 0.1;
 
 /// What a job analyses for a skip to come.
@@ -222,17 +223,29 @@ impl Core {
         }
 
         let bar_s = klang_smartmix::next_bar(grid, from_s)?;
+        // No room left for one after the bar: at once.
         let length_s = self.lead_length();
-        if length_s > 0.0 && bar_s + BLEND_S > length_s {
+        if length_s > 0.0 && length_s - bar_s < f64::from(STALE_S) {
             return None;
         }
-        let mut plan = Plan::crossfade(BLEND_S, BLEND_S);
+        let blend_s = self.blend_s(bar_s);
+        let mut plan = Plan::crossfade(blend_s, blend_s);
         plan.start = bar_s;
         // Its first beat on the bar, where known.
         let first = head.and_then(|head| head.downbeats.first());
         plan.entry = first.copied().unwrap_or(0.0);
         let why = "skipped on a bar".into();
         Some((plan, None, Made::Crossfade { why }))
+    }
+
+    /// How long a blend out of the lead from its second `from_s` lasts: no longer than it
+    /// has left, where that is known.
+    fn blend_s(&self, from_s: f64) -> f64 {
+        let length_s = self.lead_length();
+        if length_s <= 0.0 {
+            return BLEND_S;
+        }
+        (length_s - from_s).clamp(f64::from(STALE_S), BLEND_S)
     }
 
     /// The mix from the next bar on, into a song of `duration_s`.
@@ -296,7 +309,9 @@ impl Core {
         }
         self.scene.retain(|source| !stale.contains(&source.id));
 
-        self.fade_in(lead, BLEND_S);
+        // Before `lead` takes its place: the one still leading.
+        let blend_s = self.blend_s(self.rendered_s());
+        self.fade_in(lead, blend_s);
         self.glide_s = STALE_S;
     }
 

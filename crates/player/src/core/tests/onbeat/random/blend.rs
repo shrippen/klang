@@ -219,3 +219,119 @@ fn a_second_skip_just_after_a_late_entry_leaves_no_hole() {
         assert!(low > POWER.start, "{first_s}: {low}");
     }
 }
+
+/// "0" plays to `left_s` before the end it says it has, "1" lined up gapless.
+fn near_the_end(room: &mut Room, left_s: f64) -> Vec<f32> {
+    room.step(Input::Beats(Found::Grid("0".into(), None)));
+    room.plan_late(Transition::Gapless);
+    room.seek(NEAR_END_S);
+    let mut out = Vec::new();
+    let end_s = f64::from(SONG_S) - left_s;
+    while room.engine.status().position_s < end_s {
+        hear_with(room, &mut out, BLOCK_S, &Transition::Gapless);
+    }
+    out.split_off(out.len() - WINDOW)
+}
+
+#[test]
+fn a_skip_in_the_last_second_blends_for_what_is_left() {
+    for left_s in [0.3, 0.6] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut room = Room::new(dir.path());
+        let mut out = near_the_end(&mut room, left_s);
+        let full = power(&out);
+
+        room.step(Input::Skip);
+        hear_with(&mut room, &mut out, 1.5, &Transition::Gapless);
+
+        no_click(&out, MOST_BEND);
+        no_hole(&out, full);
+    }
+}
+
+/// Seconds the file of "0" is shorter than said, and the fade at its end that keeps its own
+/// stop from clicking.
+const SHORT_S: f64 = 0.4;
+const TAIL_S: f64 = 0.02;
+
+/// The file of "0" ends `SHORT_S` early.
+fn cut_short(room: &Room) {
+    let path = &room.paths[0];
+    let mut wav = std::fs::read(path).unwrap();
+    let header = wav.len() - (RATE * SONG_S) as usize * 2;
+    let samples = ((f64::from(SONG_S) - SHORT_S) * f64::from(RATE)) as usize;
+    wav.truncate(header + samples * 2);
+
+    let tail = (TAIL_S * f64::from(RATE)) as usize;
+    for (left, sample) in wav[header..].rchunks_exact_mut(2).take(tail).enumerate() {
+        let value = i16::from_le_bytes([sample[0], sample[1]]);
+        let faded = f64::from(value) * left as f64 / tail as f64;
+        sample.copy_from_slice(&(faded as i16).to_le_bytes());
+    }
+    let bytes = (samples * 2) as u32;
+    wav[header - 4..header].copy_from_slice(&bytes.to_le_bytes());
+    wav[4..8].copy_from_slice(&(header as u32 - 8 + bytes).to_le_bytes());
+    std::fs::write(path, wav).unwrap();
+}
+
+/// No more than "1" alone bends: what is left of the blend is not jumped over.
+const MOST_BEND_OF_ONE: f32 = 0.035;
+
+/// "0" ran out during the mix `out` ends in: "1" comes up without a step, and the gapless
+/// seam after it has no dip.
+fn carried_over(room: &mut Room, mut out: Vec<f32>, full: f64) {
+    let mut last = Vec::new();
+    while room.engine.status().position_s < 2.0 || last.is_empty() {
+        hear_with(room, &mut last, BLOCK_S, &Transition::Gapless);
+    }
+    out.append(&mut last);
+
+    let gone = (0..out.len() - WINDOW)
+        .step_by(BLOCK)
+        .find(|&at| tone_at(&out, at, TONES_HZ[0]) < HEARD)
+        .expect("0 ran out");
+    no_click(&out[gone..], MOST_BEND_OF_ONE);
+
+    room.seek(NEAR_END_S);
+    hear_with(room, &mut out, 1.0, &Transition::Gapless);
+    let mut seam = Vec::new();
+    hear_with(room, &mut seam, 4.0, &Transition::Gapless);
+    no_hole(&seam, full);
+}
+
+#[test]
+fn a_file_ending_early_during_a_blend_is_caught() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut room = Room::new(dir.path());
+    cut_short(&room);
+    let mut out = near_the_end(&mut room, 1.0);
+    let full = power(&out);
+
+    room.step(Input::Skip);
+    let mut blend = Vec::new();
+    hear_with(&mut room, &mut blend, 0.3, &Transition::Gapless);
+    out.append(&mut blend);
+
+    carried_over(&mut room, out, full);
+}
+
+/// The same under a smart mix's own plan, which reaches past where the file ends.
+#[test]
+fn a_file_ending_early_during_a_mix_is_caught() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut room = Room::new(dir.path());
+    cut_short(&room);
+    let mut plan = klang_dsp::Plan::crossfade(3.0, 3.0);
+    plan.start = f64::from(SONG_S) - 2.0;
+    room.plan_late(Transition::Plan(plan));
+    room.seek(f64::from(SONG_S) - 6.0);
+    let mut out = Vec::new();
+    while room.engine.status().position_s < f64::from(SONG_S) - 3.0 {
+        hear_with(&mut room, &mut out, BLOCK_S, &Transition::Gapless);
+    }
+    let mut out = out.split_off(out.len() - WINDOW);
+    let full = power(&out);
+    hear_with(&mut room, &mut out, 1.5, &Transition::Gapless);
+
+    carried_over(&mut room, out, full);
+}
