@@ -10,7 +10,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{ANALYSIS_SECONDS, Clip, Doubt, Untrusted, bar_loudness, doubt, music_span, unsure};
+use super::{
+    ANALYSIS_SECONDS, Clip, Doubt, Untrusted, bar_loudness, doubt, music_span, tempo_doubt, unsure,
+};
 use crate::beat::{self, CHROMA_BLOCK, chroma_blocks, chroma_sum};
 use crate::grid;
 use crate::key::{self, Key};
@@ -64,9 +66,29 @@ impl SongBeats {
     }
 }
 
+/// What [`heard`] can tell of a whole song.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Heard {
+    Bars(SongBeats),
+    /// The beats are sure, which of them is a bar's first is not.
+    Beats(SongBeats),
+}
+
 /// The bars of the whole track `clip` holds, trusted as a mix's grid is (`tempo_tag` as
 /// for `analyse`). The tracker runs over all of it, so a break keeps the count.
 pub fn whole(clip: &Clip, tempo_tag: Option<f32>) -> Result<SongBeats, Untrusted> {
+    match heard(clip, tempo_tag)? {
+        Heard::Bars(beats) => Ok(beats),
+        Heard::Beats(beats) => Err(Untrusted::Unsure {
+            bpm: beats.bpm,
+            confidence: beats.confidence,
+            why: Doubt::One,
+        }),
+    }
+}
+
+/// As [`whole`], but the beats are handed out where only the bars are unsure.
+pub fn heard(clip: &Clip, tempo_tag: Option<f32>) -> Result<Heard, Untrusted> {
     let span = music_span(&clip.mono, clip.rate).ok_or(Untrusted::NoBeat)?;
     let seconds = |sample: usize| clip.start + sample as f64 / clip.rate as f64;
     let found = beat::analyze(&clip.mono[span.clone()], clip.rate, beat::Edge::Start)
@@ -83,9 +105,13 @@ pub fn whole(clip: &Clip, tempo_tag: Option<f32>) -> Result<SongBeats, Untrusted
         loudness_db: vec![],
     };
     let too_few = (beats.downbeats.len() < 2).then_some(Doubt::Meter);
-    if let Some(why) = doubt(&beats, tempo_tag).or(too_few) {
-        return Err(unsure(&beats, why));
-    }
+    let doubted = doubt(&beats, tempo_tag).or(too_few);
+    let pulse_sure = too_few.is_none() && tempo_doubt(&beats, tempo_tag).is_none();
+    let kind = match doubted {
+        None => Heard::Bars,
+        Some(Doubt::One) if pulse_sure => Heard::Beats,
+        Some(why) => return Err(unsure(&beats, why)),
+    };
 
     let mut edges = grid::steady(&beats);
     let end = seconds(span.end);
@@ -97,13 +123,13 @@ pub fn whole(clip: &Clip, tempo_tag: Option<f32>) -> Result<SongBeats, Untrusted
     let loudness_db = bar_loudness(clip, &edges);
     edges.pop();
 
-    Ok(SongBeats {
+    Ok(kind(SongBeats {
         bpm: beats.bpm,
         confidence: beats.confidence,
         downbeats: edges,
         loudness_db,
         keys: keys(clip),
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -197,6 +223,31 @@ mod tests {
         };
         let at = [10., 60., 180., 235.].map(|second| beats.key_at(second));
         assert_eq!(at, [major(0), major(0), major(6), major(6)]);
+    }
+
+    /// Every beat alike: which is a bar's first cannot be told, the beat itself can.
+    #[test]
+    fn beats_are_handed_out_where_the_one_is_unsure() {
+        let mut mono = clicks(BPM, SECONDS, 0.);
+        let beat = (60. / BPM * RATE as f32) as usize;
+        let one = mono[..beat].to_vec();
+        for (at, sample) in mono.iter_mut().enumerate() {
+            let phase = (at as f64 % (60. / BPM as f64 * RATE as f64)) as usize;
+            *sample = one[phase.min(beat - 1)];
+        }
+        let clip = clip(mono);
+
+        let found = heard(&clip, None);
+
+        let Ok(Heard::Beats(beats)) = found else {
+            panic!("{found:?}");
+        };
+        let step = 60. / BPM as f64;
+        for &at in &beats.downbeats {
+            let off = (at - (at / step).round() * step).abs();
+            assert!(off < TOLERANCE, "{at:.3} is {off:.3} s off");
+        }
+        assert!(whole(&clip, None).is_err());
     }
 
     #[test]

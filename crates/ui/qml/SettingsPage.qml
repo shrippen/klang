@@ -608,7 +608,7 @@ Kirigami.ScrollablePage {
                 KanteSettingRow {
                     Layout.fillWidth: true
                     title: page.t("Art", "Kind")
-                    hint: page.t("Smart: im Takt gemischt, wo es passt, sonst überblendet. „Weiter“ schneidet dann nie hart: im nächsten Takt mischt oder blendet es kurz hinüber. Ein Album der Reihe nach läuft immer lückenlos.", "Smart: mixed on the beat where it fits, else crossfaded. “Next” then never cuts: it mixes or blends over briefly, on the next bar. An album in order always plays gapless.")
+                    hint: page.t("Smart: im Takt gemischt, wo es passt, sonst überblendet. „Weiter“ schneidet dann nie hart: im nächsten Takt mischt oder blendet es kurz hinüber. Läuft schon ein Übergang, blendet es nur den alten Titel schneller aus. Ein Album der Reihe nach läuft immer lückenlos.", "Smart: mixed on the beat where it fits, else crossfaded. “Next” then never cuts: it mixes or blends over briefly, on the next bar. During a transition it only fades the old song out faster. An album in order always plays gapless.")
                     KanteSegmented {
                         model: [page.t("Lückenlos", "Gapless"), page.t("Überblenden", "Crossfade"), "Smart"]
                         currentIndex: Math.max(0, page.mixModes.indexOf(page.get("mix.mode", "smart")))
@@ -679,41 +679,8 @@ Kirigami.ScrollablePage {
             id: haptics
             width: cards.column
             y: cards.under(cards.two ? equalizer : notices)
-            sourceComponent: Card {
-                title: page.t("Haptik", "Haptics")
-                KanteSettingRow {
-                    Layout.fillWidth: true
-                    title: "Intiface Central"
-                    hint: page.t("Leer: aus. Z. B. ws://127.0.0.1:12345", "Empty: off. E.g. ws://127.0.0.1:12345")
-                    KanteTextField {
-                        text: page.get("haptics.url", "")
-                        onEditingFinished: page.set("haptics.url", text)
-                    }
-                }
-                KanteSettingRow {
-                    Layout.fillWidth: true
-                    title: page.t("Haptik-Verbindung", "Haptics connection")
-                    hint: page.haptikSaid()
-                    KanteButton {
-                        text: page.t("Verbinden", "Connect")
-                        enabled: page.app && page.app.ready
-                        onClicked: page.app.connectHaptik()
-                    }
-                }
-                LastRow {
-                    KanteSettingRow {
-                        width: parent.width
-                        title: page.t("Geräte", "Devices")
-                        hint: page.devices.length === 0
-                            ? page.t("Keine. In Intiface Central nach Geräten suchen lassen.", "None. Let Intiface Central scan for devices.")
-                            : page.devices.map(function (d) { return d.name }).join(", ")
-                        QQC2.Label {
-                            textFormat: Text.PlainText
-                            text: page.devices.length
-                            color: KanteStyle.mutedTextColor
-                        }
-                    }
-                }
+            sourceComponent: HapticsCard {
+                page: cards.settings
             }
         }
 

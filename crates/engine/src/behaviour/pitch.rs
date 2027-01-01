@@ -505,6 +505,7 @@ fn another_rate_in_a_live_transition_keeps_the_beats_together() {
     let _ = mixer.handle(Command::Set(Scene {
         sources: vec![first, second],
         glide_s: 0.0,
+        hurry: None,
     }));
 
     let wait = |rate: u32| Duration::from_secs_f64(BLOCK as f64 / f64::from(rate));

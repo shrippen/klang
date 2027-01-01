@@ -9,7 +9,7 @@
 //! ```
 //! Events go to an outbox the mixer empties, so it can name sources as its caller does.
 
-use klang_dsp::{DeckFilter, Head, Hearing};
+use klang_dsp::{DeckFilter, DeckState, Head, Hearing};
 
 use crate::deck::Opener;
 use crate::rates::Offered;
@@ -132,11 +132,15 @@ impl Stage {
     /// What should sound from now on. A source whose id and audio sound already keeps its
     /// deck and its level; a new one opens its deck and waits or glides in from silence;
     /// one left out glides out (at once when `glide_s` is 0). Sources already leaving keep
-    /// their own glide. Whether what was heard before is cut off: nothing sounded, or a
-    /// sounding source went at once.
+    /// their own glide. A scene in a hurry ([`Scene::hurry`]) has its own times instead:
+    /// nothing is cut, and what leaves is gone within them. Whether what was heard before is
+    /// cut off: nothing sounded, or a sounding source went at once.
     pub(crate) fn set(&mut self, scene: Scene) -> bool {
         let mut cut = self.lives.iter().all(|live| live.state == State::Waiting);
         let glide = glide(scene.glide_s, self.opener.rate);
+        let hurry = |seconds| self::glide(seconds, self.opener.rate);
+        let gone = scene.hurry.map(|times| hurry(times.out_s));
+        let rise = scene.hurry.and_then(|times| times.in_s).map(hurry);
         let mut next: Vec<Live> = Vec::new();
 
         for source in scene.sources {
@@ -149,7 +153,7 @@ impl Stage {
             match kept {
                 Some(index) => {
                     let mut live = self.lives.swap_remove(index);
-                    self.update(&mut live, source, glide);
+                    self.update(&mut live, source, glide, rise);
                     next.push(live);
                 }
                 // A new source at silence would only cost a decoder.
@@ -165,14 +169,14 @@ impl Stage {
                     held_dropped |= live.held.is_some();
                     continue;
                 }
-                State::Leaving => {}
-                State::Sounding if glide >= 1.0 => {
+                State::Leaving => live.glide = gone.map_or(live.glide, |gone| live.glide.max(gone)),
+                State::Sounding if gone.is_none() && glide >= 1.0 => {
                     cut = true;
                     continue;
                 }
                 State::Sounding => {
                     live.state = State::Leaving;
-                    live.glide = glide;
+                    live.glide = gone.unwrap_or(glide);
                 }
             }
             next.push(live);
@@ -207,7 +211,7 @@ impl Stage {
 
     /// A source in the scene again: same deck; it glides anew only when its level changes,
     /// and goes on from the level heard when its curves change.
-    fn update(&self, live: &mut Live, source: Source, glide: f32) {
+    fn update(&self, live: &mut Live, source: Source, glide: f32, rise: Option<f32>) {
         let (clock, rate) = (self.clock, self.opener.rate);
         if live.state == State::Waiting && live.source.start_s != source.start_s {
             live.reopen(self.opener, source.start_s);
@@ -239,6 +243,12 @@ impl Stage {
             })
             .collect();
         live.source = source;
+        // Snapped back to flat, what a dropped curve held back would click.
+        let dropped = old.iter_mut().filter(|_| rise.is_some());
+        if let Some(mut eq) = dropped.into_iter().find_map(|(_, run)| run.filter.take()) {
+            eq.set(&DeckState::PLAIN);
+            live.released = Some(eq);
+        }
         if live.state == State::Waiting {
             live.correct_at_once();
             live.replace(rate, self.spatial.spot(rate, live.source.place));
@@ -251,7 +261,7 @@ impl Stage {
         if changed && scale > 0.0 && live.state != State::Waiting {
             live.now = heard / scale;
             // This source alone: one opened in the same scene begins as asked.
-            live.glide = glide.min(self::glide(DROPPED_S, rate));
+            live.glide = rise.unwrap_or(glide.min(self::glide(DROPPED_S, rate)));
         }
     }
 

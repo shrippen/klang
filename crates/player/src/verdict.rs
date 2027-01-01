@@ -4,7 +4,7 @@ use std::fmt::Display;
 
 use klang_engine::Excerpt;
 use klang_navidrome::Song;
-use klang_smartmix::Clip;
+use klang_smartmix::{Clip, Doubt};
 use serde::{Deserialize, Serialize};
 
 /// An analysis as kept on disk: the beats, or why there are none worth trusting.
@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Verdict<B> {
     Beats(B),
+    /// The beats are sure, which of them is a bar's first is not.
+    Pulse(B),
     Untrusted(String),
 }
 
@@ -27,6 +29,7 @@ impl<B> Verdict<B> {
     pub(crate) fn result(self) -> Result<B, String> {
         match self {
             Verdict::Beats(beats) => Ok(beats),
+            Verdict::Pulse(_) => Err(Doubt::One.to_string()),
             Verdict::Untrusted(why) => Err(why),
         }
     }

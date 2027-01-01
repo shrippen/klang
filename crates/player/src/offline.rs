@@ -63,6 +63,7 @@ fn scene(a: &Path, b: &Path, transition: &Transition) -> Scene {
     Scene {
         sources: vec![lead, next],
         glide_s: 0.0,
+        hurry: None,
     }
 }
 
