@@ -31,8 +31,10 @@ ColumnLayout {
     readonly property bool serverWays: !!app && JSON.parse(app.connection).serverWays === true
     /** Who is chosen to find the way: "audiomuse" or "navidrome". */
     property string choice: "audiomuse"
-    /** Who can be asked: Navidrome only where offered, and alone without AudioMuse-AI. */
-    readonly property string by: !serverWays ? "audiomuse" : !app.muse ? "navidrome" : choice
+    /** Navidrome chosen stays so while a reconnect has yet to tell of its ways. */
+    readonly property bool offered: serverWays || choice === "navidrome"
+    /** Who is asked: without AudioMuse-AI Navidrome, where it is offered. */
+    readonly property string by: !offered ? "audiomuse" : !app.muse ? "navidrome" : choice
     /** What the answer shown was asked by. */
     property string askedBy: "audiomuse"
     /** The way is shown in place of the two ends. */
@@ -207,7 +209,7 @@ ColumnLayout {
             }
             ColumnLayout {
                 objectName: "wayBy"
-                visible: view.serverWays
+                visible: view.offered
                 Layout.fillWidth: true
                 spacing: KanteStyle.unit(4)
                 KanteSectionLabel { text: Lang.t("Weg suchen mit", "Find the way with") }

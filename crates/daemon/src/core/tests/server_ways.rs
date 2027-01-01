@@ -95,3 +95,23 @@ fn a_late_answer_of_an_earlier_check_is_dropped() {
 
     assert!(told.is_empty());
 }
+
+/// The window takes a connection whole: told again, it must not lose the haptik answer.
+#[test]
+fn the_ways_told_later_keep_the_haptik_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut core = Core::at(dir.path().join("settings.yaml"), KeyStore::Memory);
+    core.checked(Checks {
+        navidrome: Check::Failed(connect::Problem::Missing),
+        audiomuse: Check::Off,
+    });
+    core.connect_haptik();
+
+    let told = core.take(Arrived::ServerWays(core.checks));
+    let json = told
+        .iter()
+        .find_map(|u| value_of(u, Property::Player(Live::Connection)));
+    let told: Value = serde_json::from_str(json.expect("no connection told")).unwrap();
+
+    assert_eq!(told["haptik"]["state"], "asked");
+}

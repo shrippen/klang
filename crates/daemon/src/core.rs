@@ -437,12 +437,6 @@ impl Core {
         Ok(())
     }
 
-    /// Connects the haptics to the address in the settings; the answer is the problem, if any.
-    pub(crate) fn connect_haptik(&self) -> Option<String> {
-        let player = self.player.as_ref()?;
-        player.connect_haptik(&self.settings.get().haptik.url).err()
-    }
-
     pub(crate) fn has_muse(&self) -> bool {
         self.player
             .as_ref()

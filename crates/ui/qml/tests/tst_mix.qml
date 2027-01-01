@@ -285,6 +285,18 @@ Item {
             compare(Troubles.told(said, "{}", true), "Navidrome hat zu lange für die Antwort gebraucht.")
         }
 
+        // After a reconnect the server's ways are told a moment after the checks.
+        function test_the_choice_holds_while_the_ways_are_not_yet_told() {
+            var t = offered(true)
+            ends(t)
+            mouseClick(part(t, "by navidrome"))
+            t.app.connection = "{}"
+            wait(50)
+            verify(part(t, "by navidrome").checked)
+            mouseClick(part(t, "search"))
+            compare(asked(t.app, "way").pop().args[5], "navidrome")
+        }
+
         function test_without_audiomuse_there_is_no_way_in() {
             var app = createTemporaryObject(fakeMaker, root, { muse: false })
             var start = createTemporaryObject(startMaker, root, { app: app, width: 600, height: 700 })

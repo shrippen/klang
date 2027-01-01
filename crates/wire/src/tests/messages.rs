@@ -260,6 +260,25 @@ fn log_loads() -> Vec<(Load, &'static str)> {
     ]
 }
 
+/// AudioMuse, which is left out on the wire, and Navidrome.
+fn way_loads() -> [(Load, &'static str); 2] {
+    [WayBy::AudioMuse, WayBy::Navidrome].map(|by| {
+        let load = Load::Way {
+            from: WayEnd {
+                what: What::Song,
+                id: text(),
+            },
+            to: WayEnd {
+                what: What::Album,
+                id: text(),
+            },
+            count: 2,
+            by,
+        };
+        (load, "way")
+    })
+}
+
 /// Every load with the name of the kind its report carries.
 pub(super) fn loads() -> Vec<(Load, &'static str)> {
     let id = text;
@@ -296,36 +315,9 @@ pub(super) fn loads() -> Vec<(Load, &'static str)> {
             (Load::Lists(Lists::Rules { id: None }), "rules"),
             (Load::Lists(Lists::Smooth { id: id() }), "smooth"),
             (Load::Lists(Lists::Suggest { id: id() }), "suggestions"),
-            (
-                Load::Way {
-                    from: WayEnd {
-                        what: What::Song,
-                        id: id(),
-                    },
-                    to: WayEnd {
-                        what: What::Album,
-                        id: id(),
-                    },
-                    count: 2,
-                    by: WayBy::AudioMuse,
-                },
-                "way",
-            ),
-            (
-                Load::Way {
-                    from: WayEnd {
-                        what: What::Song,
-                        id: id(),
-                    },
-                    to: WayEnd {
-                        what: What::Album,
-                        id: id(),
-                    },
-                    count: 2,
-                    by: WayBy::Navidrome,
-                },
-                "way",
-            ),
+        ])
+        .chain(way_loads())
+        .chain([
             (Load::Lyrics { id: id() }, "lyrics"),
             (Load::WorkedOut(WorkedOut::Wave { id: id() }), "wave"),
             (

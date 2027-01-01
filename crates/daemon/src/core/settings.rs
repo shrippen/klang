@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use klang_player::{KeyStore, Settings};
-use klang_wire::{Live, PASSWORD, TOKEN, Update};
+use klang_wire::{Json, Live, PASSWORD, TOKEN, Update};
 use serde_json::{Value, json};
 
 use super::{Core, Origin, live};
@@ -112,6 +112,22 @@ pub(super) fn read_settings(file: &Path, key_store: KeyStore) -> Found {
 }
 
 impl Core {
+    /// Connects the haptics to the address in the settings; the answer is the `haptik` part
+    /// of `connection`, kept so that a connection told again has it.
+    pub(crate) fn connect_haptik(&mut self) -> Update {
+        let problem = self
+            .player
+            .as_ref()
+            .and_then(|player| player.connect_haptik(&self.settings.get().haptik.url).err());
+        let said = match problem {
+            Some(why) => json!({"state": "failed", "problem": "bad-address", "detail": why}),
+            None => json!({"state": "asked"}),
+        };
+        self.servers["haptik"] = said.clone();
+
+        Update::Haptik(Json::new(said.to_string()))
+    }
+
     /// `servers` (each one's answer) with how the settings file and the key store stand.
     pub(super) fn connection(&self, mut servers: Value) -> Update {
         servers["keyless"] = json!(self.keyless);

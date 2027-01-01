@@ -26,7 +26,6 @@ use klang_wire::{
     BySound, Change, Command, Endless, Json, Lines, Lists, Live, Load, Local, Outbox, PROTOCOL,
     Past, Play, Query, Reply, Shelves, Show, ToService, ToWindow, Transport, WorkedOut, Write,
 };
-use serde_json::json;
 
 use crate::core::{Core, live};
 use crate::ledger::{Audience, Ledger};
@@ -440,7 +439,7 @@ fn carry(core: &mut Core, command: Command) -> Vec<wire::Update> {
         // As "Quit" on the session bus.
         Command::Quit => return vec![wire::Update::Quit],
         Command::Reconnect => core.reconnect(),
-        Command::ConnectHaptik => return vec![haptik(core.connect_haptik())],
+        Command::ConnectHaptik => return vec![core.connect_haptik()],
         Command::Presets(wish) => core.collection(wish),
         Command::SetSetting { .. } | Command::SetSound { .. } => return set(core, command),
         Command::SetWindow(_)
@@ -570,15 +569,6 @@ fn marked(mark: wire::Mark) -> Mark {
         wire::Mark::Unstarred => Mark::Unstarred,
         wire::Mark::Rated(stars) => Mark::Rated(stars),
     }
-}
-
-/// The `haptik` part of `connection` after a connect.
-fn haptik(problem: Option<String>) -> wire::Update {
-    let said = match problem {
-        Some(why) => json!({"state": "failed", "problem": "bad-address", "detail": why}),
-        None => json!({"state": "asked"}),
-    };
-    wire::Update::Haptik(Json::new(said.to_string()))
 }
 
 fn answer(core: &mut Core, query: Query) -> Reply {
