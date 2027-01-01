@@ -8,6 +8,7 @@
 //! ```
 
 use crate::biquad::{Biquad, Coeffs};
+use crate::eq::magnitude;
 
 /// What silence reads as.
 pub const SILENCE_LUFS: f32 = -120.0;
@@ -61,6 +62,12 @@ fn high_pass(rate: u32) -> Coeffs {
         (2.0 * (k * k - 1.0) / a0) as f32,
         ((1.0 - k / Q + k * k) / a0) as f32,
     ]
+}
+
+/// |H| of the K-weighting at `hz`: what the ear counts of a tone.
+pub(crate) fn weighting_gain(rate: u32, hz: f64) -> f64 {
+    let w = 2.0 * std::f64::consts::PI * hz / f64::from(rate);
+    magnitude(&shelf(rate), w) * magnitude(&high_pass(rate), w)
 }
 
 /// Mean square to LUFS.

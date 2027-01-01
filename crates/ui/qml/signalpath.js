@@ -141,6 +141,11 @@ function tempoChange(percent) {
 }
 
 // The words of each change, from {path, dsp, status}.
+// A gain that is added, with its sign: "+4,8 dB".
+function made(gain) {
+    return (gain > 0 ? "+" : "") + Sound.db(gain)
+}
+
 var WORDS = {
     transcoded: function () { return Lang.t("Der Server schickt eine umgewandelte Datei", "The server sends a converted file") },
     unknown: function () { return Lang.t("Format oder Bittiefe unbekannt", "Format or bit depth unknown") },
@@ -159,7 +164,8 @@ var WORDS = {
     "headphone-curve": function (of) {
         var curve = of.dsp["headphone-curve"] || {}
         return Lang.t("Korrigiert die Kopfhörer, Vorverstärkung ", "Corrects the headphones, preamp ")
-            + Sound.db(curve["preamp-db"] || 0)
+            + Sound.db(curve["preamp-db"] || 0) + Lang.t(", Ausgleich ", ", makeup ")
+            + made(of.path.curveMakeupDb || 0)
     },
     equalizer: function () { return "Equalizer" },
     width: function (of) { return Lang.t("Stereobreite ", "Stereo width ") + percent(of.dsp.width === undefined ? 1 : of.dsp.width) },

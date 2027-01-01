@@ -18,6 +18,8 @@ ColumnLayout {
 
     /** The KlangApp object. */
     property var app
+    /** The limiter is on: it catches what the curve's makeup raises. */
+    property bool limited: true
     /** The setting `dsp.headphone-curve`: {name, preamp-db, enabled, bands}. */
     property var curve: ({})
     /** The setting `dsp.hearing` is "headphones". */
@@ -140,6 +142,9 @@ ColumnLayout {
         var preamp = curve["preamp-db"] || 0
         return (name || t("Profil aus Datei", "Profile from a file"))
             + t(", Vorverstärkung ", ", preamp ") + Eq.written(Eq.round(preamp, 1), Lang.de) + " dB"
+            + (limited || curve.enabled !== true ? "" : "\n" + t(
+                "Ohne Limiter gleicht klang die Kurve nur so weit aus, wie Spielraum ist: Sie kann leiser klingen.",
+                "Without the limiter klang makes up for the curve only as far as there is room: it may sound quieter."))
     }
 
     spacing: KanteStyle.unit(8)

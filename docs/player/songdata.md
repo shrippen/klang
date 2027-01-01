@@ -29,7 +29,8 @@ asking and waiting. A loaded picture fades in (over the placeholder, or over the
 
 While something is heard and decoded, `status.path` is `{origin: "song" | "radio" | "mode",
 file: {codec, samples: "int" | "float" | "lossy" | "unknown", bits, channels, rate},
-transfer: {format: "original" | "opus" | "mp3", kbps}, volume, levelDb, changes: [name]}`,
+transfer: {format: "original" | "opus" | "mp3", kbps}, volume, levelDb, curveMakeupDb,
+changes: [name]}`,
 else null. `file` is what arrived and was decoded, `transfer` what the server was asked for.
 `changes` empty: the file's values reach the output (lossy: the decoder's). Decided in
 `crates/player/src/path.rs` from what the engine reports (`Status::signal`), the settings and

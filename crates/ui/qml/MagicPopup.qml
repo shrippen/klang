@@ -50,11 +50,17 @@ KantePopover {
         Keys.onEnterPressed: clicked()
         onClicked: popup.set("dsp.magic.variant", variant.id)
 
-        background: KanteCard {
-            barColor: card.current ? KanteStyle.accentColor : "transparent"
-            borderColor: card.visualFocus ? KanteStyle.focusColor
-                : card.current ? KanteStyle.accentColor
-                : card.hovered ? KanteStyle.mutedTextColor : KanteStyle.sunkenColor
+        // KanteCard centres its 1 px frame on its edge: inset by half, or the scroll area
+        // cuts the outer half off.
+        background: Item {
+            KanteCard {
+                objectName: card.objectName + "-frame"
+                anchors { fill: parent; margins: 0.5 }
+                barColor: card.current ? KanteStyle.accentColor : "transparent"
+                borderColor: card.visualFocus ? KanteStyle.focusColor
+                    : card.current ? KanteStyle.accentColor
+                    : card.hovered ? KanteStyle.mutedTextColor : KanteStyle.sunkenColor
+            }
         }
         contentItem: ColumnLayout {
             spacing: KanteStyle.unit(4)

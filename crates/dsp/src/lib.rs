@@ -28,6 +28,7 @@ pub mod layout;
 pub mod limiter;
 pub mod loudness;
 pub mod magic;
+pub mod makeup;
 pub mod mix;
 pub mod place;
 pub mod predict;

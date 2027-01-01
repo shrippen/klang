@@ -8,6 +8,7 @@
 //! klang promises only what it does itself: what a sound server does with a shared output,
 //! and a card with its own mixer, it does not know.
 
+use klang_dsp::makeup::makeup_db;
 use klang_dsp::settings::Crossfeed;
 use klang_dsp::{DspSettings, Layout};
 use klang_engine::{FileFormat, Format, Opened, Samples, Sharing, Signal};
@@ -89,6 +90,8 @@ pub struct SoundPath {
     pub volume: f32,
     /// The ReplayGain correction heard, linear.
     pub correction: f32,
+    /// What the headphones' curve is made up for, in dB; 0 where none is heard.
+    pub curve_makeup: f32,
     /// Empty: the file's values arrive (lossy: the decoder's).
     pub changes: Vec<Change>,
 }
@@ -127,6 +130,7 @@ pub(crate) fn sound_path(facts: &Facts) -> SoundPath {
         transfer: transfer(facts.delivery),
         volume: facts.volume,
         correction: signal.correction,
+        curve_makeup: makeup_db(facts.dsp, signal.rate),
         changes,
     }
 }

@@ -65,6 +65,10 @@ impl Case {
     }
 
     fn changes(&self) -> Vec<Change> {
+        self.path().changes
+    }
+
+    fn path(&self) -> SoundPath {
         let facts = Facts {
             origin: self.origin,
             signal: self.signal,
@@ -76,7 +80,7 @@ impl Case {
             layout: self.layout,
             output: &self.output,
         };
-        sound_path(&facts).changes
+        sound_path(&facts)
     }
 
     /// A lossless file of `samples`, listed without a word on its format.
@@ -232,6 +236,18 @@ fn another_file_than_listed_counts_as_converted() {
     case.origin = Origin::Radio;
     case.song.sampling_rate = Some(96_000);
     assert_eq!(case.changes(), []);
+}
+
+#[test]
+fn the_path_says_what_the_curve_is_made_up_for() {
+    let mut case = Case::neutral();
+    case.dsp.headphone_curve.preamp_db = -6.0;
+    case.dsp.headphone_curve.filters.enabled = true;
+    // On speakers the curve is not heard.
+    assert_eq!(case.path().curve_makeup, 0.0);
+
+    case.dsp.hearing = klang_dsp::Hearing::Headphones;
+    assert!((case.path().curve_makeup - 6.0).abs() < 0.01);
 }
 
 #[test]

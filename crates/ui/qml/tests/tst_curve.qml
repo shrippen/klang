@@ -50,6 +50,17 @@ Item {
         readonly property var theirs: [{ kind: "low-shelf", hz: 90, "gain-db": 4, q: 0.7 },
                                             { kind: "peak", hz: 1500, "gain-db": -2.5, q: 1.4 }]
 
+        // Without the limiter the curve is made up for only as far as there is room.
+        function test_without_the_limiter_it_may_sound_quieter_and_says_so() {
+            var t = make({ name: "Studio", "preamp-db": -6, enabled: true, bands: one })
+            var row = findChild(t.page, "curveRow")
+            verify(row.hint.indexOf("Limiter") < 0, row.hint)
+            var settings = JSON.parse(t.app.settings)
+            settings.dsp.limiter = { enabled: false }
+            t.app.settings = JSON.stringify(settings)
+            verify(row.hint.indexOf("Limiter") >= 0, row.hint)
+        }
+
         function test_a_profile_becomes_the_curve_and_undo_brings_the_old_one_back() {
             var old = { name: "Old · Carla", "preamp-db": -1, enabled: false, bands: one }
             var t = make(old)

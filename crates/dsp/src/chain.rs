@@ -6,7 +6,8 @@
 //!  ears ──────▶ preamp ─▶ curve ─▶ EQ ────────────────────────┘                (2 → layout channels)
 //! ```
 //! `curve` and crossfeed are for headphones (`hearing: headphones` only), `EQ` is the taste;
-//! the preamp is the sum of both stages' preamps.
+//! the preamp is the sum of both stages' preamps and the curve's makeup (`makeup.rs`): the
+//! curve sounds as loud as none.
 //! Between the two the engine may move the stereo to the ears (its virtual speakers).
 //!
 //! Klangzauber sits between compressor and upmix: it colours what the person's settings made.
@@ -21,6 +22,7 @@ use crate::eq::Eq;
 use crate::layout::Layout;
 use crate::limiter::{Limiter, Limiting};
 use crate::magic::Magic;
+use crate::makeup::makeup_db;
 use crate::settings::{self, DspSettings};
 use crate::upmix::{self, Upmix};
 use crate::util::{Glide, glide_frames};
@@ -56,7 +58,7 @@ impl Chain {
         Chain {
             rate,
             out,
-            preamp: Glide::new(db(settings.preamp_db + curve_db)),
+            preamp: Glide::new(db(preamp_db(settings, curve_db, rate))),
             curve: Eq::new(rate, curve),
             ears_curve: Eq::new(rate, curve),
             eq: Eq::new(rate, &settings.eq),
@@ -75,8 +77,8 @@ impl Chain {
     /// Switching the upmix method restarts the upmix, which may click once.
     pub fn update(&mut self, settings: &DspSettings) {
         let (curve, curve_db) = settings.curve_heard();
-        self.preamp
-            .set(db(settings.preamp_db + curve_db), glide_frames(self.rate));
+        let preamp = db(preamp_db(settings, curve_db, self.rate));
+        self.preamp.set(preamp, glide_frames(self.rate));
         self.curve.update(curve);
         self.ears_curve.update(curve);
         self.eq.update(&settings.eq);
@@ -156,6 +158,11 @@ impl Chain {
         }
         self.limiter.process(output)
     }
+}
+
+/// The gain ahead of the filters: the person's preamp, the curve's and its makeup.
+fn preamp_db(settings: &DspSettings, curve_db: f32, rate: u32) -> f32 {
+    settings.preamp_db + curve_db + makeup_db(settings, rate)
 }
 
 #[cfg(test)]
@@ -286,10 +293,11 @@ mod tests {
 
         let (input, out) = heard(&curved(Hearing::Headphones));
         let tail = input.len() / 2;
-        // +6 dB at 440 Hz and -6 dB preamp: about as loud, not the same samples.
+        // +6 dB at 440 Hz, -6 dB preamp and the makeup: not the same samples.
         assert_ne!(out[tail..], input[tail..]);
         let peak = |buf: &[f32]| buf.iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
-        assert!((peak(&out[tail..]) - peak(&input[tail..])).abs() < 0.002);
+        let wanted = db(makeup_db(&curved(Hearing::Headphones), RATE));
+        assert!((peak(&out[tail..]) - wanted * peak(&input[tail..])).abs() < 0.002);
 
         let mut off = curved(Hearing::Headphones);
         off.headphone_curve.filters.enabled = false;
@@ -332,9 +340,10 @@ mod tests {
                 .fold(0.0f32, |peak, x| peak.max(x.abs()))
         };
 
-        // +6 dB at the tone: twice as loud.
+        // +6 dB at the tone, less what the curve is made up for.
+        let wanted = db(6.0 + makeup_db(&curved(Hearing::Headphones), RATE) - 6.0);
         let gain = out(true) / out(false);
-        assert!((gain - db(6.0)).abs() < 0.05, "{gain}");
+        assert!((gain - wanted).abs() < 0.05, "{gain}, not {wanted}");
     }
 
     #[test]
