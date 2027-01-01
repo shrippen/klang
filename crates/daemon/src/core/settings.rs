@@ -11,8 +11,10 @@ use super::{Core, Origin, live};
 /// The keys of the own look begin so.
 const THEME: &str = "theme";
 
-/// The name of the profile the equalizer is; it goes when bands or preamp change.
-const EQ_PROFILE: &str = "eq-profile";
+/// The correction of the headphones, set whole or value by value.
+const CURVE: &str = "dsp.headphone-curve";
+/// The values of the curve that make it the profile it is named after.
+const CURVE_PROFILE: [&str; 2] = ["dsp.headphone-curve.bands", "dsp.headphone-curve.preamp-db"];
 
 /// Which output device a change was made for.
 #[derive(Clone, Copy)]
@@ -32,7 +34,10 @@ enum Done {
 
 /// Whether `key` is of what each output device has its own.
 fn is_sound(key: &str) -> bool {
-    key == "dsp.preamp-db" || key == EQ_PROFILE || key.starts_with("dsp.eq.")
+    let curve = key.strip_prefix(CURVE);
+    key == "dsp.preamp-db"
+        || key.starts_with("dsp.eq.")
+        || curve.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
 /// Said when no key store answers; `troubles.js` words it in German.
@@ -262,9 +267,6 @@ impl Core {
         }
 
         let mut settings = held.clone();
-        let mut changes = changes.to_vec();
-        // Named last: the bands that come with a name would take it away again.
-        changes.sort_by_key(|(key, _)| *key == EQ_PROFILE);
         for (key, value) in changes {
             settings = apply(&settings, key, value)?;
         }
@@ -365,11 +367,6 @@ pub(super) fn apply(settings: &Settings, key: &str, value: &str) -> Result<Setti
     match key {
         PASSWORD => changed.navidrome.password = text()?,
         TOKEN => changed.audiomuse.token = text()?,
-        // Not in the settings' JSON while there is none.
-        EQ_PROFILE => {
-            changed.eq_profile =
-                serde_json::from_value(value).map_err(|e| format!("{key}: {e}"))?;
-        }
         _ => {
             let mut tree = serde_json::to_value(settings).map_err(|e| e.to_string())?;
             let pointer = format!("/{}", key.replace('.', "/"));
@@ -386,7 +383,9 @@ pub(super) fn apply(settings: &Settings, key: &str, value: &str) -> Result<Setti
             changed = made.with_secrets_of(settings);
         }
     }
-    drop_name(settings, &mut changed);
+    if CURVE_PROFILE.contains(&key) {
+        drop_name(settings, &mut changed);
+    }
     changed.output.heard = heard(settings, &changed);
     Ok(changed)
 }
@@ -413,10 +412,11 @@ fn same_words(asked: &Value, made: &Value) -> bool {
     }
 }
 
-/// Changed bands or preamp are no longer the profile named.
+/// Changed bands or preamp of the curve are no longer the profile named.
 fn drop_name(was: &Settings, is: &mut Settings) {
-    if was.dsp.eq.bands != is.dsp.eq.bands || was.dsp.preamp_db != is.dsp.preamp_db {
-        is.eq_profile = None;
+    let (was, is) = (&was.dsp.headphone_curve, &mut is.dsp.headphone_curve);
+    if was.filters.bands != is.filters.bands || was.preamp_db != is.preamp_db {
+        is.name.clear();
     }
 }
 

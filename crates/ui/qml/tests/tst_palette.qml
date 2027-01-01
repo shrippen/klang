@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import QtQuick.Controls as QQC2
 import "../commands.js" as Commands
+import "../headtracking.js" as Tracking
 
 // The command palette: its filter (pure), and Ctrl+K over the player with FakeApp.
 Item {
@@ -300,6 +301,13 @@ Item {
             field(t).text = t2("Vorn ist hier", "Front is here")
             keyClick(Qt.Key_Return)
             tryVerify(function () { return t.app.count("headWish") === 1 })
+        }
+
+        function test_on_speakers_headtracking_is_not_offered() {
+            ;[true, false].forEach(function (follow) {
+                compare(Tracking.switchable({ dsp: { hearing: "speakers" }, head: { follow: follow } }), undefined)
+                compare(Tracking.switchable({ dsp: { hearing: "headphones" }, head: { follow: follow } }), follow)
+            })
         }
 
         function test_headtracking_is_switched_only_where_it_can_be() {

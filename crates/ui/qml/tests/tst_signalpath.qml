@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../signalpath.js" as Path
+import "../soundpath.js" as Sound
 import "../lang.js" as Lang
 
 // The badge beside the song and its card: the verdict, the four stations, keys.
@@ -48,6 +49,14 @@ Item {
             }
             walk(item)
             return found
+        }
+
+        function test_crossfeed_is_said_on_headphones_only() {
+            function said(hearing) {
+                return Sound.klangText({ dsp: { hearing: hearing, crossfeed: "light" } }, {}, null)
+            }
+            verify(said("headphones").indexOf("Crossfeed") >= 0, said("headphones"))
+            compare(said("speakers").indexOf("Crossfeed"), -1)
         }
 
         function test_the_verdict() {

@@ -126,11 +126,16 @@ function smartLevelling(loud) {
     return loud.trackGain === loud.albumGain ? name + " " + db(loud.trackGain) : name
 }
 
-// The chain (dsp/src/chain.rs) in order: preamp, equalizer, width, crossfeed.
+// The chain (dsp/src/chain.rs) in order: preamp, headphones' curve, equalizer, width,
+// crossfeed.
 function frontParts(dsp) {
     var parts = []
     if (dsp["preamp-db"]) {
         parts.push(Lang.t("Vorverstärkung ", "Preamp ") + db(dsp["preamp-db"]))
+    }
+    var curve = dsp["headphone-curve"]
+    if (dsp.hearing === "headphones" && curve && curve.enabled && curve.bands.length > 0) {
+        parts.push(Lang.t("Kopfhörerkurve", "Headphone curve"))
     }
     if (dsp.eq && dsp.eq.enabled) {
         parts.push(Lang.t("Equalizer", "Equalizer"))
@@ -138,7 +143,7 @@ function frontParts(dsp) {
     if (known(dsp.width) && dsp.width !== 1) {
         parts.push(Lang.t("Breite ", "Width ") + Math.round(dsp.width * PERCENT) + " %")
     }
-    if (dsp.crossfeed && dsp.crossfeed !== "off") {
+    if (dsp.hearing === "headphones" && dsp.crossfeed && dsp.crossfeed !== "off") {
         parts.push("Crossfeed " + dsp.crossfeed)
     }
     return parts

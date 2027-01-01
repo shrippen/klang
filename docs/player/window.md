@@ -29,11 +29,10 @@ them: "Quit klang".
 
 **The head in "Jetzt".** Beside the song's name (`HeadKeys.qml`), what is used most first: heart,
 cover/lyrics/visualizer (`read`), booklet (wide window), "add" (a station's song), Klangzauber,
-sleep timer, tempo (where it can be changed), the way of the sound (a station). More than three
-stand in rows of three at most, so the name keeps the room: two rows for a song, a third only for
-a station with more than six. The headphones button (`HeadphoneButton.qml`) always stands
-between the name and these: it takes width from the name, and nothing moves up or down. A sign
-in its corner says that the camera is on or has lost the head; a click opens the panel.
+sleep timer, the headphones (`HeadphoneButton.qml`), the way of the sound (a station), tempo
+(where it can be changed). More than three stand in two rows, the shorter one centred, so no
+button stands alone and the name keeps the room. A sign in the headphones' corner says that the
+camera is on or has lost the head; a click opens the panel.
 Test: `tst_head.qml`.
 
 **Running names** (`KanteRunningText`, in `NowLine`: "Jetzt", the miniplayer and the modes that

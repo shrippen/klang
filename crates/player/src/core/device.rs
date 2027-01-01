@@ -97,16 +97,16 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_s_name_stays_with_its_device() {
+    fn a_headphone_curve_stays_with_its_device() {
         let mut settings = Settings::default();
         follow(&mut settings, DAC);
-        settings.eq_profile = Some("Example · Anna".into());
+        settings.dsp.headphone_curve.name = "Example · Anna".into();
         follow(&mut settings, PHONES);
-        settings.eq_profile = None;
+        settings.dsp.headphone_curve = Default::default();
         follow(&mut settings, DAC);
-        assert_eq!(settings.eq_profile.as_deref(), Some("Example · Anna"));
+        assert_eq!(settings.dsp.headphone_curve.name, "Example · Anna");
         follow(&mut settings, PHONES);
-        assert_eq!(settings.eq_profile, None);
+        assert_eq!(settings.dsp.headphone_curve.name, "");
     }
 
     #[test]

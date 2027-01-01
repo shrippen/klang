@@ -24,6 +24,15 @@ dsp:
       hz: 120.0
       gain-db: 3.5
       q: 0.7
+  headphone-curve:
+    name: Example Audio Studio 400 · Anna Muster
+    preamp-db: -3.5
+    enabled: true
+    bands:
+    - kind: high-shelf
+      hz: 8000.0
+      gain-db: -2.5
+      q: 0.6
   compressor:
     enabled: true
     threshold-db: -30.0
@@ -110,7 +119,6 @@ tap-plays-one: true
 frame-rate: screen
 radio-browser: true
 opra: true
-eq-profile: Example Audio Studio 400 · Anna Muster
 eq-per-device: false
 device-eqs:
   sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output:
@@ -122,4 +130,12 @@ device-eqs:
         hz: 120.0
         gain-db: 3.5
         q: 0.7
-    profile: Example Audio Buds · Ben Beispiel
+    headphone-curve:
+      name: Example Audio Buds · Ben Beispiel
+      preamp-db: -3.5
+      enabled: true
+      bands:
+      - kind: high-shelf
+        hz: 8000.0
+        gain-db: -2.5
+        q: 0.6

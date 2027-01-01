@@ -26,8 +26,14 @@ Item {
             return { app: app, button: button }
         }
         function on(head) {
-            return make({ dsp: { hearing: "headphones", crossfeed: "strong", eq: { enabled: false } },
-                          head: { follow: true }, "eq-profile": "Example Studio 400", "sound-of": { id: "d" } }, head)
+            return make({ dsp: { hearing: "headphones", crossfeed: "strong",
+                                 "headphone-curve": curve("off") },
+                          head: { follow: true }, "sound-of": { id: "d" } }, head)
+        }
+        // The headphones' curve: "none" chosen, or one that is "off" or "on".
+        function curve(of) {
+            var bands = of === "none" ? [] : [{ kind: "peak", hz: 1000, "gain-db": 2, q: 1 }]
+            return { name: of === "none" ? "" : "Example Studio 400", "preamp-db": 0, enabled: of === "on", bands: bands }
         }
         function opened(t) {
             mouseClick(t.button)
@@ -70,8 +76,8 @@ Item {
             compare(sent(t, "setSetting").pop(), ["head.follow", "false"])
             mouseClick(part(t, "panelCrossfeed"))
             compare(sent(t, "setSetting").pop(), ["dsp.crossfeed", "\"off\""])
-            mouseClick(part(t, "panelEq"))
-            compare(sent(t, "setSound").pop(), ["d", "{\"dsp.eq.enabled\":true}"])
+            mouseClick(part(t, "panelCurve"))
+            compare(sent(t, "setSound").pop(), ["d", "{\"dsp.headphone-curve.enabled\":true}"])
             part(t, "panelHearing").activated(0)
             compare(sent(t, "setSetting").pop(), ["dsp.hearing", "\"speakers\""])
         }
@@ -101,12 +107,73 @@ Item {
             compare(sent(t, "setSetting").pop(), ["dsp.crossfeed", "\"strong\""])
         }
 
+        // Every mix of what is kept and what the camera says, to speakers and back.
+        function test_speakers_switch_off_all_that_only_headphones_have_data() {
+            var rows = []
+            var cameras = [{ state: "off" }, { state: "seen", yaw: 12 }, { state: "lost" },
+                           { state: "failed", trouble: "no-camera" }]
+            ;[false, true].forEach(function (follow) {
+                ;["off", "strong"].forEach(function (crossfeed) {
+                    ;["none", "off", "on"].forEach(function (kept) {
+                        cameras.forEach(function (head) {
+                            rows.push({ tag: [follow ? "follows" : "still", crossfeed, "curve " + kept, head.state].join(", "),
+                                        follow: follow, crossfeed: crossfeed, kept: kept, head: head })
+                        })
+                    })
+                })
+            })
+            return rows
+        }
+        function test_speakers_switch_off_all_that_only_headphones_have(data) {
+            var settings = { dsp: { hearing: "headphones", crossfeed: data.crossfeed, "headphone-curve": curve(data.kept) },
+                             head: { follow: data.follow }, "sound-of": { id: "d" } }
+            var t = make(settings, data.head)
+            opened(t)
+            function hearing(of) {
+                settings.dsp.hearing = of
+                t.app.settings = JSON.stringify(settings)
+            }
+            function check(name, enabled, checked) {
+                compare(part(t, name).enabled, enabled, name + " enabled")
+                compare(part(t, name).checked, checked, name)
+            }
+            function headphones() {
+                check("panelFollow", true, data.follow)
+                check("panelCrossfeed", true, data.crossfeed !== "off")
+                check("panelCurve", data.kept !== "none", data.kept === "on")
+                compare(part(t, "panelCentre").visible, Tracking.films(data.head))
+                compare(t.button.checked, data.follow)
+                compare(part(t, "headSign").visible, data.head.state !== "off")
+                compare(part(t, "panelProfile").visible, true)
+                compare(part(t, "panelProfile").text.indexOf("Example Studio 400") >= 0, data.kept !== "none")
+            }
+            headphones()
+            // A hand on a switch ends no binding.
+            ;["panelFollow", "panelCrossfeed"].forEach(function (name) {
+                mouseClick(part(t, name))
+                mouseClick(part(t, name))
+            })
+            hearing("speakers")
+            ;["panelFollow", "panelCrossfeed", "panelCurve"].forEach(function (name) {
+                check(name, false, false)
+            })
+            var front = part(t, "panelCentre")
+            verify(front.visible && !front.enabled, "front is here")
+            verify(!part(t, "panelHead").visible && !part(t, "panelMiddle").visible && !part(t, "panelRoom").visible)
+            compare(t.button.checked, false)
+            compare(part(t, "headSign").visible, false)
+            compare(t.button.Accessible.description, "")
+            hearing("headphones")
+            headphones()
+            compare(sent(t, "setSetting").filter(function (a) { return a[0] === "dsp.hearing" }).length, 0)
+        }
+
         function test_on_speakers_one_can_still_come_back() {
             var t = make({ dsp: { hearing: "speakers" }, head: { follow: false } }, { state: "off" })
             opened(t)
             compare(part(t, "panelFollow").enabled, false)
             compare(part(t, "panelCrossfeed").enabled, false)
-            compare(part(t, "panelCentre").visible, false)
+            compare(part(t, "panelCentre").enabled, false)
             part(t, "panelHearing").activated(1)
             compare(sent(t, "setSetting").pop(), ["dsp.hearing", "\"headphones\""])
         }

@@ -20,12 +20,13 @@ KanteToolButton {
 
     readonly property var head: Tracking.of(status)
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
-    readonly property bool follows: !!settings.head && settings.head.follow === true
-        && !!settings.dsp && settings.dsp.hearing === "headphones"
-    readonly property bool troubled: head.state === "lost" || head.state === "failed"
-    readonly property string sign: troubled ? "dialog-warning" : Tracking.films(head) ? "camera-web" : ""
-    readonly property string told: (follows ? Lang.t("Headtracking an. ", "Headtracking on. ") : "")
-        + Tracking.said(head)
+    readonly property bool headphones: !!settings.dsp && settings.dsp.hearing === "headphones"
+    readonly property bool follows: headphones && !!settings.head && settings.head.follow === true
+    // On speakers nothing of the head is shown: no mark, no sign, nothing said.
+    readonly property bool troubled: headphones && (head.state === "lost" || head.state === "failed")
+    readonly property string sign: troubled ? "dialog-warning" : headphones && Tracking.films(head) ? "camera-web" : ""
+    readonly property string told: !headphones ? ""
+        : (follows ? Lang.t("Headtracking an. ", "Headtracking on. ") : "") + Tracking.said(head)
 
     objectName: "headphones"
     display: QQC2.AbstractButton.IconOnly

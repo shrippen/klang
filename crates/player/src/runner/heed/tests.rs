@@ -166,15 +166,30 @@ fn a_test_switches_the_camera_on_and_done_off() {
     assert_eq!(rig.heeding.status().heed, Heed::Off);
 }
 
-/// On speakers the test still shows the head; the music stays as it is.
+/// On speakers no camera runs, whatever is asked; switching to them ends what does.
 #[test]
-fn a_test_on_speakers_films_and_turns_nothing() {
-    let mut rig = rig();
-    rig.settings.dsp.hearing = Hearing::Speakers;
-    rig.wish(HeadWish::Test);
-    rig.tick(0);
-    assert_eq!(rig.on(), 1);
-    assert!(!rig.heeding.status().heard);
+fn on_speakers_no_camera_is_on() {
+    for wish in [HeadWish::Test, HeadWish::Calibrate] {
+        let mut rig = rig();
+        rig.settings.dsp.hearing = Hearing::Speakers;
+        rig.wish(wish);
+        rig.tick(0);
+        assert_eq!(rig.on(), 0);
+        assert!(!rig.heeding.status().test);
+        assert_eq!(rig.heeding.status().calibration, None);
+
+        rig.settings.dsp.hearing = Hearing::Headphones;
+        rig.wish(wish);
+        rig.tick(100);
+        assert_eq!(rig.on(), 1);
+        rig.settings.dsp.hearing = Hearing::Speakers;
+        rig.tick(200);
+        assert_eq!(rig.on(), 0);
+        // And back: it was ended, not put aside.
+        rig.settings.dsp.hearing = Hearing::Headphones;
+        rig.tick(300);
+        assert_eq!(rig.on(), 0);
+    }
 }
 
 #[test]
@@ -410,10 +425,6 @@ fn in_silence_every_reason_ends_within_two_minutes() {
 #[test]
 fn music_holds_an_unheard_test_ten_minutes() {
     let off: fn(&mut Rig) = |_| {};
-    let speakers: fn(&mut Rig) = |rig| {
-        rig.settings.head.follow = true;
-        rig.settings.dsp.hearing = Hearing::Speakers;
-    };
     let heard: fn(&mut Rig) = |rig| rig.settings.head.follow = true;
     let surround: fn(&mut Rig) = |rig| {
         rig.settings.head.follow = true;
@@ -427,7 +438,6 @@ fn music_holds_an_unheard_test_ten_minutes() {
 
     for (name, set, left_on) in [
         ("head tracking off", off, 0),
-        ("speakers", speakers, 0),
         ("followed on headphones", heard, 1),
         ("surround", surround, 0),
         ("no binaural output", mute, 0),

@@ -180,6 +180,8 @@ fn a_window_that_is_gone_ends_the_test_of_the_head() {
     let (_dir, mut core) = scratch(Scratch::Demo);
     core.start();
     core.send_head(Feed::On);
+    // On speakers no camera runs.
+    core.set_setting("dsp.hearing", "\"headphones\"").unwrap();
     core.head(HeadWish::Test);
 
     let tested = |core: &Core| {

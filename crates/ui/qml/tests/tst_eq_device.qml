@@ -158,30 +158,26 @@ Item {
             verify(shown.text.indexOf("18") >= 0, shown.text)
         }
 
-        readonly property var all: ["dsp.eq.bands", "dsp.eq.enabled", "dsp.preamp-db"]
+        readonly property var all: ["dsp.headphone-curve"]
         function off(device, preamp) {
-            return { "sound-of": { id: device }, dsp: { "preamp-db": preamp || 0, eq: { enabled: false, bands: mine } } }
+            return { "sound-of": { id: device },
+                     dsp: { hearing: "headphones", "preamp-db": preamp || 0, eq: { enabled: false, bands: mine } } }
         }
 
         function test_a_profile_and_its_undo_go_whole_to_one_device() {
             var t = make({}, off("a"))
-            var editor = findChild(t.page, "eqEditor")
+            var rows = findChild(t.page, "headphoneCurve")
             t.app.profile = { preamp: -9, bands: theirs }
             t.app.calls = []
-            editor.read("file:///x")
+            rows.read("file:///x")
             var made = t.app.calls.filter(function (c) { return c.kind !== "eqFile" && c.kind !== "eqCurve" })
             compare(made.length, 1, JSON.stringify(made))
             compare(sounds(t)[0].device, "a")
             compare(Object.keys(sounds(t)[0].changes).sort(), all)
 
-            // As the service would have it now.
-            t.app.settings = JSON.stringify(sound("a", theirs, -9))
-            switchUnnoticed(t, "b", mine, -18)
-            findChild(t.page, "eqUndo").clicked()
-            onePiece(t, "a", all)
-            compare(editor.bands, mine)
-            compare(findChild(t.page, "preamp").value, -18)
-            verify(!findChild(t.page, "eqUndo").visible)
+            // The other device has its own: nothing to undo there.
+            switchTo(t, "b", mine, -18)
+            verify(!findChild(t.page, "curveUndo").visible)
         }
 
         function test_what_is_refused_is_shown_as_it_is_now() {
@@ -205,19 +201,23 @@ Item {
             mouseRelease(button)
             compare(writes(t).length, 0, JSON.stringify(t.app.calls))
 
-            var fromFile = findChild(t.page, "eqFromFile")
-            editor.pick()
-            findChild(t.page, "eqChooser").close()
+        }
+
+        function test_a_profile_file_names_the_device_it_was_picked_on() {
+            var t = make({}, off("a"))
+            var rows = findChild(t.page, "headphoneCurve")
+            rows.pick()
+            findChild(t.page, "curveChooser").close()
             // The dialog took the window's focus, which the next test needs.
             root.Window.window.requestActivate()
             tryVerify(function () { return root.Window.window.active })
             switchTo(t, "c", mine)
             t.app.profile = { preamp: -9, bands: theirs }
-            editor.read("file:///x")
+            t.app.calls = []
+            rows.read("file:///x")
             compare(writes(t).length, 0, JSON.stringify(t.app.calls))
-            compare(editor.bands, mine)
-            verify(!findChild(t.page, "eqUndo").visible)
-            var said = findChild(t.page, "eqFileSaid")
+            verify(!findChild(t.page, "curveUndo").visible)
+            var said = findChild(t.page, "curveSaid")
             verify(said.visible, "the file was dropped without a word")
             verify(/anderes Gerät|another device/.test(said.text), said.text)
         }
