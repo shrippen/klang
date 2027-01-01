@@ -365,6 +365,22 @@ fn a_grid_is_kept_after_the_first_ask() {
     assert_eq!(files, 1);
 }
 
+/// The bars of a whole song go by its tempo tag too: a wrong one gets none.
+#[cfg(feature = "demo")]
+#[test]
+fn a_grid_goes_by_the_songs_tempo_tag() {
+    let world = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../demo/world.json"
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    let library = Library::demo(world, dir.path()).unwrap();
+    let mut song = library.search("Friday, Elbe", 1).unwrap().songs.remove(0);
+    song.bpm = song.bpm.map(|bpm| bpm * 11 / 10);
+
+    assert_eq!(library.grid(&song).unwrap(), None);
+}
+
 /// What an analysis without a version left is of no use to this one.
 #[cfg(feature = "demo")]
 #[test]
