@@ -428,7 +428,7 @@ impl Core {
     }
 
     /// How far this source was heard, and how much of that since it began.
-    fn heard(&self, id: &str) -> (f64, f64) {
+    pub(super) fn heard(&self, id: &str) -> (f64, f64) {
         let furthest = self.heard.get(id).copied().unwrap_or(0.0);
         let begun = self.begun.get(id).copied().unwrap_or(0.0);
         (furthest, (furthest - begun).max(0.0))

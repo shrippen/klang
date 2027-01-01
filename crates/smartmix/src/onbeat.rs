@@ -47,6 +47,21 @@ fn steadied(song: &SongBeats, from: usize) -> Option<EndBeats> {
     })
 }
 
+/// The first bar line of `song` at or after `from_s`, for a skip that cannot mix on the
+/// beat; `None` where a break without bars lies between, or no line is left.
+pub fn next_bar(song: &SongBeats, from_s: f64) -> Option<f64> {
+    let lines = &song.downbeats;
+    let first = lines.partition_point(|&at| at < from_s);
+    let raw = *lines.get(first)?;
+    let before = || first.checked_sub(1).map(|k| raw - lines[k]);
+    let bar = lines
+        .get(first + 1)
+        .map(|&after| after - raw)
+        .or_else(before)?;
+    let at = steadied(song, first).map_or(raw, |tail| tail.downbeats[0]);
+    (at - from_s <= bar * WAIT_BARS).then_some(at)
+}
+
 /// The plan for mixing out of `song` into `head_b`, starting on the first bar of `song` at or
 /// after `from_s`. `heard_at` gives the time a second of `song` is heard: the second itself,
 /// or what a glide of its own makes of it. `moved` are the semitones `song` itself is heard
@@ -176,6 +191,17 @@ mod tests {
         keyed.keys[9..].fill(major(6));
         assert_eq!(moved(&keyed, 10.3, 0), Some(1));
         assert_eq!(moved(&keyed, 150., 0), None);
+    }
+
+    #[test]
+    fn the_next_bar_line_also_where_no_mix_fits() {
+        assert_eq!(next_bar(&song(40), 10.3), Some(12.));
+        // The last line: no two bars to mix over.
+        assert_eq!(next_bar(&song(7), 10.3), Some(12.));
+        assert_eq!(next_bar(&song(6), 10.3), None);
+        let mut broken = song(40);
+        broken.downbeats.drain(6..12);
+        assert_eq!(next_bar(&broken, 10.3), None);
     }
 
     #[test]
