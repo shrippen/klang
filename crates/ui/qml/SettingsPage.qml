@@ -174,16 +174,8 @@ Kirigami.ScrollablePage {
         function under(card) { return card ? card.y + card.height + gap : 0 }
 
         // While cards are missing, the page is at least as high as the window, so the scroll bar
-        // and with it the columns' width stay, and reaches as far as the scroll asked for.
-        property real reach: 0
-        implicitHeight: Math.max(under(quitting) - gap,
-            complete ? 0 : Math.max(reach, page.flickable.height))
-        // Should the page end higher than reached for.
-        onCompleteChanged: {
-            if (complete && reach > 0) {
-                Qt.callLater(page.flickable.returnToBounds)
-            }
-        }
+        // and with it the columns' width stay.
+        implicitHeight: Math.max(under(quitting) - gap, complete ? 0 : page.flickable.height)
         readonly property var milk: page.window && page.window.milk || null
         // For the cards that have a `page` of their own: there the id names that property.
         readonly property Item settings: page
@@ -195,28 +187,48 @@ Kirigami.ScrollablePage {
             return column.every(function (card) { return card.status === Loader.Ready })
         })
 
-        // Makes the next card: the highest that is missing, but first what the card asked for
-        // stands on. Each goes below those there, so none moves. Scrolls to the card asked for
-        // once it stands: nothing above it is missing then.
+        // Makes the next card, the highest that is missing; each goes below those there, so none
+        // moves. A card asked for goes first.
         function feed() {
-            var missing = columns.map(function (column) {
-                return column.find(function (card) { return card.status !== Loader.Ready })
-            }).filter(Boolean).sort(function (a, b) { return a.y - b.y })
-            var next = missing[0]
-            var wanted = page.wanted
-            if (wanted && wanted.status !== Loader.Ready) {
-                next = missing.find(function (first) {
-                    return columns.some(function (column) { return column.includes(first) && column.includes(wanted) })
-                })
-            } else if (wanted) {
-                reach = wanted.y + page.flickable.height
-                page.toCard.item = wanted
-                page.toCard.restart()
-                page.wanted = null
+            if (page.wanted && !reached(page.wanted)) {
+                return
             }
+            var next = highest(columns)
             if (next) {
                 next.made = true
             }
+        }
+        function highest(of) {
+            return of.map(function (column) {
+                return column.find(function (card) { return card.status !== Loader.Ready })
+            }).filter(Boolean).sort(function (a, b) { return a.y - b.y })[0]
+        }
+        // Scrolls to `wanted`, answering true, once what stands from there on fills the window:
+        // the page then neither moves again nor ends above the scroll. Until then cards are made
+        // within the call, so the scroll does not come late, over what one is about to press.
+        function reached(wanted) {
+            var own = columns.find(function (column) { return column.includes(wanted) })
+            var way = own.slice(0, own.indexOf(wanted) + 1).filter(function (card) { return card.status !== Loader.Ready })
+            if (way.length > 0) {
+                way.forEach(make)
+                return false
+            }
+            var filled = own.some(function (card) {
+                return card.status === Loader.Ready && card.y + card.height >= wanted.y + page.flickable.height
+            })
+            var next = highest([own]) || highest(columns)
+            if (next && !filled) {
+                make(next)
+                return false
+            }
+            page.toCard.item = wanted
+            page.toCard.restart()
+            page.wanted = null
+            return true
+        }
+        function make(card) {
+            card.asynchronous = false
+            card.made = true
         }
         // A card just made takes a frame or more to be laid out: the next one waits until no
         // height changes, else it would move.
