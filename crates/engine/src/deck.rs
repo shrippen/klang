@@ -147,9 +147,9 @@ pub(crate) struct Deck {
     taps: [[f32; 2]; TAPS],
     filled: usize,
     frac: f64,
-    /// Zero frames appended after the last real one so the window can run out.
+    /// Copies of the last frame appended after it so the window can run out.
     tail: usize,
-    /// A loop: no zero frames at the end; the next round takes over the window.
+    /// A loop: no frames appended at the end; the next round takes over the window.
     endless: bool,
     /// Its ring opens with a silent frame it does not need: it continues another window.
     skip: bool,
