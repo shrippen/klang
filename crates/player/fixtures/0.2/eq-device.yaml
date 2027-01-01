@@ -1,0 +1,2 @@
+device: sink:alsa_output.usb-Example_Headset-00.analog-stereo:analog-output
+last: alsa:hw:CARD=Studio

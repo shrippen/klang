@@ -20,6 +20,8 @@ use super::Settings;
 
 /// Names that hold a secret; it goes to the key store and never back into a file.
 const SECRET_NAMES: [&str; 2] = ["password", "token"];
+/// Names klang wrote once and keeps elsewhere now: not a later klang's, so not kept.
+const MOVED_NAMES: [&str; 2] = ["eq-device", "eq-left"];
 /// YAML's "take the entries of that one too": what it brings cannot be told from a name.
 const MERGE_NAME: &str = "<<";
 
@@ -105,7 +107,7 @@ impl Seen {
             })
             .flatten()
             .collect();
-        extras.retain(|extra| extra.safe(&secrets));
+        extras.retain(|extra| !extra.moved() && extra.safe(&secrets));
 
         Seen(Arc::new(extras))
     }
@@ -216,6 +218,10 @@ fn harmless(value: &Value, secrets: &[Value]) -> bool {
 }
 
 impl Extra {
+    fn moved(&self) -> bool {
+        matches!(&self.path[..], [Step::Name(name)] if MOVED_NAMES.contains(&name.as_str()))
+    }
+
     fn safe(&self, secrets: &[Value]) -> bool {
         let named = self.path.iter().all(|step| match step {
             Step::Name(name) => {

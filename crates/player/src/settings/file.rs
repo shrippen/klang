@@ -3,8 +3,11 @@
 
 use std::path::Path;
 
+use serde::Deserialize;
+
 use super::merge::Seen;
 use super::{Kept, Settings};
+use crate::keep::{self, SoundOwner};
 use crate::secrets::{self, KeyStore, Secret};
 
 /// Where a file is wrong, not what it says: the message of a type error quotes the value,
@@ -18,6 +21,14 @@ fn reason(error: &serde_norway::Error) -> String {
         ),
         None => "not valid settings".into(),
     }
+}
+
+/// Where builds between 0.1 and 0.2 kept the owner: in the settings.
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+struct Before {
+    eq_device: Option<String>,
+    eq_left: Option<String>,
 }
 
 /// Whose the stored secret is, if not `account`'s: `of`, unless the file had the secret
@@ -79,6 +90,7 @@ impl Settings {
         let mut settings: Settings = serde_norway::from_str(&text)
             .map_err(|e| format!("{}: {}", path.display(), reason(&e)))?;
         settings.seen = Seen::of(&text, &settings);
+        settings.read_sound_owner(path, &text);
 
         // A secret in the file moves to the key store; one not in the file stays as kept.
         let found = [
@@ -146,6 +158,20 @@ impl Settings {
         Ok((settings, locked))
     }
 
+    /// Whose sound `dsp` is, from its own file; none there yet: as the settings' `text`
+    /// still says.
+    fn read_sound_owner(&mut self, path: &Path, text: &str) {
+        let owner = keep::read_owner(&keep::owner_file(path)).unwrap_or_else(|| {
+            let before: Before = serde_norway::from_str(text).unwrap_or_default();
+            SoundOwner {
+                device: before.eq_device,
+                last: before.eq_left,
+            }
+        });
+        self.eq_device = owner.device;
+        self.eq_left = owner.last;
+    }
+
     /// Keeps the secrets in the key store and writes the rest to the file, readable by
     /// its owner only. What the file held and this klang does not know stays (`merge.rs`).
     /// Goes through a temp file next to it, so a crash leaves the old file whole and an
@@ -183,14 +209,20 @@ impl Settings {
         Ok(taken_off(&mut server.token_of))
     }
 
-    /// The file without secrets; an error names the file it could not write.
+    /// The file without secrets, then whose sound it holds: that only where the sound
+    /// itself is written. An error names the file it could not write.
     fn write(&mut self, path: &Path) -> Result<(), String> {
         let (text, seen) = self.seen.written(self).map_err(|e| e.to_string())?;
         // A link (dotfiles) stays a link: what it points to is written.
-        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        put(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
+        let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        put(&target, &text).map_err(|e| format!("{}: {e}", target.display()))?;
         self.seen = seen;
-        Ok(())
+
+        let owner = SoundOwner {
+            device: self.eq_device.clone(),
+            last: self.eq_left.clone(),
+        };
+        keep::write_owner(&keep::owner_file(path), &owner)
     }
 }
 

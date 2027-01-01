@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_norway::{Mapping, Value};
 
 use crate::core::{Begun, Kept, Queue, Unsent};
@@ -47,6 +47,42 @@ pub(crate) const LATER_FILE: &str = "later.yaml";
 
 /// The plays still to be told to the server, beside the listening log.
 pub(crate) const UNSENT_FILE: &str = "unsent.yaml";
+
+/// Whose sound the settings' `dsp` holds, beside the listening log.
+const OWNER_FILE: &str = "eq-device.yaml";
+
+/// State of the run, not a setting (`core/device.rs`).
+///
+/// ```yaml
+/// device: sink:…   # whom the sound belongs to
+/// last: sink:…     # instead, while it is not known what is open: the one before
+/// ```
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct SoundOwner {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) device: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) last: Option<String>,
+}
+
+/// Where the owner goes for the settings at `settings`: with the other state; settings
+/// from elsewhere (a test) have it beside them.
+pub(crate) fn owner_file(settings: &Path) -> PathBuf {
+    match settings == settings::path() {
+        true => history::path().with_file_name(OWNER_FILE),
+        false => settings.with_file_name(OWNER_FILE),
+    }
+}
+
+/// None: none kept yet.
+pub(crate) fn read_owner(file: &Path) -> Option<SoundOwner> {
+    read(file)
+}
+
+pub(crate) fn write_owner(file: &Path, owner: &SoundOwner) -> Result<(), String> {
+    write(file, owner)
+}
 
 /// Where the app keeps the person's queue: beside the listening log.
 pub fn path() -> PathBuf {
