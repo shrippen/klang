@@ -242,17 +242,19 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     objectName: "bySays"
                     Layout.fillWidth: true
-                    visible: text !== ""
                     wrapMode: Text.WordWrap
                     color: KanteStyle.mutedTextColor
+                    // What the chosen way gives. klang cannot tell which plugin answers
+                    // Navidrome, so both are named.
                     text: {
                         if (view.by !== "navidrome") {
-                            return ""
+                            return Lang.t("Jeder Song klingt ähnlich wie der davor.",
+                                          "Each song sounds like the one before it.")
                         }
-                        var plugin = Lang.t("Sein Plugin entscheidet: Musicgraph nach Hörgewohnheit, AudioMuse nach Klang.",
-                                            "Its plugin decides: Musicgraph by listening habits, AudioMuse by sound.")
-                        return view.app.muse ? plugin : plugin + " " + Lang.t("AudioMuse-AI ist nicht verbunden.",
-                                                                              "AudioMuse-AI is not connected.")
+                        var says = Lang.t("Dein Server sucht den Weg. Mit Musicgraph nach Songs, die oft zusammen gehört werden, mit AudioMuse nach Klang.",
+                                          "Your server finds the way. With Musicgraph by songs often played together, with AudioMuse by sound.")
+                        return view.app.muse ? says : says + " " + Lang.t("Für die Wahl AudioMuse fehlt die Verbindung in den Einstellungen.",
+                                                                          "The AudioMuse choice needs its connection in the settings.")
                     }
                 }
             }
