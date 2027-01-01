@@ -7,7 +7,8 @@ import "tempo.js" as Tempo
 
 // The buttons beside the song's name in "Jetzt", what is used most first. More than three
 // stand in two rows, the shorter one centred under the other, so none stands alone.
-// Their places follow from their own `visible`, in one binding: nothing is moved afterwards.
+// Their places follow from what each wants shown (`there`), in one binding. Not from
+// `visible`: that is false on a covered page too, and the page's head would shrink.
 //
 //   three (no song)      four (a station)     seven
 //   [♥][▤][🎧]           [▤][✦]               [♥][▤][ⓘ][✦]
@@ -40,6 +41,12 @@ Item {
     readonly property bool hearted: !air || !!air.song
     readonly property bool booked: wide && on
     readonly property bool added: !!air && !!air.song
+    readonly property bool timed: on && speed.tempo !== null
+    // A song's badge stands beside its stars; a station has only this place for it. The badge
+    // holds its last path a while, so it is asked, not the status.
+    readonly property bool pathed: badge.path !== null
+    // Which of the buttons below are there, in their order.
+    readonly property var there: [hearted, true, booked, added, on, on, true, pathed, timed]
     readonly property int inOneRow: 3
     readonly property real gap: KanteStyle.unit(4)
     readonly property var places: arrange()
@@ -49,9 +56,9 @@ Item {
     function arrange() {
         var used = []
         var at = []
-        for (var i = 0; i < children.length; i++) {
+        for (var i = 0; i < there.length; i++) {
             at.push({ x: 0, y: 0 })
-            if (children[i].visible) {
+            if (there[i] && children[i]) {
                 used.push(i)
             }
         }
@@ -81,26 +88,21 @@ Item {
         return { at: at, width: width, height: lines.length * (tall + gap) - (lines.length > 0 ? gap : 0) }
     }
 
-    // The place of the nth button below; {0, 0} while they are still being made.
-    function spot(n) {
-        return places.at[n] || { x: 0, y: 0 }
-    }
-
     implicitWidth: places.width
     implicitHeight: places.height
     Layout.minimumWidth: implicitWidth
 
     HeartButton {
-        x: keys.spot(0).x
-        y: keys.spot(0).y
+        x: keys.places.at[0].x
+        y: keys.places.at[0].y
         visible: keys.hearted
         app: keys.app
         item: keys.air ? keys.air.song : keys.song
     }
     KanteToolButton {
         objectName: "read"
-        x: keys.spot(1).x
-        y: keys.spot(1).y
+        x: keys.places.at[1].x
+        y: keys.places.at[1].y
         display: QQC2.AbstractButton.IconOnly
         // What comes next: the cover, the words or the display.
         icon.name: ["view-media-album-cover", "view-media-lyrics", "view-media-visualization"][keys.nextFace]
@@ -112,8 +114,8 @@ Item {
     }
     KanteToolButton {
         objectName: "booklet"
-        x: keys.spot(2).x
-        y: keys.spot(2).y
+        x: keys.places.at[2].x
+        y: keys.places.at[2].y
         visible: keys.booked
         enabled: !keys.air
         display: QQC2.AbstractButton.IconOnly
@@ -125,16 +127,16 @@ Item {
     }
     // The station's song, once the library has it.
     AddButton {
-        x: keys.spot(3).x
-        y: keys.spot(3).y
+        x: keys.places.at[3].x
+        y: keys.places.at[3].y
         visible: keys.added
         app: keys.app
         songs: keys.added ? [keys.air.song] : []
     }
     KanteToolButton {
         objectName: "magic"
-        x: keys.spot(4).x
-        y: keys.spot(4).y
+        x: keys.places.at[4].x
+        y: keys.places.at[4].y
         visible: keys.on
         display: QQC2.AbstractButton.IconOnly
         icon.name: "tools-wizard"
@@ -151,32 +153,34 @@ Item {
     }
     SleepButton {
         id: sleeper
-        x: keys.spot(5).x
-        y: keys.spot(5).y
+        x: keys.places.at[5].x
+        y: keys.places.at[5].y
         visible: keys.on
         app: keys.app
         sleep: keys.sleep
         live: keys.air !== null
     }
     HeadphoneButton {
-        x: keys.spot(6).x
-        y: keys.spot(6).y
+        x: keys.places.at[6].x
+        y: keys.places.at[6].y
         app: keys.app
         status: keys.status
         onSetUp: keys.setUpWanted()
     }
     PathBadge {
-        x: keys.spot(7).x
-        y: keys.spot(7).y
+        id: badge
+        x: keys.places.at[7].x
+        y: keys.places.at[7].y
         display: QQC2.AbstractButton.IconOnly
         app: keys.app
         status: keys.air ? keys.status : ({})
     }
     // As wide as its widest mark: nothing moves when the tempo changes.
     TempoButton {
-        x: keys.spot(8).x
-        y: keys.spot(8).y
-        visible: keys.on && tempo !== null
+        id: speed
+        x: keys.places.at[8].x
+        y: keys.places.at[8].y
+        visible: keys.timed
         width: widest.implicitWidth
         height: widest.implicitHeight
         app: keys.app

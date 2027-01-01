@@ -192,6 +192,31 @@ Item {
             asAnew(changed, "next station")
         }
 
+        // Another tab covers the page: nothing of it may move, not even in the first frame back.
+        function test_a_covered_page_keeps_its_place_data() {
+            return [{ tag: "5 px", down: 5 }, { tag: "20 px", down: 20 }]
+        }
+        function test_a_covered_page_keeps_its_place(data) {
+            var t = open(100, false, 460, 300)
+            var list = findChild(t.page, "coming")
+            var keys = findChild(t.page, "heart").parent
+            list.contentY = list.originY + data.down
+            wait(50)
+            function stands() {
+                return [keys.width, keys.height, list.headerItem.height, list.contentY - list.originY].join(" ")
+            }
+            var before = stands()
+            compare(list.contentY - list.originY, data.down)
+
+            t.page.visible = false
+            wait(50)
+            compare(stands(), before, "covered")
+            t.page.visible = true
+            compare(stands(), before, "first frame")
+            wait(50)
+            compare(stands(), before, "shown again")
+        }
+
         function test_a_long_name_runs_until_it_is_scrolled_away() {
             var t = open(null, false, 460, 300)
             var title = findChild(t.page, "nowTitle")
