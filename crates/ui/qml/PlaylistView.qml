@@ -132,13 +132,18 @@ Item {
                 if (held) {
                     list.forceActiveFocus()
                 }
+                press.pooled()
             }
+            property PressGuard press: PressGuard { target: row }
             objectName: "song"
             width: list.inner
             text: modelData.title
             subtitle: modelData.artist
             meta: Time.clock(modelData.duration)
             onClicked: {
+                if (press.stale) {
+                    return
+                }
                 Songs.tap(view.app, view.playlist.songs, index)
                 view.played()
             }

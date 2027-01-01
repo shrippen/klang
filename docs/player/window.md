@@ -62,7 +62,9 @@ paging with Ctrl or Shift), and the command palette's list is Kante's own.
 The lists that grow long (queue, playlist, listening history, search, albums) keep Kante's bar
 at the right while they are longer than the view: its handle shows length and place, dragging it
 goes anywhere, a click beside it pages. Home and End, with the keys in the list, go to its top
-and end. Their rows are reused while scrolling (`tst_long_lists.qml`).
+and end. Queue, playlist, history and albums reuse their rows while scrolling, search does not:
+a press that is still held when its row is reused does nothing. A dragged song of the queue can
+be taken far, at the edge or with the wheel (`tst_long_lists.qml`).
 
 ## One window
 

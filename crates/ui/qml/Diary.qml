@@ -327,6 +327,8 @@ ColumnLayout {
                 readonly property bool radio: !!heardRun && heardRun.kind === "radio"
                 readonly property bool inside: !head && !!heardRun && Days.folds(heardRun)
 
+                property PressGuard press: PressGuard { target: row }
+
                 // The next song in this row does not get the keys.
                 ListView.onPooled: {
                     var held = activeFocus
@@ -334,6 +336,7 @@ ColumnLayout {
                     if (held) {
                         list.forceActiveFocus()
                     }
+                    press.pooled()
                 }
 
                 objectName: type + " " + day + "." + run + (head ? "" : "." + song)
@@ -344,7 +347,16 @@ ColumnLayout {
                 meta: shown ? view.clockOf(shown.at) : ""
                 Accessible.description: [subtitle, meta, !head ? "" : opened ? Lang.t("aufgeklappt", "expanded") : Lang.t("zugeklappt", "collapsed")]
                     .filter(function (s) { return s !== "" }).join(", ")
-                onClicked: head ? view.toggle(index) : view.tap(day, run, song)
+                onClicked: {
+                    if (press.stale) {
+                        return
+                    }
+                    if (head) {
+                        view.toggle(index)
+                        return
+                    }
+                    view.tap(day, run, song)
+                }
                 onActiveFocusChanged: {
                     if (activeFocus) {
                         list.currentIndex = index

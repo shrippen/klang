@@ -198,6 +198,8 @@ const SHELL: &[&str] = &[
     "qml/PlayKey.qml",
     "qml/PageRowKeys.qml",
     "qml/NowTab.qml",
+    "qml/QueueRow.qml",
+    "qml/PressGuard.qml",
     "qml/HeadKeys.qml",
     "qml/HeadphoneButton.qml",
     "qml/HeadphonePanel.qml",
