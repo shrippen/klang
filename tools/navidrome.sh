@@ -10,20 +10,31 @@
 #   tools/navidrome.sh way      the way of a Navidrome plugin, from end to end (klangd against
 #                               the plugin in KLANG_NAVIDROME_PLUGIN, a built musicgraph.ndp):
 #                               a second server, without a road to the internet, its graph
-#                               made up (tools/navidrome-graph.py). `check` does it too where
-#                               the variable is set. Before 0.66 the plugin does not load:
-#                               then only that klang offers no way.
+#                               made up (tools/navidrome-graph.py). Needs Navidrome 0.66,
+#                               its default here: before, the plugin does not load. `check`
+#                               does it too where the variable is set; on an older server it
+#                               only checks that klang offers no way, and says "skipped".
 #   tools/navidrome.sh down    stop and remove the container; music and data stay
 #   tools/navidrome.sh reset   down, and delete music and data
 #
 # KLANG_NAVIDROME_DIR moves music and data elsewhere, KLANG_NAVIDROME_VERSION picks the server,
-# KLANG_NAVIDROME_NAME and KLANG_NAVIDROME_PORT keep two checkouts apart.
+# KLANG_NAVIDROME_NAME, KLANG_NAVIDROME_PORT and a folder of its own keep two checkouts apart.
+# Containers and networks carry the script's label; it touches no others of these names.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 NAME="${KLANG_NAVIDROME_NAME:-klang-navidrome}"
+# The first server that loads the way's plugin.
+WAY_VERSION=0.66.0
 VERSION="${KLANG_NAVIDROME_VERSION:-0.64.2}"
+if [ "${1:-}" = way ]; then
+    VERSION="${KLANG_NAVIDROME_VERSION:-$WAY_VERSION}"
+fi
 IMAGE="deluan/navidrome:$VERSION"
+# On containers and networks this script made.
+LABEL=klang.navidrome
+# What `way_tests` returns where the server is too old for the plugin.
+SKIPPED=77
 # Not Navidrome's own 4533, which a real one may hold.
 PORT="${KLANG_NAVIDROME_PORT:-4633}"
 URL="http://127.0.0.1:$PORT"
@@ -33,7 +44,7 @@ PASSWORD=klang-local-test
 DIR="${KLANG_NAVIDROME_DIR:-$HOME/.cache/claude/klang/navidrome}"
 # Says a folder is this script's own, so `reset` deletes no other.
 MARKER="$DIR/.klang-navidrome"
-# One `check` at a time for a container, whatever its folder.
+# One run at a time for a container, whatever its folder; the folder is locked too.
 LOCK="$HOME/.cache/claude/klang/${NAME#klang-}.lock"
 # The way's server and its network: no road outwards, so the plugin cannot ask anybody.
 WAY="$NAME-way"
@@ -174,8 +185,25 @@ wait_for_scan() {
     exit 1
 }
 
+# require_ours <container|network> <name>: says no where one of that name is there without the
+# script's label: somebody else's, or one from before the label.
+require_ours() {
+    local kind=$1 name=$2 labels=.Config.Labels remove="docker rm -f" label
+    if [ "$kind" = network ]; then
+        labels=.Labels
+        remove="docker network rm"
+    fi
+    # Not there: free to use.
+    label=$(docker "$kind" inspect -f "{{index $labels \"$LABEL\"}}" "$name" 2>/dev/null) || return 0
+    [ -n "$label" ] && return
+    echo "the $kind $name was not made by this script: nothing done. Left over from an" >&2
+    echo "older one? Then: $remove $name" >&2
+    return 1
+}
+
 remove_container() {
     local name=${1:-$NAME}
+    require_ours container "$name"
     if [ -n "$(docker ps -aq --filter "name=^/$name\$")" ]; then
         docker rm -f "$name" >/dev/null
     fi
@@ -186,7 +214,7 @@ start_server() {
     local name=$1 data=$2 music=$3
     shift 3
     remove_container "$name"
-    docker run -d --name "$name" --restart no --user "$(id -u):$(id -g)" "$@" \
+    docker run -d --name "$name" --label "$LABEL=1" --restart no --user "$(id -u):$(id -g)" "$@" \
         -v "$data:/data" -v "$music:/music:ro" \
         -e "ND_DEVAUTOCREATEADMINPASSWORD=$PASSWORD" \
         -e ND_AUTHREQUESTLIMIT=0 \
@@ -215,7 +243,7 @@ reset() {
         exit 1
     fi
     rm -rf "${DIR:?}"/data* "${DIR:?}"/check-*.log "${DIR:?}/gone.flac" "${DIR:?}/way-music" \
-        "${DIR:?}/music" "${DIR:?}/music.part" "${DIR:?}/odd.part" "${DIR:?}/tmp" "$MARKER"
+        "${DIR:?}/way-music.part" "${DIR:?}/music" "${DIR:?}/music.part" "${DIR:?}/odd.part" "${DIR:?}/tmp" "$MARKER"
     rmdir "$DIR"
 }
 
@@ -289,6 +317,15 @@ make_way_music() {
             -metadata "title=$title" "$part/$title.flac"
     done < <(python3 tools/navidrome-graph.py --songs)
     wait
+
+    # As in `make_music`.
+    local made wanted
+    made=$(find "$part" -name '*.flac' -size +0 | wc -l)
+    wanted=$(python3 tools/navidrome-graph.py --songs | wc -l)
+    if ((made != wanted)); then
+        echo "only $made songs of $wanted were made" >&2
+        exit 1
+    fi
     mv "$part" "$dir"
 }
 
@@ -312,6 +349,11 @@ way_test() {
     KLANG_TEST_WAY_GRAPH="$1" live_tests klang-daemon -- --ignored --test-threads=1 "${@:2}"
 }
 
+# Whether the server is too old to load the plugin.
+before_way() {
+    [ "$(printf '%s\n' "$VERSION" "$WAY_VERSION" | sort -V | head -n 1)" != "$WAY_VERSION" ]
+}
+
 # A server of its own with the plugin: first off, then on over the made-up graph. In a
 # subshell, so that server and network go however it ends.
 way_tests() (
@@ -319,6 +361,8 @@ way_tests() (
     local data="$DIR/data-way-$VERSION" refused
     local storage="$data/plugins/musicgraph/storage"
 
+    require_ours container "$WAY"
+    require_ours network "$WAY"
     claim_dir
     make_way_music
     rm -rf "${data:?}"
@@ -327,27 +371,43 @@ way_tests() (
     # There from the start: the plugin then downloads none.
     python3 tools/navidrome-graph.py "$storage/graph.octograph"
 
-    # What the server said is shown where a part failed.
-    trap '(($?)) && docker logs "$WAY" 2>&1 | sed "s/$PASSWORD/***/g" | tail -50
-          remove_container "$WAY"; docker network rm "$WAY" >/dev/null 2>&1 || true' EXIT
+    # What the server said is shown where a part failed. No log: no container was started.
+    trap 'code=$?
+          if ((code != 0 && code != SKIPPED)); then
+              docker logs "$WAY" 2>&1 | sed "s/$PASSWORD/***/g" | tail -50 || true
+          fi
+          remove_container "$WAY"
+          docker network rm "$WAY" >/dev/null 2>&1 || true' EXIT
     remove_container "$WAY"
-    docker network inspect "$WAY" >/dev/null 2>&1 || docker network create --internal "$WAY" >/dev/null
+    docker network inspect "$WAY" >/dev/null 2>&1 ||
+        docker network create --internal --label "$LABEL=1" "$WAY" >/dev/null
     start_server "$WAY" "$data" "$DIR/way-music" --network "$WAY" -e ND_PLUGINS_ENABLED=true
     URL="http://$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$WAY"):4533"
-    wait_for_scan "$DIR/way-music"
+    wait_for_scan "$DIR/way-music" | sed "s/$PASSWORD/***/g"
 
     way_test "$storage/graph.octograph" live_way::a_server_without
+    if before_way; then
+        echo "Navidrome $VERSION does not load the plugin: only checked that no way is offered"
+        return "$SKIPPED"
+    fi
     if ! refused=$(enable_plugin); then
-        # Navidrome before 0.66 lacks what the plugin is built on.
-        if [[ $refused == *"is not exported"* ]]; then
-            echo "Navidrome $VERSION does not load the plugin: no way to test"
-            return 0
-        fi
         echo "the plugin was not turned on: $refused" >&2
         return 1
     fi
     way_test "$storage/graph.octograph" live_way::a_way_of live_way::a_plugin
 )
+
+# One run at a time for the container and for the folder: runs delete data in it.
+take_locks() {
+    local name_lock dir_lock
+    mkdir -p "${LOCK%/*}" "$DIR"
+    exec {name_lock}>"$LOCK"
+    exec {dir_lock}<"$DIR"
+    if ! flock -n "$name_lock" || ! flock -n "$dir_lock"; then
+        echo "another run uses $NAME or $DIR" >&2
+        exit 1
+    fi
+}
 
 # What the server said goes into the log before its container is gone, the password it
 # names at its first start blotted out.
@@ -358,17 +418,14 @@ end_check() {
 
 # Everything against a server with fresh data, the container gone afterwards however it ends.
 check() {
-    local part code lock failed=0 summary="" parts=(client_tests player_tests device_tests)
+    local part code failed=0 summary="" parts=(client_tests player_tests device_tests)
     if [ -n "${KLANG_NAVIDROME_PLUGIN:-}" ]; then
         parts+=(way_tests)
+        require_ours container "$WAY"
+        require_ours network "$WAY"
     fi
+    require_ours container "$NAME"
     claim_dir
-    mkdir -p "${LOCK%/*}"
-    exec {lock}>"$LOCK"
-    if ! flock -n "$lock"; then
-        echo "another check is running" >&2
-        exit 1
-    fi
     rm -rf "${DIR:?}/data-$VERSION"
     CHECK_LOG="$DIR/check-$VERSION.log"
     : >"$CHECK_LOG"
@@ -391,6 +448,8 @@ check() {
         set -e
         if ((code == 0)); then
             summary+="  $part: ok"$'\n'
+        elif ((code == SKIPPED)); then
+            summary+="  $part: skipped (the plugin needs Navidrome $WAY_VERSION)"$'\n'
         else
             summary+="  $part: FAILED ($code)"$'\n'
             failed=1
@@ -407,13 +466,29 @@ check() {
 command=${1:-}
 shift || true
 case "$command" in
+    up | check | devices | way) take_locks ;;
+    reset) [ ! -d "$DIR" ] || take_locks ;;
+esac
+case "$command" in
     up) up ;;
     down) remove_container ;;
     reset) reset ;;
-    test) client_tests "$@" && player_tests "$@" ;;
+    test)
+        require_ours container "$NAME"
+        client_tests "$@" && player_tests "$@"
+        ;;
     check) check ;;
-    devices) device_tests ;;
-    way) way_tests ;;
+    devices)
+        require_ours container "$NAME"
+        device_tests
+        ;;
+    way)
+        if before_way; then
+            echo "way needs Navidrome $WAY_VERSION or later, not $VERSION" >&2
+            exit 2
+        fi
+        way_tests
+        ;;
     *)
         echo "usage: tools/navidrome.sh up|down|reset|test|devices|way|check" >&2
         exit 2

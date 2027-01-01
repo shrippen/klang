@@ -19,8 +19,8 @@ const ARTIST_ALBUMS: usize = 24;
 /// `troubles.js` words both.
 const NO_SERVER_WAYS: &str = "Navidrome finds no ways any more: is its plugin still on?";
 const PLUGIN_FAILED: &str = "Navidrome's plugin failed to find a way; the server's log says why";
-/// How `klang-navidrome` words an error the server reports.
-const SERVER_ERROR: &str = "Navidrome reported an error";
+/// How `klang-navidrome` words all Navidrome says of a plugin that fails.
+const PLUGIN_ERROR: &str = "Navidrome reported an error (0): Internal Server Error";
 
 pub(super) enum Way {
     /// The songs from one end to the other; none: there is no way.
@@ -74,13 +74,15 @@ fn way(
 
 /// The reason as the window gets it. The ends are known by now, so "not found" is the way's
 /// own: the server lost its plugin since the connect. Of a plugin that fails Navidrome only
-/// says "Internal Server Error".
+/// says "Internal Server Error". What came is logged.
 fn said(by: WayBy, why: LibraryError) -> String {
+    if by == WayBy::Navidrome {
+        log::warn!("Navidrome's way: {why}");
+    }
+
     match (by, &why) {
         (WayBy::Navidrome, LibraryError::NotFound) => NO_SERVER_WAYS.into(),
-        (WayBy::Navidrome, LibraryError::Navidrome(reported))
-            if reported.starts_with(SERVER_ERROR) =>
-        {
+        (WayBy::Navidrome, LibraryError::Navidrome(reported)) if reported == PLUGIN_ERROR => {
             PLUGIN_FAILED.into()
         }
         _ => why.to_string(),
@@ -281,6 +283,26 @@ mod tests {
         assert_eq!(
             failed.err().as_deref(),
             Some("Navidrome's plugin failed to find a way; the server's log says why")
+        );
+    }
+
+    /// Only what a failing plugin looks like is said to be one.
+    #[test]
+    fn other_errors_of_navidrome_are_said_as_they_are() {
+        let other = r#"{"subsonic-response":{"status":"failed",
+            "error":{"code":10,"message":"Internal Server Error"}}}"#;
+        let failed = asked_by(WayBy::Navidrome, "200 OK", other);
+        assert_eq!(
+            failed.err().as_deref(),
+            Some("Navidrome: Navidrome reported an error (10): Internal Server Error")
+        );
+
+        let own = r#"{"subsonic-response":{"status":"failed",
+            "error":{"code":0,"message":"library not allowed"}}}"#;
+        let failed = asked_by(WayBy::Navidrome, "200 OK", own);
+        assert_eq!(
+            failed.err().as_deref(),
+            Some("Navidrome: Navidrome reported an error (0): library not allowed")
         );
     }
 
