@@ -134,7 +134,7 @@ variants! {
         Find { .. };
         Genres;
         Artist { .. };
-        Way { from, to, .. }: from to;
+        Way { from, to, by, .. }: from to by;
         Lyrics { .. };
         AlbumNotes { .. };
         Albums(it): it;
@@ -283,6 +283,10 @@ variants! {
     Spot {
         Next;
         End;
+    }
+    WayBy {
+        AudioMuse;
+        Navidrome;
     }
     What {
         Song;

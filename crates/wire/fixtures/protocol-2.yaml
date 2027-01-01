@@ -87,6 +87,7 @@ to-service:
 - {"Ask":{"id":1,"query":{"Load":{"Smooth":{"id":"a\n\"b\""}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Suggest":{"id":"a\n\"b\""}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Way":{"from":{"what":"Song","id":"a\n\"b\""},"to":{"what":"Album","id":"a\n\"b\""},"count":2}}}}}
+- {"Ask":{"id":1,"query":{"Load":{"Way":{"from":{"what":"Song","id":"a\n\"b\""},"to":{"what":"Album","id":"a\n\"b\""},"count":2,"by":"Navidrome"}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Lyrics":{"id":"a\n\"b\""}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"Wave":{"id":"a\n\"b\""}}}}}
 - {"Ask":{"id":1,"query":{"Load":{"WaveFine":{"id":"a\n\"b\""}}}}}

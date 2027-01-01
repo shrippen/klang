@@ -115,11 +115,15 @@ function tabEntries() {
     })
 }
 
+function findsWays(context) {
+    return !!context && !!(context.muse || context.serverWays)
+}
+
 /**
  * All commands. `context.modes`: [{id, de, en}], the modes the page can open;
  * `context.stations`: the same of the stations there are;
  * `context.radios`: [{id, name}], the internet radios; `context.live`: one is on;
- * `context.muse`: AudioMuse-AI is set up; `context.tempo`: the tempo can be changed.
+ * `context.muse`: AudioMuse-AI is set up; `context.serverWays`: the server finds ways itself; `context.tempo`: the tempo can be changed.
  */
 function entries(context) {
     var live = !!(context && context.live)
@@ -141,7 +145,7 @@ function entries(context) {
     }
     list = list.concat(sleepEntries(live), tabEntries())
     list.push(entry("lookback", "Rückblick", "Looking back"))
-    if (context && context.muse) {
+    if (findsWays(context)) {
         list.push(entry("mix", "Mischung", "Mix"))
     }
     list.push(entry("magic", "Klangzauber", "Sound magic"))

@@ -69,6 +69,16 @@ pub(crate) fn navidrome_client(
     })
 }
 
+/// Whether Navidrome finds ways itself (`findSonicPath`, from a plugin); no answer is a no.
+/// Blocking.
+pub fn server_ways(settings: &Settings) -> bool {
+    let answer = navidrome_client(settings).and_then(|client| client.finds_sonic_paths());
+    answer.unwrap_or_else(|why| {
+        log::warn!("could not ask for Navidrome's extensions: {why}");
+        false
+    })
+}
+
 /// The AudioMuse-AI client for `settings`, or `None` when it is not set up (blank address).
 pub(crate) fn audiomuse_client(
     settings: &Settings,
@@ -129,6 +139,9 @@ fn ask_audiomuse(settings: &Settings) -> Check {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
     use super::*;
 
     #[test]
@@ -156,5 +169,37 @@ mod tests {
             check(&settings).audiomuse,
             Check::Failed(Problem::BadAddress)
         );
+    }
+
+    /// A server on this machine that answers one request with `body`.
+    fn answering(body: &'static str) -> Settings {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut settings = Settings::default();
+        settings.navidrome.url = format!("http://{}", listener.local_addr().unwrap());
+
+        std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut asked = [0; 4096];
+            let _ = socket.read(&mut asked).unwrap();
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                 Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            socket.write_all(reply.as_bytes()).unwrap();
+        });
+
+        settings
+    }
+
+    #[test]
+    fn the_server_has_ways_where_navidrome_lists_the_extension() {
+        let listed = r#"{"subsonic-response":{"status":"ok",
+            "openSubsonicExtensions":[{"name":"sonicSimilarity","versions":[1]}]}}"#;
+        assert!(server_ways(&answering(listed)));
+
+        let none = r#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[]}}"#;
+        assert!(!server_ways(&answering(none)));
+        assert!(!server_ways(&Settings::default()));
     }
 }

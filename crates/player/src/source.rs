@@ -272,6 +272,12 @@ pub(crate) trait Source: Send + Sync {
 
     fn path(&self, from: &str, to: &str, steps: usize) -> Result<Vec<Song>, Error>;
 
+    /// Up to `count` songs on a way as Navidrome's plugin finds it;
+    /// none: there is no way.
+    fn server_path(&self, _from: &str, _to: &str, _count: usize) -> Result<Vec<Song>, Error> {
+        Ok(Vec::new())
+    }
+
     fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error>;
 
     fn plan(&self, from: &str, to: &str) -> Result<klang_audiomuse::ServerPlan, Error>;
@@ -625,6 +631,10 @@ impl Source for Servers {
             answer => answer.map_err(am)?,
         };
         Ok(self.songs(&ids))
+    }
+
+    fn server_path(&self, from: &str, to: &str, count: usize) -> Result<Vec<Song>, Error> {
+        self.navidrome.sonic_path(from, to, count).map_err(nd)
     }
 
     fn scores(&self, ids: &[String]) -> Result<Vec<Score>, Error> {

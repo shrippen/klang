@@ -22,7 +22,7 @@ pub use outbox::Outbox;
 pub use place::{BUSY_EXIT, World, socket};
 pub use word::{
     After, Counts, Feed, FullScreen, Guests, Kind, Mark, Outcome, Repeat, Show, SleepKind, Spot,
-    What, Window,
+    WayBy, What, Window,
 };
 
 /// The version of what window and service say to each other; `Welcome` carries it. It goes

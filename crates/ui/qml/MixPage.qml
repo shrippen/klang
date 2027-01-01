@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import Kante
 import "lang.js" as Lang
+import "troubles.js" as Troubles
 
 // "Mischung": a way from one song, album or artist to another, looked over before it plays.
 //
@@ -10,7 +11,10 @@ import "lang.js" as Lang
 //   VON     [ …             ]          7 von 10 Songs
 //   NACH    [ …             ]   ──▶    Morgendunst · Start          −
 //   LÄNGE   [10] [20] [40]             Salzwiesen                   −
+//   WEG SUCHEN MIT [AudioMuse] [Navidrome]
 //              [Weg suchen]            [Ändern] [Sichern] [Abspielen]
+//
+// "Weg suchen mit" is offered only where Navidrome finds ways itself.
 ColumnLayout {
     id: view
 
@@ -24,6 +28,15 @@ ColumnLayout {
     /** Songs a way may have, both ends among them. */
     readonly property var lengths: [10, 20, 40]
     property int length: 10
+    readonly property bool serverWays: !!app && JSON.parse(app.connection).serverWays === true
+    /** Who is chosen to find the way: "audiomuse" or "navidrome". */
+    property string choice: "audiomuse"
+    /** Navidrome chosen stays so while a reconnect has yet to tell of its ways. */
+    readonly property bool offered: serverWays || choice === "navidrome"
+    /** Who is asked: without AudioMuse-AI Navidrome, where it is offered. */
+    readonly property string by: !offered ? "audiomuse" : !app.muse ? "navidrome" : choice
+    /** What the answer shown was asked by. */
+    property string askedBy: "audiomuse"
     /** The way is shown in place of the two ends. */
     property bool found: false
     /** The way's length when it was asked for. */
@@ -58,7 +71,8 @@ ColumnLayout {
         }
         saved = ""
         wanted = length
-        load.request = app.loadWay(from.picked.what, from.picked.id, to.picked.what, to.picked.id, length)
+        askedBy = by
+        load.request = app.loadWay(from.picked.what, from.picked.id, to.picked.what, to.picked.id, length, by)
     }
     function show(way) {
         songs.clear()
@@ -193,6 +207,55 @@ ColumnLayout {
                     }
                 }
             }
+            ColumnLayout {
+                objectName: "wayBy"
+                visible: view.offered
+                Layout.fillWidth: true
+                spacing: KanteStyle.unit(4)
+                KanteSectionLabel { text: Lang.t("Weg suchen mit", "Find the way with") }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: KanteStyle.unit(6)
+                    Repeater {
+                        model: [{ by: "audiomuse", name: "AudioMuse" }, { by: "navidrome", name: "Navidrome" }]
+                        KanteChip {
+                            required property var modelData
+                            // Its own way is AudioMuse-AI's.
+                            readonly property bool locked: modelData.by === "audiomuse" && !view.app.muse
+                            objectName: "by " + modelData.by
+                            text: modelData.name
+                            Accessible.name: Lang.t("Weg suchen mit " + modelData.name, "Find the way with " + modelData.name)
+                            enabled: !locked
+                            interactive: !locked
+                            opacity: locked ? KanteStyle.dimOpacity : 1
+                            checkable: true
+                            choice: true
+                            checked: view.by === modelData.by
+                            onClicked: {
+                                view.choice = modelData.by
+                                view.changed()
+                            }
+                        }
+                    }
+                }
+                QQC2.Label {
+                    textFormat: Text.PlainText
+                    objectName: "bySays"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    wrapMode: Text.WordWrap
+                    color: KanteStyle.mutedTextColor
+                    text: {
+                        if (view.by !== "navidrome") {
+                            return ""
+                        }
+                        var plugin = Lang.t("Sein Plugin entscheidet: Musicgraph nach Hörgewohnheit, AudioMuse nach Klang.",
+                                            "Its plugin decides: Musicgraph by listening habits, AudioMuse by sound.")
+                        return view.app.muse ? plugin : plugin + " " + Lang.t("AudioMuse-AI ist nicht verbunden.",
+                                                                              "AudioMuse-AI is not connected.")
+                    }
+                }
+            }
             QQC2.Label {
                 textFormat: Text.PlainText
                 objectName: "mixStatus"
@@ -203,9 +266,13 @@ ColumnLayout {
                 text: {
                     switch (load.phase) {
                     case "loading": return Lang.t("Suche Weg …", "Looking for a way …")
-                    case "failed": return Lang.t("Weg suchen fehlgeschlagen: ", "Looking for a way failed: ") + load.reason
+                    case "failed": return Lang.t("Weg suchen fehlgeschlagen: ", "Looking for a way failed: ")
+                        + Troubles.told(load.reason, view.app.connection, Lang.de)
                     case "empty": return view.same
                         ? Lang.t("Beide Enden sind derselbe Song.", "Both ends are the same song.")
+                        : view.askedBy === "navidrome"
+                        ? Lang.t("Kein Weg gefunden: Der Server kennt keinen zwischen diesen Songs. Wähle ein anderes Ende.",
+                                 "No way found: the server knows none between these songs. Choose another end.")
                         : Lang.t("Kein Weg gefunden: AudioMuse-AI kennt einen der Songs nicht. Wähle ein anderes Ende.",
                                  "No way found: AudioMuse-AI does not know one of the songs. Choose another end.")
                     default: return ""

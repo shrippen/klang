@@ -13,6 +13,8 @@ var NOT_SET_UP = "Navidrome is not set up; see the settings"
 var NO_DEVICE = "audio device: no audio output device found"
 // How the engine's other reasons begin where a device does not open.
 var NOT_OPENED = ["audio device: the audio device failed: ", "audio device: no exclusive playback: "]
+// `Error::Navidrome` with klang-navidrome's `TimedOut`.
+var TOO_SLOW = "Navidrome: Navidrome took too long to answer"
 // How `settings_unread` begins (core/settings.rs).
 var UNREAD = "Settings file not read: "
 // `NEWER_SERVICE` and `OLDER_SERVICE` in the window's app/wired.rs.
@@ -31,6 +33,7 @@ WORDS[SILENT] = ["Der Player von klang antwortet nicht", SILENT]
 WORDS[NOT_SET_UP] = ["Noch kein Server eingerichtet; siehe Einstellungen.", NOT_SET_UP]
 WORDS[NO_KEY_STORE] = ["Das Passwort braucht einen Schlüsselspeicher, z. B. KWallet oder GNOME Keyring; keiner antwortet. Entsperre ihn und drücke dann in den Einstellungen „Verbinden“.", NO_KEY_STORE]
 WORDS[NO_ANSWER] = ["Navidrome antwortet nicht; siehe Einstellungen.", NO_ANSWER]
+WORDS[TOO_SLOW] = ["Navidrome hat zu lange für die Antwort gebraucht.", TOO_SLOW]
 WORDS[REFUSED] = ["Navidrome lehnt Benutzer oder Passwort ab; siehe Einstellungen.", REFUSED]
 WORDS[NO_DEVICE] = ["Kein Tongerät: klang bleibt stumm. Sobald eines da ist, in den Einstellungen unter „Ausgabe“ neu öffnen.",
                     "No sound device: klang stays silent. Once there is one, open it again in the settings under \"Output\"."]
