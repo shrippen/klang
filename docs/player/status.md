@@ -59,15 +59,17 @@ blend begins on its next beat (`smartmix::next_beat`). A transition at the song'
 use beats.
 
 **Next during a transition** (smart mix or crossfade) that began by itself: nothing further is
-skipped. The old song goes within about 1 s, along its curves, the new one is at its level within
-about a third of a second (both together stay about as loud as one) and stays the song playing; its way back to its tempo goes on as before. It is logged as
-heard at once. The next `skip()` goes on. No beat is waited for: the new song already runs. A
-transition a skip asked for (the blend, the mix on the bar) is not shortened: there `skip()` goes
-on as below, so pressing again and again pages through; a second press takes the old song out
-in 0.1 s. Not shortened either, `skip()` goes to the song after the new one: out of a pause in
-the transition or without an open output (a cut), while another song asked for is still on its
-way (to the one after that), and where a repeated song mixes into itself (to the next).
-`back()` is unchanged.
+skipped. The old song goes within about 1 s, along its curves, the new one is at its level
+within about a third of a second (both together stay about as loud as one) and stays the song
+playing; its way back to its tempo goes on as before. It is logged as heard at once. The next
+`skip()` goes on. No beat is waited for: the new song already runs. A transition a skip asked
+for (the blend, the mix on the bar) is not shortened: there `skip()` goes on as below, so
+pressing again and again pages through; a second press takes the old song out in 0.1 s. Not
+shortened either, `skip()` goes to the song after the new one: out of a pause in the transition
+or without an open output (a cut), while another song asked for is still on its way (to the one
+after that), and where a repeated song mixes into itself (to the next). `back()` is unchanged.
+A stop, a jump or `back()` within that second cuts the new song, not the rest of the old one:
+it fades out as begun.
 
 A skip never waits for an analysis: without bars or beats of the song playing it blends over in
 1 s at once. So it does with repeat one, the sleep timer's "end of song", while a mix it asked
