@@ -100,7 +100,7 @@ impl Builder<'_> {
             .filter_map(|(i, &v)| {
                 let (_, curve) = eased((i as f64 * STEP - self.time) / lasts, ramp);
                 let most = (side / v.max(0.1)).min(v / RADIUS).min(yaw);
-                (curve > 1e-6).then(|| most * lasts / curve)
+                (curve > 1e-6).then_some(most * lasts / curve)
             })
             .fold(2.0 * SWING, f64::min)
     }

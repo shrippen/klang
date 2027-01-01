@@ -11,6 +11,7 @@
 
 mod bake;
 mod card;
+mod nodes;
 mod pipes;
 mod roam;
 mod shape;
@@ -23,6 +24,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};
 
 use self::card::Card;
+use self::nodes::{GRID, Nodes, grid};
 use self::pipes::Pipes;
 use self::roam::{Place, Relief, Sight, Walk, away};
 use self::shape::Fine;
@@ -30,19 +32,20 @@ use self::sown::{Need, Sowing, Sown, TileKey};
 use self::steps::{
     ALWAYS, Brood, Choice, Draw, Drawn, Lists, NEVER, PLAIN_SLOT, SLOTS, STILL_SLOT,
 };
+use super::airlight::Filler;
 use super::shade;
 use super::store::{self, SMOOTH};
 use crate::land::{Form, Land, NODE, PLANTS, Plant};
 use crate::light::Sun;
-use crate::meter::Tally;
-use crate::pass::shade::Shades;
+use crate::meter::{Rec, Tally};
+use crate::pass::shade::{Shade, Shades};
 use crate::quality::Quality;
-use crate::scene::Water;
+use crate::scene::Scene;
 use crate::view::View;
 
 /// Radians a head may turn between the choice of the land and the picture: 300 degrees a
 /// second for a frame and a half of 90 a second is 0.09.
-const TURNS: f32 = 0.1;
+pub const TURNS: f32 = 0.1;
 /// Bindings of group 2 as `land.wgsl` and `plant.wgsl` declare them.
 const GROUNDS: u32 = 11;
 const HEIGHTS: u32 = 12;
@@ -57,8 +60,6 @@ const KEEP: f32 = 1.25;
 const SLOT: u32 = 256;
 /// Tiles kept on the card before those out of use are let go.
 const MOST_TILES: usize = 8192;
-/// Indices of a node's grid.
-const GRID: u32 = NODE * NODE * 6;
 /// Below this share of leaves the finest ground is left out.
 const FEW: f32 = 0.2;
 
@@ -109,12 +110,6 @@ enum Maps {
     Wandering(Box<(Card, Sowing)>),
 }
 
-/// The nodes of ground of one list.
-struct Nodes {
-    buffer: wgpu::Buffer,
-    count: u32,
-}
-
 /// Which picture is drawn.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Pictured {
@@ -140,6 +135,8 @@ pub struct Grounds {
     /// Near, mid and far mesh of each kind.
     shapes: Vec<[Shape; 3]>,
     grid: wgpu::Buffer,
+    /// None where the air is clear (`Scene::air`).
+    filler: Option<Filler>,
     nodes: Nodes,
     thrown: Nodes,
     tiles: BTreeMap<TileKey, Tile>,
@@ -291,42 +288,6 @@ fn shapes(device: &wgpu::Device, form: Form) -> [Shape; 3] {
     })
 }
 
-/// The indices of a node's 17 by 17 corners, every square cut from (0, 0) to (1, 1).
-fn grid() -> Vec<u32> {
-    let row = NODE + 1;
-    let squares = (0..NODE * NODE).map(|i| i / NODE * row + i % NODE);
-    squares
-        .flat_map(|a| [a, a + row, a + row + 1, a, a + row + 1, a + 1])
-        .collect()
-}
-
-fn empty_nodes(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("land nodes"),
-        size,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
-}
-
-impl Nodes {
-    fn new(device: &wgpu::Device) -> Self {
-        Self {
-            buffer: empty_nodes(device, 4096),
-            count: 0,
-        }
-    }
-
-    fn fill(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, nodes: &[[f32; 4]]) {
-        let bytes: &[u8] = bytemuck::cast_slice(nodes);
-        if bytes.len() as u64 > self.buffer.size() {
-            self.buffer = empty_nodes(device, (bytes.len() as u64).next_power_of_two());
-        }
-        queue.write_buffer(&self.buffer, 0, bytes);
-        self.count = nodes.len() as u32;
-    }
-}
-
 impl Maps {
     fn new(device: &wgpu::Device, land: &Land) -> Self {
         if let Some(core) = land.wander() {
@@ -403,8 +364,8 @@ impl Grounds {
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
         frame: &wgpu::BindGroupLayout,
+        scene: &dyn Scene,
         land: &Land,
-        waters: &[Water],
         samples: u32,
     ) -> Result<Self, String> {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
@@ -417,14 +378,17 @@ impl Grounds {
             })
         };
         let cast = Pipes::new(device, shader, &lined(&shade::from_layout(device)), true, 1);
-        let lined = lined(&shade::layout(device));
+        let maps_layout = shade::layout(device);
+        let filler = (scene.air() > 0.0)
+            .then(|| Filler::new(device, shader, [frame, &maps_layout, &layout]));
+        let lined = lined(&maps_layout);
 
         let maps = Maps::new(device, land);
         let numbers = store::buffer(device, size_of::<Numbers>());
         let broods = store::buffer(device, (PLANTS as u32 * SLOTS * SLOT) as usize);
         let group = bound(device, &layout, [&numbers, &broods], &maps);
 
-        let mut mirrors: Vec<f32> = waters.iter().map(|w| w.at.y).collect();
+        let mut mirrors: Vec<f32> = scene.waters().iter().map(|w| w.at.y).collect();
         mirrors.dedup();
         let grounds = Self {
             mirror: (!mirrors.is_empty()).then(|| Pipes::new(device, shader, &lined, false, 1)),
@@ -448,6 +412,7 @@ impl Grounds {
                 bytemuck::cast_slice(&grid()),
                 wgpu::BufferUsages::INDEX,
             ),
+            filler,
             nodes: Nodes::new(device),
             thrown: Nodes::new(device),
             tiles: BTreeMap::new(),
@@ -747,6 +712,20 @@ impl Grounds {
     pub fn cast_far(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally) {
         pass.set_pipeline(&self.cast.plants);
         self.draw_plants(pass, tally, &self.lists.cast_far);
+    }
+
+    /// Fills the air of `maps` with light.
+    pub fn breathe(
+        &self,
+        device: &wgpu::Device,
+        rec: &mut Rec,
+        frame: &wgpu::BindGroup,
+        maps: &Shade,
+    ) {
+        if let Some(filler) = &self.filler {
+            let groups = [frame, &maps.airless, &self.group];
+            filler.run(device, rec, groups, (&maps.air, maps.spare()));
+        }
     }
 
     /// Whether all the land in sight is there.

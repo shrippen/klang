@@ -54,6 +54,8 @@ struct Frame {
 @group(0) @binding(6) var letters: texture_2d_array<f32>;
 @group(0) @binding(7) var<uniform> album: array<vec4f, IDS>;
 @group(0) @binding(8) var sharp_: sampler;
+@group(0) @binding(9) var grains: texture_2d_array<f32>;
+@group(0) @binding(10) var tiled_: sampler;
 @group(1) @binding(0) var shade: texture_depth_2d_array;
 @group(1) @binding(1) var shader_: sampler_comparison;
 
@@ -102,6 +104,15 @@ fn fbm(p: vec3f) -> f32 {
 }
 // Even over the screen, different in every pixel: hides the steps of a coarse sum.
 fn dither(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
+
+// ---- grain ------------------------------------------------------------------------------
+
+// What map `layer` (`Scene::grains`) says at `uv`, whose change from pixel to pixel is `dx`
+// and `dy`. xy: how the normal leans, to the right and up; z: tone; w: how open it lies.
+fn grained(layer: u32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    let g = textureSampleGrad(grains, tiled_, uv, layer, dx, dy);
+    return vec4f(g.xy * 2. - 1.00392, g.zw);
+}
 
 // ---- sound ------------------------------------------------------------------------------
 

@@ -21,7 +21,7 @@ pub struct Sprig {
     at: Vec3,
     side: Vec3,
     normal: Vec3,
-    /// Bend, tremble, stem 0 or leaf 1, light left.
+    /// Bend, tremble, stem 0 or leaf 1 (a bough: `NEEDLES` and -1..1 across), light left.
     data: [f32; 4],
 }
 
@@ -43,7 +43,12 @@ pub enum Fine {
 enum Part {
     Stem,
     Leaf,
+    /// Its needles are cut out as it is drawn (`plant.wgsl`).
+    Bough,
 }
+
+/// A bough's middle line in `Sprig::data`, as `plant.wgsl`.
+const NEEDLES: f32 = 3.0;
 
 /// One point of a ribbon's spine: where, how wide to each side, and how it sways.
 #[derive(Clone, Copy)]
@@ -73,9 +78,10 @@ impl Chance {
 impl Model {
     /// A ribbon along `knots`, `across` its width's way, facing `normal`.
     fn ribbon(&mut self, part: Part, across: Vec3, normal: Vec3, knots: &[Knot]) {
-        let tone = match part {
+        let tone = |side: f32| match part {
             Part::Stem => 0.0,
             Part::Leaf => 1.0,
+            Part::Bough => NEEDLES + side,
         };
         let first = self.corners.len() as u32;
         for knot in knots {
@@ -84,7 +90,7 @@ impl Model {
                     at: knot.at,
                     side: across * (knot.half * side),
                     normal: (normal + across * (0.35 * side)).normalize_or(Vec3::Y),
-                    data: [knot.bend, knot.tremble, tone, knot.shade],
+                    data: [knot.bend, knot.tremble, tone(side), knot.shade],
                 });
             }
         }
@@ -338,7 +344,7 @@ impl Crown {
 
 fn bush(model: &mut Model, fine: Fine) {
     let (leaves, long) = match fine {
-        Fine::Near => (170, 0.19),
+        Fine::Near => (280, 0.13),
         Fine::Mid => (50, 0.33),
         Fine::Far => (12, 0.6),
     };
@@ -389,60 +395,52 @@ fn broadleaf(model: &mut Model, fine: Fine) {
     }
 }
 
-/// Whorls of drooping, jagged boughs, narrower towards the top.
+/// Whorls of drooping boughs, narrower towards the top, no two alike: some are missing,
+/// some hang far out.
 fn conifer(model: &mut Model, fine: Fine) {
     let (sides, whorls, boughs, pieces) = match fine {
-        Fine::Near => (6, 16, 8, 4),
-        Fine::Mid => (4, 9, 6, 2),
-        Fine::Far => (3, 5, 4, 1),
+        Fine::Near => (6, 26, 7, 3),
+        Fine::Mid => (4, 17, 5, 2),
+        Fine::Far => (3, 9, 3, 1),
     };
-    model.trunk(sides, 0.028, 0.004, 0.96);
+    // No higher than the boughs hide it: far off, a pixel is wider than its top.
+    let high = if fine == Fine::Far { 0.45 } else { 0.93 };
+    model.trunk(sides, 0.022, 0.004, high);
     let mut chance = Chance(300.0);
+    // Far off few boughs stand for many: they hang lower, over the gaps.
+    let over = 1.15 / whorls as f32;
     for whorl in 0..whorls {
-        let share = whorl as f32 / whorls as f32;
-        let foot = 0.1 + 0.86 * share;
-        let reach = 0.27 * (1.0 - share).powf(0.8) + 0.035;
+        let share = (whorl as f32 + 0.6 * chance.next()) / whorls as f32;
+        let foot = 0.07 + 0.9 * share;
+        let reach = 0.19 * (1.0 - share).powf(0.85) + 0.014;
+        // The crown swells and narrows on its way up.
+        let reach = reach * (0.8 + 0.35 * chance.next());
         for i in 0..boughs {
-            let angle = (i as f32 + 0.5 * chance.next()) / boughs as f32 * TAU + whorl as f32 * 0.9;
+            let angle = (i as f32 + 0.7 * chance.next()) / boughs as f32 * TAU + whorl as f32 * 2.4;
             let out = around(angle);
-            let across = out.cross(Vec3::Y);
-            let long = reach * (0.8 + 0.35 * chance.next());
-            // Broad enough that neighbouring boughs close the crown.
-            let wide = long * (2.6 / boughs as f32 + 0.12);
+            let long = reach * (0.6 + 0.55 * chance.next());
+            let wide = long * (1.9 / boughs as f32 + 0.16);
+            let hang = 0.35 + 0.4 * (1.0 - share) + 0.2 * chance.next();
             let knots: Vec<_> = (0..=pieces)
                 .map(|k| {
                     let s = k as f32 / pieces as f32;
-                    let jag = if k % 2 == 1 { 1.0 } else { 0.62 };
-                    let drop = long * (0.55 * s - 0.25 * s * s) + 0.02 * chance.next();
-                    let at = Vec3::Y * (foot + 0.03 - drop) + out * (long * s);
+                    // Down, and up again at the tip.
+                    let drop = long * (hang * s - 0.35 * s * s) + over * s;
                     Knot {
-                        at,
-                        half: wide * jag * (1.0 - s * s * 0.9),
+                        at: Vec3::Y * (foot + 0.02 - drop) + out * (long * s),
+                        half: wide * (1.0 - 0.85 * s * s),
                         bend: foot * foot.sqrt(),
                         tremble: s * 0.5,
-                        shade: 0.25 + 0.55 * s + 0.2 * share,
+                        shade: (0.04 + 0.7 * s * s.sqrt() + 0.26 * share).min(1.0),
                     }
                 })
                 .collect();
-            let knots = if pieces > 1 {
-                knots
-            } else {
-                // Far off a bough is one broad triangle.
-                let inner = Knot {
-                    half: wide,
-                    ..knots[0]
-                };
-                vec![inner, knots[1]]
-            };
-            model.ribbon(
-                Part::Leaf,
-                across,
-                (Vec3::Y + out * 0.7).normalize(),
-                &knots,
-            );
+            let normal = (Vec3::Y * 0.8 + out).normalize();
+            model.ribbon(Part::Bough, out.cross(Vec3::Y), normal, &knots);
         }
     }
-    model.leaf(vec3(0.0, 0.9, 0.0), Vec3::Y * 0.11, 0.025, 1.0);
+    let tip = if fine == Fine::Near { 0.012 } else { 0.028 };
+    model.leaf(vec3(0.0, 0.86, 0.0), Vec3::Y * 0.17, tip, 0.8);
 }
 
 pub fn model(form: Form, fine: Fine) -> Model {

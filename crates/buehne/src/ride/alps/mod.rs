@@ -10,6 +10,7 @@
 //! of `GRID`: some kilometres out, f32 would step in millimetres, and hidden faces of
 //! the carriage would pierce what covers them.
 
+mod grains;
 mod terrain;
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,7 @@ use self::way::Way;
 use super::carriage;
 use super::shader::looks;
 use super::world::CARRIAGE;
+use crate::grain::Grain;
 use crate::land::Land;
 use crate::light::{Fog, Lamp, Sun, kelvin, smoothstep};
 use crate::props::{Id, Props, Thing};
@@ -47,10 +49,15 @@ const GRID: f64 = 512.0;
 const STRAY: f64 = 640.0;
 /// Seconds the light outside a tunnel dazzles.
 const GLARE: f32 = 2.5;
-/// Where the sun stands: behind the passenger, on the faces that the window shows.
-const SUN: Vec3 = vec3(0.45, 0.42, 0.72);
+/// Where the sun stands: low, to the side and a little before the window. It rakes over the
+/// slopes, and mist and leaves shine against it.
+const SUN: Vec3 = vec3(0.85, 0.36, -0.34);
+/// Nodes before and behind the train whose valley says how high the mist lies.
+const MISTY: usize = 200;
 /// Metres around the carriage within which trees throw shadows (`Scene::far_shade`).
 const FAR_SHADE: f32 = 160.0;
+/// Metres to which the air is lit (`Scene::air`): beyond the last ridge.
+const AIR: f32 = 14000.0;
 
 /// The surfaces of what is built outside (`Thing::kind`, `alps.wgsl`).
 #[derive(Clone, Copy, Debug)]
@@ -331,6 +338,20 @@ impl Alps {
         (dark, growing, glare)
     }
 
+    /// Metres up to which mist lies in the valley by the way.
+    fn mist(&self) -> f32 {
+        let (i, _) = self.way.at_time(self.t);
+        let around = i.saturating_sub(MISTY)..(i + MISTY).min(self.way.nodes().len());
+        let nodes = self.way.nodes()[around].iter().step_by(4);
+        let (mut sum, mut count) = (0.0, 0.0);
+        for node in nodes {
+            let [deep, ..] = node.form;
+            sum += node.at.y as f32 - deep * 1.05 - 6.0;
+            count += 1.0;
+        }
+        sum / f32::max(count, 1.0)
+    }
+
     /// Puts the carriage around the eyes and the train on the rails.
     fn place(&mut self) {
         self.follow();
@@ -352,6 +373,9 @@ fn measures() -> String {
         cup.x, cup.y, cup.z
     );
     code.push_str(&looks());
+    for (i, name) in grains::NAMES.iter().enumerate() {
+        code.push_str(&format!("const GRAIN_{name} = {i}u;\n"));
+    }
     for surface in [Plain, Gravel, Stone, Rock, Glow, Lining, Paint, Boulder] {
         let name = format!("{surface:?}").to_uppercase();
         code.push_str(&format!("const ALPS_{name} = {}u;\n", surface as u32));
@@ -378,8 +402,16 @@ impl Scene for Alps {
         Some(&self.land)
     }
 
+    fn grains(&self) -> &[Grain] {
+        &grains::GRAINS
+    }
+
     fn far_shade(&self) -> f32 {
         FAR_SHADE
+    }
+
+    fn air(&self) -> f32 {
+        AIR
     }
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
@@ -411,7 +443,12 @@ impl Scene for Alps {
         own[0] = vec4(self.clock, self.gusts, sound.low, sound.high);
         own[1] = vec4(sound.beat, sound.swell, sound.mid, sound.count);
         // For the grain of things, which stays with the world (`alps.wgsl`).
-        own[2] = vec4(self.origin.x as f32, self.origin.z as f32, 0.0, 0.0);
+        own[2] = vec4(
+            self.origin.x as f32,
+            self.origin.z as f32,
+            self.mist(),
+            open,
+        );
         let hidden = match self.camera {
             Camera::Seat => 1 << train::PART,
             Camera::Outside => 1 << CARRIAGE,
@@ -419,16 +456,17 @@ impl Scene for Alps {
         Setting {
             sun: Sun {
                 way: SUN.normalize(),
-                colour: kelvin(3900.0) * 5.0,
+                colour: kelvin(4400.0) * vec3(11.5, 11.8, 9.6),
                 beams: 0.0,
                 about: car.translation.into(),
                 radius: 30.0,
             },
-            sky: vec3(0.28, 0.4, 0.66) * open,
-            ground: vec3(0.12, 0.11, 0.09) * open,
+            sky: vec3(0.15, 0.27, 0.42) * open,
+            ground: vec3(0.13, 0.115, 0.085) * open,
+            // The air out there is the shader's (`veil`); this is the tunnel's.
             fog: Fog {
                 colour: vec3(0.6, 0.63, 0.73) * (0.1 + 0.9 * open),
-                density: 0.00014,
+                density: 0.00002,
                 height: 160.0,
             },
             lamps,

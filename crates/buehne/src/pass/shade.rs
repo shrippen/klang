@@ -2,6 +2,7 @@
 
 use glam::{Mat4, Vec3};
 
+use super::airlight::{Airlight, Cut};
 use super::painter::Painter;
 use super::store::{self, SPOTS, Store};
 use crate::light::{Lamp, Sun};
@@ -42,6 +43,11 @@ pub enum Far {
 pub struct Shade {
     /// Group 1 of the passes that light by the maps.
     pub group: wgpu::BindGroup,
+    /// The same without the air's volume: while it is filled.
+    pub airless: wgpu::BindGroup,
+    pub air: Airlight,
+    /// Stands in for the volume there.
+    clear: Airlight,
     layers: Vec<wgpu::TextureView>,
     froms: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     side: u32,
@@ -58,6 +64,9 @@ pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 wgpu::TextureViewDimension::D2Array,
             ),
             store::sampler(1, wgpu::SamplerBindingType::Comparison),
+            store::texture(2, store::SMOOTH, wgpu::TextureViewDimension::D3),
+            store::texture(3, store::SMOOTH, wgpu::TextureViewDimension::D2Array),
+            store::uniform(4),
         ],
     })
 }
@@ -98,7 +107,7 @@ pub fn spotmap(lamp: &Lamp) -> Mat4 {
 }
 
 impl Shade {
-    pub fn new(device: &wgpu::Device, side: u32, far: Far) -> Self {
+    pub fn new(device: &wgpu::Device, side: u32, far: Far, air: Option<Cut>) -> Self {
         let count = match far {
             Far::Without => LAYERS,
             Far::With => LAYERS + 1,
@@ -138,14 +147,19 @@ impl Shade {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        let group = store::group(
-            device,
-            &layout(device),
-            [
+        let (air, clear) = (Airlight::new(device, air), Airlight::new(device, None));
+        let layout = layout(device);
+        let with = |volume: &wgpu::TextureView| {
+            let parts = [
                 wgpu::BindingResource::TextureView(&all),
                 wgpu::BindingResource::Sampler(&nearer),
-            ],
-        );
+                wgpu::BindingResource::TextureView(volume),
+                wgpu::BindingResource::TextureView(&air.gates),
+                air.numbers.as_entire_binding(),
+            ];
+            store::group(device, &layout, parts)
+        };
+        let (group, airless) = (with(&air.volume), with(&clear.volume));
         let from = from_layout(device);
         let froms = (0..count)
             .map(|_| {
@@ -156,10 +170,18 @@ impl Shade {
             .collect();
         Self {
             group,
+            airless,
+            air,
+            clear,
             layers,
             froms,
             side,
         }
+    }
+
+    /// What the coarsest square of gates goes on from: nothing.
+    pub fn spare(&self) -> &wgpu::TextureView {
+        self.clear.layer()
     }
 
     pub fn side(&self) -> u32 {

@@ -89,14 +89,50 @@ fn shaped(n: &Near, at: Vec2) -> f32 {
     let up = right * rise(FLAT, 11.0 + right.abs() * 0.75, d);
     let share = rise(-0.45, 0.45, n.side);
     let from = 150.0 + (away + 40.0 - 150.0).max(0.0) * share;
-    let peaks = rise(from, from + 900.0, n.far) * (70.0 + 640.0 * ridged(at / 560.0 + 3.0, 7));
+    // Ridges that wind and branch.
+    let crooked = at + (vec2(rolling(at / 310.0, 3), rolling(at / 310.0 + 40.0, 3)) - 0.45) * 190.0;
+    let peaks = rise(from, from + 900.0, n.far) * (70.0 + 690.0 * ridged(crooked / 620.0 + 3.0, 8));
     // Crags in every wall, none near the bed.
     let steep = (wall.max(right).max(deep) / 60.0).clamp(0.3, 1.6);
     let open = away > 700.0;
     let (from, to) = if open { (26.0, 90.0) } else { (9.0, 34.0) };
-    let lumps = (ridged(at / 34.0, 5) - 0.42) * 15.0 * steep * rise(from, to, n.far)
+    // Far off the samples lie wider apart than these are broad.
+    let close = 1.0 - 0.8 * rise(400.0, 1500.0, n.far);
+    let lumps = (ridged(at / 34.0, 5) - 0.42) * 15.0 * steep * rise(from, to, n.far) * close
         + (rolling(at / 8.0, 3) - 0.45) * 1.6 * rise(FLAT, FLAT + 6.0, n.far);
-    up + (left - up) * share + peaks + lumps
+    let whole = up + (left - up) * share + peaks + lumps;
+    // By the track the land stays as the way was planned for it.
+    let free = rise(30.0, 130.0, n.far);
+    // Gullies run down what is steep, and cut its walls apart.
+    let gully = (ridged(at / 120.0 + 21.0, 4) - 0.5).max(0.0);
+    let whole = whole - gully * gully * 95.0 * free * rise(20.0, 120.0, whole);
+    whole + (walled(whole, at) - whole) * free
+}
+
+/// Limestone: what climbs evenly becomes walls with ledges between, and the scree that fell
+/// from each at its foot. `h`: metres above the way.
+///
+/// ```text
+///            ╱‾‾   ledge
+///           ▕      wall: `WALL` of a bed's height in little of its breadth
+///      __╱╱‾       scree
+/// ```
+fn walled(h: f32, at: Vec2) -> f32 {
+    const WALL: f32 = 0.7;
+    /// Where in a bed the wall stands.
+    const FROM: f32 = 0.66;
+    const TO: f32 = 0.93;
+    let much = 0.9 * rise(0.34, 0.6, noise(at / 270.0 + 7.0));
+    if much <= 0.0 {
+        return h;
+    }
+    let tall = 62.0 + 60.0 * noise(at / 700.0 + 3.0);
+    // Beds that lie aslant and are thrown against each other.
+    let beds = h / tall + 2.6 * rolling(at / 430.0, 3) + 0.12 * ridged(at / 71.0, 2);
+    let (bed, share) = (beds.floor(), beds - beds.floor());
+    let wall = rise(FROM, TO, share);
+    let steps = (bed + (1.0 - WALL) * share + WALL * wall - beds) * tall;
+    h + steps * much
 }
 
 /// The height of the ground at `at`.
@@ -120,7 +156,13 @@ pub fn height(way: &Way, at: Vec2) -> f32 {
         let crags = (ridged(at / 13.0, 4) - 0.4) * 11.0 + flutes * 0.1 * peak.reach;
         // The summit is broken too, a little less.
         let teeth = (ridged(at / 21.0 + 5.0, 4) - 0.55) * 22.0 * (1.0 - rise(0.1, 0.4, r));
-        h = h.max(cone + crags * rise(0.04, 0.2, r) + teeth);
+        let rock = cone + crags * rise(0.04, 0.2, r) + teeth;
+        // Two walls, one on the other.
+        let tall = (peak.top - level) * 0.5;
+        let beds = (rock - level) / tall + 0.25 * rolling(at / 60.0, 2);
+        let share = beds - beds.floor();
+        let steps = 0.65 * (rise(0.35, 0.85, share) - share) * tall;
+        h = h.max(rock + steps);
     }
 
     // The valley under a bridge.
@@ -167,15 +209,33 @@ fn grass(s: Spot) -> f32 {
     level_ground(s, 0.25, 0.4) * (1.0 - rise(170.0, 230.0, s.at.y))
 }
 
-fn fir(s: Spot) -> f32 {
+fn wooded(s: Spot) -> f32 {
     let patch = Patch {
-        size: 70.0,
-        from: 0.46,
+        size: 74.0,
+        from: 0.47,
         seed: 11.0,
     };
     (thick(s, patch) + 0.05)
-        * level_ground(s, 0.45, 0.62)
+        * level_ground(s, 0.3, 0.44)
         * (1.0 - rise(TREE_LINE[0], TREE_LINE[1], s.at.y))
+}
+
+/// How many of the trees are larches: groups of them, and more towards the tree line.
+fn golden(s: Spot) -> f32 {
+    let patch = Patch {
+        size: 38.0,
+        from: 0.66 - 0.1 * rise(40.0, TREE_LINE[0], s.at.y),
+        seed: 29.0,
+    };
+    0.08 + 0.62 * thick(s, patch)
+}
+
+fn fir(s: Spot) -> f32 {
+    wooded(s) * (1.0 - golden(s))
+}
+
+fn larch(s: Spot) -> f32 {
+    wooded(s) * golden(s)
 }
 
 fn shrub(s: Spot) -> f32 {
@@ -206,33 +266,40 @@ fn plants() -> Vec<Plant> {
         stem: Vec3::from_array(stem),
         grows,
     };
-    let (bark, stalk) = ([0.07, 0.045, 0.03], [0.05, 0.13, 0.025]);
+    let (bark, stalk) = ([0.05, 0.04, 0.034], [0.05, 0.13, 0.025]);
     vec![
         plant(
             Form::Grass,
-            [0.3, 0.34, 55.0],
-            [0.19, 0.27, 0.05],
+            [0.27, 0.36, 55.0],
+            [0.27, 0.25, 0.07],
             stalk,
             grass,
         ),
         plant(
             Form::Flower,
             [0.45, 0.32, 50.0],
-            [0.8, 0.72, 0.85],
+            [0.5, 0.3, 0.62],
             stalk,
             flower,
         ),
         plant(
             Form::Conifer,
             [5.4, 11.0, 1100.0],
-            [0.045, 0.12, 0.07],
+            [0.03, 0.06, 0.03],
             bark,
             fir,
         ),
         plant(
+            Form::Conifer,
+            [5.4, 11.5, 1100.0],
+            [0.42, 0.25, 0.045],
+            bark,
+            larch,
+        ),
+        plant(
             Form::Bush,
             [2.6, 0.8, 100.0],
-            [0.12, 0.17, 0.05],
+            [0.15, 0.15, 0.045],
             bark,
             shrub,
         ),

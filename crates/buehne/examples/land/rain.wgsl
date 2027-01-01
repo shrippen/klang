@@ -33,6 +33,7 @@ fn ground(s: Soil) -> Stuff {
 
 fn wind() -> Gale { return gale(vec2f(.4, 1.), .3); }
 
+fn plant_seen(k: u32, at: vec3f, seed: f32, light: vec3f) -> vec3f { return light; }
 fn plant_glow(k: u32, at: vec3f, tip: f32, seed: f32) -> vec3f {
     if k != 1u || fract(seed * 7.) > .3 { return vec3f(0.); }
     // The tips of some ferns answer the music.

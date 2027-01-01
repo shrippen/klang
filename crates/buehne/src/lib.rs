@@ -15,6 +15,7 @@ mod choice;
 pub mod glide;
 pub mod globe;
 pub mod gpu;
+pub mod grain;
 pub mod hands;
 pub mod land;
 pub mod light;

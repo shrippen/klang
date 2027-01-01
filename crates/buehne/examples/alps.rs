@@ -5,7 +5,7 @@
 //!   cargo run --release -p klang-buehne --example alps -- <song.yaml> video <file.mp4> [audio]
 //!   cargo run --release -p klang-buehne --example alps -- <song.yaml> wildest
 //!
-//! `FROM` and `SECS` cut the film to a stretch.
+//! `FROM` and `SECS` cut the film to a stretch, `FRAMES` says how many `cost` measures.
 //!   cargo run --release -p klang-buehne --example alps -- <song.yaml> cost [width height]
 //!
 //! The file holds `loud` (ten values a second, 0..1), `bars` (seconds) and `energy` (0..1);
@@ -18,11 +18,13 @@
 mod small;
 
 use std::collections::BTreeMap;
+use std::f32::consts::FRAC_PI_2;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use glam::Quat;
 use klang_buehne::gpu::Gpu;
 use klang_buehne::quality::Quality;
 use klang_buehne::ride::alps::{Alps, Camera};
@@ -31,9 +33,14 @@ use klang_buehne::scene::{Scene, Setting};
 use klang_buehne::sound::{BANDS, Ear, Heard};
 use klang_buehne::stage::{Now, Shot, Stage};
 use klang_buehne::still::still;
+use klang_buehne::view::View;
 use small::{canvas, sheet};
 
 const FILM: [u32; 2] = [1920, 1080];
+/// The land is waited for in pictures this small: they ask for the same of it.
+const PEEK: [u32; 2] = [64, 36];
+/// Between two of them: the cores are the land's.
+const PAUSE: Duration = Duration::from_millis(5);
 const RATE: u32 = 60;
 const MEASURED: usize = 2400;
 const TILT: f32 = 0.4;
@@ -141,6 +148,10 @@ impl Ride {
 
     fn picture(&mut self, gpu: &Gpu, size: [u32; 2]) -> Vec<u8> {
         let view = self.alps.view(size[0] as f32 / size[1] as f32);
+        self.seen(gpu, size, view)
+    }
+
+    fn seen(&mut self, gpu: &Gpu, size: [u32; 2], view: View) -> Vec<u8> {
         let now = Now {
             props: self.alps.props(),
             setting: &self.setting,
@@ -153,21 +164,33 @@ impl Ride {
     }
 
     /// Draws until all in sight is there.
-    fn settle(&mut self, gpu: &Gpu, size: [u32; 2]) {
+    fn settle(&mut self, gpu: &Gpu) {
+        // Up into the sky, without the sun's shadows: what is awaited is the same there,
+        // and next to nothing is drawn.
+        let mut view = self.alps.view(1.0);
+        view.turned = Quat::from_rotation_x(FRAC_PI_2);
+        let sun = std::mem::take(&mut self.setting.sun.colour);
         loop {
-            self.picture(gpu, size);
+            self.seen(gpu, PEEK, view);
             if self.alps.land().is_some_and(|l| l.complete()) {
                 break;
             }
-            std::thread::sleep(Duration::from_millis(3));
+            std::thread::sleep(PAUSE);
         }
+        self.setting.sun.colour = sun;
     }
 
     fn shot(&mut self, gpu: &Gpu, t: f32, camera: Camera, path: &Path) {
         self.alps.camera(camera);
         self.go_to(t);
-        self.settle(gpu, FILM);
+        let begun = Instant::now();
+        self.settle(gpu);
+        let land = begun.elapsed().as_secs_f32();
         let picture = self.picture(gpu, FILM);
+        println!(
+            "land {land:.1} s, picture {:.1} s",
+            begun.elapsed().as_secs_f32() - land
+        );
         sheet(path, FILM, 1, &[picture]);
     }
 
@@ -255,13 +278,13 @@ fn video(gpu: &Gpu, ride: &mut Ride, file: &str, audio: Option<&str>) {
     let mut encoder = encode.spawn().expect("ffmpeg");
     let mut pipe = encoder.stdin.take().expect("its input");
     ride.go_to(from);
-    ride.settle(gpu, FILM);
+    ride.settle(gpu);
     for i in 0..frames {
         ride.go(from + i as f32 / RATE as f32);
         // No picture with land missing: wait for the threads.
         let mut picture = ride.picture(gpu, FILM);
         if !ride.alps.land().is_some_and(|l| l.complete()) {
-            ride.settle(gpu, FILM);
+            ride.settle(gpu);
             picture = ride.picture(gpu, FILM);
         }
         if pipe.write_all(&picture).is_err() {
@@ -288,7 +311,7 @@ fn report(name: &str, mut all: Vec<f32>) {
 /// The frames of `MEASURED` at 60 a second, spread over the song's most eventful parts.
 fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
     ride.go_to(from);
-    ride.settle(gpu, size);
+    ride.settle(gpu);
     let target = canvas(gpu, size);
     ride.stage.meter(gpu);
     let (mut card, mut host) = (Vec::new(), Vec::new());
@@ -297,7 +320,8 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
     // Host milliseconds of the frames in which the origin moved.
     let mut moves = Vec::new();
     let mut next = Instant::now();
-    for i in 0..MEASURED {
+    let measured = setting("FRAMES", MEASURED as f32) as usize;
+    for i in 0..measured {
         let begun = Instant::now();
         let origin = ride.alps.origin();
         ride.go(from + i as f32 / RATE as f32);
@@ -341,7 +365,7 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
         .map(|(i, &ms)| (i, ms.round() as i32))
         .collect();
     println!(
-        "from {from} s, {MEASURED} frames; over {LATE} ms: {} (frame, ms) {late:?}",
+        "from {from} s, {measured} frames; over {LATE} ms: {} (frame, ms) {late:?}",
         late.len()
     );
     println!("origin moved (frame, host ms): {moves:?}");
@@ -350,7 +374,7 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
     for (name, all) in passes {
         report(name, all);
     }
-    println!("triangles a frame: {}", triangles / MEASURED as u64);
+    println!("triangles a frame: {}", triangles / measured as u64);
 }
 
 /// Where the `window` seconds with the most lean and slope begin.
@@ -396,8 +420,13 @@ fn main() {
         ("at", [folder, times @ ..]) => {
             std::fs::create_dir_all(folder).expect("a folder");
             for t in times {
-                let t: f32 = t.parse().expect("a second");
+                // `s30`: from the seat only.
+                let both = !t.starts_with('s');
+                let t: f32 = t.trim_start_matches('s').parse().expect("a second");
                 for (camera, view) in [(Camera::Seat, "abteil"), (Camera::Outside, "aussen")] {
+                    if camera == Camera::Outside && !both {
+                        continue;
+                    }
                     let path = Path::new(folder).join(format!("{t:05.1}-{view}.png"));
                     ride.shot(&gpu, t, camera, &path);
                 }

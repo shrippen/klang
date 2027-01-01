@@ -6,6 +6,8 @@
 //   fn plant_glow(k: u32, at: vec3f, tip: f32, seed: f32) -> vec3f
 //                                   what plants of kind `k` shine by themselves; `tip`:
 //                                   0 at the foot, 1 at the end of a blade or branch
+//   fn plant_seen(k: u32, at: vec3f, seed: f32, light: vec3f) -> vec3f
+//                                   what of a plant's light is seen: its own tint, the air
 //
 // All see `frame`. The wind's clock and way are the scene's own, so they stand in a pause.
 
@@ -96,6 +98,12 @@ fn horizon(at: vec3f, steps: u32, grow: f32) -> f32 {
     return open;
 }
 
+// What of the sun gets past land and clouds to `at`. A scene with air has it ready-made.
+fn landlit(at: vec3f, steps: u32, grow: f32) -> f32 {
+    if aether.far > 0. { return passed(gate(at.xz), at.y); }
+    return horizon(at, steps, grow);
+}
+
 // ---- the ground ----------------------------------------------------------------------------
 
 struct Hill {
@@ -118,7 +126,7 @@ fn corner_at(v: u32, node: vec4f) -> vec3f {
 
 @vertex fn land_stand(@builtin(vertex_index) v: u32, @location(0) node: vec4f) -> Hill {
     let at = corner_at(v, node);
-    return Hill(placed(at), at, horizon(at + vec3f(0., .5, 0.), 14u, 1.45));
+    return Hill(placed(at), at, landlit(at + vec3f(0., .5, 0.), 14u, 1.45));
 }
 
 // The ground's own light: as `lighted`, with the land's shadow and that of far woods.
