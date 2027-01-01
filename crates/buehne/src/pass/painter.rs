@@ -466,7 +466,8 @@ impl Painter {
         samples: Samples,
     ) {
         // Twice: the depth first, so that each pixel is shaded once. The mirrored pictures
-        // are small: there the second round of corners would cost more than it saves.
+        // are small: there the second round of corners would cost more than it saves. So it
+        // would with thin things (`Layer::Unmirrored`): they are drawn once.
         let rounds = match samples {
             Samples::Scene(_) => &[&fine.prime, &fine.solid][..],
             Samples::Mirror => &[&fine.solid][..],
@@ -479,10 +480,11 @@ impl Painter {
             Samples::Scene(eye) => Seen::By(eye),
             Samples::Mirror => Seen::All,
         };
-        for pipeline in rounds {
+        for (round, pipeline) in rounds.iter().enumerate() {
+            let primes = round + 1 < rounds.len();
             pass.set_pipeline(pipeline);
             self.things.draw(pass, tally, hidden, seen, |layer| {
-                layer != Layer::Sheet && drawn(layer)
+                layer != Layer::Sheet && drawn(layer) && !(primes && layer == Layer::Unmirrored)
             });
         }
         let models = self.models.as_ref().and_then(|m| match samples {

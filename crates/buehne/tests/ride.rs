@@ -339,6 +339,47 @@ fn the_curtain_has_no_speckles() {
     }
 }
 
+/// Where the dune grass stands before the window, as parts of the picture.
+const TUFTS: [[f32; 2]; 2] = [[0.15, 0.85], [0.62, 0.8]];
+/// Levels of 255 a pixel stands out by from all around it to be a dot.
+const DOT: i32 = 25;
+/// Dots there may be there: tips of blades and glints between them. 1075 with the blades a
+/// pixel wide, 3086 without.
+const DOTS: usize = 1800;
+
+/// Without smoothed edges a blade thinner than a pixel falls into single bright dots.
+#[test]
+fn thin_blades_do_not_fall_into_dots() {
+    let Some(gpu) = gpu() else { return };
+    let size = [1600, 900];
+    // The plain tier at the window's own pixels: scaled up, a dot is no single pixel.
+    let quality = Quality {
+        scale: 1.0,
+        ..Quality::PLAIN
+    };
+    let mut ride = riding(Kind::Coast, Motion::Reduced);
+    let mut stage = Stage::new(&gpu, &ride, quality).unwrap_or_else(|why| panic!("{why}"));
+    let picture = shoot(&gpu, &mut stage, &mut ride, &Ear::default().sound, size);
+    let value = |x: usize, y: usize| {
+        let p = &picture[(y * size[0] as usize + x) * 4..][..3];
+        i32::from(*p.iter().max().expect("three colours"))
+    };
+    let [[left, right], [top, bottom]] = [
+        TUFTS[0].map(|v| (v * size[0] as f32) as usize),
+        TUFTS[1].map(|v| (v * size[1] as f32) as usize),
+    ];
+    let alone = |&(x, y): &(usize, usize)| {
+        let around = (0..9).filter(|&i| i != 4);
+        let most = around.map(|i| value(x + i % 3 - 1, y + i / 3 - 1)).max();
+        value(x, y) > DOT + most.unwrap_or(0)
+    };
+    let dots = (left..right)
+        .flat_map(|x| (top..bottom).map(move |y| (x, y)))
+        .filter(alone)
+        .count();
+    assert!(dots <= DOTS, "{dots} dots");
+}
+
 #[test]
 fn a_fast_beat_does_not_flash() {
     let Some(gpu) = gpu() else { return };
