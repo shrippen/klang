@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../lang.js" as Lang
 
 // Opening the settings from the window: the page comes at once, its cards one after another,
 // and no card that shows moves again.
@@ -44,10 +45,44 @@ Item {
             return cards(page(t).contentItem, []).length
         }
 
-        function test_opening_makes_no_card_before_the_first_frame() {
+        function titles(t) {
+            return cards(page(t).contentItem, []).map(function (card) { return card.title })
+        }
+        // The card titles in the order they are made.
+        function arrivals(t) {
+            var order = titles(t)
+            tryVerify(function () {
+                titles(t).forEach(function (title) {
+                    if (order.indexOf(title) < 0) {
+                        order.push(title)
+                    }
+                })
+                return order.length === cardCount
+            }, 30000)
+            return order
+        }
+
+        // Nothing is built inside the call; the top of both columns comes first.
+        function test_the_top_of_both_columns_comes_first() {
             var t = open({ width: 1400, height: 900 })
             compare(there(t), 0, "cards made inside openSettings")
-            tryVerify(function () { return there(t) === cardCount }, 30000)
+            var top = arrivals(t).slice(0, 2).sort()
+            compare(top, [Lang.t("Ausgabe", "Output"), Lang.t("Bibliothek", "Library")].sort())
+        }
+
+        // The equalizer lies higher than the headphones: it comes first.
+        function test_the_cards_come_from_the_top() {
+            var order = arrivals(open({ width: 1400, height: 900 }))
+            verify(order.indexOf("Equalizer") < order.indexOf(Lang.t("Kopfhörer", "Headphones")), order.join())
+        }
+
+        // The card asked for and those its place hangs on, not its whole screen.
+        function test_the_scroll_waits_for_the_cards_above_only() {
+            var t = open({ width: 1400, height: 900 }, "headphones")
+            var settingsPage = page(t)
+            tryVerify(function () { return settingsPage.toCard.running }, 30000)
+            // Bibliothek beside them; Ausgabe, Klang and Kopfhörer above and at the place.
+            verify(there(t) <= 5, "waited for " + there(t) + " cards")
         }
 
         function test_no_card_moves_while_the_others_come_data() {

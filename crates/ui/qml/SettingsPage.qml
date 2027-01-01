@@ -14,7 +14,7 @@ Kirigami.ScrollablePage {
     id: page
     property var app
     property var window
-    // The cards come one after another, after the page's first frame.
+    // The cards come after the page, the top of both columns first, then one after another.
     property bool stepwise: false
 
     readonly property var settings: app ? JSON.parse(app.settings) : ({})
@@ -49,17 +49,10 @@ Kirigami.ScrollablePage {
     // Scrolls to the card `name`, once the page is in and laid out.
     function show(name) {
         wanted = { equalizer: equalizer, headphones: headphones }[name] || null
-        scrollToWanted()
+        cards.feed()
     }
-    // The card asked for; it waits for the last one: only then can the page scroll that far.
+    // The card asked for, until it is scrolled to.
     property Item wanted: null
-    function scrollToWanted() {
-        if (wanted && look.status === Loader.Ready) {
-            toCard.item = wanted
-            toCard.restart()
-            wanted = null
-        }
-    }
     property ScrollLater toCard: ScrollLater { view: page.flickable }
     property WindowSeen windowSeen: WindowSeen { objectName: "windowSeen"; parent: page }
     // The page is on the screen: the camera of a test is on only then.
@@ -177,21 +170,73 @@ Kirigami.ScrollablePage {
         readonly property real second: two ? column + gap : 0
         function under(card) { return card ? card.y + card.height + gap : 0 }
 
-        implicitHeight: under(quitting) - gap
+        // While cards are missing, the page is at least as high as the window, so the scroll bar
+        // and with it the columns' width stay, and reaches as far as the scroll asked for.
+        property real reach: 0
+        implicitHeight: Math.max(under(quitting) - gap,
+            complete ? 0 : Math.max(reach, page.flickable.height))
+        // Should the page end higher than reached for.
+        onCompleteChanged: {
+            if (complete && reach > 0) {
+                Qt.callLater(page.flickable.returnToBounds)
+            }
+        }
         readonly property var milk: page.window && page.window.milk || null
         // For the cards that have a `page` of their own: there the id names that property.
         readonly property Item settings: page
+        // Top to bottom, as each column stacks them (the `y` of each card says the same).
+        readonly property var columns: two
+            ? [[library, equalizer, haptics, milkdrop], [output, sound, headphones, transitions, notices, look]]
+            : [[library, output, sound, headphones, equalizer, transitions, notices, haptics, milkdrop, look]]
+        readonly property bool complete: columns.every(function (column) {
+            return column.every(function (card) { return card.status === Loader.Ready })
+        })
 
-        // A card's place. Stepwise, it is made once the one before it stands: every card goes
-        // below those already there, so none moves.
+        // Makes the next card: the highest that is missing, but first what the card asked for
+        // stands on. Each goes below those there, so none moves. Scrolls to the card asked for
+        // once it stands: nothing above it is missing then.
+        function feed() {
+            var missing = columns.map(function (column) {
+                return column.find(function (card) { return card.status !== Loader.Ready })
+            }).filter(Boolean).sort(function (a, b) { return a.y - b.y })
+            var next = missing[0]
+            var wanted = page.wanted
+            if (wanted && wanted.status !== Loader.Ready) {
+                next = missing.find(function (first) {
+                    return columns.some(function (column) { return column.includes(first) && column.includes(wanted) })
+                })
+            } else if (wanted) {
+                reach = wanted.y + page.flickable.height
+                page.toCard.item = wanted
+                page.toCard.restart()
+                page.wanted = null
+            }
+            if (next) {
+                next.made = true
+            }
+        }
+        // A card just made takes a frame or more to be laid out: the next one waits until no
+        // height changes, else it would move.
+        readonly property int frameMs: 16
+        Timer {
+            id: laidOut
+            interval: cards.frameMs
+            onTriggered: cards.feed()
+        }
+        Component.onCompleted: Qt.callLater(feed)
+
+        // A card's place. Stepwise, it is empty until `feed` has its card made.
         component Slot: Loader {
-            property Loader after: null
+            property bool made: !page.stepwise
+            active: made
             asynchronous: page.stepwise
-            active: !page.stepwise || !after || after.status === Loader.Ready
+            onLoaded: laidOut.restart()
+            onHeightChanged: laidOut.restart()
         }
 
         Slot {
             id: library
+            made: true
             width: cards.column
             sourceComponent: Card {
                 title: page.t("Bibliothek", "Library")
@@ -305,7 +350,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: output
-            after: library
             width: cards.column
             x: cards.second
             y: cards.under(cards.two ? null : library)
@@ -377,7 +421,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: sound
-            after: output
             width: cards.column
             x: cards.second
             y: cards.under(output)
@@ -485,7 +528,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: headphones
-            after: sound
             width: cards.column
             x: cards.second
             y: cards.under(sound)
@@ -497,7 +539,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: equalizer
-            after: headphones
             width: cards.column
             y: cards.under(cards.two ? library : headphones)
             sourceComponent: Card {
@@ -542,7 +583,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: transitions
-            after: equalizer
             width: cards.column
             x: cards.second
             y: cards.under(cards.two ? headphones : equalizer)
@@ -599,7 +639,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: notices
-            after: transitions
             width: cards.column
             x: cards.second
             y: cards.under(transitions)
@@ -621,7 +660,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: haptics
-            after: notices
             width: cards.column
             y: cards.under(cards.two ? equalizer : notices)
             sourceComponent: Card {
@@ -664,8 +702,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: look
-            after: milkdrop
-            onLoaded: page.scrollToWanted()
             width: cards.column
             x: cards.second
             y: cards.under(cards.two ? notices : milkdrop)
@@ -677,7 +713,6 @@ Kirigami.ScrollablePage {
 
         Slot {
             id: milkdrop
-            after: haptics
             width: cards.column
             y: cards.under(haptics)
             sourceComponent: MilkdropSettings {
@@ -690,7 +725,7 @@ Kirigami.ScrollablePage {
         // Last on the page: it ends the music too.
         ColumnLayout {
             id: quitting
-            visible: look.status === Loader.Ready
+            visible: cards.complete
             width: cards.width
             y: Math.max(cards.under(milkdrop), cards.under(look))
             KanteButton {
