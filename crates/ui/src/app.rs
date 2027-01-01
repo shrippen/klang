@@ -22,13 +22,12 @@ pub mod qobject {
     extern "RustQt" {
         #[qobject]
         #[qml_element]
-        /// {song, next: {song, made}, position, ahead, length, paused, sleep, repeat, undo, mixing, layout}; song is null when idle.
+        /// What plays and how: `docs/player/status.md`.
         #[qproperty(QString, status)]
         /// {playing: key|null, waits: seconds|null, entries: [{key, broken, song}]}: the songs
         /// played and to come; `waits` while the queue is silent, where it goes on.
         #[qproperty(QString, queue)]
-        /// Queues put on with `playFrom` and left before their end, newest first:
-        /// [{id, kind: "album"|"radio"|"songs", count, named, song, position}].
+        /// Queues left before their end, newest first: [{id, kind, count, named, song, position}].
         #[qproperty(QString, begun)]
         /// Loudness of the music now, 0 to about 1, as it reaches the ear.
         #[qproperty(f64, level)]
@@ -39,8 +38,7 @@ pub mod qobject {
         #[qproperty(i32, beats)]
         /// 32 values 0..1 from 30 Hz to 16 kHz.
         #[qproperty(QString, spectrum)]
-        /// The samples heard last: {rate, samples: [l, r, l, r, ...]}, -32767..32767 being
-        /// full scale; empty without a `watchSamples`.
+        /// The samples heard last, {rate, samples: [l, r, ...]}; empty without `watchSamples`.
         #[qproperty(QString, samples)]
         /// [{id, title, artist, album, albumId, year, genre, duration, energy, valence, bpm}].
         #[qproperty(QString, catalog)]
@@ -52,8 +50,7 @@ pub mod qobject {
         #[qproperty(QString, described)]
         /// What the last `find` found: {songs, albums, artists}.
         #[qproperty(QString, found)]
-        /// The way of the last `loadWay`: {songs, same}; `songs` as in the catalog, the first and
-        /// last the two ends, none if there is no way; `same`: both ends are one song.
+        /// The way of the last `loadWay`: {songs, same}; no songs: no way; `same`: one song twice.
         #[qproperty(QString, way)]
         /// The last page of `loadAlbums`: albums as in `shelf`, their `songs` empty.
         #[qproperty(QString, albums)]
@@ -64,8 +61,7 @@ pub mod qobject {
         /// The artist of the last `loadArtist`: {id, name, count, cover, albums, bio,
         /// similar: [{id, name, cover}], top: [song]}.
         #[qproperty(QString, artist)]
-        /// The playlists of the last `loadPlaylists`: [{id, name, comment, owner, count,
-        /// duration, cover, readonly}].
+        /// Of the last `loadPlaylists`: [{id, name, comment, owner, count, duration, cover, readonly}].
         #[qproperty(QString, playlists)]
         /// The playlist of the last `loadPlaylist`: as above, plus `songs` as in `catalog`.
         #[qproperty(QString, playlist)]
@@ -78,8 +74,7 @@ pub mod qobject {
         #[qproperty(QString, picks)]
         /// What the last `loadLately` brought: {heard, added}, albums as in `albums`.
         #[qproperty(QString, lately)]
-        /// The albums of the last `loadLater` (put aside to hear later, newest first), as in
-        /// `albums`.
+        /// The albums of the last `loadLater`, put aside, newest first; as in `albums`.
         #[qproperty(QString, later)]
         /// The ids of all albums put aside, newest first: [id].
         #[qproperty(QString, later_ids, cxx_name = "laterIds")]
@@ -758,6 +753,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setWindowActive"]
         fn set_window_active(self: Pin<&mut KlangApp>, active: bool);
+
+        /// Whether Milkdrop's full screen is open: the screen stays on while music plays.
+        #[qinvokable]
+        #[cxx_name = "setFullScreen"]
+        fn set_full_screen(self: Pin<&mut KlangApp>, open: bool);
 
         /// The gain in dB the EQ `eq` (JSON as `dsp.eq`) has at each frequency of `hz`
         /// (a JSON array of Hz), as a JSON array; "[]" if either is not that.

@@ -159,6 +159,14 @@ pub enum Window {
     Mini,
 }
 
+/// Whether the window's full screen is open: while it is and music plays, the screen stays on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum FullScreen {
+    Open,
+    #[default]
+    Closed,
+}
+
 /// Whether the service sends the samples heard ([`crate::Wave`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Feed {

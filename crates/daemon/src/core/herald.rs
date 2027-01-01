@@ -267,7 +267,7 @@ fn picture(player: &Player, id: &str) -> Option<PathBuf> {
 }
 
 /// A mode's scene still on its way out, or the queue's song not there yet.
-fn unsettled(status: &Status) -> bool {
+pub(super) fn unsettled(status: &Status) -> bool {
     let queue = &status.queue;
     let silent = status.song.is_none() && status.on_air.is_none();
     let loading = silent && queue.playing().is_some() && queue.waits().is_none();
