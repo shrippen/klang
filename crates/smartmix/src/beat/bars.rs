@@ -6,11 +6,11 @@
 //!            kick on 1 and 3, snare on 2 and 4   -> which two beats
 //!            chords, bass, new parts on 1        -> which of them
 //! all stretches   the best start, and its lead over the second best
-//! bar by bar from either end   whether another start leads there: the count slipped
+//! bar by bar      whether another start leads for a while: the count slipped there
 //! ```
-//! Sure only when the lead is large, nearly every stretch sees it and neither end speaks
-//! against it: a song in which nothing tells beat 1 from beat 3, or whose count slips on the
-//! way, is unsure.
+//! Sure only when the lead is large, nearly every stretch sees it and no run of bars
+//! speaks against it: a song in which nothing tells beat 1 from beat 3, or whose count slips
+//! on the way, is unsure. A slip in the last two or three bars is too short to notice.
 
 use super::Edge;
 use super::envelope::Envelope;
@@ -38,7 +38,7 @@ const SURE_LEAD: f32 = 0.5;
 const SURE_ERRORS: f32 = 2.5;
 /// The share of the stretches that must put the best start before every other.
 const SURE_SHARE: f32 = 0.8;
-/// How far another start may lead in the bars up to an end, their scores added up: a few bars
+/// How far another start may lead over some bars in a row, their scores added up: a few bars
 /// of a clear count reach it, a fill or a quiet start does not.
 const SLIP: f32 = 8.;
 /// Stretches needed to say anything at all.
@@ -162,17 +162,18 @@ fn verdict(stretches: &[Scores], near: &[Scores]) -> BarStart {
     }
 }
 
-/// The furthest any other start gets ahead of `best`, adding up bars from the first on.
+/// The furthest any other start gets ahead of `best` over bars in a row, wherever they lie.
 /// ```text
-/// best leads by 2 a bar, the last three bars are off by one beat; from the end:
-///     +3 +6 +9 +7 +5 ...   -> 9
+/// best leads by 2 a bar, three bars on the way are off by two beats:
+///     0 0 +3 +6 +9 +7 +5 ...   -> 9
 /// ```
-fn ahead<'a>(bars: impl Iterator<Item = &'a Scores>, best: usize) -> f32 {
+fn ahead(bars: &[Scores], best: usize) -> f32 {
     let mut sum = [0.; BEATS_PER_BAR];
     let mut most = 0_f32;
     for bar in bars {
         for (sum, score) in sum.iter_mut().zip(bar) {
-            *sum += score - bar[best];
+            // Never below 0: what `best` gained before does not hide the slip.
+            *sum = (*sum + score - bar[best]).max(0.);
             most = most.max(*sum);
         }
     }
@@ -201,12 +202,11 @@ pub(crate) fn bar_start(env: &Envelope, frames: &[f64], period: f64, edge: Edge)
     };
     let found = verdict(&stretches, near);
 
-    // A slip near an end leaves most stretches agreed, yet every bar past it is off.
+    // A slip near an end, or made good later, leaves most stretches agreed, yet its bars are off.
     let bars: Vec<Scores> = (0..frames.len() / BEATS_PER_BAR)
         .map(|at| scores(&features, at * BEATS_PER_BAR..(at + 1) * BEATS_PER_BAR))
         .collect();
-    let slipped = ahead(bars.iter(), found.first).max(ahead(bars.iter().rev(), found.first));
-    if slipped > SLIP {
+    if ahead(&bars, found.first) > SLIP {
         return BarStart {
             confidence: 0.,
             ..found

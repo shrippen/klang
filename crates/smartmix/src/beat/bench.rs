@@ -395,19 +395,18 @@ fn take(style: &Style, seed: u64) -> Take {
     }
 }
 
-/// `take` with a beat cut out after `share` of it: a bar of three, past which a count of four
+/// `take` with `beats` cut out after `share` of it: a short bar, past which a count of four
 /// is off.
-fn slipped(style: &Style, seed: u64, share: f64) -> Take {
-    let mut take = take(style, seed);
+fn cut(mut take: Take, style: &Style, share: f64, beats: f64) -> Take {
     let after = take.bars.iter().position(|&bar| bar > SECONDS * share);
     let bar = after.expect("a bar after the slip");
-    let beat = (take.bars[bar] - take.bars[bar - 1]) / style.beats as f64;
+    let gone = beats * (take.bars[bar] - take.bars[bar - 1]) / style.beats as f64;
 
     let to = take.bars[bar];
     let sample = |at: f64| (at * f64::from(RATE)) as usize;
-    take.mono.drain(sample(to - beat)..sample(to));
+    take.mono.drain(sample(to - gone)..sample(to));
     for start in &mut take.bars[bar..] {
-        *start -= beat;
+        *start -= gone;
     }
     take
 }
@@ -478,39 +477,79 @@ fn sure_means_right() {
     assert!(right >= MIN_RIGHT, "found only {right}{table}");
 }
 
-/// How often, of `SLIPPED` takes cut after `share`, beat one counts as sure.
-fn sure_though_slipped(style: &Style, share: f64, edge: Edge) -> usize {
+/// A song whose count slips at `cuts` (share of the song, beats lost there).
+struct Slip {
+    name: &'static str,
+    edge: Edge,
+    cuts: &'static [(f64, f64)],
+}
+
+const SLIPS: [Slip; 6] = [
+    Slip {
+        name: "near the start, for a head",
+        edge: Edge::Start,
+        cuts: &[(0.2, 1.)],
+    },
+    Slip {
+        name: "near the end, for a head",
+        edge: Edge::Start,
+        cuts: &[(0.8, 1.)],
+    },
+    Slip {
+        name: "near the start, for a tail",
+        edge: Edge::End,
+        cuts: &[(0.2, 1.)],
+    },
+    Slip {
+        name: "near the end, for a tail",
+        edge: Edge::End,
+        cuts: &[(0.8, 1.)],
+    },
+    // Right again after the second: both ends agree.
+    Slip {
+        name: "two bars of two",
+        edge: Edge::Start,
+        cuts: &[(0.4, 2.), (0.5, 2.)],
+    },
+    Slip {
+        name: "a beat, later three",
+        edge: Edge::Start,
+        cuts: &[(0.6, 1.), (0.8, 3.)],
+    },
+];
+
+/// How many of `SLIPPED` takes count as sure.
+fn sure_though_slipped(style: &Style, slip: &Slip) -> usize {
     (0..SLIPPED)
         .filter(|seed| {
-            let take = slipped(style, seed * 131 + style.name.len() as u64, share);
-            let found = analyze(&take.mono, RATE, edge);
+            let whole = take(style, seed * 131 + style.name.len() as u64);
+            let cuts = slip.cuts.iter();
+            let take = cuts.fold(whole, |take, &(share, beats)| {
+                cut(take, style, share, beats)
+            });
+            let found = analyze(&take.mono, RATE, slip.edge);
             found.is_some_and(|b| b.downbeat_confidence >= DOWNBEAT_MIN)
         })
         .count()
 }
 
-/// A song that drops a beat near one of its ends is off from there on: never sure, though
-/// most of its stretches agree.
+/// Bars a song counts off, however few and wherever, leave it unsure, though most of its
+/// stretches agree.
 #[test]
-fn a_slip_near_an_end_is_unsure() {
-    let cases = [Edge::Start, Edge::End]
-        .into_iter()
-        .flat_map(|edge| [0.2, 0.8].map(|share| (edge, share)));
+fn a_slip_is_unsure() {
     let sure: Vec<String> = std::thread::scope(|scope| {
-        let runs: Vec<_> = cases
-            .flat_map(|(edge, share)| STYLES[..2].iter().map(move |style| (edge, share, style)))
-            .map(|(edge, share, style)| {
-                scope.spawn(move || (edge, share, style, sure_though_slipped(style, share, edge)))
+        let runs: Vec<_> = SLIPS
+            .iter()
+            .flat_map(|slip| STYLES[..2].iter().map(move |style| (slip, style)))
+            .map(|(slip, style)| {
+                scope.spawn(move || (slip, style, sure_though_slipped(style, slip)))
             })
             .collect();
         let counts = runs.into_iter().map(|run| run.join().expect("a style"));
         counts
             .filter(|(.., sure)| *sure > 0)
-            .map(|(edge, share, style, sure)| {
-                format!(
-                    "\n{} cut at {share}, {edge:?}: {sure} of {SLIPPED}",
-                    style.name
-                )
+            .map(|(slip, style, sure)| {
+                format!("\n{}, {}: {sure} of {SLIPPED}", style.name, slip.name)
             })
             .collect()
     });
@@ -534,7 +573,7 @@ fn chords_on_beat_three_mislead() {
     assert!(score.wrong > 0, "{score:?}");
 }
 
-/// Takes cut short by a beat, of each style.
+/// Takes of each style for each slip.
 const SLIPPED: u64 = 6;
 
 /// Of the 60 takes whose beat one can be heard, at least this many are found.
