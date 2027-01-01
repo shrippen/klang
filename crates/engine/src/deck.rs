@@ -294,6 +294,11 @@ impl Deck {
         self.start_s + (current.max(0.0) + self.frac) / f64::from(self.rate)
     }
 
+    /// Seconds into the track it was opened at.
+    pub(crate) fn started_s(&self) -> f64 {
+        self.start_s
+    }
+
     pub(crate) fn length(&self) -> Option<f64> {
         if self.track.stream.is_some() {
             return None;

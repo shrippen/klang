@@ -9,6 +9,7 @@
 use klang_dsp::{DeckFilter, DeckState, Place, Strip, StripFilter, WayBack, db};
 
 use crate::deck::{Deck, Opener};
+use crate::growing;
 use crate::scene::{Ending, Ramp, Side, Source};
 use crate::spatial::{Spatial, Spot};
 
@@ -18,6 +19,12 @@ use super::bend::{self, Bend, Bent, Want};
 use super::retune::Held;
 use super::{CORRECT_S, glide, rescaled};
 
+/// Frames a deck catching up skips per frame rendered, at most: eight at once stay near an
+/// eighth of the render thread's time, and it still gains 31 s in a second.
+const SKIP_AHEAD: usize = 32;
+/// A deck reading a file from its start, this far behind once the file is whole, is sought
+/// to its time instead.
+const REOPEN_S: f64 = 5.0;
 /// A level this close to its target, relative to it, is there (0.0001 dB).
 const UNHEARD: f32 = 1e-5;
 
@@ -164,6 +171,8 @@ impl Live {
     pub(super) fn reopen(&mut self, opener: Opener, seconds: f64) {
         self.at_s = seconds.max(0.0);
         self.deck = Some(deck_at(&self.source, opener, self.at_s));
+        // Sought, it is where it was asked to be: nothing left to catch up with.
+        self.catching_up = false;
         self.next = None;
         self.fresh = None;
         self.bent = None;
@@ -374,7 +383,7 @@ impl Live {
                 self.catching_up = false;
             }
             (None, true) => {
-                self.deck = Some(deck_at(&self.source, opener, self.at_s));
+                self.deck = Some(deck_to_catch_up(&self.source, opener, self.at_s));
                 self.catching_up = true;
                 self.skew_s = 0.0;
             }
@@ -440,7 +449,7 @@ impl Live {
         if self.deck.is_none() || self.catching_up {
             self.pass(frames, speed, rate);
             self.sounding *= release(rate).powi(frames as i32);
-            self.catch_up(opener);
+            self.catch_up(frames, opener);
             return frames;
         }
 
@@ -584,18 +593,24 @@ impl Live {
     }
 
     /// A fresh deck moves on to the source's time; a loop that came round meanwhile
-    /// opens anew where its time is.
-    fn catch_up(&mut self, opener: Opener) {
+    /// opens anew where its time is, and so does one still reading from the start a file
+    /// that is whole by now.
+    fn catch_up(&mut self, frames: usize, opener: Opener) {
         let Some(deck) = self.deck.as_mut().filter(|_| self.catching_up) else {
             return;
         };
-        if self.at_s < deck.position() {
-            *deck = deck_at(&self.source, opener, self.at_s);
+        let growing = self.source.track.growing.as_ref();
+        let whole = growing.is_some_and(|growing| growing.state() == growing::State::Done);
+        let far = deck.started_s() == 0.0 && self.at_s - deck.position() > REOPEN_S;
+        if self.at_s < deck.position() || (whole && far) {
+            *deck = deck_to_catch_up(&self.source, opener, self.at_s);
             return;
         }
         // Only with stock beyond its time: heard with the last frames the pool had brought,
         // it runs dry at the next stall and stays behind from then on.
-        if deck.skip_to(self.at_s) && deck.ready() {
+        let step = (frames * SKIP_AHEAD) as f64 / f64::from(opener.rate);
+        let to = self.at_s.min(deck.position() + step);
+        if deck.skip_to(to) && to >= self.at_s && deck.ready() {
             self.catching_up = false;
         }
     }
@@ -733,6 +748,14 @@ fn deck_at(source: &Source, opener: Opener, seconds: f64) -> Deck {
         Ending::Loop => deck.endless(),
         Ending::Once => deck,
     }
+}
+
+/// A deck to catch `source` up to `seconds`. A file still loading cannot be sought before
+/// it is whole: read from its start and skipped through, it is there as soon as its bytes are.
+fn deck_to_catch_up(source: &Source, opener: Opener, seconds: f64) -> Deck {
+    let growing = source.track.growing.as_ref();
+    let loading = growing.is_some_and(|growing| growing.state() != growing::State::Done);
+    deck_at(source, opener, if loading { 0.0 } else { seconds })
 }
 
 pub(super) fn side_at(ramp: &Ramp, t: f64) -> DeckState {
