@@ -135,7 +135,8 @@ impl Sowing {
                 let low = Vec2::new(x as f32, z as f32) * size;
                 let places = (size / plant.apart.max(0.05)).powi(2) as usize;
                 let spot = ground(core, (low, size), places);
-                let (places, heights) = sow_by(kind, &plant, (low, size), f32::INFINITY, spot);
+                let (mut places, heights) = sow_by(kind, &plant, (low, size), f32::INFINITY, spot);
+                places.retain(|place| !core.cleared(place.at, plant.form));
                 let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
                 done.push(Sown {
                     key,

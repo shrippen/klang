@@ -11,11 +11,11 @@
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use glam::{IVec2, Vec2};
 
-use super::{Plant, texel};
+use super::{Form, Plant, texel};
 
 /// Samples to a side of a level's window; a power of two, for textures that wrap.
 pub(crate) const WIDE: u32 = 512;
@@ -41,6 +41,8 @@ const MOST_WORKERS: usize = 3;
 /// A chunk's place in its level: samples `key * CHUNK ..`.
 pub(crate) type Key = IVec2;
 type Height = dyn Fn(Vec2) -> f32 + Send + Sync;
+/// Says of a place and a plant's form that none stands there.
+type Clearing = dyn Fn(Vec2, Form) -> bool + Send + Sync;
 /// Work that is not a map, done between the maps near the eye and those far off.
 type Errand = Box<dyn FnOnce(&Core) + Send>;
 
@@ -91,6 +93,7 @@ pub(crate) struct Core {
     levels: u32,
     height: Box<Height>,
     plants: Vec<Plant>,
+    clearing: OnceLock<Box<Clearing>>,
     state: Mutex<State>,
     wake: Condvar,
     /// The last frame drawn had all in sight.
@@ -134,6 +137,7 @@ impl Core {
             levels,
             height,
             plants,
+            clearing: OnceLock::new(),
             state: Mutex::new(state),
             wake: Condvar::new(),
             complete: AtomicBool::new(false),
@@ -146,6 +150,15 @@ impl Core {
 
     pub fn cell(&self) -> f32 {
         self.cell
+    }
+
+    /// Where `clearing` says so, no plants are sown. Said once, before any are.
+    pub fn clear(&self, clearing: Box<Clearing>) {
+        let _ = self.clearing.set(clearing);
+    }
+
+    pub fn cleared(&self, at: Vec2, form: Form) -> bool {
+        self.clearing.get().is_some_and(|clear| clear(at, form))
     }
 
     pub fn sight(&self) -> f32 {

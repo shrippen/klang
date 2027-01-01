@@ -173,6 +173,14 @@ impl Land {
         }
     }
 
+    /// No plant stands where `clearing` says so: off a road, say. On a roaming land only.
+    pub fn cleared(self, clearing: impl Fn(Vec2, Form) -> bool + Send + Sync + 'static) -> Self {
+        if let Some(wander) = &self.wander {
+            wander.core.clear(Box::new(clearing));
+        }
+        self
+    }
+
     /// The function of a roaming land now says otherwise from `low` to `high` (x and z)
     /// than it did, as when a way is laid further: that is computed anew. What was there
     /// stays until then.
