@@ -54,11 +54,11 @@ Item {
         function test_without_the_limiter_it_may_sound_quieter_and_says_so() {
             var t = make({ name: "Studio", "preamp-db": -6, enabled: true, bands: one })
             var row = findChild(t.page, "curveRow")
-            verify(row.hint.indexOf("Limiter") < 0, row.hint)
+            verify(!/limiter/i.test(row.hint), row.hint)
             var settings = JSON.parse(t.app.settings)
             settings.dsp.limiter = { enabled: false }
             t.app.settings = JSON.stringify(settings)
-            verify(row.hint.indexOf("Limiter") >= 0, row.hint)
+            verify(/limiter/i.test(row.hint), row.hint)
         }
 
         function test_a_profile_becomes_the_curve_and_undo_brings_the_old_one_back() {
