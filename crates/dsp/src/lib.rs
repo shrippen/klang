@@ -27,6 +27,7 @@ pub mod loudness;
 pub mod magic;
 pub mod mix;
 pub mod place;
+pub mod predict;
 pub mod settings;
 pub mod strip;
 pub mod upmix;

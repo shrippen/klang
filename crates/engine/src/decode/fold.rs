@@ -13,6 +13,10 @@ use super::wave::Speakers;
 
 pub(super) const SIDE_SHARE: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
+/// The loudest a float sample is taken for, +36 dBFS: float mixes go over full scale, none
+/// this far. Beyond it is a broken file, and around 1e37 the resampler's sums overflow.
+const LOUDEST: f32 = 64.0;
+
 /// What a channel adds to (left, right).
 type Gain = (f32, f32);
 
@@ -25,8 +29,7 @@ pub(super) fn stereo_planes(
     planes: &mut [Vec<f32>; 2],
 ) {
     let channels = buf.num_planes().max(1);
-    scratch.clear();
-    buf.copy_to_vec_interleaved(scratch);
+    copy_tamed(buf, scratch);
     let frames = scratch.chunks_exact(channels).skip(skip);
 
     if channels <= 2 {
@@ -51,6 +54,25 @@ pub(super) fn stereo_planes(
         }
         planes[0].push(left * norm);
         planes[1].push(right * norm);
+    }
+}
+
+/// `buf` interleaved into `out`, with numbers only: what is none (NaN, infinity) is silent,
+/// the rest no louder than [`LOUDEST`]. Integer samples are that by themselves.
+pub(super) fn copy_tamed(buf: &GenericAudioBufferRef, out: &mut Vec<f32>) {
+    out.clear();
+    buf.copy_to_vec_interleaved(out);
+    if !matches!(
+        buf,
+        GenericAudioBufferRef::F32(_) | GenericAudioBufferRef::F64(_)
+    ) {
+        return;
+    }
+    for sample in out {
+        *sample = match sample.is_finite() {
+            true => sample.clamp(-LOUDEST, LOUDEST),
+            false => 0.0,
+        };
     }
 }
 
