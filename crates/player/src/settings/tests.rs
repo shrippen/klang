@@ -692,6 +692,7 @@ fn debug_shows_no_secret() {
     assert!(shown.contains("***"), "{shown}");
 }
 
+mod owner;
 mod unknown;
 
 /// The player switches the sound while a single setting is written: neither is lost.

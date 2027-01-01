@@ -20,8 +20,8 @@ use super::Settings;
 
 /// Names that hold a secret; it goes to the key store and never back into a file.
 const SECRET_NAMES: [&str; 2] = ["password", "token"];
-/// Names klang wrote once and keeps elsewhere now: not a later klang's, so not kept.
-const MOVED_NAMES: [&str; 2] = ["eq-device", "eq-left"];
+/// Names klang keeps elsewhere (`file.rs`): not a later klang's, so not kept.
+pub(super) const MOVED_NAMES: [&str; 2] = ["eq-device", "eq-left"];
 /// YAML's "take the entries of that one too": what it brings cannot be told from a name.
 const MERGE_NAME: &str = "<<";
 

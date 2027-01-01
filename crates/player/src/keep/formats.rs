@@ -566,32 +566,6 @@ fn eq_device_file() {
     );
 }
 
-/// Builds between 0.1 and 0.2 kept it in the settings: read once, then moved.
-#[test]
-fn the_owner_moves_out_of_the_settings() {
-    let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("settings.yaml");
-    let owner = dir.path().join(OWNER_FILE);
-    let entry = "device-eqs: { other: { preamp-db: -2.0 } }\n";
-    std::fs::write(&file, format!("eq-left: held\n{entry}")).unwrap();
-
-    let mut settings = read_settings(&file);
-    assert_eq!(settings.sound_of(), Some("held"));
-    settings.save(&file, KeyStore::Memory).unwrap();
-    let written = text(&file);
-    assert!(!written.contains("eq-left"), "{written}");
-    assert_eq!(text(&owner), "last: held\n");
-
-    // The owner's file stands; an entry edited by hand stays.
-    let edited = written.replace("preamp-db: -2.0", "preamp-db: -5.0");
-    std::fs::write(&file, format!("eq-device: stale\n{edited}")).unwrap();
-    let mut settings = read_settings(&file);
-    assert_eq!(settings.sound_of(), Some("held"));
-    settings.save(&file, KeyStore::Memory).unwrap();
-    assert_eq!(read_settings(&file).device_eqs["other"].preamp_db, -5.0);
-    assert!(!text(&file).contains("eq-device:"));
-}
-
 /// The one file held as the YAML it is: written by keeping a station, read by listing them.
 #[test]
 fn stations_file() {

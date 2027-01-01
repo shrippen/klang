@@ -3,9 +3,10 @@
 
 use std::path::Path;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_norway::Mapping;
 
-use super::merge::Seen;
+use super::merge::{MOVED_NAMES, Seen};
 use super::{Kept, Settings};
 use crate::keep::{self, SoundOwner};
 use crate::secrets::{self, KeyStore, Secret};
@@ -23,12 +24,27 @@ fn reason(error: &serde_norway::Error) -> String {
     }
 }
 
-/// Where builds between 0.1 and 0.2 kept the owner: in the settings.
-#[derive(Default, Deserialize)]
+/// The owner as it stands in the settings: where builds between 0.1 and 0.2 kept it, and
+/// where a save puts a new one until its own file says it. Both names are written, so that
+/// nobody's can be said too.
+#[derive(Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
-struct Before {
+struct InSettings {
     eq_device: Option<String>,
     eq_left: Option<String>,
+}
+
+/// None: the settings' `text` says nothing of an owner.
+fn owner_in(text: &str) -> Option<SoundOwner> {
+    let all: Mapping = serde_norway::from_str(text).ok()?;
+    if !MOVED_NAMES.iter().any(|name| all.contains_key(*name)) {
+        return None;
+    }
+    let said: InSettings = serde_norway::from_str(text).unwrap_or_default();
+    Some(SoundOwner {
+        device: said.eq_device,
+        last: said.eq_left,
+    })
 }
 
 /// Whose the stored secret is, if not `account`'s: `of`, unless the file had the secret
@@ -158,16 +174,11 @@ impl Settings {
         Ok((settings, locked))
     }
 
-    /// Whose sound `dsp` is, from its own file; none there yet: as the settings' `text`
-    /// still says.
+    /// Whose sound `dsp` is: what the settings' `text` says is the newer, else its own file.
     fn read_sound_owner(&mut self, path: &Path, text: &str) {
-        let owner = keep::read_owner(&keep::owner_file(path)).unwrap_or_else(|| {
-            let before: Before = serde_norway::from_str(text).unwrap_or_default();
-            SoundOwner {
-                device: before.eq_device,
-                last: before.eq_left,
-            }
-        });
+        let owner = owner_in(text)
+            .or_else(|| keep::read_owner(&keep::owner_file(path)))
+            .unwrap_or_default();
         self.eq_device = owner.device;
         self.eq_left = owner.last;
     }
@@ -177,16 +188,18 @@ impl Settings {
     /// Goes through a temp file next to it, so a crash leaves the old file whole and an
     /// existing file with wider rights ends up 0600 too.
     /// Only a secret that changed goes to the key store, after the file: a locked store
-    /// does not stop a change of the volume, it is only reported.
+    /// does not stop a change of the volume, it is only reported. Neither does the file
+    /// beside them that says whose the sound is.
     pub fn save(&mut self, path: &Path, store: KeyStore) -> Result<(), String> {
         self.keep_device_eq();
-        self.write(path)?;
+        let mut owner_left = self.write(path)?;
         let kept = [self.keep_password(store), self.keep_token(store)];
         // A mark taken off, also where the other secret failed.
         if kept.contains(&Ok(Mark::Off)) {
-            self.write(path)?;
+            owner_left = self.write(path)?;
         }
-        kept.into_iter().find_map(Result::err).map_or(Ok(()), Err)
+        let failed = kept.into_iter().find_map(Result::err).or(owner_left);
+        failed.map_or(Ok(()), Err)
     }
 
     fn keep_password(&mut self, store: KeyStore) -> Result<Mark, String> {
@@ -209,20 +222,47 @@ impl Settings {
         Ok(taken_off(&mut server.token_of))
     }
 
-    /// The file without secrets, then whose sound it holds: that only where the sound
-    /// itself is written. An error names the file it could not write.
-    fn write(&mut self, path: &Path) -> Result<(), String> {
+    /// The file without secrets, and whose sound it holds. A new owner stands in the
+    /// settings, beside its sound, until its own file says it: wherever this stops, no
+    /// device is taken for another. An error names the settings file; `Some` is why only
+    /// the owner's file was not written.
+    ///
+    /// ```text
+    ///   settings.yaml  dsp of b, eq-device: b     one step
+    ///   eq-device.yaml device: b
+    ///   settings.yaml  dsp of b
+    /// ```
+    fn write(&mut self, path: &Path) -> Result<Option<String>, String> {
         let (text, seen) = self.seen.written(self).map_err(|e| e.to_string())?;
         // A link (dotfiles) stays a link: what it points to is written.
         let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        put(&target, &text).map_err(|e| format!("{}: {e}", target.display()))?;
-        self.seen = seen;
-
+        let settings =
+            |text: &str| put(&target, text).map_err(|e| format!("{}: {e}", target.display()));
+        let file = keep::owner_file(path);
         let owner = SoundOwner {
             device: self.eq_device.clone(),
             last: self.eq_left.clone(),
         };
-        keep::write_owner(&keep::owner_file(path), &owner)
+
+        if keep::read_owner(&file).unwrap_or_default() == owner {
+            settings(&text)?;
+            self.seen = seen;
+            return Ok(None);
+        }
+
+        let said = InSettings {
+            eq_device: owner.device.clone(),
+            eq_left: owner.last.clone(),
+        };
+        let said = serde_norway::to_string(&said).map_err(|e| e.to_string())?;
+        settings(&(text.clone() + &said))?;
+        self.seen = seen;
+        if let Err(why) = keep::write_owner(&file, &owner) {
+            return Ok(Some(why));
+        }
+
+        settings(&text)?;
+        Ok(None)
     }
 }
 

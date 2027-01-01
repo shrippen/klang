@@ -34,7 +34,9 @@ there. A change is kept under `eq_device` by the save that writes it; one made w
 stays with that device. While it is not known what is open, `eq_device` is absent and `eq_left`
 names the last one: a change then is kept where that one returns and dropped where another does.
 With the setting off both are absent. Both are state, not settings: kept as `device` and `last`
-in `eq-device.yaml` beside `history.yaml` (`keep.rs`), written after the settings. Off: one sound for all, what was kept stays. The key is
+in `eq-device.yaml` beside `history.yaml` (`keep.rs`). A save with a new owner writes it into
+`settings.yaml` too (`eq-device`, `eq-left`, one step with the sound), then the file, then takes
+it out again; what stands in `settings.yaml` counts first (`settings/file.rs`). Off: one sound for all, what was kept stays. The key is
 the open device's cpal id (`status.output.id`, e.g. `alsa:front:CARD=…,DEV=0`: by the card's
 name, so the same after a restart or replug; two cards of one name may swap). Behind
 `alsa:default`, `alsa:pipewire` and `alsa:pulse` the sound server is asked with `pactl`
