@@ -416,3 +416,54 @@ fn a_yes_for_rules_reads_no_plays() {
     let signed_in = signed_in.filter(|sent| sent.line == "POST /auth/login HTTP/1.1");
     assert_eq!(signed_in.count(), 1);
 }
+
+/// A server without the sign-in is not worth a yes: the person is not asked, and even with
+/// one the password stays here.
+#[test]
+fn a_sign_in_that_is_not_there_asks_for_no_yes() {
+    let gone = || status("404 Not Found", "404 page not found");
+    let (client, seen) = client_of(vec![gone(), gone()]);
+
+    assert_eq!(
+        client.login_needs_yes(SignInFor::Plays),
+        Err(Error::NoLogin)
+    );
+    client.follow_consent(yes(&client.inner.base, SignInFor::Plays));
+    assert_eq!(client.scrobbled(0, 9), Err(Error::NoLogin));
+
+    assert!(seen.try_iter().all(|sent| !sent.body.contains(PASSWORD)));
+}
+
+/// Where the server itself leads from http to https, that address can be offered.
+#[test]
+fn a_server_names_its_https_address() {
+    let (client, seen) = client_of(vec![redirect(301, "https://127.0.0.1:1/rest/ping")]);
+    // Nothing listens on port 1: an address that does not answer is none to offer.
+    assert_eq!(client.secure_base(), None);
+    let sent: Vec<Seen> = seen.try_iter().collect();
+    assert_eq!(sent[0].line, "GET /rest/ping HTTP/1.1");
+
+    let (client, _seen) = client_of(vec![ok("{}")]);
+    assert_eq!(client.secure_base(), None);
+}
+
+#[test]
+fn only_http_over_a_network_is_readable() {
+    let readable = |url: &str| {
+        let config = Config {
+            url: url.to_string(),
+            user: "ada".to_string(),
+            password: PASSWORD.to_string(),
+        };
+        Client::new(&config).unwrap().is_readable()
+    };
+
+    assert!(readable("http://music.lan:4533"));
+    assert!(readable("http://192.168.1.4/music"));
+    assert!(!readable("https://music.lan"));
+    // This computer: nothing crosses a network.
+    assert!(!readable("http://localhost:4533"));
+    assert!(!readable("http://127.0.0.1:4533"));
+    assert!(!readable("http://[::1]:4533/music"));
+    assert!(readable("http://localhost.example"));
+}

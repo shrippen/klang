@@ -45,6 +45,11 @@ pub(super) enum Join {
 }
 
 impl Head {
+    /// Bytes of memory it takes.
+    pub(super) fn cost(&self) -> u64 {
+        (size_of::<Head>() + self.bytes.len()) as u64
+    }
+
     pub(super) fn end(&self) -> u64 {
         self.at + self.bytes.len() as u64
     }

@@ -414,7 +414,9 @@ impl Stage {
     /// A stretcher nobody holds, for source `index` if a plan may still ask for one.
     fn free_slot(&self, index: usize) -> Option<usize> {
         let live = &self.lives[index];
-        if live.source.ramps.is_empty() || live.slot().is_some() {
+        // A song moved in pitch needs one also without a plan.
+        let plain = live.source.ramps.is_empty() && live.source.pitch_back.is_none();
+        if plain || live.slot().is_some() {
             return None;
         }
         (0..self.bends.len()).find(|slot| self.lives.iter().all(|live| live.slot() != Some(*slot)))
@@ -533,7 +535,9 @@ impl Stage {
     pub(crate) fn signal(&self) -> Option<Signal> {
         let signal = self.lead_live()?.signal(self.clock, self.opener.rate)?;
         // Any song of the mix through its stretcher counts, not only the one followed.
-        let stretched = self.lives.iter().any(|live| live.slot().is_some());
+        let (clock, rate) = (self.clock, self.opener.rate);
+        let stretched = self.lives.iter().any(|live| live.retimed(clock, rate));
+        let pitched = self.lives.iter().any(|live| live.pitched(clock, rate));
         let sounding = self
             .lives
             .iter()
@@ -541,6 +545,7 @@ impl Stage {
         Some(Signal {
             joined: signal.joined || sounding.count() > 1,
             stretched,
+            pitched,
             ..signal
         })
     }
@@ -643,8 +648,9 @@ impl Stage {
         };
         live.reopen(opener, seconds);
         live.from_s = seconds.max(0.0);
-        // The music jumps: from here it is at its own tempo.
+        // The music jumps: from here it is at its own tempo and pitch.
         live.source.way_back = None;
+        live.source.pitch_back = None;
         let running: Vec<usize> = live.running(clock, rate).map(|(at, ..)| at).collect();
         for at in running.into_iter().rev() {
             live.source.ramps.remove(at);

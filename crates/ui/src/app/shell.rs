@@ -4,7 +4,7 @@
 use std::pin::Pin;
 
 use cxx_qt_lib::QString;
-use klang_wire::{Collection, Command, Reply, Window};
+use klang_wire::{Collection, Command, FullScreen, Reply, Window};
 use serde_json::{Map, Value};
 
 use super::{qobject, s};
@@ -52,6 +52,13 @@ impl qobject::KlangApp {
         self.tell(Command::SetWindow(match active {
             true => Window::Active,
             false => Window::Inactive,
+        }));
+    }
+
+    pub(super) fn set_full_screen(self: Pin<&mut Self>, open: bool) {
+        self.tell(Command::SetFullScreen(match open {
+            true => FullScreen::Open,
+            false => FullScreen::Closed,
         }));
     }
 

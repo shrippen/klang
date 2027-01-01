@@ -786,6 +786,7 @@ mod pitch;
 mod place;
 mod rates;
 mod scale;
+mod shift;
 mod stream;
 mod tempo;
 mod unchanged;
