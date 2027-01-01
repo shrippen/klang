@@ -39,6 +39,7 @@ Kirigami.ScrollablePage {
             control.enabled = false
             control.enabled = true
         }
+        headphones.drop()
     }
     function setSound(device, changes) { app.setSound(device, JSON.stringify(changes)) }
 
@@ -497,10 +498,11 @@ Kirigami.ScrollablePage {
                 app: page.app
                 eq: page.get("dsp.eq", ({}))
                 preampDb: page.get("dsp.preamp-db", 0)
+                under: page.get("dsp.hearing", "speakers") === "headphones"
+                       && page.get("dsp.headphone-curve.enabled", false)
+                       ? page.get("dsp.headphone-curve", ({})) : ({})
                 limited: page.get("dsp.limiter.enabled", true)
                 device: page.soundDevice
-                agreed: page.get("opra", false)
-                profileName: page.get("eq-profile", "")
                 onSoundSet: function (device, changes) { page.setSound(device, changes) }
             }
         }

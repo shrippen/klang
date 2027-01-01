@@ -1,12 +1,11 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
-import QtQuick.Dialogs
 import Kante
 import "eq.js" as Eq
 import "lang.js" as Lang
 
-// The equalizer: presets, the graph, the chosen band's values. The bands shown are its own
+// The equalizer, for headphones and speakers: presets, the graph, the chosen band's values. The bands shown are its own
 // copy, so the picture follows at once; the settings are set at most 10 times a second.
 ColumnLayout {
     id: editor
@@ -16,16 +15,13 @@ ColumnLayout {
     /** The setting `dsp.eq`: {enabled, bands}. */
     property var eq: ({})
     property real preampDb: 0
+    /** The headphones' curve as heard beside the equalizer, {preamp-db, bands}; {} for none. */
+    property var under: ({})
     /** The limiter is on. */
     property bool limited: true
     /** The output device the equalizer belongs to now, or the last one known; "" while there
         is one for all. */
     property string device: ""
-    /** The setting `opra`: the yes to loading OPRA's profiles. */
-    property bool agreed: false
-    /** The setting `eq-profile`: the OPRA profile the equalizer is; "" for none. */
-    property string profileName: ""
-
     /** Changes to the sound, {key: value}, that belong together; made for `device`. */
     signal soundSet(string device, var changes)
 
@@ -35,27 +31,34 @@ ColumnLayout {
     readonly property bool on: eq.enabled === true
     property var bands: []
     property int selected: 0
-    /** What presets or a profile replaced, {bands, on, profile, preamp?, expect}; null after
-        any other change. `expect`: the preamp as they left it. */
+    /** What a preset replaced, {bands, on, expect}; null after any other change. `expect`:
+        the preamp as it left it. */
     property var replaced: null
     property bool unsaved: false
-    /** The search for profiles is open. */
-    property bool searching: false
-    // The device a button was pressed on, the one the file dialog was opened on and the one
-    // a profile is previewed for.
+    // The device a button was pressed on.
     property var since: null
-    property var chooserFor: null
-    property var previewFor: null
-    // What there is to say of the last profile file; "" for nothing.
-    property string said: ""
 
     readonly property var chosen: bands[selected] || null
     readonly property var frequencies: Eq.frequencies(bands)
     // Drawn as if on: the shape is what one edits.
     readonly property var curve: app && app.eqCurve
         ? JSON.parse(app.eqCurve(JSON.stringify({ enabled: true, bands: bands }), JSON.stringify(frequencies))) : []
-    readonly property bool clips: on && !limited && curve.length > 0
-        && Math.max.apply(null, curve) + preampDb > 0
+    readonly property bool clips: !limited && (on || !!under.bands) && loudest() > 0
+
+    // The highest point of the equalizer and the headphones' curve together, in dB.
+    function loudest() {
+        var low = under.bands || []
+        var hz = Eq.frequencies(bands.concat(low))
+        function response(enabled, of) {
+            return JSON.parse(app.eqCurve(JSON.stringify({ enabled: enabled, bands: of }), JSON.stringify(hz)))
+        }
+        if (!app || !app.eqCurve || hz.length === 0) {
+            return preampDb + (under["preamp-db"] || 0)
+        }
+        var base = response(true, low)
+        var sum = response(on, bands).map(function (db, i) { return db + base[i] })
+        return Math.max.apply(null, sum) + preampDb + (under["preamp-db"] || 0)
+    }
 
     function t(de, en) { return Lang.t(de, en) }
 
@@ -98,7 +101,6 @@ ColumnLayout {
 
     function change(next) {
         replaced = null
-        said = ""
         show(next)
     }
 
@@ -138,65 +140,18 @@ ColumnLayout {
         if (!meant()) {
             return
         }
-        said = ""
         replace(Eq.copy(chosenPreset.bands), {})
-    }
-
-    /** Asks for a profile file. */
-    function pick() {
-        chooserFor = device
-        chooser.open()
-    }
-
-    /** Takes the headphone profile in the file at `url`, or says why not. */
-    function read(url) {
-        since = chooserFor
-        if (!meant()) {
-            // The dialog was open while the device changed: the choice would go unheard of.
-            said = t("Das Profil wurde nicht übernommen, weil jetzt ein anderes Gerät gilt.",
-                     "The profile was not applied, because another device is in use now.")
-            return
-        }
-        var got = JSON.parse(app.eqFile(Eq.path(url)))
-        if (got.error) {
-            said = Eq.fault(got, Lang.de)
-            return
-        }
-        var profile = Eq.fitted(got, app)
-        replaced = Object.assign({ bands: bands, on: on, profile: profileName, preamp: preampDb }, replaced)
-        said = profile.limited ? [t("Werte außerhalb der Grenzen wurden begrenzt.",
-                                    "Values beyond the limits were limited."),
-                                  Eq.loweredSaid(profile, Lang.de)].join(" ").trim() : ""
-        replace(profile.bands, { "dsp.preamp-db": profile.preamp })
-    }
-
-    /** Takes a profile found in OPRA's list, chosen for the device in `previewFor`. */
-    function take(hit, profile) {
-        // No device remembered never passes.
-        var meantFor = previewFor
-        // Said once: pressed anew, it is for the device there now.
-        previewFor = device
-        if (meantFor !== device) {
-            said = t("Das Profil wurde nicht übernommen, weil jetzt ein anderes Gerät gilt.",
-                     "The profile was not applied, because another device is in use now.")
-            return
-        }
-        var fitted = Eq.fitted(profile, app)
-        replaced = Object.assign({ bands: bands, on: on, profile: profileName, preamp: preampDb }, replaced)
-        said = ""
-        replace(fitted.bands, { "dsp.preamp-db": fitted.preamp, "eq-profile": Eq.named(hit, profile) })
     }
 
     // Bands from elsewhere, heard at once and undone by "Undo".
     function replace(next, changes) {
         // Over two presets the person's own bands stay the ones to go back to.
-        replaced = replaced || { bands: bands, on: on, profile: profileName }
+        replaced = replaced || { bands: bands, on: on }
         selected = 0
         if (!on) {
             changes["dsp.eq.enabled"] = true
         }
-        var preamp = changes["dsp.preamp-db"]
-        replaced.expect = preamp === undefined ? preampDb : preamp
+        replaced.expect = preampDb
         whole(next, changes)
     }
 
@@ -216,17 +171,10 @@ ColumnLayout {
         }
         var back = replaced
         replaced = null
-        said = ""
         selected = 0
         var changes = {}
-        if (back.preamp !== undefined) {
-            changes["dsp.preamp-db"] = back.preamp
-        }
         if (back.on !== on) {
             changes["dsp.eq.enabled"] = back.on
-        }
-        if (back.profile !== "") {
-            changes["eq-profile"] = back.profile
         }
         whole(back.bands, changes)
     }
@@ -257,7 +205,6 @@ ColumnLayout {
         pace.stop()
         unsaved = false
         replaced = null
-        said = ""
         follow()
     }
     Component.onCompleted: follow()
@@ -289,19 +236,6 @@ ColumnLayout {
             }
         }
         KanteButton {
-            objectName: "eqFromFile"
-            size: KanteButton.Size.Small
-            text: editor.t("Profil aus Datei …", "Profile from file …")
-            onClicked: editor.pick()
-        }
-        KanteButton {
-            objectName: "eqSearch"
-            size: KanteButton.Size.Small
-            text: editor.searching ? editor.t("Suche schließen", "Close search")
-                                   : editor.t("Profil suchen …", "Find a profile …")
-            onClicked: editor.searching = !editor.searching
-        }
-        KanteButton {
             objectName: "eqUndo"
             size: KanteButton.Size.Small
             emphasis: KanteButton.Emphasis.Primary
@@ -311,46 +245,6 @@ ColumnLayout {
             onCanceled: editor.since = null
             onClicked: editor.undo()
         }
-    }
-
-    KanteCallout {
-        objectName: "eqFileSaid"
-        Layout.fillWidth: true
-        visible: editor.said !== ""
-        kind: KanteCallout.Kind.Warn
-        text: editor.said
-    }
-
-    Loader {
-        Layout.fillWidth: true
-        active: editor.searching
-        visible: active
-        sourceComponent: HeadphoneSearch {
-            objectName: "headphoneSearch"
-            app: editor.app
-            agreed: editor.agreed
-            onChose: editor.previewFor = editor.device
-            onApply: function (hit, profile) { editor.take(hit, profile) }
-        }
-    }
-
-    QQC2.Label {
-        textFormat: Text.PlainText
-        objectName: "eqProfile"
-        Layout.fillWidth: true
-        visible: editor.profileName !== ""
-        wrapMode: Text.WordWrap
-        text: editor.t("Profil: ", "Profile: ") + editor.profileName
-            + editor.t(" · aus OPRA, CC BY-SA 4.0", " · from OPRA, CC BY-SA 4.0")
-    }
-    // OPRA asks for a link to it beside a profile of its list.
-    KanteButton {
-        objectName: "eqProfileOpra"
-        size: KanteButton.Size.Small
-        visible: editor.profileName !== ""
-        text: "OPRA"
-        Accessible.name: editor.t("OPRA auf GitHub öffnen", "Open OPRA on GitHub")
-        onClicked: Qt.openUrlExternally(Eq.OPRA_URL)
     }
 
     EqGraph {
@@ -435,15 +329,6 @@ ColumnLayout {
             onCanceled: editor.since = null
             onClicked: editor.remove(editor.selected)
         }
-    }
-
-    FileDialog {
-        id: chooser
-        objectName: "eqChooser"
-        title: editor.t("Profil wählen (ParametricEQ.txt)", "Choose a profile (ParametricEQ.txt)")
-        nameFilters: [editor.t("Textdateien", "Text files") + " (*.txt)",
-                      editor.t("Alle Dateien", "All files") + " (*)"]
-        onAccepted: editor.read(selectedFile)
     }
 
     // A value with its name above.

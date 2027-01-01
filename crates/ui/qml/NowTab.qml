@@ -407,11 +407,6 @@ FocusScope {
                         holdTitleLines: page.air !== null
                         inSight: list.contentY - list.originY < nameRow.y + nameRow.height
                     }
-                    HeadphoneButton {
-                        app: page.app
-                        status: page.status
-                        onSetUp: page.headphonesWanted()
-                    }
                     HeadKeys {
                         id: headKeys
                         Component.onCompleted: page.magicButton = magicButton
@@ -426,6 +421,7 @@ FocusScope {
                         onTurn: page.turn()
                         bookletOpen: page.bookletOpen
                         magicOpen: page.magicOpen
+                        onSetUpWanted: page.headphonesWanted()
                         onBookletWanted: page.bookletWanted(page.song)
                         magic: Magic.said(page.app ? JSON.parse(page.app.settings).dsp || {} : {})
                         onMagicWanted: function (anchor) { page.magicWanted(anchor) }

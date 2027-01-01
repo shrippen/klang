@@ -33,6 +33,9 @@ const CHANGES: &[Change] = &[
     ("volume", |s| s.output.volume = 0.3),
     ("preamp", |s| s.dsp.preamp_db = -6.0),
     ("eq", |s| s.dsp.eq.enabled = true),
+    ("headphone curve", |s| {
+        s.dsp.headphone_curve.filters.enabled = true
+    }),
     ("compressor", |s| s.dsp.compressor.enabled = true),
     ("width", |s| s.dsp.width = 1.6),
     ("crossfeed", |s| s.dsp.crossfeed = Crossfeed::Strong),

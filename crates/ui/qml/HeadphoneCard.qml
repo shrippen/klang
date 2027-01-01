@@ -19,6 +19,9 @@ KanteSettingGroup {
 
     title: Lang.t("Kopfhörer", "Headphones")
 
+    /** Lets go of what the pointer holds: it is not for the new device. */
+    function drop() { curve.drop() }
+
     KanteSettingRow {
         id: hearing
         objectName: "hearingRow"
@@ -48,25 +51,21 @@ KanteSettingGroup {
             Accessible.name: crossfeed.title
             enabled: card.headphones
             model: [card.page.t("Aus", "Off"), card.page.t("Leicht", "Light"), card.page.t("Mittel", "Medium"), card.page.t("Stark", "Strong")]
-            currentIndex: Math.max(0, card.crossfeeds.indexOf(card.page.get("dsp.crossfeed", "off")))
+            currentIndex: card.headphones ? Math.max(0, card.crossfeeds.indexOf(card.page.get("dsp.crossfeed", "off"))) : 0
             onActivated: function (index) { card.page.set("dsp.crossfeed", card.crossfeeds[index]) }
         }
     }
-    // The profile is the equalizer's bands and preamp, so it is chosen there.
-    KanteSettingRow {
-        id: profile
-        objectName: "profileRow"
+    HeadphoneCurve {
+        id: curve
+        objectName: "headphoneCurve"
         Layout.fillWidth: true
-        title: card.page.t("Kopfhörer-Profil", "Headphone profile")
-        readonly property string named: card.page.get("eq-profile", "")
-        hint: (named !== "" ? named : card.page.t("Keines gewählt.", "None chosen."))
-            + (card.headphones ? "" : "\n" + card.onlyThem)
-        KanteButton {
-            objectName: "toProfile"
-            enabled: card.headphones
-            text: card.page.t("Im Equalizer wählen", "Choose in the equalizer")
-            onClicked: card.page.show("equalizer")
-        }
+        app: card.page.app
+        curve: card.page.get("dsp.headphone-curve", ({}))
+        headphones: card.headphones
+        device: card.page.soundDevice
+        agreed: card.page.get("opra", false)
+        onlyThem: card.onlyThem
+        onSoundSet: function (device, changes) { card.page.setSound(device, changes) }
     }
     HeadSection {
         objectName: "headSection"

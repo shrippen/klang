@@ -202,6 +202,7 @@ const SHELL: &[&str] = &[
     "qml/HeadphoneButton.qml",
     "qml/HeadphonePanel.qml",
     "qml/HeadphoneCard.qml",
+    "qml/HeadphoneCurve.qml",
     "qml/HeadSection.qml",
     "qml/HeadView.qml",
     "qml/ExposureStage.qml",
