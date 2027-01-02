@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use glam::{DVec3, Vec2, Vec3, vec2, vec3};
+use std::borrow::Cow;
+
+use glam::{DVec3, Quat, Vec2, Vec3, vec2, vec3};
 
 use super::terrain::{BED, height};
 use super::track::{GAUGE, frame};
@@ -10,13 +12,17 @@ use super::train::{APART, cars};
 use super::way::Way;
 use super::{Alps, Camera, EYE, GRID};
 use crate::gpu::Gpu;
+use crate::grain::Grain;
+use crate::land::Land;
+use crate::props::Props;
 use crate::quality::Quality;
 use crate::route::tests::courses;
 use crate::route::{End, plan};
-use crate::scene::Scene;
-use crate::sound::Ear;
+use crate::scene::{Scene, Setting};
+use crate::sound::{Ear, Sound};
 use crate::stage::{Now, Stage};
 use crate::still::still;
+use crate::view::{Lens, View};
 
 /// The carriage's corners from the eyes: floor and wall, and the room behind.
 const LOWEST: f32 = -1.72;
@@ -212,4 +218,107 @@ fn the_cars_stay_coupled() {
             t += 0.25;
         }
     }
+}
+
+/// The alps' ground alone: a level meadow, nothing on it and nothing above it.
+struct Meadow(Alps, Land);
+
+impl Scene for Meadow {
+    fn shader(&self) -> Cow<'static, str> {
+        self.0.shader()
+    }
+
+    fn props(&self) -> &Props {
+        self.0.props()
+    }
+
+    fn land(&self) -> Option<&Land> {
+        Some(&self.1)
+    }
+
+    fn grains(&self) -> &[Grain] {
+        self.0.grains()
+    }
+
+    // Its shader is built for lit air.
+    fn air(&self) -> f32 {
+        self.0.air()
+    }
+
+    fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
+        let mut setting = self.0.step(seconds, sound);
+        setting.hidden = u32::MAX;
+        setting.lamps.clear();
+        // The mist's level far below: clear air.
+        setting.own[2].z = -1e4;
+        setting
+    }
+}
+
+/// How alike the fine detail of a picture of `size` is `shift` pixels farther right, -1..1.
+fn likeness(picture: &[u8], [wide, high]: [usize; 2], shift: usize) -> f32 {
+    /// Pixels to each side whose mean is what is not detail.
+    const ABOUT: usize = 12;
+    let light: Vec<f32> = picture
+        .chunks(4)
+        .map(|p| f32::from(p[0]) * 0.3 + f32::from(p[1]) * 0.6 + f32::from(p[2]) * 0.1)
+        .collect();
+    let detail = |x: usize, y: usize| {
+        let (mut sum, mut count) = (0.0, 0.0);
+        for v in y - ABOUT..=y + ABOUT {
+            for u in x - ABOUT..=x + ABOUT {
+                sum += light[v * wide + u];
+                count += 1.0;
+            }
+        }
+        light[y * wide + x] - sum / count
+    };
+    let (mut both, mut here, mut there) = (0.0, 0.0, 0.0);
+    for y in ABOUT..high - ABOUT {
+        for x in ABOUT..wide - ABOUT - shift {
+            let (a, b) = (detail(x, y), detail(x + shift, y));
+            both += a * b;
+            here += a * a;
+            there += b * b;
+        }
+    }
+    both / (here * there).sqrt().max(1e-6)
+}
+
+/// Seen from high above, a meadow does not come round again with its widest map.
+#[test]
+fn the_far_meadows_do_not_repeat() {
+    crate::turn::wait();
+    let gpu = match Gpu::own() {
+        Ok(gpu) => gpu,
+        Err(_) if std::env::var("KLANG_NO_VULKAN").is_ok_and(|v| v == "skip") => return,
+        Err(why) => panic!("no Vulkan: {why}"),
+    };
+    let (_, course) = courses::all().swap_remove(0);
+    let alps = Alps::new(plan(&course, &End::start(0.0), 1), 0.4);
+    let land = Land::new(256.0, 1.0, |_| 0.0, Vec::new());
+    let mut meadow = Meadow(alps, land);
+    let mut stage = Stage::new(&gpu, &meadow, Quality::HIGH).unwrap_or_else(|why| panic!("{why}"));
+
+    // Two pixels a metre, straight down.
+    let size = [384u32, 128];
+    let height = 300.0_f32;
+    let view = View {
+        at: vec3(0.0, height, 0.0),
+        turned: Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+        lens: Lens::even(2.0 * (32.0 / height).atan(), 3.0),
+    };
+    let ear = Ear::default();
+    let setting = meadow.step(0.0, &ear.sound);
+    let now = Now {
+        props: meadow.props(),
+        setting: &setting,
+        sound: &ear.sound,
+        time: 0.0,
+    };
+    let picture = still(&gpu, &mut stage, &[view], size, &now).expect("a picture");
+    let (width, high) = (size[0] as usize, size[1] as usize);
+    // As `TURF_FAR` in `alps.wgsl`: 71 metres.
+    let again = likeness(&picture[0], [width, high], 142);
+    assert!(again < 0.25, "alike by {again} after 71 m");
 }

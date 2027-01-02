@@ -171,10 +171,26 @@ fn snowed(high: f32, slope: f32, hollow: f32, tone: f32) -> f32 {
 
 const SNOW = vec3f(.64, .68, .76);
 
+// The far turf's map, read at offsets that change from place to place: a meadow does not
+// come round again every `TURF_FAR` metres. Two offsets at a time, one going over into the
+// next.
+const TURF_OFFSETS = 24.;
+
+fn strewn(xz: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    let which = patchy(xz / 430.) * TURF_OFFSETS;
+    let first = floor(which);
+    let near = vec2f(hash1(first), hash1(first + 61.));
+    let next = vec2f(hash1(first + 1.), hash1(first + 62.));
+    let uv = xz.yx / TURF_FAR;
+    let a = grained(GRAIN_TURF, uv + near, dx.yx / TURF_FAR, dy.yx / TURF_FAR);
+    let b = grained(GRAIN_TURF, uv + next, dx.yx / TURF_FAR, dy.yx / TURF_FAR);
+    return mix(a, b, smoothstep(.2, .8, which - first));
+}
+
 fn ground(s: Soil) -> Stuff {
     let p = Spot(afar(s.at), dpdx(s.at), dpdy(s.at));
     let near = grained(GRAIN_TURF, p.at.xz / TURF_NEAR, p.dx.xz / TURF_NEAR, p.dy.xz / TURF_NEAR);
-    let far = grained(GRAIN_TURF, p.at.zx / TURF_FAR, p.dx.zx / TURF_FAR, p.dy.zx / TURF_FAR);
+    let far = strewn(p.at.xz, p.dx.xz, p.dy.xz);
     let broad = patchy(p.at.xz / 610.);
     let fine = near.z * .45 + far.z * .55;
 
