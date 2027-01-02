@@ -109,9 +109,10 @@ impl After {
             label: Some("after"),
             entries: &[0, 1, 2, 3].map(|i| store::texture(i, SMOOTH, two)),
         });
+        let kit = super::airlight::kit();
         let parts = [
             include_str!("../../shaders/kernel.wgsl"),
-            include_str!("../../shaders/airlight_kit.wgsl"),
+            &kit,
             include_str!("../../shaders/after.wgsl"),
         ];
         let shader = super::shader(device, "after", &parts)?;

@@ -83,9 +83,10 @@ impl Cross {
             label: Some("cross"),
             entries: &[drawn, air, glow, fars, left, store::uniform(5)],
         });
+        let kit = super::airlight::kit();
         let parts = [
             include_str!("../../shaders/kernel.wgsl"),
-            include_str!("../../shaders/airlight_kit.wgsl"),
+            &kit,
             include_str!("../../shaders/after.wgsl"),
             include_str!("../../shaders/cross.wgsl"),
         ];

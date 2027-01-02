@@ -3,7 +3,6 @@
 
 // A layer of mist (`Mist` in `air.rs`).
 struct Mist { low: f32, high: f32, density: f32, ragged: f32, colour: vec3f, billow: f32, reach: f32 }
-const MISTS = 4u;
 
 struct Aether {
     // Into the picture the volume spans.

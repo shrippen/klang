@@ -120,13 +120,15 @@ impl From<&Mist> for Layer {
     }
 }
 
-/// What the shader shares with Rust.
-pub fn measures() -> String {
-    format!(
-        "const WIDE = {WIDE:?};\nconst BEND_WIDE = {BEND_WIDE:?};\nconst FINE_WIDE = {FINE_WIDE:?};\n\
+/// What every shader that asks the air begins with: what it shares with Rust, and
+/// `airlight_kit.wgsl`.
+pub fn kit() -> String {
+    let measures = format!(
+        "const MISTS = {MISTS}u;\nconst WIDE = {WIDE:?};\nconst BEND_WIDE = {BEND_WIDE:?};\nconst FINE_WIDE = {FINE_WIDE:?};\n\
          const RIM_WIDE = {RIM_WIDE:?};\nconst STREAK = {STREAK:?};\nconst STREAK_FINE = {STREAK_FINE:?};\n\
          const STREAK_UP = {STREAK_UP:?};\n"
-    )
+    );
+    measures + include_str!("../../shaders/airlight_kit.wgsl")
 }
 
 /// What to add to a place of the picture for a read of wisps of `wisp` metres at `world`:

@@ -35,8 +35,9 @@ const SOFTEST = .06;
 // times drops), and how much of them lies between here and the sun.
 struct Hung { dense: f32, lent: vec3f, shade: f32 }
 
-// The profile of a layer from `low` to `high`, summed up to `y`: a ramp at each edge, Its average over a stretch is then one difference: a thin layer far off does
-// not fall between the samples.
+// The profile of a layer from `low` to `high`, summed up to `y`: a ramp at each edge. Its
+// average over a stretch is then one difference: a thin layer far off does not fall between
+// the samples.
 fn summed(y: f32, low: f32, ramp: f32) -> f32 {
     let x = y - low;
     if x <= 0. { return 0.; }
