@@ -519,10 +519,12 @@ fn a_later_play_is_behind_the_rows_there_were() {
     let old = now - 30 * 24 * 3600;
     client.scrobble_at(mine, old).unwrap();
 
-    let new = client.scrobbled_since(0, now, before - 1, &|| true);
-    let new = new.unwrap();
-    let last = new.last().expect("the last known row and the new one");
-    assert_eq!((last.song_id.as_str(), last.at), (mine, old));
+    // Other tests play other songs at the same time: theirs may be behind it.
+    let new = client.scrobbled_since(0, now, before, &|| true).unwrap();
+    let told = new
+        .iter()
+        .any(|play| (play.song_id.as_str(), play.at) == (mine, old));
+    assert!(told, "{new:?}");
     assert!(
         client
             .oldest_scrobble()
