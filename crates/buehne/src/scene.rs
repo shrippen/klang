@@ -135,7 +135,8 @@ pub trait Scene {
     /// Metres to which the air is lit by sun and lamps, with beams past ridges and through
     /// clouds, and the mists of `Setting::air`. The core lays it over all that is drawn; the
     /// shader may say what else hangs there (`breath`) and, over land, what its clouds leave
-    /// of the sun (`overhead`, `shaders/airlight.wgsl`). 0: clear air.
+    /// of the sun (`overhead`, `shaders/airlight.wgsl`). 0: no volume, so no halos of lamps,
+    /// beams or mists; the haze (`Air::haze`) stays.
     fn air(&self) -> f32 {
         0.0
     }

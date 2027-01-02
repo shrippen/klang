@@ -8,7 +8,7 @@ pub struct Sun {
     /// Towards the light.
     pub way: Vec3,
     pub colour: Vec3,
-    /// How much of it hangs in the air as beams, 0..1.
+    /// How much of it hangs in the air as beams, 0..1; seen with `Scene::air`.
     pub beams: f32,
     /// Its shadows fall within `radius` metres of here.
     pub about: Vec3,
@@ -26,7 +26,7 @@ pub struct Lamp {
     pub way: Vec3,
     /// Cosine of the angle a spot spreads to each side; -1 for a bare bulb.
     pub spread: f32,
-    /// The glow that hangs around it in the air, 0..1.
+    /// The glow that hangs around it in the air, 0..1; seen with `Scene::air`.
     pub halo: f32,
     /// Throws shadows (spots only). The nearest few of a scene do, as the quality allows.
     pub shadow: bool,

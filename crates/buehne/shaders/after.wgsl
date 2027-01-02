@@ -1,4 +1,4 @@
-// What happens to the finished picture: air, glow, development. Alpha holds the distance.
+// What happens to the finished picture: corners, glow, development. Alpha holds the distance.
 
 @group(2) @binding(0) var drawn: texture_2d<f32>;
 @group(2) @binding(1) var second: texture_2d<f32>;
@@ -24,21 +24,13 @@ fn far(uv: vec2f) -> f32 {
     return textureLoad(drawn, clamp(vec2i(uv * vec2f(size)), vec2i(0), size - 1), 0).a;
 }
 
-// ---- air: light that hangs in it (rgb) and how closed a corner is (a), at half size -------
+// ---- air: how closed a corner is (a), at half size ---------------------------------------
 
 // Turns every pixel of the half picture another way. All sixteen lie in each square of four,
 // which `airat` brings together again: no weave is left.
 fn turned(p: vec2f) -> f32 {
     let q = vec2u(p) & vec2u(3u);
     return f32(((q.x * 4u + q.y) * 7u) % 16u) / 16.;
-}
-
-// What a bulb lends the air between the eye and `end`, in closed form.
-fn halo(l: Lamp, way: vec3f, end: f32) -> f32 {
-    let q = frame.at - l.at;
-    let b = dot(way, q);
-    let s = 1. / sqrt(max(dot(q, q) - b * b, .02));
-    return s * (atan((end + b) * s) - atan(b * s));
 }
 
 // Where the pixel of `drawn` under `uv` lies: its distance holds along the ray through its
@@ -108,77 +100,14 @@ fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
     return open * sqrt(open);
 }
 
-// A step `i` of `count` along a ray `long`: how far it is (x) and what length it stands for (y).
-// Closer steps near the eye.
-fn step_at(i: u32, count: u32, long: f32, turn: f32) -> vec2f {
-    let share = (f32(i) + turn) / f32(count);
-    return vec2f(long * share * share, long * 2. * share / f32(count));
-}
-
-// Beams: does light reach this spot of air, step by step. One look into a map each: every
-// pixel steps elsewhere, and `airat` brings sixteen of them together.
-fn beams(way: vec3f, long: f32, turn: f32) -> vec3f {
-    let steps = min(frame.airsteps, 64u);
-    var sum = vec3f(0.);
-    if frame.beams > 0. && any(frame.sunlight > vec3f(0.)) {
-        // The way through the map is straight: begin and direction do.
-        let start = frame.sunmap * vec4f(frame.at, 1.);
-        let along = frame.sunmap * vec4f(way, 0.);
-        var open = 0.;
-        for (var i = 0u; i < steps; i++) {
-            let t = step_at(i, steps, long, turn);
-            open += seen_from(0u, start + along * t.x) * t.y;
-        }
-        let g = pow(saturate(dot(way, frame.sun)), 6.) * 1.4 + .12;
-        sum += frame.sunlight * open * frame.beams * g * .012;
-    }
-    for (var k = 0u; k < min(frame.lamps, LAMPS); k++) {
-        let l = lamplist[k];
-        if l.halo > 0. && l.spread > -.99 { sum += l.colour * l.halo * beam(l, way, long, turn) * .06; }
-    }
-    return sum;
-}
-
-// The light of one lamp's cone along the ray.
-fn beam(l: Lamp, way: vec3f, long: f32, turn: f32) -> f32 {
-    // The ray's nearest place to the lamp out of its reach: no light on all of it.
-    let to = l.at - frame.at;
-    let miss = to - way * clamp(dot(to, way), 0., long);
-    if dot(miss, miss) >= l.reach * l.reach { return 0.; }
-
-    let map = min(u32(l.map.x), SPOTS);
-    let own = frame.spotmap[max(map, 1u) - 1u];
-    let start = own * vec4f(frame.at, 1.);
-    let along = own * vec4f(way, 0.);
-    let steps = min(frame.airsteps, 64u);
-    var sum = 0.;
-    for (var i = 0u; i < steps; i++) {
-        let t = step_at(i, steps, long, turn);
-        var much = arrives(l, to - way * t.x) * t.y;
-        if much > 0. && map > 0u { much *= mix(1., seen_from(map, start + along * t.x), l.map.y); }
-        sum += much;
-    }
-    return sum;
-}
-
 struct Air { @location(0) light: vec4f, @location(1) far: f32 }
 
 @fragment fn air(s: Seen) -> Air {
-    let way = wayto(s.uv);
     let end = far(s.uv);
     let turn = turned(s.screen.xy);
-    var sum = vec3f(0.);
-    // A scene with `Scene::air` has halos and beams in its volume.
-    if aether.far <= 0. {
-        for (var i = 0u; i < min(frame.lamps, LAMPS); i++) {
-            let l = lamplist[i];
-            if l.halo > 0. && l.spread < -.99 { sum += l.colour * l.halo * halo(l, way, end) * .02; }
-        }
-        sum += beams(way, min(end, 90.), turn);
-    }
     // Asked at the very place `airat` would: between two texels of `drawn` a hair decides.
     let half = vec2f((textureDimensions(drawn) + 1u) / 2u);
-    return Air(vec4f(min(sum, vec3f(60.)), corners(s.uv, end, turn)), far(s.screen.xy / half));
+    return Air(vec4f(vec3f(0.), corners(s.uv, end, turn)), far(s.screen.xy / half));
 }
 
 // ---- glow: smaller and smaller, then added up again --------------------------------------
@@ -230,7 +159,7 @@ fn composed(uv: vec2f) -> vec3f {
     var lent = vec3f(0.);
     if frame.airsteps > 0u && aether.far > 0. && a.a < 1. { lent = min(airlight(lies(uv)).rgb, c); }
     let own = c - lent;
-    c = lent + own * mix(a.a, 1., saturate(dot(own, vec3f(.333)) * 1.2 - .2)) + a.rgb;
+    c = lent + own * mix(a.a, 1., saturate(dot(own, vec3f(.333)) * 1.2 - .2));
     c += textureSampleLevel(third, smooth_, uv, 0.).rgb * frame.more.z;
     return c * frame.more.y;
 }
