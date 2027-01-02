@@ -107,6 +107,7 @@ fn parts(scene: &dyn Scene) -> Vec<Cow<'static, str>> {
         parts.push(include_str!("../../shaders/water_kit.wgsl").into());
         parts.push(include_str!("../../shaders/water.wgsl").into());
     }
+    parts.push(super::airlight::measures().into());
     parts.push(include_str!("../../shaders/airlight_kit.wgsl").into());
     let airy = scene.air() > 0.0;
     if airy || !scene.clouds().is_empty() {

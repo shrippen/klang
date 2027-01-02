@@ -8,7 +8,7 @@
 //!      low ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ─► drift
 //! ```
 
-use glam::{Vec3, Vec4};
+use glam::{DVec3, Vec3, Vec4};
 
 /// Layers of mist a scene has at most.
 pub const MISTS: usize = 4;
@@ -48,11 +48,11 @@ pub struct Air {
     /// At most `MISTS`; more are left out.
     pub mists: Vec<Mist>,
     /// Added to a place of the picture to find it in the world, where the picture's zero
-    /// moves along: the mist stays with the world.
-    pub origin: Vec3,
+    /// moves along: the mist stays with the world. In `f64`, as `drift`: both grow for hours.
+    pub origin: DVec3,
     /// Metres the wind has carried the mist. A scene counts it by its own clock, so that it
     /// stands when the scene does.
-    pub drift: Vec3,
+    pub drift: DVec3,
     /// A room the mist keeps out of: where `dot(indoors.xyz, place) + indoors.w > 0`. Lamps
     /// show only a trace of dust there. Zero: none.
     pub indoors: Vec4,
@@ -62,8 +62,8 @@ impl Default for Air {
     fn default() -> Self {
         Self {
             mists: Vec::new(),
-            origin: Vec3::ZERO,
-            drift: Vec3::ZERO,
+            origin: DVec3::ZERO,
+            drift: DVec3::ZERO,
             indoors: Vec4::ZERO,
         }
     }

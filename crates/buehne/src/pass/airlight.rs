@@ -4,7 +4,7 @@
 //! much hangs in the air.
 
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec2, Vec3, Vec4, vec4};
+use glam::{DVec3, Mat4, Vec2, Vec3, Vec4, vec4};
 
 use super::knead::Noise;
 use super::store;
@@ -24,6 +24,33 @@ const CELL: f32 = 7.0;
 const GROUP: u32 = 8;
 /// Air that reaches no farther, in metres, has nothing far to draw.
 const NEAR_ONLY: f32 = 1000.0;
+// The reads of the noise map, shared with the shader:
+//
+//   world = picture + origin        grows with the way
+//   read  = world - drift * share   and with the wind
+//                    │ mod the map's width, each read its own (here, in f64)
+//                    ▼
+//   shader: swirl(picture + shift, wisp)     small numbers, no seam
+//
+/// A map of noise is so many wisps wide.
+const WIDE: f32 = 4.0;
+/// Wisps of the reads of a layer, in its billows: the bend of its top, the finer stir, the rim.
+const BEND_WIDE: f32 = 3.0;
+const FINE_WIDE: f32 = 0.37;
+const RIM_WIDE: f32 = 0.13;
+/// Those reads with the share of the wind each goes with, in the shader's order. The wisps
+/// themselves (1 billow) are the second.
+const READS: [(f32, f64); 4] = [
+    (BEND_WIDE, 1.0),
+    (1.0, 1.0),
+    (FINE_WIDE, 1.6),
+    (RIM_WIDE, 2.2),
+];
+/// Metres of the dust's streaks in a lamp's cone, of the finer ones in those, and how much
+/// they are drawn out upwards.
+const STREAK: f32 = 1.6;
+const STREAK_FINE: f32 = 0.3;
+const STREAK_UP: f32 = 0.35;
 /// No layer and no wisp is smaller than this, in metres.
 const THINNEST: f32 = 0.01;
 
@@ -87,6 +114,35 @@ impl From<&Mist> for Layer {
     }
 }
 
+/// What the shader shares with Rust.
+pub fn measures() -> String {
+    format!(
+        "const WIDE = {WIDE:?};\nconst BEND_WIDE = {BEND_WIDE:?};\nconst FINE_WIDE = {FINE_WIDE:?};\n\
+         const RIM_WIDE = {RIM_WIDE:?};\nconst STREAK = {STREAK:?};\nconst STREAK_FINE = {STREAK_FINE:?};\n\
+         const STREAK_UP = {STREAK_UP:?};\n"
+    )
+}
+
+/// What to add to a place of the picture for a read of wisps of `wisp` metres at `world`:
+/// only what is left of whole maps, which look alike.
+fn shift(world: DVec3, wisp: f32) -> Vec4 {
+    let map = f64::from(wisp * WIDE);
+    world.rem_euclid(DVec3::splat(map)).as_vec3().extend(0.0)
+}
+
+fn shifts(air: &Air, billow: f32) -> [Vec4; READS.len()] {
+    READS.map(|(wide, wind)| shift(air.origin - air.drift * wind, billow * wide))
+}
+
+fn dust(air: &Air) -> [Vec4; 2] {
+    let squash = DVec3::new(1.0, f64::from(STREAK_UP), 1.0);
+    let world = (air.origin - air.drift * 0.5) * squash;
+    [
+        shift(world, STREAK),
+        shift(world - air.drift, STREAK * STREAK_FINE),
+    ]
+}
+
 /// `Aether` in the shader.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -96,14 +152,14 @@ struct Numbers {
     at: Vec3,
     far: f32,
     gates: [Vec4; GATES as usize],
-    origin: Vec3,
     count: u32,
-    drift: Vec3,
     grounded: u32,
-    indoors: Vec4,
-    mists: [Layer; MISTS],
     bare: u32,
-    pad: [u32; 3],
+    pad: u32,
+    indoors: Vec4,
+    dust: [Vec4; 2],
+    shifts: [[Vec4; READS.len()]; MISTS],
+    mists: [Layer; MISTS],
 }
 
 /// The textures surfaces read, part of the shadow maps' group.
@@ -182,20 +238,21 @@ impl Airlight {
             return;
         }
         let see = view.matrix();
+        let mists = layers(&air.mists);
         let numbers = Numbers {
             see,
             back: see.inverse(),
             at: view.at,
             far,
             gates: gates(Vec2::new(view.at.x, view.at.z)),
-            origin: air.origin,
             count: air.mists.len().min(MISTS) as u32,
-            drift: air.drift,
             grounded: grounded(&air.mists),
-            indoors: air.indoors,
-            mists: layers(&air.mists),
             bare: u32::from(ground == Ground::None),
-            pad: [0; 3],
+            pad: 0,
+            indoors: air.indoors,
+            dust: dust(air),
+            shifts: mists.map(|m| shifts(air, m.billow)),
+            mists,
         };
         queue.write_buffer(&self.numbers, 0, bytemuck::bytes_of(&numbers));
     }
@@ -441,7 +498,7 @@ mod tests {
 
     #[test]
     fn the_numbers_fit_the_shader() {
-        assert_eq!(size_of::<Numbers>(), 448);
+        assert_eq!(size_of::<Numbers>(), 704);
     }
 
     #[test]

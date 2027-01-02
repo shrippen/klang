@@ -7,7 +7,7 @@ use std::borrow::Cow;
 
 use common::{gpu, riding};
 use klang_buehne::air::{Air, Mist, Over};
-use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
+use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, dvec3, vec3};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::light::{Fog, Lamp, Sun};
 use klang_buehne::mesh;
@@ -249,9 +249,9 @@ fn a_torn_layer_s_top_rises_and_falls() {
 #[test]
 fn wisps_go_with_the_wind_and_stand_without_it() {
     let Some(gpu) = gpu() else { return };
-    let drifted = |metres: f32, time: f32| {
+    let drifted = |metres: f64, time: f32| {
         let mut scene = layered(1.0);
-        scene.air.drift = vec3(metres, 0.0, 0.0);
+        scene.air.drift = dvec3(metres, 0.0, 0.0);
         taken(&gpu, &mut scene, Quality::HIGH, &[head()], time).remove(0)
     };
     let first = drifted(0.0, 0.0);
@@ -263,6 +263,23 @@ fn wisps_go_with_the_wind_and_stand_without_it() {
     let later = apart(&first, &drifted(2.0, 2.0));
     assert!(later > 1.0, "the wisps do not drift: {later}");
     assert!(next < later * 0.15, "{next} a frame on, {later} later");
+}
+
+/// As in the alps, whose picture's zero moves after the train: the wisps stay in the world.
+#[test]
+fn a_moved_zero_leaves_the_mist_where_it_is() {
+    let Some(gpu) = gpu() else { return };
+    let from = |zero: f64| {
+        let mut scene = layered(1.0);
+        scene.air.origin = dvec3(zero, 0.0, 0.0);
+        let view = View {
+            at: vec3(-(zero as f32), 1.0, 0.0),
+            ..head()
+        };
+        taken(&gpu, &mut scene, Quality::HIGH, &[view], 0.0).remove(0)
+    };
+    let off = apart(&from(0.0), &from(64.0));
+    assert!(off < 0.1, "moved by {off}");
 }
 
 #[test]
@@ -290,7 +307,7 @@ fn both_eyes_see_the_same_mist() {
 }
 
 /// Metres the wind carries the ride's mists in a second of riding.
-fn carried(motion: Motion) -> f32 {
+fn carried(motion: Motion) -> f64 {
     let mut ride = riding(Kind::City, motion);
     let sound = Ear::default().sound;
     let before = ride.step(0.0, &sound).air.drift;

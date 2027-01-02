@@ -116,7 +116,7 @@ pub struct Alps {
     t: f64,
     /// Seconds ridden, for what shakes and blows.
     clock: f32,
-    gusts: f32,
+    gusts: f64,
 }
 
 impl Alps {
@@ -377,14 +377,14 @@ impl Alps {
             }
             Camera::Outside => Vec4::ZERO,
         };
-        let wind = vec3(0.8, 0.0, 0.3) * self.gusts;
+        let wind = DVec3::new(0.8, 0.0, 0.3) * self.gusts;
         Air {
             mists: vec![
                 mist(Over::World, level - 25.0, level + 65.0, 0.008, 300.0),
                 mist(Over::Ground, -4.0, 22.0, 0.0006, 80.0),
                 mist(Over::World, level + 110.0, level + 140.0, 0.00012, 300.0),
             ],
-            origin: vec3(self.origin.x as f32, 0.0, self.origin.z as f32),
+            origin: DVec3::new(self.origin.x, 0.0, self.origin.z),
             drift: wind,
             indoors,
         }
@@ -455,7 +455,7 @@ impl Scene for Alps {
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
         let seconds = sound::sane(seconds);
         self.clock = (self.clock + seconds) % 3600.0;
-        self.gusts += seconds * (2.0 + 6.0 * sound.level);
+        self.gusts += f64::from(seconds * (2.0 + 6.0 * sound.level));
         self.t = (self.t + f64::from(seconds)).min(f64::from(self.way.seconds));
         self.place();
 
@@ -478,7 +478,7 @@ impl Scene for Alps {
         self.tunnel_lamps(&mut lamps);
 
         let mut own = [Vec4::ZERO; OWN];
-        own[0] = vec4(self.clock, self.gusts, sound.low, sound.high);
+        own[0] = vec4(self.clock, self.gusts as f32, sound.low, sound.high);
         own[1] = vec4(sound.beat, sound.swell, sound.mid, sound.count);
         // For the grain of things, which stays with the world (`alps.wgsl`).
         own[2] = vec4(

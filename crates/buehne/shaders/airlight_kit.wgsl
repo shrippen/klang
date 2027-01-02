@@ -14,15 +14,16 @@ struct Aether {
     far: f32,
     // Middle of each square of gates, x and z, and the metres between two of them.
     gates: array<vec4f, 3>,
-    // As `Air` in `air.rs`; `grounded`: which mists lie over the ground, a bit each.
-    origin: vec3f,
+    // `grounded`: which mists lie over the ground, a bit each. `bare`: 1, no land, so no
+    // gates and no ground.
     count: u32,
-    drift: vec3f,
     grounded: u32,
-    indoors: vec4f,
-    mists: array<Mist, MISTS>,
-    // 1: no land, so no gates and no ground.
     bare: u32,
+    indoors: vec4f,
+    // Where the noise is read for the dust and for each mist, as `pass/airlight.rs` says.
+    dust: array<vec4f, 2>,
+    shifts: array<array<vec4f, 4>, MISTS>,
+    mists: array<Mist, MISTS>,
 }
 // For every ray and distance: the light the air lends, and in w what it leaves.
 @group(1) @binding(2) var air_: texture_3d<f32>;

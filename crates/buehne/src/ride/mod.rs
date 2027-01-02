@@ -22,7 +22,7 @@ use std::borrow::Cow;
 use std::f32::consts::TAU;
 use std::sync::LazyLock;
 
-use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
+use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, dvec3, vec3, vec4};
 
 use crate::air::{Air, Mist};
 use crate::light::{Fog, Sun, smoothstep};
@@ -56,16 +56,14 @@ const GLORY_UP: f32 = 0.25;
 const GLORY_DOWN: f32 = 2.5;
 /// The light of a drop is full while the drop is still this much below its start.
 const GLORY_GAIN: f32 = 1.6;
-/// The colour a world takes from a sad or a happy song ...
-const COOL: Vec3 = vec3(0.84, 0.97, 1.2);
 /// Metres to which the air is lit (`Scene::air`): out to the lighthouse.
 const AIR: f32 = 400.0;
 /// A world's mists come in from this weight of it to that.
 const MISTS_ON: [f32; 2] = [0.6, 1.0];
 /// Metres a second the air moves.
 const DRAUGHT: f32 = 0.5;
-/// The track's metres after which the mists begin again: whole maps of every wisp's size.
-const MIST_WAY: f64 = 4096.0;
+/// The colour a world takes from a sad or a happy song ...
+const COOL: Vec3 = vec3(0.84, 0.97, 1.2);
 const WARM: Vec3 = vec3(1.16, 1.0, 0.8);
 /// ... and how much dimmer a thin one is than a full one.
 const FULLNESS: f32 = 0.34;
@@ -78,7 +76,7 @@ pub struct Ride {
     /// How far a drop lights the world, 0..1.
     glory: f32,
     /// Metres the wind has carried the mists; it stands with the picture.
-    wind: f32,
+    wind: f64,
     /// Where the passenger leans, -0.5..0.5 to each side, and where to.
     lean: Vec2,
     pub leans_to: Vec2,
@@ -258,8 +256,8 @@ impl Ride {
         }
         Air {
             mists,
-            origin: vec3((self.track.at % MIST_WAY) as f32, 0.0, 0.0),
-            drift: vec3(1.0, 0.0, 0.25) * self.wind,
+            origin: dvec3(self.track.at, 0.0, 0.0),
+            drift: dvec3(1.0, 0.0, 0.25) * self.wind,
             indoors: vec4(0.0, 0.0, 1.0, -carriage::WALL),
         }
     }
@@ -337,7 +335,7 @@ impl Scene for Ride {
         self.track.go(&self.line, sound.swell, self.motion, seconds);
         self.time = (self.time + seconds) % TURN;
         if self.motion == Motion::Full {
-            self.wind = (self.wind + seconds * DRAUGHT) % MIST_WAY as f32;
+            self.wind += f64::from(seconds * DRAUGHT);
         }
         self.lean += (self.leans_to - self.lean) * (1.0 - (-seconds * 4.0).exp());
         self.light_up(sound.drop, seconds);
@@ -414,6 +412,8 @@ impl Scene for Ride {
     }
 }
 
+#[cfg(test)]
+mod mist_test;
 #[cfg(test)]
 mod tests {
     use super::track::Stop;
