@@ -64,7 +64,7 @@ struct Morning {
 /// In `Dawn`'s order.
 const MORNINGS: [Morning; Dawn::COUNT] = [
     Morning {
-        sun: vec3(3.8, 1.7, 0.55),
+        sun: vec3(3.8, 2.15, 0.55),
         way: vec3(0.36, 0.11, -0.92),
         sky: vec3(0.17, 0.2, 0.36),
         ground: vec3(0.13, 0.08, 0.05),

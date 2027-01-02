@@ -405,7 +405,7 @@ impl Scene for Ride {
             dry: self.hidden() >> Kind::Coast.part() & 1,
             sparks: SPARKS,
             close: self.close(),
-            exposure: 1.0 - 0.16 * coast,
+            exposure: 1.0,
             bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast),
             air: self.air(sound),
         }

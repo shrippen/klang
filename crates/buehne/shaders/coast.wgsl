@@ -170,9 +170,9 @@ fn morning() -> Morning {
     return Morning(
         mixed(vec3f(.045, .09, .27), vec3f(.045, .065, .23), vec3f(.035, .13, .48)),
         mixed(vec3f(.27, .19, .29), vec3f(.26, .17, .42), vec3f(.18, .38, .76)),
-        mixed(vec3f(.78, .31, .11), vec3f(.84, .34, .36), vec3f(.46, .62, .82)),
-        mixed(vec3f(.95, .36, .06), vec3f(.9, .34, .2), vec3f(.22, .18, .12)),
-        mixed(vec3f(1.1, .34, .09), vec3f(.95, .34, .42), vec3f(1., .98, .95)),
+        mixed(vec3f(.78, .40, .10), vec3f(.84, .34, .36), vec3f(.46, .62, .82)),
+        mixed(vec3f(.95, .47, .05), vec3f(.9, .34, .2), vec3f(.22, .18, .12)),
+        mixed(vec3f(1.1, .45, .08), vec3f(.95, .34, .42), vec3f(1., .98, .95)),
         mixed(vec3f(.16, .08, .15), vec3f(.13, .1, .29), vec3f(.5, .6, .78)),
         mixed(vec3f(.17, .08, .13), vec3f(.15, .11, .27), vec3f(.24, .36, .54)),
     );
@@ -268,7 +268,7 @@ fn skyward(way: vec3f, fine: bool) -> vec3f {
     // one side of it at a time.
     let halo = pow(s, 12.);
     let side = step(way.x, sun_.x);
-    c += vec3f(.55, .3, .14) * halo * (.3 * frame.course.y + .45 * frame.hits.w + .2 * pulse(side));
+    c += vec3f(.55, .3, .14) * halo * (.3 * frame.course.y + .45 * frame.hits.w + .3 * pulse(side));
     // A bright sound cools the air, a dark one warms it; a calm one pales it.
     c *= mix(vec3f(1.08, .98, .9), vec3f(.92, 1.01, 1.14), frame.course.z);
     c = mix(c, vec3f(dot(c, vec3f(.3, .6, .1))), .3 * frame.course.x);
@@ -347,7 +347,7 @@ fn liquid(w: u32) -> Liquid {
     l.waves[2] = surge(6., .9, .024 * calm, .7);
     l.waves[3] = surge(3.1, -1.2, (.012 + .02 * frame.sound.y) * calm, .8);
     // To and fro, for the same reason as the clouds' circle.
-    let stirred = .09 + .17 * frame.sound.y + .16 * frame.hits.x + .12 * frame.course.w;
+    let stirred = .09 + .17 * frame.sound.y + .2 * frame.hits.x + .12 * frame.course.w;
     l.ripple = vec2f(stirred * calm * (1. - .6 * frame.course.x), 8. * sin(swing(.06)));
     l.web = vec2f(0.);
     l.absorb = vec3f(.45, .16, .13);
