@@ -48,7 +48,12 @@ mod tests {
         let mut told = json!({"output": {"id": "alsa:null", "device": "alsa:null"},
             "eqFor": {"id": "alsa:null"}, "sound-of": {"id": "alsa:null"}});
         super::show(&mut told, Some("Speakers"));
-        for part in [&told["output"]["id"], &told["output"]["device"], &told["eqFor"]["id"], &told["sound-of"]["id"]] {
+        for part in [
+            &told["output"]["id"],
+            &told["output"]["device"],
+            &told["eqFor"]["id"],
+            &told["sound-of"]["id"],
+        ] {
             assert_eq!(*part, outputs[0]["id"]);
         }
     }
