@@ -46,7 +46,11 @@ fn shot(gpu: &Gpu, stage: &mut Stage, ride: &mut Ride, air: Air) -> Vec<u8> {
     let sound = Ear::default().sound;
     (ride.track.at, ride.time) = (0.0, 10.0);
     let mut setting = ride.step(0.0, &sound);
-    setting.air = air;
+    // The ride's far haze stays.
+    setting.air = Air {
+        haze: setting.air.haze,
+        ..air
+    };
     let now = Now {
         props: ride.props(),
         setting: &setting,
