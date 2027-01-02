@@ -291,7 +291,10 @@ fn from_above(hit: Hit, way: vec3f, uv: vec2f, back: vec4f, turn: f32) -> vec3f 
     colour = mix(colour, whiteness(p, n, turn), froth);
     on_top *= 1. - froth;
     colour += max(fogged(on_top, p) - fogged(vec3f(0.), p), vec3f(0.));
-    colour = hazed(colour, p);
+    // What lies under it has its air already: the water's air goes over all the rest.
+    let kept = left * (1. - fresnel) * (1. - froth);
+    let air = airlight(p);
+    colour = colour * air.w + air.rgb + kept * (under.rgb * (1. - air.w) - air.rgb);
     // Where it grows thin at a shore it fades into what it wets.
     return mix(back.rgb, colour, saturate(smoothstep(0., .05, deep) + froth) * water_shows(hit.w, p));
 }
