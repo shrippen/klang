@@ -163,6 +163,8 @@ impl Core {
             tree["sound-of"] = json!({"id": id, "unsure": settings.eq_device.is_none()});
         }
         tree["read"] = json!(self.reads);
+        #[cfg(feature = "demo")]
+        crate::demo_speaker::show(&mut tree, crate::demo_speaker::name().as_deref());
         tree.to_string()
     }
 

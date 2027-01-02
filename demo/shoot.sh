@@ -4,6 +4,7 @@
 #
 #   demo/shoot.sh start|now|mini|globe|headphones|diary|running OUT.png
 #   with DEMO_LANG de or en (needs a demo build)
+#   KLANG_DEMO_SPEAKER: the made-up device the window names
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

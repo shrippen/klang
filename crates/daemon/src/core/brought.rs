@@ -189,8 +189,13 @@ impl Brought {
     }
 
     pub(super) fn outputs(outputs: Vec<OutputDevice>) -> Brought {
+        #[allow(unused_mut)]
+        let mut listed = views::outputs(&outputs);
+        #[cfg(feature = "demo")]
+        crate::demo_speaker::list(&mut listed, crate::demo_speaker::name().as_deref());
+
         Brought {
-            told: told(Property::Page(Page::Outputs), views::outputs(&outputs)),
+            told: told(Property::Page(Page::Outputs), listed),
             outcome: filled(outputs.len()),
             songs: Vec::new(),
             said: Vec::new(),

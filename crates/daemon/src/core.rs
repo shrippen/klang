@@ -523,6 +523,8 @@ impl Core {
             }
             let mut status = views::status(&now);
             status["devices"] = views::devices(&player.devices());
+            #[cfg(feature = "demo")]
+            crate::demo_speaker::show(&mut status, crate::demo_speaker::name().as_deref());
             updates.push(live(Live::Status, status.to_string()));
             self.refresh_playing();
             self.tell_bus(&now);
