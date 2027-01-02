@@ -1,18 +1,20 @@
-//! What happens to the picture once the scene is drawn: air, glow, development.
+//! What happens to the picture once the scene is drawn: corners, glow, development.
 
 use super::store::{self, SMOOTH, Store};
 use super::{LIGHT, colour, shade, sheet, whole};
 use crate::meter::Rec;
 use crate::pass::shade::Shade;
 
-/// The distances the air was drawn for: `drawn`'s own numbers, so none is lost.
+/// The distances the corners were drawn for: `drawn`'s own numbers, so none is lost.
 const FARS: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
+/// How open each place is (`corners` in `after.wgsl`), in the fineness of the distances.
+const OPEN: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 /// Sizes of the glow, each half the one before: how far bright things spill over.
 const GLOWS: u32 = 6;
 
 pub struct After {
     layout: wgpu::BindGroupLayout,
-    air: wgpu::RenderPipeline,
+    corners: wgpu::RenderPipeline,
     first: wgpu::RenderPipeline,
     down: wgpu::RenderPipeline,
     up: wgpu::RenderPipeline,
@@ -56,15 +58,15 @@ pub fn covering(
     })
 }
 
-/// The air's pipeline: `covering`, with the distances as a second picture.
-fn airing(
+/// The corners' pipeline: `covering`, with the distances as a second picture.
+fn cornering(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     shader: &wgpu::ShaderModule,
 ) -> wgpu::RenderPipeline {
     let to = |format: wgpu::TextureFormat| Some(format.into());
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("air"),
+        label: Some("corners"),
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module: shader,
@@ -77,9 +79,9 @@ fn airing(
         multisample: Default::default(),
         fragment: Some(wgpu::FragmentState {
             module: shader,
-            entry_point: Some("air"),
+            entry_point: Some("corners"),
             compilation_options: Default::default(),
-            targets: &[to(LIGHT), to(FARS)],
+            targets: &[to(OPEN), to(FARS)],
         }),
         multiview_mask: None,
         cache: None,
@@ -89,7 +91,7 @@ fn airing(
 /// The textures of one eye.
 pub struct Trail {
     drawn: wgpu::TextureView,
-    air: wgpu::TextureView,
+    corners: wgpu::TextureView,
     fars: wgpu::TextureView,
     glow: Vec<wgpu::TextureView>,
     on_drawn: wgpu::BindGroup,
@@ -136,7 +138,7 @@ impl After {
             alpha: plus,
         });
         Ok(Self {
-            air: airing(device, &lined, &shader),
+            corners: cornering(device, &lined, &shader),
             first: make("first", LIGHT, None),
             down: make("down", LIGHT, None),
             up: make("up", LIGHT, added),
@@ -152,11 +154,11 @@ impl After {
         device: &wgpu::Device,
         drawn: &wgpu::TextureView,
         size: [u32; 2],
-        air: bool,
+        corners: bool,
     ) -> Trail {
         let half = size.map(|n| n.div_ceil(2));
-        let small = if air { half } else { [1, 1] };
-        let air = whole(&sheet(device, small, LIGHT, 1, 1));
+        let small = if corners { half } else { [1, 1] };
+        let corners = whole(&sheet(device, small, OPEN, 1, 1));
         let fars = whole(&sheet(device, small, FARS, 1, 1));
         let levels = GLOWS.min(half[0].min(half[1]).max(1).ilog2() + 1);
         let glows = sheet(device, half, LIGHT, 1, levels);
@@ -179,28 +181,28 @@ impl After {
                 .iter()
                 .map(|level| bind([level, &self.none, &self.none, &self.none]))
                 .collect(),
-            on_all: bind([drawn, &air, &glow[0], &fars]),
+            on_all: bind([drawn, &corners, &glow[0], &fars]),
             drawn: drawn.clone(),
-            air,
+            corners,
             fars,
             glow,
         }
     }
 
-    /// The air and the glow of the drawn picture: what development puts together.
+    /// The corners and the glow of the drawn picture: what development puts together.
     pub fn light(
         &self,
         rec: &mut Rec,
         frame: &wgpu::BindGroup,
         shade: &Shade,
         trail: &Trail,
-        air: bool,
+        corners: bool,
     ) {
-        if air {
+        if corners {
             let groups = [frame, &shade.group, &trail.on_drawn];
             let fresh = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-            let to = [&trail.air, &trail.fars].map(|to| colour(to, None, fresh));
-            cover(rec, "air", &self.air, groups, to);
+            let to = [&trail.corners, &trail.fars].map(|to| colour(to, None, fresh));
+            cover(rec, "corners", &self.corners, groups, to);
         }
         let mut step = |name: &'static str,
                         pipeline: &wgpu::RenderPipeline,
@@ -237,9 +239,9 @@ impl After {
 }
 
 impl Trail {
-    /// The lit picture, the air and the largest glow.
+    /// The lit picture, the corners and the largest glow.
     pub fn parts(&self) -> [&wgpu::TextureView; 4] {
-        [&self.drawn, &self.air, &self.glow[0], &self.fars]
+        [&self.drawn, &self.corners, &self.glow[0], &self.fars]
     }
 }
 

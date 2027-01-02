@@ -28,7 +28,7 @@ const TARGET_MS: f32 = 5.0;
 const FRAMES: usize = 120;
 /// The row of a ride from one world to another, and a second at which both are in sight.
 const LEAVING: (&str, f32) = ("wechsel", 76.0);
-const PASSES: [&str; 5] = ["shade", "scene", "air", "glow", "develop"];
+const PASSES: [&str; 5] = ["shade", "scene", "corners", "glow", "develop"];
 
 struct Args {
     size: [u32; 2],

@@ -3,7 +3,7 @@
 @group(2) @binding(0) var drawn: texture_2d<f32>;
 @group(2) @binding(1) var second: texture_2d<f32>;
 @group(2) @binding(2) var third: texture_2d<f32>;
-// The distance each of the air's pixels was drawn for, beside them: `airat` asks for
+// The distance each of the corners' pixels was drawn for, beside them: `cornered` asks for
 // seventeen of them a pixel, and here they lie close together.
 @group(2) @binding(3) var fars: texture_2d<f32>;
 
@@ -24,10 +24,10 @@ fn far(uv: vec2f) -> f32 {
     return textureLoad(drawn, clamp(vec2i(uv * vec2f(size)), vec2i(0), size - 1), 0).a;
 }
 
-// ---- air: how closed a corner is (a), at half size ---------------------------------------
+// ---- corners: how open a place is, 1 in the free, at half size --------------------------
 
 // Turns every pixel of the half picture another way. All sixteen lie in each square of four,
-// which `airat` brings together again: no weave is left.
+// which `cornered` brings together again: no weave is left.
 fn turned(p: vec2f) -> f32 {
     let q = vec2u(p) & vec2u(3u);
     return f32(((q.x * 4u + q.y) * 7u) % 16u) / 16.;
@@ -65,7 +65,7 @@ fn beside(uv: vec2f, off: vec2f, here: vec3f, reach: f32) -> vec4f {
     return vec4f(way, select(0., 1., bent && dot(way, way) > reach * reach));
 }
 
-fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
+fn openness(uv: vec2f, end: f32, turn: f32) -> f32 {
     if end > 150. { return 1.; }
     let here = lies(uv);
     // A share of the picture's height, not pixels: a fine picture finds the same corners.
@@ -100,14 +100,14 @@ fn corners(uv: vec2f, end: f32, turn: f32) -> f32 {
     return open * sqrt(open);
 }
 
-struct Air { @location(0) light: vec4f, @location(1) far: f32 }
+struct Corners { @location(0) open: f32, @location(1) far: f32 }
 
-@fragment fn air(s: Seen) -> Air {
+@fragment fn corners(s: Seen) -> Corners {
     let end = far(s.uv);
     let turn = turned(s.screen.xy);
-    // Asked at the very place `airat` would: between two texels of `drawn` a hair decides.
+    // Asked at the very place `cornered` would: between two texels of `drawn` a hair decides.
     let half = vec2f((textureDimensions(drawn) + 1u) / 2u);
-    return Air(vec4f(vec3f(0.), corners(s.uv, end, turn)), far(s.screen.xy / half));
+    return Corners(openness(s.uv, end, turn), far(s.screen.xy / half));
 }
 
 // ---- glow: smaller and smaller, then added up again --------------------------------------
@@ -133,19 +133,19 @@ fn soft13(uv: vec2f) -> vec3f {
 
 // ---- development ---------------------------------------------------------------------------
 
-// The air was drawn small: of its pixels nearby count those that are as far away.
-fn airat(uv: vec2f) -> vec4f {
-    if frame.airsteps == 0u { return vec4f(0., 0., 0., 1.); }
+// The corners were drawn small: of their pixels nearby count those that are as far away.
+fn cornered(uv: vec2f) -> f32 {
+    if frame.airsteps == 0u { return 1.; }
     let size = vec2f(textureDimensions(second));
     let end = far(uv);
     let first_ = floor(uv * size - 1.5);
-    var sum = vec4f(0.);
+    var sum = 0.;
     var weight = 0.;
     for (var i = 0u; i < 16u; i++) {
         let p = clamp(first_ + vec2f(f32(i & 3u), f32(i >> 2u)), vec2f(0.), size - 1.);
         let d = abs(textureLoad(fars, vec2i(p), 0).r - end);
         let w = 1. / (1e-3 + d / max(end, .1));
-        sum += textureLoad(second, vec2i(p), 0) * w;
+        sum += textureLoad(second, vec2i(p), 0).r * w;
         weight += w;
     }
     return sum / weight;
@@ -153,13 +153,13 @@ fn airat(uv: vec2f) -> vec4f {
 
 // The scene's light as it goes to development: linear, its exposure done.
 fn composed(uv: vec2f) -> vec3f {
-    let a = airat(uv);
+    let open = cornered(uv);
     var c = textureSampleLevel(drawn, smooth_, uv, 0.).rgb;
     // What shines by itself has no dark corners, and neither has the air before a surface.
     var lent = vec3f(0.);
-    if frame.airsteps > 0u && aether.far > 0. && a.a < 1. { lent = min(airlight(lies(uv)).rgb, c); }
+    if frame.airsteps > 0u && aether.far > 0. && open < 1. { lent = min(airlight(lies(uv)).rgb, c); }
     let own = c - lent;
-    c = lent + own * mix(a.a, 1., saturate(dot(own, vec3f(.333)) * 1.2 - .2));
+    c = lent + own * mix(open, 1., saturate(dot(own, vec3f(.333)) * 1.2 - .2));
     c += textureSampleLevel(third, smooth_, uv, 0.).rgb * frame.more.z;
     return c * frame.more.y;
 }

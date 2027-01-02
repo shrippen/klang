@@ -491,8 +491,9 @@ impl Stage {
         };
         self.painter.light(device, rec, lit);
 
-        let air = self.quality.air > 0;
-        self.after.light(rec, frame, &self.shade, &eye.trail, air);
+        let corners = self.quality.air > 0;
+        self.after
+            .light(rec, frame, &self.shade, &eye.trail, corners);
     }
 
     /// Where the eyes are just before the frame is sent: a headset's head has moved on since

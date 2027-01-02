@@ -2,7 +2,7 @@
 //! one texture an eye, and mixed with the new scene's before development.
 //!
 //! ```text
-//!  eye's textures (drawn, air, glow) ─┬─ keep  ──► left (linear)
+//!  eye's textures (drawn, corners, glow) ─┬─ keep  ──► left (linear)
 //!                  left ──────────────┴─ cross ──► target (developed)
 //! ```
 
@@ -77,11 +77,11 @@ impl Cross {
         target: wgpu::TextureFormat,
     ) -> Result<Self, String> {
         let two = wgpu::TextureViewDimension::D2;
-        let [drawn, air, glow, fars, left] =
+        let [drawn, corners, glow, fars, left] =
             [0, 1, 2, 3, 4].map(|i| store::texture(i, SMOOTH, two));
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("cross"),
-            entries: &[drawn, air, glow, fars, left, store::uniform(5)],
+            entries: &[drawn, corners, glow, fars, left, store::uniform(5)],
         });
         let kit = super::airlight::kit();
         let parts = [
@@ -116,10 +116,10 @@ impl Cross {
     }
 
     fn group(&self, device: &wgpu::Device, trail: &Trail, left: Option<&Left>) -> wgpu::BindGroup {
-        let [drawn, air, glow, fars] = trail.parts();
+        let [drawn, corners, glow, fars] = trail.parts();
         let left = left.map_or(&self.none, |left| &left.view);
         let [a, b, c, d, e] =
-            [drawn, air, glow, fars, left].map(wgpu::BindingResource::TextureView);
+            [drawn, corners, glow, fars, left].map(wgpu::BindingResource::TextureView);
         store::group(
             device,
             &self.layout,
