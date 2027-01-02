@@ -134,7 +134,8 @@ Flow {
         visible: row.kind === Rules.KIND.days || row.kind === Rules.KIND.stars
         height: KanteStyle.heightMedium
         verticalAlignment: Text.AlignVCenter
-        text: row.kind === Rules.KIND.days ? Lang.t("Tagen", "days") : Lang.t("Sterne", "stars")
+        text: row.kind === Rules.KIND.days ? (row.number === 1 ? Lang.t("Tag", "day") : Lang.t("Tagen", "days"))
+            : (row.number === 1 ? Lang.t("Stern", "star") : Lang.t("Sterne", "stars"))
     }
     KanteToolButton {
         objectName: "remove"

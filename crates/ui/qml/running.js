@@ -162,6 +162,18 @@ function barStep(bars, position, direction) {
     return 0
 }
 
+// The bar lines of `grid` to go by: without those around which the count slipped.
+function sureBars(grid) {
+    var unsure = grid.unsure || []
+    return grid.bars.filter(function (at, index) { return unsure.indexOf(index) < 0 })
+}
+
+// The second from which bars have no number any more: past a slip the count is not known.
+function numberedUntil(grid) {
+    var unsure = grid.unsure || []
+    return unsure.length > 0 ? grid.bars[unsure[0]] : Infinity
+}
+
 // The bar (from 1) at `second`, 0 before the first.
 function barAt(bars, second) {
     var n = 0
@@ -179,9 +191,17 @@ function zoomed(span, direction) {
     return clamp(direction > 0 ? span / ZOOM : span * ZOOM, LEAST_S, MOST_S)
 }
 
-// The step between the marks of the time axis, for `span` seconds across.
-function markStep(span) {
-    return span <= 6 ? 1 : span <= 12 ? 2 : span <= 24 ? 5 : 10
+// The step between the marks of the time axis, for `span` seconds across: wider where
+// marks of a step would stand closer than `room` pixels, as in a small preview.
+var STEPS = [1, 2, 4, 5, 10, 30]
+function markStep(span, pixels, room) {
+    var least = span <= 6 ? 1 : span <= 12 ? 2 : span <= 24 ? 5 : 10
+    for (var i = 0; i < STEPS.length - 1; i++) {
+        if (STEPS[i] >= least && STEPS[i] * pixels >= room) {
+            return STEPS[i]
+        }
+    }
+    return STEPS[STEPS.length - 1]
 }
 
 function clock(seconds) {

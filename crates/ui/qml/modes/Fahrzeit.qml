@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
+import "../lang.js" as Lang
 import ".."
 import "labels.js" as Labels
 import "../time.js" as Time
@@ -362,7 +363,7 @@ ModePage {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: KanteStyle.mutedTextColor
-                text: page.plan.length + page.t(" Lieder · ", " songs · ")
+                text: Lang.count(page.plan.length, page.t("Lied", "song"), page.t("Lieder", "songs")) + " · "
                     + (page.cutLast ? page.t("das letzte wird nach der Zeit abgebrochen, nicht ausgeblendet",
                                              "the last one is cut when the time is up, not faded")
                                     : page.t("das letzte spielt zu Ende, danach ist Stille; Überblendungen verkürzen die Fahrt etwas",

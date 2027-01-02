@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
+import "../lang.js" as Lang
 import ".."
 import "labels.js" as Labels
 import "../range.js" as Range
@@ -385,7 +386,7 @@ ModePage {
         if (playing && head >= 0) {
             return t("Spielt Stern ", "Playing star ") + (head + 1) + " / " + chain.length + lines
         }
-        return chain.length + t(" Sterne", " stars") + lines
+        return Lang.count(chain.length, t("Stern", "star"), t("Sterne", "stars")) + lines
     }
 
     ColumnLayout {
@@ -677,7 +678,8 @@ ModePage {
                     }
                     KanteHoverTip {
                         target: hit
-                        text: card.label + page.t(" · ", " · ") + card.modelData.ids.length + page.t(" Sterne, antippen zum Laden", " stars, tap to load")
+                        text: card.label + page.t(" · ", " · ") + Lang.count(card.modelData.ids.length, page.t("Stern", "star"), page.t("Sterne", "stars"))
+                            + page.t(", antippen zum Laden", ", tap to load")
                     }
 
                     RowLayout {

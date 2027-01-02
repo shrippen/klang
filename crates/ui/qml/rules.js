@@ -33,8 +33,9 @@ var OPS = {
     atMost: { de: "höchstens", en: "at most" },
     moreThan: { de: "öfter als", en: "more than" },
     lessThan: { de: "seltener als", en: "less than" },
-    inTheLast: { de: "in den letzten", en: "in the last" },
-    notInTheLast: { de: "nicht in den letzten", en: "not in the last" }
+    // "within 1 day", "within 30 days": the words fit any number beside them.
+    inTheLast: { de: "innerhalb von", en: "within" },
+    notInTheLast: { de: "nicht innerhalb von", en: "not within" }
 }
 
 var SORTS = [
@@ -126,11 +127,16 @@ function complete(rule) {
 function quoted(text) { return Lang.t("„%1“", "“%1”").arg(text) }
 
 function heard(rule) {
-    var days = Lang.t("%1 Tagen", "%1 days").arg(rule.value)
     if (rule.op === "inTheLast") {
-        return Lang.t("in den letzten %1 gehört", "heard in the last %1").arg(days)
+        return Lang.t("%1 gehört", "heard %1").arg(lately(rule.value))
     }
-    return Lang.t("in den letzten %1 nicht gehört", "not heard in the last %1").arg(days)
+    return Lang.t("%1 nicht gehört", "not heard %1").arg(lately(rule.value))
+}
+
+// "in the last 30 days", of one day "within the last day".
+function lately(days) {
+    return days === 1 ? Lang.t("innerhalb eines Tages", "within the last day")
+        : Lang.t("in den letzten %1 Tagen", "in the last %1 days").arg(days)
 }
 
 function numbered(rule) {
@@ -144,12 +150,13 @@ function numbered(rule) {
 function phrase(rule) {
     switch (rule.field) {
     case "loved": return rule.value ? Lang.t("Favorit", "a favourite") : Lang.t("kein Favorit", "not a favourite")
-    case "stars": return Lang.t("mindestens %1 Sterne", "at least %1 stars").arg(rule.value)
+    case "stars": return Lang.t("mindestens ", "at least ") + Lang.count(rule.value, Lang.t("Stern", "star"), Lang.t("Sterne", "stars"))
     case "lastPlayed": return heard(rule)
-    case "added": return Lang.t("in den letzten %1 Tagen hinzugefügt", "added in the last %1 days").arg(rule.value)
+    case "added": return Lang.t("%1 hinzugefügt", "added %1").arg(lately(rule.value))
     case "playCount":
-        return (rule.op === "moreThan" ? Lang.t("öfter als %1-mal gehört", "heard more than %1 times")
-                                       : Lang.t("seltener als %1-mal gehört", "heard less than %1 times")).arg(rule.value)
+        var times = Lang.t(rule.value + "-mal", Lang.count(rule.value, "time", "times"))
+        return rule.op === "moreThan" ? Lang.t("öfter als %1 gehört", "heard more than %1").arg(times)
+            : Lang.t("seltener als %1 gehört", "heard less than %1").arg(times)
     }
     if (typeof rule.value === "string") {
         return label(named(FIELDS, rule.field)) + " " + label(OPS[rule.op]) + " " + quoted(rule.value)

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtQuick.Particles
 import Kante
+import "../lang.js" as Lang
 import "../scroll.js" as Scroll
 import ".."
 import "../colors.js" as Colors
@@ -245,12 +246,12 @@ ModePage {
                 return host.t("eben gegossen", "just watered")
             }
             if (days < host.bloomDays) {
-                return host.t("blüht · vor " + days + " Tagen", "in bloom · " + days + " days ago")
+                return host.t("blüht · vor " + Lang.count(days, "Tag", "Tagen"), "in bloom · " + Lang.count(days, "day", "days") + " ago")
             }
             if (days < host.budDays) {
-                return host.t("Knospe · vor " + days + " Tagen", "bud · " + days + " days ago")
+                return host.t("Knospe · vor " + Lang.count(days, "Tag", "Tagen"), "bud · " + Lang.count(days, "day", "days") + " ago")
             }
-            return host.t("trocken · seit " + days + " Tagen", "dry · for " + days + " days")
+            return host.t("trocken · seit " + Lang.count(days, "Tag", "Tagen"), "dry · for " + Lang.count(days, "day", "days"))
         }
 
         readonly property int viewW: 120
@@ -317,6 +318,7 @@ ModePage {
         // A stem that leans with dryness, leaves that come with listening, a blossom or bud on top.
         ShaderEffect {
             id: art
+            objectName: "art"
             anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: KanteStyle.unit(8) }
             height: KanteStyle.unit(150)
             visible: plant.inView
@@ -397,18 +399,19 @@ ModePage {
             }
             QQC2.Label {
                 textFormat: Text.PlainText
+                objectName: "note"
                 width: parent.width
                 text: plant.note
                 color: plant.days >= host.budDays ? KanteStyle.warningColor : KanteStyle.mutedTextColor
                 font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, false)
-                elide: Text.ElideRight
+                wrapMode: Text.WordWrap
             }
         }
 
         KanteHoverTip {
             delay: 500
             text: plant.album.name + " · " + plant.album.artist + "\n"
-                + host.t(plant.album.plays + " Wiedergaben", plant.album.plays + " plays") + " · " + plant.note
+                + host.t(Lang.count(plant.album.plays, "Wiedergabe", "Wiedergaben"), Lang.count(plant.album.plays, "play", "plays")) + " · " + plant.note
         }
         HoverHandler { id: hover }
         TapHandler { onTapped: host.water(plant.album) }
@@ -451,8 +454,8 @@ ModePage {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 text: page.t(
-                    page.bloomCount + " Alben blühen, " + page.dryCount + " brauchen Wasser. Nichts hier geht verloren, aber nicht alles wird gepflegt.",
-                    page.bloomCount + " albums in bloom, " + page.dryCount + " need water. Nothing here is lost, but not everything is tended.")
+                    Lang.count(page.bloomCount, "Album blüht", "Alben blühen") + ", " + page.dryCount + (page.dryCount === 1 ? " braucht" : " brauchen") + " Wasser. Nichts hier geht verloren, aber nicht alles wird gepflegt.",
+                    Lang.count(page.bloomCount, "album", "albums") + " in bloom, " + page.dryCount + (page.dryCount === 1 ? " needs" : " need") + " water. Nothing here is lost, but not everything is tended.")
                 color: KanteStyle.mutedTextColor
                 wrapMode: Text.WordWrap
             }
@@ -481,7 +484,7 @@ ModePage {
                     delegate: Plant {
                         host: page
                         Layout.preferredWidth: bed.cellW
-                        Layout.preferredHeight: KanteStyle.unit(150 + 78)
+                        Layout.preferredHeight: KanteStyle.unit(150 + 94)
                     }
                 }
                 // Apart, so that the later ones leave the first standing.

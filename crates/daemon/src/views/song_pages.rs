@@ -46,18 +46,25 @@ pub(crate) fn fine_wave(id: &str, fine: Option<&FineWave>) -> Value {
     json!({"id": id, "rate": fine.rate, "low": fine.low, "mid": fine.mid, "high": fine.high})
 }
 
-/// {id, bpm, bars: [seconds], loudness: [0..1]}: where each bar of song `id` begins and how
-/// loud it is, the loudest 1; no bars without a grid.
+/// {id, bpm, bars: [seconds], loudness: [0..1], unsure: [index]}: where each bar of song `id`
+/// begins and how loud it is, the loudest 1; no bars without a grid. The count slipped around
+/// the bars named in `unsure`: they are beats, no bar starts to go by.
 pub(crate) fn grid(id: &str, beats: Option<&SongBeats>) -> Value {
     let Some(beats) = beats else {
-        return json!({"id": id, "bpm": 0, "bars": [], "loudness": []});
+        return json!({"id": id, "bpm": 0, "bars": [], "loudness": [], "unsure": []});
     };
     let loudest = beats.loudness_db.iter().copied().fold(f32::MIN, f32::max);
     // Amplitude, as the waveform shows it: -6 dB is half as tall.
     let share = |db: &f32| 10f32.powf((db - loudest) / DB_PER_TENFOLD);
     let loudness: Vec<f32> = beats.loudness_db.iter().map(share).collect();
 
-    json!({"id": id, "bpm": beats.bpm, "bars": beats.downbeats, "loudness": loudness})
+    json!({
+        "id": id,
+        "bpm": beats.bpm,
+        "bars": beats.downbeats,
+        "loudness": loudness,
+        "unsure": beats.doubted,
+    })
 }
 
 #[cfg(test)]
@@ -112,15 +119,16 @@ mod tests {
             confidence: 0.9,
             downbeats: vec![0.5, 2.5],
             loudness_db: vec![-32.0, -12.0],
+            doubted: vec![1],
             keys: Vec::new(),
         };
         assert_eq!(
             super::grid("a", Some(&beats)),
-            json!({"id": "a", "bpm": 120.0, "bars": [0.5, 2.5], "loudness": [0.1_f32, 1.0]})
+            json!({"id": "a", "bpm": 120.0, "bars": [0.5, 2.5], "loudness": [0.1_f32, 1.0], "unsure": [1]})
         );
         assert_eq!(
             super::grid("a", None),
-            json!({"id": "a", "bpm": 0, "bars": [], "loudness": []})
+            json!({"id": "a", "bpm": 0, "bars": [], "loudness": [], "unsure": []})
         );
     }
 }

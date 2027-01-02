@@ -31,6 +31,9 @@ mod tests;
 /// The service's program, beside this one.
 const SERVICE: &str = "klangd";
 const DEMO_SWITCH: &str = "--demo";
+/// Only a demo build holds this line; `scripts/check-package.sh` looks for it.
+#[cfg(feature = "demo")]
+const DEMO_BUILD: &str = "klang: a demo build";
 /// Said when the service speaks another protocol; `TroubleMessage.qml` words both in German.
 const NEWER_SERVICE: &str = "klang's player is newer than this window. Close the window and \
     start the newly installed klang, or quit klang from its panel symbol (or end the process \
@@ -85,6 +88,9 @@ pub(super) fn world() -> World {
 }
 
 pub(crate) fn meet() -> Meeting {
+    #[cfg(feature = "demo")]
+    log::info!("{DEMO_BUILD}");
+
     let world = world();
     let reached = klang_wire::socket(world).and_then(|socket| {
         let service = std::env::current_exe()?.with_file_name(SERVICE);

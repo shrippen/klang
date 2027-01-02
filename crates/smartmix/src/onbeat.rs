@@ -56,6 +56,9 @@ pub fn next_bar(song: &SongBeats, from_s: f64) -> Option<f64> {
     let lines = &song.downbeats;
     let first = lines.partition_point(|&at| at < from_s);
     let raw = *lines.get(first)?;
+    if song.doubted.contains(&first) {
+        return None;
+    }
     let before = || first.checked_sub(1).map(|k| raw - lines[k]);
     let bar = lines
         .get(first + 1)
@@ -94,6 +97,10 @@ pub fn plan_from(
     heard_at: impl Fn(f64) -> f64,
 ) -> Result<(Plan, Option<WayBack>), Refusal> {
     let first = song.downbeats.partition_point(|&at| at < from_s);
+    // No mix over bars whose count is not known.
+    if (first..=first + MIX_BARS).any(|bar| song.doubted.contains(&bar)) {
+        return Err(Refusal::NoFit);
+    }
     let tail = steadied(song, first).ok_or(Refusal::NoFit)?;
     let bar = tail.downbeats[1] - tail.downbeats[0];
     if tail.downbeats[0] - from_s > bar * WAIT_BARS {
@@ -124,6 +131,7 @@ mod tests {
             confidence: 1.,
             downbeats: (0..bars).map(|k| k as f64 * BAR_S).collect(),
             loudness_db: vec![-12.; bars],
+            doubted: Vec::new(),
             keys: Vec::new(),
         }
     }
@@ -242,6 +250,26 @@ mod tests {
         let mut broken = song(40);
         broken.downbeats.drain(6..12);
         assert_eq!(next_beat(&broken, 15.), None);
+    }
+
+    #[test]
+    fn no_skip_goes_by_a_line_where_the_count_slipped() {
+        let mut slipped = song(40);
+        // The lines at 12 s and 14 s.
+        slipped.doubted = vec![6, 7];
+        let refused = Err(Refusal::NoFit);
+        let planned = |from_s| {
+            plan_from(&slipped, from_s, &head(), &Style::default(), 0, |at| at).map(|_| ())
+        };
+
+        assert_eq!(next_bar(&slipped, 10.3), None);
+        assert_eq!(next_beat(&slipped, 10.3), Some(10.5));
+        assert!(slipped.doubts(10.3));
+        assert_eq!(planned(10.3), refused);
+        // Two bars before it: the mix would end on a doubted line.
+        assert_eq!(planned(7.), refused);
+        assert_eq!(next_bar(&slipped, 15.), Some(16.));
+        assert!(planned(15.).is_ok());
     }
 
     #[test]

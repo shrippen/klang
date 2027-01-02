@@ -1,4 +1,77 @@
-# Code-Audit klang, 01.01.2027, Stand b9e4ae31
+# Code-Audit klang, 02.01.2027, Stand e3bba047
+
+Vor dem Release 0.2 geprüft: nur, was seit dem letzten Bericht (01.01.2027, b9e4ae31) dazukam. Der letzte Bericht steht darunter; seine offenen Funde gelten weiter.
+
+Sicherheit: geprüft am 02.01.2027.
+
+## Teil C: Änderungen bis 0.2
+
+### Urteil
+Der Zuwachs ist wartbar, und der Stand ist etwas besser als am 01.01.2027. Die drei Funde, die vor 0.2 behoben werden sollten, sind behoben, und mehrere volle Dateien sind geschrumpft. Teurer geworden sind zwei Bereiche: „Weiter“ hat viele Sonderfälle bekommen, und die Regeln der Kopfhörerkurve stehen an mehreren Stellen.
+
+### Kennzahlen
+| | letztes Audit | jetzt |
+|---|---|---|
+| Quelldateien | 1134 | 1168 |
+| Verstöße gegen die Strukturprüfung | 0 | 0 |
+| Einträge in der Bestandsliste | 0 | 0 |
+| größte Datei (Zeilen) | 800 (`app.rs`) | 800 (dieselbe) |
+| längste Funktion (Zeilen) | 79 (ohne 3D-Engine) | 80 (`new`, `crates/buehne/src/pass/cloud.rs:328`) |
+| `core.rs` / `settings.rs` im Player | 799 / 791 | 779 / 739 |
+| Seite „Jetzt“ (`NowTab.qml`) | 776 | 747 |
+
+### Was sich mit 0.2 festlegt
+- **`settings.yaml`:** Dateien aus 0.1 werden gelesen. Beim Crossfeed ändert sich der Klang (Fund 1).
+- **`eq-device.yaml`, `window.conf`, `history.yaml`:** in Ordnung.
+- **Nachrichten (Fassung 2):** Der Wortlaut aller Nachrichten ist festgehalten.
+- **Update:** Ein Dienst 0.1 macht einem Fenster 0.2 Platz. Ein Fenster 0.1 sagt, dass der Dienst neuer ist.
+
+### Funde
+
+#### 1. Crossfeed wirkt nach dem Update nur noch bei „Kopfhörer“
+In 0.1 wirkte er immer. Jetzt gehört er zu den Kopfhörern, voreingestellt sind Lautsprecher.
+
+**Entschieden (02.01.2027):** kommt in die Versionshinweise von 0.2. Nicht still umstellen, das schaltete auch das räumliche Hören ein.
+**Beleg:** `crates/dsp/src/settings.rs:138`; `crates/dsp/src/chain.rs:68`; `crates/ui/qml/HeadphoneCard.qml:60`
+
+#### 2. „Klang je Gerät“ heißt in den Dateien „eq“
+`eq-per-device`, `device-eqs` und `eq-device.yaml` merken sich Equalizer, Vorverstärkung und Kopfhörerkurve.
+
+**Entschieden (02.01.2027):** Die Namen bleiben. Alles drei ist Entzerrung; erst ein Wert anderer Art machte sie falsch.
+**Beleg:** `crates/player/src/settings.rs:85-99`, `:144`; `crates/player/src/keep.rs:52`
+
+#### 3. „Weiter“ besteht aus vielen Sonderfällen in einer Datei
+`beat.rs` (495 Zeilen) mischt im Takt, blendet kurz über und beschleunigt einen laufenden Übergang. Wie der nächste Song kommt, verteilt sich auf mehrere Merker.
+
+**Was es teurer macht:** jede weitere Regel für „Weiter“. **Vorschlag:** Überblenden und Beschleunigen in eine eigene Datei, die Art des Wechsels als ein Wert. **Aufwand:** mittel. **Risiko:** gering bis mittel, es gibt viele Tests.
+**Beleg:** `crates/player/src/core/beat.rs:64-78`, `:292`, `:405`; `crates/player/src/core.rs:353`, `:393`; `crates/player/src/core/order.rs:395`
+
+#### 4. Wann die Kopfhörerkurve gilt und wie laut sie wird, steht mehrfach
+Ob sie zu hören ist, entscheiden Klangkette, Einstellungsseite und Klangweg je selbst. Ihren höchsten Punkt berechnen drei Stellen.
+
+**Was es teurer macht:** jede Änderung an der Kurve; Anzeige und Klang können auseinanderlaufen. **Vorschlag:** Der Dienst nennt dem Fenster „zu hören“ und „übersteuert“ fertig. **Aufwand:** klein bis mittel. **Risiko:** gering.
+**Beleg:** `crates/dsp/src/settings.rs:146`; `crates/dsp/src/makeup.rs:170`; `crates/ui/qml/EqEditor.qml:48`, `eq.js:145`, `soundpath.js:137`, `SettingsPage.qml` (`under`)
+
+#### 5. Die Reihenfolge der Einstellungskarten wird doppelt gepflegt
+Sie steht in einer Liste je Spaltenzahl und noch einmal in der Lage jeder Karte.
+
+**Was es teurer macht:** jede neue oder verschobene Karte. **Vorschlag:** Die Lage aus der Liste berechnen. **Aufwand:** klein. **Risiko:** gering.
+**Beleg:** `crates/ui/qml/SettingsPage.qml:184-187`, `:373`, `:444`, `:551`, `:561`, `:608`, `:664`, `:684`, `:694`, `:704`
+
+#### 6. Eine Übersetzung für Zwischenstände, die nie veröffentlicht wurden
+klang liest noch Dateien, in denen ein Kopfhörerprofil im Equalizer stand.
+
+**Vorschlag:** entfernen, sobald die Datei des Eigentümers einmal neu gespeichert wurde. Das Lesen von `eq-device` aus `settings.yaml` bleibt. **Aufwand:** klein. **Risiko:** gering.
+**Beleg:** `crates/player/src/settings/old.rs`; `crates/player/src/settings/file.rs:29-40`
+
+### Seit dem letzten Audit
+- **Behoben:** Teil A Fund 2 (#397), Teil B Funde 1 und 2 (#401), Teil B Fund 7 (#393).
+- **Besser:** Teil A Fund 7, Teil B Fund 4.
+- **Gewachsen:** Teil A Fund 6 (`HeadphoneCurve.qml`), Teil A Fund 10 und Teil B Fund 3 (vier weitere Sätze, `crates/daemon/src/core/way.rs:23`, `:85`).
+
+**Grenzen:** keine Tests ausgeführt, keinen echten Wechsel von 0.1 auf 0.2 durchgespielt; Takterkennung und neue Testdateien nur überflogen.
+
+## Bericht vom 01.01.2027, Stand b9e4ae31
 
 Zwei Prüfer haben das Repo geteilt gelesen: einer Oberfläche, Dienst und Werkzeuge, einer Player, Engine und Server-Bausteine. Der geprüfte Stand ist `main` samt den Zweigen für 0.2 (Headtracking, „Kopfhörer“, Halbton). Fundnummern gelten je Teil.
 

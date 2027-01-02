@@ -54,6 +54,8 @@ pub(crate) struct Beats {
     /// 0..=1, how sure the bar's first beat is told from its second; 0
     /// without bars.
     pub downbeat_confidence: f32,
+    /// Indices into `downbeats`, ascending: the count slipped around there, or seems to.
+    pub doubted: Vec<usize>,
 }
 
 /// The side of an excerpt a mix plays: the start of a track's head, the end
@@ -62,6 +64,17 @@ pub(crate) struct Beats {
 pub(crate) enum Edge {
     Start,
     End,
+}
+
+/// Which of `count` downbeats lie in a doubted bar. The bars are counted from the first
+/// tracked beat, so a downbeat off it lies in two; the beats left over go with the last.
+fn doubted_downbeats(start: &bars::BarStart, count: usize) -> Vec<usize> {
+    let bars = &start.doubted;
+    let doubted = |at: usize| bars.get(at).or(bars.last()).is_some_and(|&doubted| doubted);
+    let spans_next = start.first > 0;
+    (0..count)
+        .filter(|&i| doubted(i) || spans_next && doubted(i + 1))
+        .collect()
 }
 
 /// `None` when the excerpt is too short (< ~8 s) or has no onsets (silence).
@@ -87,6 +100,7 @@ pub(crate) fn analyze(mono: &[f32], rate: u32, edge: Edge) -> Option<Beats> {
 
     let mut downbeats = Vec::new();
     let mut downbeat_confidence = 0.0;
+    let mut doubted = Vec::new();
     if meter::is_four(&env.sharp, &frames) {
         let start = bars::bar_start(&env, &frames, tempo.period as f64, edge);
         downbeat_confidence = start.confidence;
@@ -100,6 +114,7 @@ pub(crate) fn analyze(mono: &[f32], rate: u32, edge: Edge) -> Option<Beats> {
             .copied()
             .filter(|&at| at < last)
             .collect();
+        doubted = doubted_downbeats(&start, downbeats.len());
     } else {
         confidence *= OFF_METER;
     }
@@ -111,5 +126,6 @@ pub(crate) fn analyze(mono: &[f32], rate: u32, edge: Edge) -> Option<Beats> {
         beats,
         downbeats,
         downbeat_confidence,
+        doubted,
     })
 }

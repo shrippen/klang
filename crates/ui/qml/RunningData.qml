@@ -16,6 +16,7 @@ QtObject {
     /** Per id {rate, low, mid, high}, null for a song without; per id its bar lines. */
     property var waves: ({})
     property var bars: ({})
+    property var numbered: ({})
     /** The load's reason, per id whose waveform failed. */
     property var failed: ({})
 
@@ -69,6 +70,7 @@ QtObject {
         }
         keep("waves")
         keep("bars")
+        keep("numbered")
         keep("failed")
     }
 
@@ -83,7 +85,8 @@ QtObject {
     function takeGrid() {
         var grid = JSON.parse(app.grid)
         if (wanted.indexOf(grid.id) >= 0) {
-            put("bars", grid.id, grid.bars)
+            put("numbered", grid.id, Running.numberedUntil(grid))
+            put("bars", grid.id, Running.sureBars(grid))
         }
     }
 

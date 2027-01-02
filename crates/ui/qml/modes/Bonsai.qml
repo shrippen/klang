@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
+import "../lang.js" as Lang
 import ".."
 import "labels.js" as Labels
 import "../range.js" as Range
@@ -639,7 +640,7 @@ ModePage {
                 QQC2.Label {
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
-                    text: page.t(page.cutIds.length + " Lieder abgeschnitten", page.cutIds.length + " songs cut")
+                    text: page.t(Lang.count(page.cutIds.length, "Lied", "Lieder") + " abgeschnitten", Lang.count(page.cutIds.length, "song", "songs") + " cut")
                     color: KanteStyle.mutedTextColor
                     horizontalAlignment: Text.AlignRight
                 }

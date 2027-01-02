@@ -41,7 +41,8 @@ fn keys(clip: &Clip) -> Vec<Option<Key>> {
         .collect()
 }
 
-/// The bar grid of a whole song.
+/// The bar grid of a whole song. No field has a default: a kept file that lost its end must
+/// not read as one without doubts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SongBeats {
     pub bpm: f32,
@@ -50,12 +51,20 @@ pub struct SongBeats {
     pub downbeats: Vec<f64>,
     /// RMS in dBFS of each bar, one per downbeat.
     pub loudness_db: Vec<f32>,
+    /// Indices into `downbeats`, ascending: the count slipped around there, or seems to.
+    /// A beat, no bar start to go by.
+    pub doubted: Vec<usize>,
     /// The key of each stretch of the song, one every few seconds from its start.
-    #[serde(default)]
     pub keys: Vec<Option<Key>>,
 }
 
 impl SongBeats {
+    /// Whether the first bar line at or after `second` is no bar start to go by.
+    pub fn doubts(&self, second: f64) -> bool {
+        let next = self.downbeats.partition_point(|&at| at < second);
+        self.doubted.contains(&next)
+    }
+
     /// The key around the song's `second`.
     pub(crate) fn key_at(&self, second: f64) -> Option<Key> {
         let nearest = ((second - KEY_WINDOW_S / 2.) / KEY_STEP_S).round().max(0.);
@@ -120,8 +129,10 @@ pub fn heard(clip: &Clip, tempo_tag: Option<f32>) -> Result<Heard, Untrusted> {
     edges.push(end);
     let loudness_db = bar_loudness(clip, &edges);
     edges.pop();
+    let doubted = found.doubted.into_iter().filter(|&i| i < edges.len());
 
     Ok(kind(SongBeats {
+        doubted: doubted.collect(),
         bpm: beats.bpm,
         confidence: beats.confidence,
         downbeats: edges,

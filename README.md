@@ -65,9 +65,9 @@ paru -S klang       # or: built on your computer, takes several minutes
 Without the AUR, the package of the release:
 
 ```sh
-curl -fL --remote-name-all "https://github.com/shrippen/klang/releases/download/v0.1.0/{klang-0.1.0-1-x86_64.pkg.tar.zst,SHA256SUMS}"
+curl -fL --remote-name-all "https://github.com/shrippen/klang/releases/download/v0.2.0/{klang-0.2.0-1-x86_64.pkg.tar.zst,SHA256SUMS}"
 sha256sum -c SHA256SUMS
-sudo pacman -U ./klang-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./klang-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
 The package is not signed, so pacman takes it only as a file on your disk. Installed
@@ -121,11 +121,18 @@ counted as played (the listening history, looking back, the start page, three mo
 look before a play is reported again) need Navidrome's own sign-in, which sends the password
 itself: over `http` only after you agree.
 
+Head tracking is off until you switch it on. The webcam then films while music plays on
+headphones, and 10 seconds after. A test and setting the middle turn it on too, even with head
+tracking off. Its pictures stay in memory and are neither kept nor sent.
+
 Password and token are kept in the system's key store. Settings are in `~/.config/klang`. In
-`~/.local/share/klang` are the listening log, the queue, albums put aside for later, kept radio
-stations and downloaded Milkdrop presets (about 180 MB), in `~/.cache/klang` downloaded music,
-covers, Radio Browser's list, OPRA's list and, while an internet radio is on, up to 1 GiB of what it sent
-(for winding back; gone as you leave the station).
+`~/.local/share/klang` are the listening log, plays not yet reported to Navidrome, the queue and
+the lists begun before it, what was last exchanged of the queue with Navidrome
+(`serverqueue.yaml`), the id of the output device the sound settings belong to (`eq-device.yaml`),
+albums put aside for later, kept radio stations and their order, and downloaded Milkdrop presets
+(about 180 MB), in `~/.cache/klang` downloaded music, covers, the names in your library (for the
+search), the analyses of songs, Radio Browser's list, OPRA's list and, while an internet radio is
+on, up to 1 GiB of what it sent (for winding back; gone as you leave the station).
 
 ## Data by others
 

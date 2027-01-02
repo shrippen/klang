@@ -55,7 +55,7 @@ A blend lasts no longer than the song going out has left (0.1 s at least). Shoul
 earlier than said, the one coming in reaches its level within 0.1 s.
 
 Where only the beats of the song playing are sure, not which is a bar's first, the same 1 s
-blend begins on its next beat (`smartmix::next_beat`). A transition at the song's end does not
+blend begins on its next beat (`smartmix::next_beat`), also where the count slipped at that place of the song (`unsure` of `loadGrid`). A transition at the song's end does not
 use beats.
 
 **Next during a transition** (smart mix or crossfade) that began by itself: nothing further is

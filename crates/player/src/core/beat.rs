@@ -242,7 +242,8 @@ impl Core {
     }
 
     /// What the next bar brings: the mix, or else the short blend; with only the beats of
-    /// the song playing sure, the blend on its next beat. `None` with neither to wait for.
+    /// the song playing sure, there or in the whole song, the blend on its next beat. `None`
+    /// with neither to wait for.
     fn beat_plan(&self) -> Option<(Plan, Option<WayBack>, Made)> {
         let style = self.tuning.skip?;
         let (lead, next) = self.skippable()?;
@@ -260,6 +261,11 @@ impl Core {
         if let Some((plan, back)) = mix {
             let here = Made::here(&plan);
             return Some((plan, back, here));
+        }
+        // Where the count slipped, the beats are still sure.
+        if grid.doubts(from_s) {
+            let beat_s = klang_smartmix::next_beat(grid, from_s)?;
+            return self.blend_at(beat_s, head, "skipped on a beat");
         }
         let bar_s = klang_smartmix::next_bar(grid, from_s)?;
         self.blend_at(bar_s, head, "skipped on a bar")

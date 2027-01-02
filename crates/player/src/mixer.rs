@@ -24,7 +24,7 @@ use crate::verdict::{self, Verdict};
 
 /// Of the kept beats of the songs' ends. It goes up when `klang_smartmix` analyses an end
 /// otherwise, or what is kept means something else.
-const BEATS_VERSION: u32 = 4;
+const BEATS_VERSION: u32 = 5;
 
 /// How the song after the lead joins it.
 // One value per transition; a box would only add a step for every reader.
