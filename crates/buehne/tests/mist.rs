@@ -5,7 +5,7 @@ mod common;
 
 use std::borrow::Cow;
 
-use common::gpu;
+use common::{gpu, riding};
 use klang_buehne::air::{Air, Mist, Over};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
@@ -13,6 +13,8 @@ use klang_buehne::light::{Fog, Lamp, Sun};
 use klang_buehne::mesh;
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::quality::Quality;
+use klang_buehne::ride::track::Motion;
+use klang_buehne::ride::world::Kind;
 use klang_buehne::scene::{OWN, Scene, Setting};
 use klang_buehne::sound::{Ear, Sound};
 use klang_buehne::stage::{Now, Stage};
@@ -20,6 +22,8 @@ use klang_buehne::still::still;
 use klang_buehne::view::{Lens, View};
 
 const SIZE: [u32; 2] = [320, 240];
+/// A cone lit evenly stays below this, one with dust in it above.
+const STREAKED: f32 = 0.4;
 /// Metres the air reaches.
 const REACH: f32 = 30.0;
 
@@ -262,4 +266,47 @@ fn both_eyes_see_the_same_mist() {
         bright(&pictures[1], &views[1], at),
     );
     assert!((left - right).abs() < 0.05 * left, "{left}, {right}");
+}
+
+/// Metres the wind carries the ride's mists in a second of riding.
+fn carried(motion: Motion) -> f32 {
+    let mut ride = riding(Kind::City, motion);
+    let sound = Ear::default().sound;
+    let before = ride.step(0.0, &sound).air.drift;
+    let after = (0..60).map(|_| ride.step(1.0 / 60.0, &sound)).last();
+    before.distance(after.expect("frames").air.drift)
+}
+
+#[test]
+fn less_motion_rests_the_mist() {
+    let (full, less) = (carried(Motion::Full), carried(Motion::Reduced));
+    assert!(full > 0.5 && less == 0.0, "{full} m full, {less} m reduced");
+}
+
+#[test]
+fn a_world_brings_its_own_mist_and_the_hole_none() {
+    let sound = Ear::default().sound;
+    for kind in Kind::ALL {
+        let mut ride = riding(kind, Motion::Reduced);
+        let mists = ride.step(0.0, &sound).air.mists;
+        assert_eq!(mists.is_empty(), kind == Kind::Hole, "{kind:?}: {mists:?}");
+    }
+}
+
+/// How unevenly the lamp's cone is bright along a level line through it, against its mean.
+fn uneven(picture: &[u8], view: &View) -> f32 {
+    let spots: Vec<f32> = (-8..=8)
+        .map(|i| bright(picture, view, vec3(i as f32 * 0.12, 1.0, -8.0)))
+        .collect();
+    let mean = spots.iter().sum::<f32>() / spots.len() as f32;
+    // Without the fall of light from the middle out: neighbours only.
+    let steps = spots.windows(3).map(|w| (w[0] - 2.0 * w[1] + w[2]).abs());
+    steps.sum::<f32>() / mean
+}
+
+#[test]
+fn dust_streaks_a_lamp_s_cone() {
+    let Some(gpu) = gpu() else { return };
+    let streaked = uneven(&shoot(&gpu, &mut lit()), &head());
+    assert!(streaked > STREAKED, "{streaked}");
 }

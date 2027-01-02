@@ -4,12 +4,11 @@
 use glam::{Vec3, vec2, vec3};
 
 use super::build::{Look, Looks, along, at, turned};
-use super::world::{Here, Kind, Mood, PERIOD, World};
-use crate::air::{Mist, Over};
+use super::world::{Here, Kind, Mood, PERIOD, World, layer};
+use crate::air::Mist;
 use crate::light::{Fog, Lamp, kelvin, smoothstep};
 use crate::mesh::{self, Mesh, fbm, hash, noise};
 use crate::props::{Layer, Props};
-use crate::sound::Sound;
 
 pub struct Mine;
 
@@ -26,31 +25,23 @@ fn fading(x: f32, step: f32, count: i32) -> f32 {
 const LANTERN: Vec3 = vec3(0.0, 1.85, -6.3);
 const FLOOR: f32 = -3.0;
 
-/// Damp over the floor and dust in the tunnel, as far as the mine is here (`much`).
-pub(super) fn mists(much: f32, sound: &Sound) -> Vec<Mist> {
-    if much <= 0.0 {
-        return Vec::new();
-    }
-    // A little thicker as the music swells, slowly.
-    let dense = much * (0.85 + 0.3 * sound.swell);
-    let mist = |low, high, density: f32, ragged, billow, colour| Mist {
-        over: Over::World,
-        low,
-        high,
-        density: density * dense,
-        ragged,
-        billow,
-        colour,
-    };
-    let damp = vec3(0.7, 0.8, 0.95);
-    let dust = vec3(0.95, 0.85, 0.7);
-    vec![
-        mist(FLOOR - 0.3, FLOOR + 0.7, 0.14, 1.0, 2.5, damp),
-        mist(FLOOR, 7.0, 0.0004, 0.3, 14.0, dust),
-    ]
-}
-
 impl World for Mine {
+    /// Damp in wisps that creep over the floor, dust above.
+    fn mists(&self) -> Vec<Mist> {
+        let damp = vec3(0.7, 0.8, 0.95);
+        let dust = vec3(0.95, 0.85, 0.7);
+        vec![
+            Mist {
+                colour: damp,
+                ..layer(FLOOR - 0.3, FLOOR + 0.7, 0.14, 1.0, 2.5)
+            },
+            Mist {
+                colour: dust,
+                ..layer(FLOOR, 7.0, 0.0004, 0.3, 14.0)
+            },
+        ]
+    }
+
     fn props(&self, props: &mut Props) {
         rock(props);
         timber(props);

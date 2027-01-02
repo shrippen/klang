@@ -23,7 +23,7 @@ struct Breath { mist: f32, clean: vec3f }
 const WIDE = 4.;
 // Dust a lamp's halo shows per metre, for a bulb and for a spot's cone.
 const BULB = .02;
-const CONE = .065;
+const CONE = .032;
 // What of it there is indoors.
 const INDOORS = .15;
 // Beams of the sun (`Sun::beams`) reach so far.
@@ -198,7 +198,7 @@ fn lamps_in(near: u32, at: vec3f, way: vec3f, drops: vec3f, dust: f32, soft: f32
     let drops = frame.sunlight * phase;
     let clumped = heaped(c) / (4. * PI);
     let blue = frame.sunlight * vec3f(.8, .95, 1.3) * (1. + c * c) / (4. * PI);
-    let beams = frame.sunlight * frame.beams * (pow(saturate(c), 6.) * 1.4 + .12) * .012;
+    let beams = frame.sunlight * frame.beams * (pow(saturate(c), 6.) * 1.4 + .12) * .008;
     let near = near_lamps(way);
 
     var start = 0.;

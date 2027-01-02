@@ -4,7 +4,8 @@
 use glam::{Vec3, vec3};
 
 use super::build::{Look, Looks, Place, along, at};
-use super::world::{Here, Kind, Mood, PERIOD, World};
+use super::world::{Here, Kind, Mood, PERIOD, World, layer};
+use crate::air::Mist;
 use crate::light::{Fog, Lamp, kelvin, smoothstep};
 use crate::mesh::{self, Mesh, hash};
 use crate::props::{Layer, Props, Thing};
@@ -33,6 +34,14 @@ const ROWS: [[f32; 4]; 4] = [
 ];
 
 impl World for City {
+    /// Wet haze drifting low over the street: it catches the headlights and lanterns.
+    fn mists(&self) -> Vec<Mist> {
+        vec![Mist {
+            colour: vec3(3.8, 3.8, 4.8),
+            ..layer(STREET - 0.5, STREET + 7.0, 0.011, 1.0, 6.0)
+        }]
+    }
+
     fn props(&self, props: &mut Props) {
         houses(props);
         street(props);

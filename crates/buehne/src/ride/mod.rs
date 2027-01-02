@@ -24,7 +24,7 @@ use std::sync::LazyLock;
 
 use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
 
-use crate::air::Air;
+use crate::air::{Air, Mist};
 use crate::light::{Fog, Sun, smoothstep};
 use crate::props::Props;
 use crate::scene::{OWN, Scene, Setting, Water};
@@ -58,10 +58,12 @@ const GLORY_DOWN: f32 = 2.5;
 const GLORY_GAIN: f32 = 1.6;
 /// The colour a world takes from a sad or a happy song ...
 const COOL: Vec3 = vec3(0.84, 0.97, 1.2);
-/// Metres to which the air is lit (`Scene::air`): past the far wall of a cavern.
-const AIR: f32 = 90.0;
-/// Metres a second the air moves in a tunnel.
-const MINE_DRAUGHT: f32 = 0.5;
+/// Metres to which the air is lit (`Scene::air`): out to the lighthouse.
+const AIR: f32 = 400.0;
+/// A world's mists come in from this weight of it to that.
+const MISTS_ON: [f32; 2] = [0.6, 1.0];
+/// Metres a second the air moves.
+const DRAUGHT: f32 = 0.5;
 /// The track's metres after which the mists begin again: whole maps of every wisp's size.
 const MIST_WAY: f64 = 4096.0;
 const WARM: Vec3 = vec3(1.16, 1.0, 0.8);
@@ -237,9 +239,25 @@ impl Ride {
 
     /// What hangs in the air: the worlds' mists, outside the carriage.
     fn air(&self, sound: &Sound) -> Air {
-        let mine = self.track.weights(0.0)[Kind::Mine as usize];
+        // Each world's by how much of it is here: mist comes and goes by its density.
+        let here = self.track.weights(0.0);
+        let mut mists = Vec::new();
+        for kind in Kind::ALL {
+            // Only where the world has the upper hand: a sheet of it over another world's
+            // open sky would show its edge.
+            let much = smoothstep(MISTS_ON[0], MISTS_ON[1], here[kind as usize]);
+            if much <= 0.0 {
+                continue;
+            }
+            // A little thicker as the music swells, slowly.
+            let dense = much * (0.85 + 0.3 * sound.swell);
+            mists.extend(world(kind).mists().into_iter().map(|m| Mist {
+                density: m.density * dense,
+                ..m
+            }));
+        }
         Air {
-            mists: mine::mists(mine, sound),
+            mists,
             origin: vec3((self.track.at % MIST_WAY) as f32, 0.0, 0.0),
             drift: vec3(1.0, 0.0, 0.25) * self.wind,
             indoors: vec4(0.0, 0.0, 1.0, -carriage::WALL),
@@ -319,7 +337,7 @@ impl Scene for Ride {
         self.track.go(&self.line, sound.swell, self.motion, seconds);
         self.time = (self.time + seconds) % TURN;
         if self.motion == Motion::Full {
-            self.wind = (self.wind + seconds * MINE_DRAUGHT) % MIST_WAY as f32;
+            self.wind = (self.wind + seconds * DRAUGHT) % MIST_WAY as f32;
         }
         self.lean += (self.leans_to - self.lean) * (1.0 - (-seconds * 4.0).exp());
         self.light_up(sound.drop, seconds);
