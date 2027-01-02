@@ -217,6 +217,7 @@ impl Scene for Small {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.08,
+            air: Default::default(),
         }
     }
 }

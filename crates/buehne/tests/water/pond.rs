@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 
+use klang_buehne::air::{Air, Mist};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec2, vec3};
 use klang_buehne::light::{Fog, Sun};
 use klang_buehne::mesh;
@@ -41,6 +42,10 @@ pub(super) const ROUGH: Stuffed = Stuffed {
     ..STILL
 };
 
+/// Metres the air reaches, and how bright its mist is: the sky over the pond is dim.
+const HAZE_REACH: f32 = 30.0;
+const HAZE_WHITE: f32 = 30.0;
+
 pub(super) struct Pond {
     pub(super) waters: Vec<Water>,
     pub(super) stuff: Stuffed,
@@ -49,6 +54,8 @@ pub(super) struct Pond {
     pub(super) swarms: Vec<Swarm>,
     /// `Setting::dry`.
     pub(super) drained: u32,
+    /// Share of the light a mist over the water takes per metre; 0: no air.
+    pub(super) haze: f32,
 }
 
 pub(super) fn thing(size: Vec3, at: Vec3, colour: Vec3) -> Thing {
@@ -80,6 +87,7 @@ impl Pond {
             clouds: Vec::new(),
             swarms: Vec::new(),
             drained: 0,
+            haze: 0.0,
         }
     }
 
@@ -151,6 +159,10 @@ impl Scene for Pond {
         &self.props
     }
 
+    fn air(&self) -> f32 {
+        if self.haze > 0.0 { HAZE_REACH } else { 0.0 }
+    }
+
     fn waters(&self) -> &[Water] {
         &self.waters
     }
@@ -183,6 +195,17 @@ impl Scene for Pond {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.0,
+            air: Air {
+                mists: vec![Mist {
+                    low: 0.2,
+                    high: 1.5,
+                    density: self.haze,
+                    colour: Vec3::splat(HAZE_WHITE),
+                    billow: 1.0,
+                    ..Mist::default()
+                }],
+                ..Air::default()
+            },
         }
     }
 }

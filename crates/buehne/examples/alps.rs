@@ -92,7 +92,7 @@ impl Scene for Flat<'_> {
     fn shader(&self) -> Cow<'static, str> {
         let from = "fn ground(s: Soil) -> Stuff {";
         let flat = "fn ground(s: Soil) -> Stuff { if frame.time > -1e9 { \
-            return Stuff(vec3f(.1, .11, .05), .9, 0., veil(s.at).lent, s.normal); }";
+            return Stuff(vec3f(.1, .11, .05), .9, 0., vec3f(0.), s.normal); }";
         self.0.shader().replacen(from, flat, 1).into()
     }
 

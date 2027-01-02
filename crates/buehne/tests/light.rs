@@ -123,6 +123,7 @@ impl Scene for Room {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.0,
+            air: Default::default(),
         }
     }
 }

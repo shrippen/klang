@@ -4,7 +4,8 @@
 use glam::{Vec3, vec2, vec3};
 
 use super::build::{Look, Looks, along, at, turned};
-use super::world::{Here, Kind, Mood, PERIOD, World};
+use super::world::{Here, Kind, Mood, PERIOD, World, layer};
+use crate::air::Mist;
 use crate::light::{Fog, Lamp, kelvin, smoothstep};
 use crate::mesh::{self, Mesh, fbm, hash, noise};
 use crate::props::{Layer, Props};
@@ -23,8 +24,28 @@ fn fading(x: f32, step: f32, count: i32) -> f32 {
 
 const LANTERN: Vec3 = vec3(0.0, 1.85, -6.3);
 const FLOOR: f32 = -3.0;
+/// Metres the damp over the floor is there for: past a cavern's far wall it would only show
+/// where the world ends.
+const DAMP_REACH: f32 = 22.0;
 
 impl World for Mine {
+    /// Damp in wisps that creep over the floor, dust above.
+    fn mists(&self) -> Vec<Mist> {
+        let damp = vec3(0.7, 0.8, 0.95);
+        let dust = vec3(0.95, 0.85, 0.7);
+        vec![
+            Mist {
+                colour: damp,
+                reach: DAMP_REACH,
+                ..layer(FLOOR - 2.4, FLOOR - 1.4, 0.16, 0.75, 2.5)
+            },
+            Mist {
+                colour: dust,
+                ..layer(FLOOR, 7.0, 0.0004, 0.0, 14.0)
+            },
+        ]
+    }
+
     fn props(&self, props: &mut Props) {
         rock(props);
         timber(props);
@@ -80,7 +101,7 @@ impl World for Mine {
                     17.0,
                     flame * much,
                 )
-                .halo(0.012),
+                .halo(0.02),
             );
         }
         // Lamps out of sight under the roof: light falls steeply down the walls and draws

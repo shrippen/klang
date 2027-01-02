@@ -5,6 +5,7 @@ mod pipelines;
 
 use std::borrow::Cow;
 
+use super::airlight::Filler;
 use super::batches::{Batches, Seen, Sifting};
 use super::cloud::Clouds;
 use super::flock::Flock;
@@ -45,6 +46,8 @@ pub struct Painter {
     wet: Option<Wet>,
     /// None for a scene without land: it pays nothing.
     land: Option<Grounds>,
+    /// None where the air is clear (`Scene::air`): it pays nothing.
+    filler: Option<Filler>,
     /// The shader's parts, and the frame's layout: to build `models` from.
     parts: Vec<Cow<'static, str>>,
     frame: wgpu::BindGroupLayout,
@@ -104,15 +107,33 @@ fn parts(scene: &dyn Scene) -> Vec<Cow<'static, str>> {
         parts.push(include_str!("../../shaders/water_kit.wgsl").into());
         parts.push(include_str!("../../shaders/water.wgsl").into());
     }
+    parts.push(super::airlight::kit().into());
+    let airy = scene.air() > 0.0;
+    if airy || !scene.clouds().is_empty() {
+        parts.push(include_str!("../../shaders/knead.wgsl").into());
+    }
+    if airy {
+        let code = scene.shader();
+        parts.push(include_str!("../../shaders/airlight.wgsl").into());
+        // What a scene does not say of its air: nothing of its own.
+        if !code.contains("fn breath(") {
+            parts.push(
+                "fn breath(at: vec3f, high: f32) -> Breath { return Breath(0., vec3f(0.)); }"
+                    .into(),
+            );
+        }
+        if scene.land().is_some() {
+            parts.push(include_str!("../../shaders/airgates.wgsl").into());
+            if !code.contains("fn overhead(") {
+                parts.push("fn overhead(at: vec3f) -> f32 { return 1.; }".into());
+            }
+        }
+    }
     if !scene.clouds().is_empty() {
         parts.push(include_str!("../../shaders/cloud_kit.wgsl").into());
         parts.push(include_str!("../../shaders/cloud.wgsl").into());
     }
     if let Some(land) = scene.land() {
-        parts.push(include_str!("../../shaders/airlight_kit.wgsl").into());
-        if scene.air() > 0.0 {
-            parts.push(include_str!("../../shaders/airlight.wgsl").into());
-        }
         parts.push(super::land::maps_code(land).into());
         parts.push(include_str!("../../shaders/land.wgsl").into());
         parts.push(include_str!("../../shaders/plant.wgsl").into());
@@ -169,6 +190,11 @@ impl Painter {
             .land()
             .map(|land| Grounds::new(device, &shader, frame, scene, land, samples))
             .transpose()?;
+        let filler = (scene.air() > 0.0).then(|| {
+            let maps = shade::layout(device);
+            let ground = land.as_ref().map(Grounds::layout);
+            Filler::new(device, &shader, [frame, &maps], ground)
+        });
         let things = Batches::new(device, scene.props());
         let sifter = sifts(scene.props())
             .then(|| Sifter::new(device, &shader, frame))
@@ -187,6 +213,7 @@ impl Painter {
             clouds,
             wet,
             land,
+            filler,
             things,
             sifter,
             parts,
@@ -282,16 +309,18 @@ impl Painter {
         }
     }
 
-    /// The air over the land (`Filler::run`), after the shadow maps.
+    /// Fills the air (`Filler::run`), after the shadow maps.
     pub fn breathe(
-        &self,
+        &mut self,
         device: &wgpu::Device,
         rec: &mut Rec,
         frame: &wgpu::BindGroup,
         maps: &Shade,
     ) {
-        if let Some(land) = &self.land {
-            land.breathe(device, rec, frame, maps);
+        if let Some(filler) = &mut self.filler {
+            let land = self.land.as_ref().map(Grounds::group);
+            let groups = [Some(frame), Some(&maps.airless), land];
+            filler.run(device, rec, groups, (&maps.air, maps.spare()));
         }
     }
 
@@ -372,6 +401,11 @@ impl Painter {
             };
             self.things.sift(device, queue, rec, by);
         }
+    }
+
+    /// Whether the scene has land.
+    pub fn grounded(&self) -> bool {
+        self.land.is_some()
     }
 
     /// Whether all the land in sight is there; true without land.

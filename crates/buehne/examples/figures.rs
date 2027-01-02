@@ -213,6 +213,7 @@ impl Scene for Hall {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.05,
+            air: Default::default(),
         }
     }
 }

@@ -649,6 +649,7 @@ impl Scene for Small {
                 Kind::Bridge => 0.07,
                 Kind::Mirror => 0.11,
             },
+            air: Default::default(),
         }
     }
 }

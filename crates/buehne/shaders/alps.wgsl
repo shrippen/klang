@@ -5,7 +5,7 @@
 //   own[1]  beat, swell, mids, beats counted
 //   own[2]  xy: the picture's zero in the world, x and z (positions count from it, patterns
 //           from the world, so that they stay put when it moves). z: metres up to which
-//           mist lies in the valley. w: share of it that is there (less in a tunnel)
+//           mist lies in the valley. w: share of the haze that is there (less in a tunnel)
 //
 // `LOOK_*`, `ALPS_*`, `CUP` and `COVER` are written by `ride/alps/mod.rs`.
 
@@ -18,8 +18,8 @@ fn sky(way: vec3f) -> vec3f {
     let cloud = drifting(way, .47);
     colour = mix(colour, vec3f(.95, .88, .84) + vec3f(.9, .6, .3) * pow(s, 5.), cloud * .8);
     colour += vec3f(1., .85, .6) * smoothstep(.9996, .9999, s) * 20.;
-    let air = airlight(frame.at + way * aether.far);
-    return colour * air.w * mix(.35, 1., smoothstep(0., .3, up)) + air.rgb;
+    // Darker towards the horizon, which the air then fills.
+    return colour * mix(.35, 1., smoothstep(0., .3, up));
 }
 fn glance(way: vec3f) -> vec3f { return mix(vec3f(.58, .62, .72), vec3f(.14, .28, .6), max(way.y, 0.)); }
 fn spark(i: u32) -> Spark { return Spark(vec3f(0.), 0., vec3f(0.)); }
@@ -42,43 +42,24 @@ fn drifting(way: vec3f, cover: f32) -> f32 {
 fn afar(at: vec3f) -> vec3f { return at + vec3f(frame.own[2].x, 0., frame.own[2].y); }
 
 // ---- air ------------------------------------------------------------------------------------
-
-// What the air leaves of a colour, and what it lends it.
-struct Veil { left: vec3f, lent: vec3f }
+//
+// The mists are told as numbers (`mists` in `ride/alps/mod.rs`); here is what clean air and
+// the haze of warm days add to them.
 
 // Metres of clean air at the valley's floor that leave a third of red, green and blue: far
 // off all turns blue. It thins out by e every `AIR_HIGH` metres.
 const CLEAR = vec3f(24000., 14500., 7200.);
 const AIR_HIGH = 1500.;
-// Haze of warm days: the same, for the drops in it.
-const HAZE = .0001;
+const HAZE = .00008;
 const HAZE_HIGH = 330.;
-// The sea of mist in the valley: share taken per metre, metres from its level to where it is
-// gone, and how far its billows rise and fall.
-const MIST = .011;
-const MIST_HIGH = 34.;
-const BILLOWS = 62.;
 
 fn above(y: f32) -> f32 { return y - frame.own[2].z; }
 
 fn breath(at: vec3f, high: f32) -> Breath {
     let y = above(at.y);
-    let w = afar(at);
     let clean = exp(-max(y, 0.) / AIR_HIGH) / CLEAR;
-    var mist = HAZE * exp(-max(y, 0.) / HAZE_HIGH);
-    // Breath of the woods, close over the ground in the lee of the hills.
-    let run = frame.own[0].y;
-    let wisps = patchy((w.xz + vec2f(run * .6, w.y * 1.4)) / 420.);
-    mist += .0016 * smoothstep(.5, .72, wisps) * exp(-max(high, 0.) / 26.) * smoothstep(260., 60., y);
-    if y < MIST_HIGH + BILLOWS {
-        let broad = patchy((w.xz + vec2f(run * .5, 0.)) / 1700.);
-        let fine = patchy((w.zx + vec2f(y * 1.7, run * .9)) / 310.) * .6
-            + patchy((w.xz + vec2f(run * 1.3, y * 2.3)) / 97.) * .4;
-        let top = (broad - .5) * 2.4 * BILLOWS + (fine - .5) * 2.6 * MIST_HIGH;
-        let sea = smoothstep(top + MIST_HIGH, top - MIST_HIGH * .6, y);
-        mist += MIST * sea * sea * (.45 + 1.1 * fine);
-    }
-    return Breath(mist * frame.own[2].w, clean);
+    let haze = HAZE * exp(-max(y, 0.) / HAZE_HIGH);
+    return Breath(haze * frame.own[2].w, clean);
 }
 
 // Clouds drift before the sun: their shadows pass over the slopes and through the air.
@@ -98,11 +79,6 @@ fn cleared(at: vec3f) -> vec3f {
     let fall = eye - low;
     let mean = select(exp(-low), (exp(-low) - exp(-eye)) / fall, abs(fall) > .01);
     return exp(-distance(at, frame.at) * mean / CLEAR);
-}
-
-fn veil(at: vec3f) -> Veil {
-    let air = airlight(at);
-    return Veil(cleared(at) * air.w, air.rgb);
 }
 
 // Broad soft patches over the land, 0..1, one to a map's width.
@@ -234,8 +210,7 @@ fn ground(s: Soil) -> Stuff {
         n = normalize(mix(n, s.normal + vec3f(crowns.x, 0., crowns.y) * 1.2, wood));
     }
 
-    let air = veil(s.at);
-    return Stuff(colour * air.left, mix(.97, .6, snow), 0., air.lent, n);
+    return Stuff(colour * cleared(s.at), mix(.97, .6, snow), 0., vec3f(0.), n);
 }
 
 // As `plants` in `terrain.rs`.
@@ -246,8 +221,7 @@ fn plant_seen(k: u32, at: vec3f, seed: f32, light: vec3f) -> vec3f {
     // No two alike, and a larch turns from the top down and on its own day.
     var tint = mix(vec3f(.8, 1.02, .9), vec3f(1.12, .98, .9), hash1(seed + 9.1));
     if k == LARCH { tint = mix(vec3f(.62, .88, .8), vec3f(1.2, .98, .7), hash1(seed + 5.3)); }
-    let air = veil(at);
-    return light * tint * air.left + air.lent;
+    return light * tint * cleared(at);
 }
 
 // What stands far off is drawn nearer than it is, as the ground is (`land.wgsl`).
@@ -260,12 +234,12 @@ fn bend(at: vec3f, c: Corner) -> vec3f {
 
 fn lampglow() -> f32 { return .6 + .8 * frame.sound.x + .2 * frame.hits.x; }
 
-// A thing out there, seen through the air.
+// A thing out there, seen through the clean air (the rest of the air is the core's).
 fn aired(stuff: Stuff, at: vec3f) -> Stuff {
     var s = stuff;
-    let air = veil(at);
-    s.colour *= air.left;
-    s.glow = s.glow * air.left + air.lent;
+    let left = cleared(at);
+    s.colour *= left;
+    s.glow *= left;
     return s;
 }
 

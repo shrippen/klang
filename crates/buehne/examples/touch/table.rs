@@ -555,6 +555,7 @@ impl Scene for Table {
             close: (0..SLEEVES).collect(),
             exposure: 1.0,
             bloom: 0.06,
+            air: Default::default(),
         }
     }
 }

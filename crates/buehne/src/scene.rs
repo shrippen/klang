@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use glam::{Vec2, Vec3, Vec4};
 
+use crate::air::Air;
 use crate::grain::Grain;
 use crate::land::Land;
 use crate::light::{Fog, Lamp, Sun};
@@ -36,6 +37,8 @@ pub struct Setting {
     pub exposure: f32,
     /// How much bright things spill over, about 0..1.
     pub bloom: f32,
+    /// What hangs in the air (`Scene::air`).
+    pub air: Air,
 }
 
 /// Particles with a memory: they stay where the last step left them. The scene's WGSL says
@@ -130,9 +133,10 @@ pub trait Scene {
         0.0
     }
 
-    /// Metres to which the air over its land is lit by the sun, with beams past ridges and
-    /// through clouds. The shader then has `breath` and `overhead` (`shaders/airlight.wgsl`)
-    /// and asks `airlight` how a thing is seen. 0: clear air.
+    /// Metres to which the air is lit by sun and lamps, with beams past ridges and through
+    /// clouds, and the mists of `Setting::air`. The core lays it over all that is drawn; the
+    /// shader may say what else hangs there (`breath`) and, over land, what its clouds leave
+    /// of the sun (`overhead`, `shaders/airlight.wgsl`). 0: clear air.
     fn air(&self) -> f32 {
         0.0
     }

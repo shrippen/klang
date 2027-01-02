@@ -161,6 +161,7 @@ impl Scene for Shelf {
             close: [NEAR].into_iter().chain(WALL..WALL + 7).collect(),
             exposure: 1.0,
             bloom: 0.04,
+            air: Default::default(),
         }
     }
 }

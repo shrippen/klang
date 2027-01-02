@@ -18,7 +18,8 @@ use glam::{Vec2, Vec3, vec2, vec3};
 use super::build::{Look, Looks, along, at, turned};
 use super::city::STREET;
 use super::track::STRETCHES;
-use super::world::{Dawn, Here, Kind, Mood, PERIOD, World};
+use super::world::{Dawn, Here, Kind, Mood, PERIOD, World, layer};
+use crate::air::Mist;
 use crate::light::{Fog, Lamp, smoothstep};
 use crate::mesh::{self, Mesh, hash};
 use crate::props::{Layer, Props};
@@ -549,6 +550,12 @@ fn village(props: &mut Props) {
     props.add(KIND.part(), Layer::Bare, mesh::block(0.05), panes);
 }
 
+/// Metres of the lighthouse's lantern over its ground.
+const LANTERN: f32 = 15.0;
+/// What its lamp throws, and how far.
+const GLOW: Vec3 = vec3(220.0, 165.0, 90.0);
+const GLOW_REACH: f32 = 45.0;
+
 /// On the tip of the farther cape.
 fn lighthouse(props: &mut Props) {
     let [place, _, _] = CAPES[1];
@@ -577,7 +584,7 @@ fn lighthouse(props: &mut Props) {
         // The lathe's hub is the tower's own place.
         props.add(KIND.part(), Layer::Solid, mesh, vec![thing]);
     }
-    let lamp = at(vec3(place, ground + 15.0, z), vec3(1.7, 2.0, 1.7));
+    let lamp = at(vec3(place, ground + LANTERN, z), vec3(1.7, 2.0, 1.7));
     let lamp = along(KIND, lamp, vec3(1.0, 0.78, 0.4), [0.0; 2])
         .glow(5.0)
         .look(Look::Mid);
@@ -585,6 +592,20 @@ fn lighthouse(props: &mut Props) {
 }
 
 impl World for Coast {
+    /// Haze over the water in the low sun, and spray where the sea breaks.
+    fn mists(&self) -> Vec<Mist> {
+        vec![
+            Mist {
+                colour: vec3(1.1, 0.95, 0.85),
+                ..layer(SEA - 1.0, SEA + 8.0, 0.0025, 0.9, 22.0)
+            },
+            Mist {
+                colour: Vec3::splat(1.2),
+                ..layer(SEA - 0.5, SEA + 2.0, 0.008, 1.0, 5.0)
+            },
+        ]
+    }
+
     fn props(&self, props: &mut Props) {
         land(props);
         stacks(props);
@@ -635,7 +656,16 @@ impl World for Coast {
         }
     }
 
-    fn lamps(&self, _: &Here, _: &dyn Fn(f32) -> f32, _: &mut Vec<Lamp>) {}
+    /// The glow of the lighthouse in the haze.
+    fn lamps(&self, here: &Here, weight: &dyn Fn(f32) -> f32, lamps: &mut Vec<Lamp>) {
+        let [place, _, _] = CAPES[1];
+        let z = shore(place) + 14.0;
+        for x in here.every(place, PERIOD, 1) {
+            let at = vec3(x, height(place, z) + LANTERN, z);
+            let lit = GLOW * weight(x);
+            lamps.push(Lamp::bulb(at, GLOW_REACH, lit).halo(0.6));
+        }
+    }
 }
 
 /// The sea, in every world: the others stand above it or around it.

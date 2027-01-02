@@ -22,8 +22,9 @@ use std::borrow::Cow;
 use std::f32::consts::TAU;
 use std::sync::LazyLock;
 
-use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
+use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, dvec3, vec3, vec4};
 
+use crate::air::{Air, Mist};
 use crate::light::{Fog, Sun, smoothstep};
 use crate::props::Props;
 use crate::scene::{OWN, Scene, Setting, Water};
@@ -55,6 +56,12 @@ const GLORY_UP: f32 = 0.25;
 const GLORY_DOWN: f32 = 2.5;
 /// The light of a drop is full while the drop is still this much below its start.
 const GLORY_GAIN: f32 = 1.6;
+/// Metres to which the air is lit (`Scene::air`): out to the lighthouse.
+const AIR: f32 = 400.0;
+/// A world's mists come in from this weight of it to that.
+const MISTS_ON: [f32; 2] = [0.6, 1.0];
+/// Metres a second the air moves.
+const DRAUGHT: f32 = 0.5;
 /// The colour a world takes from a sad or a happy song ...
 const COOL: Vec3 = vec3(0.84, 0.97, 1.2);
 const WARM: Vec3 = vec3(1.16, 1.0, 0.8);
@@ -68,6 +75,8 @@ pub struct Ride {
     time: f32,
     /// How far a drop lights the world, 0..1.
     glory: f32,
+    /// Metres the wind has carried the mists; it stands with the picture.
+    wind: f64,
     /// Where the passenger leans, -0.5..0.5 to each side, and where to.
     lean: Vec2,
     pub leans_to: Vec2,
@@ -104,6 +113,7 @@ impl Default for Ride {
             track: Track::default(),
             time: 0.0,
             glory: 0.0,
+            wind: 0.0,
             lean: Vec2::ZERO,
             leans_to: Vec2::ZERO,
             signs: [None; SIGNS],
@@ -225,6 +235,33 @@ impl Ride {
         own
     }
 
+    /// What hangs in the air: the worlds' mists, outside the carriage.
+    fn air(&self, sound: &Sound) -> Air {
+        // Each world's by how much of it is here: mist comes and goes by its density.
+        let here = self.track.weights(0.0);
+        let mut mists = Vec::new();
+        for kind in Kind::ALL {
+            // Only where the world has the upper hand: a sheet of it over another world's
+            // open sky would show its edge.
+            let much = smoothstep(MISTS_ON[0], MISTS_ON[1], here[kind as usize]);
+            if much <= 0.0 {
+                continue;
+            }
+            // A little thicker as the music swells, slowly.
+            let dense = much * (0.85 + 0.3 * sound.swell);
+            mists.extend(world(kind).mists().into_iter().map(|m| Mist {
+                density: m.density * dense,
+                ..m
+            }));
+        }
+        Air {
+            mists,
+            origin: dvec3(self.track.at, 0.0, 0.0),
+            drift: dvec3(1.0, 0.0, 0.25) * self.wind,
+            indoors: vec4(0.0, 0.0, 1.0, -carriage::WALL),
+        }
+    }
+
     /// Worlds that are anywhere in sight, and what is not.
     fn hidden(&self) -> u32 {
         let places = (-10..=10).map(|i| self.track.weights(i as f32 * SIGHT / 10.0));
@@ -284,6 +321,10 @@ impl Scene for Ride {
         &BUILT
     }
 
+    fn air(&self) -> f32 {
+        AIR
+    }
+
     fn waters(&self) -> &[Water] {
         static SEA: LazyLock<[Water; 1]> = LazyLock::new(coast::sea);
         &*SEA
@@ -293,6 +334,9 @@ impl Scene for Ride {
         let seconds = sound::sane(seconds);
         self.track.go(&self.line, sound.swell, self.motion, seconds);
         self.time = (self.time + seconds) % TURN;
+        if self.motion == Motion::Full {
+            self.wind += f64::from(seconds * DRAUGHT);
+        }
         self.lean += (self.leans_to - self.lean) * (1.0 - (-seconds * 4.0).exp());
         self.light_up(sound.drop, seconds);
 
@@ -363,10 +407,13 @@ impl Scene for Ride {
             close: self.close(),
             exposure: 1.0 - 0.16 * coast,
             bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast),
+            air: self.air(sound),
         }
     }
 }
 
+#[cfg(test)]
+mod mist_test;
 #[cfg(test)]
 mod tests {
     use super::track::Stop;

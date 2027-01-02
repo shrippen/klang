@@ -36,13 +36,12 @@ use self::sown::{Need, Sowing, Sown, TileKey};
 use self::steps::{
     ALWAYS, Brood, Choice, Draw, Drawn, Lists, NEVER, PLAIN_SLOT, SLOTS, STILL_SLOT,
 };
-use super::airlight::Filler;
 use super::shade;
 use super::store::{self, SMOOTH};
 use crate::land::{Form, Land, NODE, PLANTS, Plant};
 use crate::light::Sun;
-use crate::meter::{Rec, Tally};
-use crate::pass::shade::{Shade, Shades};
+use crate::meter::Tally;
+use crate::pass::shade::Shades;
 use crate::quality::Quality;
 use crate::scene::Scene;
 use crate::view::View;
@@ -134,11 +133,10 @@ pub struct Grounds {
     broods: wgpu::Buffer,
     maps: Maps,
     group: wgpu::BindGroup,
+    layout: wgpu::BindGroupLayout,
     /// Near, mid and far mesh of each kind.
     shapes: Vec<[Shape; 3]>,
     grid: wgpu::Buffer,
-    /// None where the air is clear (`Scene::air`).
-    filler: Option<Filler>,
     nodes: Nodes,
     thrown: Nodes,
     tiles: BTreeMap<TileKey, Tile>,
@@ -381,10 +379,7 @@ impl Grounds {
             })
         };
         let cast = Pipes::new(device, shader, &lined(&shade::from_layout(device)), true, 1);
-        let maps_layout = shade::layout(device);
-        let filler = (scene.air() > 0.0)
-            .then(|| Filler::new(device, shader, [frame, &maps_layout, &layout]));
-        let lined = lined(&maps_layout);
+        let lined = lined(&shade::layout(device));
 
         let maps = Maps::new(device, land);
         let numbers = store::buffer(device, size_of::<Numbers>());
@@ -405,6 +400,7 @@ impl Grounds {
             broods,
             maps,
             group,
+            layout,
             shapes: land
                 .plants()
                 .iter()
@@ -415,7 +411,6 @@ impl Grounds {
                 bytemuck::cast_slice(&grid()),
                 wgpu::BufferUsages::INDEX,
             ),
-            filler,
             nodes: Nodes::new(device),
             thrown: Nodes::new(device),
             tiles: BTreeMap::new(),
@@ -721,18 +716,13 @@ impl Grounds {
         self.draw_plants(pass, tally, &self.lists.cast_far);
     }
 
-    /// Fills the air of `maps` with light.
-    pub fn breathe(
-        &self,
-        device: &wgpu::Device,
-        rec: &mut Rec,
-        frame: &wgpu::BindGroup,
-        maps: &Shade,
-    ) {
-        if let Some(filler) = &self.filler {
-            let groups = [frame, &maps.airless, &self.group];
-            filler.run(device, rec, groups, (&maps.air, maps.spare()));
-        }
+    /// What the ground and its maps are told by: group 2.
+    pub fn layout(&self) -> &wgpu::BindGroupLayout {
+        &self.layout
+    }
+
+    pub fn group(&self) -> &wgpu::BindGroup {
+        &self.group
     }
 
     /// Whether all the land in sight is there.

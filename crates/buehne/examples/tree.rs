@@ -344,6 +344,7 @@ impl Scene for Tree {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.05,
+            air: Default::default(),
         }
     }
 }

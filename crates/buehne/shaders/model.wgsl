@@ -80,7 +80,7 @@ fn model_posed(i: ModelIn, thing: u32) -> ModelPosed {
     // A leaf seen from behind shows its back to the light it gets.
     let normal = select(-p.normal, p.normal, front);
     let s = Stuff(colour, p.stuff.x, p.stuff.z, p.tint.rgb, normal);
-    return vec4f(min(fogged(lighted(s, p), p.at), vec3f(200.)), distance(p.at, frame.at));
+    return vec4f(min(hazed(fogged(lighted(s, p), p.at), p.at), vec3f(200.)), distance(p.at, frame.at));
 }
 
 @vertex fn model_throw(i: ModelIn, @builtin(instance_index) thing: u32) -> @builtin(position) vec4f {

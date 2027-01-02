@@ -137,6 +137,7 @@ impl Scene for Wall {
             close: self.close.clone(),
             exposure: 1.0,
             bloom: 0.0,
+            air: Default::default(),
         }
     }
 }

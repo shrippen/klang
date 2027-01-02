@@ -198,6 +198,7 @@ impl Scene for Ride {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.25,
+            air: Default::default(),
         }
     }
 }

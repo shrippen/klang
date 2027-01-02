@@ -381,6 +381,7 @@ impl Scene for Small {
                 Kind::Smoke => 0.05,
                 Kind::Fire => 0.11,
             },
+            air: Default::default(),
         }
     }
 }

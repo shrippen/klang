@@ -30,6 +30,7 @@ use self::way::Way;
 use super::carriage;
 use super::shader::looks;
 use super::world::CARRIAGE;
+use crate::air::{Air, Mist, Over};
 use crate::grain::Grain;
 use crate::land::Land;
 use crate::light::{Fog, Lamp, Sun, kelvin, smoothstep};
@@ -115,7 +116,7 @@ pub struct Alps {
     t: f64,
     /// Seconds ridden, for what shakes and blows.
     clock: f32,
-    gusts: f32,
+    gusts: f64,
 }
 
 impl Alps {
@@ -352,6 +353,43 @@ impl Alps {
         sum / f32::max(count, 1.0)
     }
 
+    /// What hangs in the air: a sea of mist in the valley, the breath of the woods close over
+    /// the ground, and thin veils higher up. `share`: less in a tunnel.
+    fn mists(&self, car: Affine3A, swell: f32, share: f32) -> Air {
+        let level = self.mist();
+        // Thicker as the music swells, slowly.
+        let dense = share * (0.9 + 0.25 * swell);
+        let mist = |over, low: f32, high: f32, density: f32, billow| Mist {
+            over,
+            low,
+            high,
+            density: density * dense,
+            ragged: 0.9,
+            billow,
+            colour: vec3(0.93, 0.95, 1.0),
+            reach: 0.0,
+        };
+        let indoors = match self.camera {
+            Camera::Seat => {
+                let out = car.transform_vector3(Vec3::Z);
+                let wall = car.transform_point3(vec3(0.0, 0.0, carriage::WALL));
+                out.extend(-out.dot(wall))
+            }
+            Camera::Outside => Vec4::ZERO,
+        };
+        let wind = DVec3::new(0.8, 0.0, 0.3) * self.gusts;
+        Air {
+            mists: vec![
+                mist(Over::World, level - 25.0, level + 65.0, 0.008, 300.0),
+                mist(Over::Ground, -4.0, 22.0, 0.0006, 80.0),
+                mist(Over::World, level + 110.0, level + 140.0, 0.00012, 300.0),
+            ],
+            origin: DVec3::new(self.origin.x, 0.0, self.origin.z),
+            drift: wind,
+            indoors,
+        }
+    }
+
     /// Puts the carriage around the eyes and the train on the rails.
     fn place(&mut self) {
         self.follow();
@@ -417,7 +455,7 @@ impl Scene for Alps {
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
         let seconds = sound::sane(seconds);
         self.clock = (self.clock + seconds) % 3600.0;
-        self.gusts += seconds * (2.0 + 6.0 * sound.level);
+        self.gusts += f64::from(seconds * (2.0 + 6.0 * sound.level));
         self.t = (self.t + f64::from(seconds)).min(f64::from(self.way.seconds));
         self.place();
 
@@ -440,7 +478,7 @@ impl Scene for Alps {
         self.tunnel_lamps(&mut lamps);
 
         let mut own = [Vec4::ZERO; OWN];
-        own[0] = vec4(self.clock, self.gusts, sound.low, sound.high);
+        own[0] = vec4(self.clock, self.gusts as f32, sound.low, sound.high);
         own[1] = vec4(sound.beat, sound.swell, sound.mid, sound.count);
         // For the grain of things, which stays with the world (`alps.wgsl`).
         own[2] = vec4(
@@ -453,6 +491,7 @@ impl Scene for Alps {
             Camera::Seat => 1 << train::PART,
             Camera::Outside => 1 << CARRIAGE,
         };
+        let air = self.mists(car, sound.swell, open);
         Setting {
             sun: Sun {
                 way: SUN.normalize(),
@@ -477,6 +516,7 @@ impl Scene for Alps {
             close: Vec::new(),
             exposure: 1.0 + 0.25 * dark + 1.3 * glare,
             bloom: 0.16 + 0.35 * glare,
+            air,
         }
     }
 }

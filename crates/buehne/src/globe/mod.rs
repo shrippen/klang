@@ -303,6 +303,7 @@ impl Scene for Globe {
             close: self.close(),
             exposure: 1.0,
             bloom: 0.4,
+            air: Default::default(),
         }
     }
 }

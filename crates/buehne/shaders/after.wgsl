@@ -168,12 +168,14 @@ struct Air { @location(0) light: vec4f, @location(1) far: f32 }
     let end = far(s.uv);
     let turn = turned(s.screen.xy);
     var sum = vec3f(0.);
-    for (var i = 0u; i < min(frame.lamps, LAMPS); i++) {
-        let l = lamplist[i];
-        if l.halo > 0. && l.spread < -.99 { sum += l.colour * l.halo * halo(l, way, end) * .02; }
+    // A scene with `Scene::air` has halos and beams in its volume.
+    if aether.far <= 0. {
+        for (var i = 0u; i < min(frame.lamps, LAMPS); i++) {
+            let l = lamplist[i];
+            if l.halo > 0. && l.spread < -.99 { sum += l.colour * l.halo * halo(l, way, end) * .02; }
+        }
+        sum += beams(way, min(end, 90.), turn);
     }
-
-    sum += beams(way, min(end, 90.), turn);
     // Asked at the very place `airat` would: between two texels of `drawn` a hair decides.
     let half = vec2f((textureDimensions(drawn) + 1u) / 2u);
     return Air(vec4f(min(sum, vec3f(60.)), corners(s.uv, end, turn)), far(s.screen.xy / half));
@@ -224,8 +226,11 @@ fn airat(uv: vec2f) -> vec4f {
 fn composed(uv: vec2f) -> vec3f {
     let a = airat(uv);
     var c = textureSampleLevel(drawn, smooth_, uv, 0.).rgb;
-    // What shines by itself has no dark corners.
-    c = c * mix(a.a, 1., saturate(dot(c, vec3f(.333)) * 1.2 - .2)) + a.rgb;
+    // What shines by itself has no dark corners, and neither has the air before a surface.
+    var lent = vec3f(0.);
+    if frame.airsteps > 0u && aether.far > 0. && a.a < 1. { lent = min(airlight(lies(uv)).rgb, c); }
+    let own = c - lent;
+    c = lent + own * mix(a.a, 1., saturate(dot(own, vec3f(.333)) * 1.2 - .2)) + a.rgb;
     c += textureSampleLevel(third, smooth_, uv, 0.).rgb * frame.more.z;
     return c * frame.more.y;
 }

@@ -1,6 +1,7 @@
 //! The worlds the train rides through. What a new one needs, `ARCHITECTURE.md` lists under
 //! "Where new things go".
 
+use crate::air::{Mist, Over};
 use glam::Vec3;
 
 use crate::light::{Fog, Lamp};
@@ -142,4 +143,23 @@ pub trait World {
 
     /// Adds its lamps; `weight` tells how bright they may be at a place, 0..1.
     fn lamps(&self, here: &Here, weight: &dyn Fn(f32) -> f32, lamps: &mut Vec<Lamp>);
+
+    /// What hangs in its air where it is all there is; none: clear.
+    fn mists(&self) -> Vec<Mist> {
+        Vec::new()
+    }
+}
+
+/// A level layer of a world's mist, white until told otherwise.
+pub fn layer(low: f32, high: f32, density: f32, ragged: f32, billow: f32) -> Mist {
+    Mist {
+        over: Over::World,
+        low,
+        high,
+        density,
+        ragged,
+        billow,
+        colour: Vec3::ONE,
+        reach: 0.0,
+    }
 }

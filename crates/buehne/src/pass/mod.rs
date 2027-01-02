@@ -8,6 +8,7 @@ mod cloud;
 pub mod cross;
 mod figures;
 mod flock;
+mod knead;
 pub mod land;
 pub mod mask;
 pub mod painter;

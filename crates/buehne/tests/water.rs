@@ -3,6 +3,8 @@
 #![allow(clippy::print_stdout)]
 
 mod common;
+#[path = "water/haze.rs"]
+mod haze;
 #[path = "water/pond.rs"]
 mod pond;
 use pond::{Pond, ROUGH, STILL, Stuffed, floor, sheet, thing};
@@ -703,6 +705,7 @@ fn a_change_of_scenes_carries_it() {
             clouds: Vec::new(),
             swarms: Vec::new(),
             drained: 0,
+            haze: 0.0,
         };
         fresh.props.add(0, Layer::Solid, mesh::block(0.0), tower());
         assert!(done == seen(&gpu, &mut fresh, over()), "way {way}");
