@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use glam::{Vec2, Vec3, Vec4};
 
+use crate::grain::Grain;
 use crate::land::Land;
 use crate::light::{Fog, Lamp, Sun};
 use crate::props::Props;
@@ -114,6 +115,25 @@ pub trait Scene {
         None
     }
 
+    /// Maps of how its surfaces look close up, the same for the scene's whole life. Their
+    /// number in this list is the layer of `grained` in the shader.
+    fn grains(&self) -> &[Grain] {
+        &[]
+    }
+
     /// Goes on by `seconds` and says how it stands.
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting;
+
+    /// Metres about `Sun::about` within which trees still throw shadows where the sun's fine
+    /// map has ended: a second, coarse map, redrawn only as its window jumps on. 0: none.
+    fn far_shade(&self) -> f32 {
+        0.0
+    }
+
+    /// Metres to which the air over its land is lit by the sun, with beams past ridges and
+    /// through clouds. The shader then has `breath` and `overhead` (`shaders/airlight.wgsl`)
+    /// and asks `airlight` how a thing is seen. 0: clear air.
+    fn air(&self) -> f32 {
+        0.0
+    }
 }

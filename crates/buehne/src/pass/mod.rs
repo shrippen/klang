@@ -1,6 +1,7 @@
 //! The steps from a scene to a picture, one file each. All share the bindings of `store.rs`.
 
 pub mod after;
+pub mod airlight;
 mod album;
 mod batches;
 mod cloud;

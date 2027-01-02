@@ -6,10 +6,16 @@
 //!                                          ├──► the card: nodes of ground, fine near the eye
 //!  Plant { grows(spot) } ──tile by tile──► places of plants, ranked, thinned far off
 //! ```
+//! A `roaming` land has no edge: its maps follow the eye (`wander.rs`).
+
+pub(crate) mod texel;
+pub(crate) mod wander;
 
 use std::sync::Arc;
 
-use glam::{Vec2, Vec3};
+use glam::{IVec2, Vec2, Vec3};
+
+use self::wander::{Core, Wander};
 
 /// Kinds of plants a land has at most.
 pub const PLANTS: usize = 8;
@@ -96,7 +102,7 @@ pub(crate) fn rows<T: Send>(side: u32, row: impl Fn(u32) -> Vec<T> + Sync) -> Ve
     })
 }
 
-/// Ground over a square around the origin, and its plants.
+/// Ground over a square around the origin, or one that wanders with the eye, and its plants.
 #[derive(Clone, Debug)]
 pub struct Land {
     half: f32,
@@ -105,6 +111,8 @@ pub struct Land {
     cell: f32,
     heights: Arc<[f32]>,
     plants: Vec<Plant>,
+    /// Some: no square, but maps that follow the eye; `side` and `heights` are empty then.
+    wander: Option<Arc<Wander>>,
 }
 
 impl Land {
@@ -139,23 +147,71 @@ impl Land {
             cell,
             heights,
             plants,
+            wander: None,
         }
+    }
+
+    /// Ground without edge: `height(x, z)` wherever the eye goes, sampled every `cell`
+    /// metres near it and coarser farther off, up to `sight` metres away. It is computed
+    /// on threads of its own, ahead of the drawing, which never waits for it: after a jump
+    /// the land shows roughly first. At most `PLANTS` kinds of `plants`.
+    pub fn roaming(
+        cell: f32,
+        sight: f32,
+        height: impl Fn(Vec2) -> f32 + Send + Sync + 'static,
+        mut plants: Vec<Plant>,
+    ) -> Self {
+        plants.truncate(PLANTS);
+        let core = Core::new(cell, sight, Box::new(height), plants.clone());
+        Self {
+            half: f32::INFINITY,
+            side: 0,
+            cell: core.cell(),
+            heights: Arc::from([]),
+            plants,
+            wander: Some(Arc::new(Wander::new(core))),
+        }
+    }
+
+    /// No plant stands where `clearing` says so: off a road, say. On a roaming land only.
+    pub fn cleared(self, clearing: impl Fn(Vec2, Form) -> bool + Send + Sync + 'static) -> Self {
+        if let Some(wander) = &self.wander {
+            wander.core.clear(Box::new(clearing));
+        }
+        self
+    }
+
+    /// From now on pictures are drawn with `origin` (metres of the world) as their zero:
+    /// views, suns and things are given relative to it, so that far out f32 stays fine.
+    /// The land's own places (`height`, plants) stay those of the
+    /// world. A multiple of 512 suits any land of 1 m cells. On a roaming land only.
+    pub fn shift(&self, origin: IVec2) {
+        if let Some(wander) = &self.wander {
+            wander.core.shift(origin);
+        }
+    }
+
+    /// Whether the last picture drawn of it had all in sight, as the land stands.
+    pub fn complete(&self) -> bool {
+        self.wander.as_ref().is_none_or(|w| w.core.complete())
+    }
+
+    pub(crate) fn wander(&self) -> Option<&Arc<Core>> {
+        self.wander.as_ref().map(|w| &w.core)
     }
 
     /// The height of the ground at `(x, z)`, as it is drawn near the eye.
     pub fn height(&self, at: Vec2) -> f32 {
+        if let Some(wander) = &self.wander {
+            return wander.core.height(at);
+        }
         let most = (self.side - 1) as f32;
         let p = ((at + self.half) / self.cell).clamp(Vec2::ZERO, Vec2::splat(most));
         let corner = p.floor().min(Vec2::splat(most - 1.0));
         let f = p - corner;
         let (x, z) = (corner.x as u32, corner.y as u32);
         let h = |dx: u32, dz: u32| self.sample(x + dx, z + dz);
-        // Each square is two triangles, cut from (0, 0) to (1, 1).
-        if f.x >= f.y {
-            h(0, 0) + (h(1, 0) - h(0, 0)) * f.x + (h(1, 1) - h(1, 0)) * f.y
-        } else {
-            h(0, 0) + (h(1, 1) - h(0, 1)) * f.x + (h(0, 1) - h(0, 0)) * f.y
-        }
+        wander::between(f, |dx, dz| h(dx as u32, dz as u32))
     }
 
     /// The sample at column `x`, row `z`; beyond the edge, the edge's.

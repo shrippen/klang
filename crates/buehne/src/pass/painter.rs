@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use super::batches::{Batches, Seen, Sifting};
 use super::cloud::Clouds;
 use super::flock::Flock;
-use super::land::{Grounds, Pictured};
+use super::land::{Grounds, Omit, Pictured};
 use super::mask::Mask;
 use super::sift::Sifter;
 use super::store::{Moment, Store};
@@ -16,6 +16,7 @@ use super::water::{self, Waters};
 use super::{colour, shade};
 use crate::light::Sun;
 use crate::meter::{Rec, Tally};
+use crate::pass::shade::{Shade, Shades};
 use crate::props::{Layer, Props};
 use crate::quality::Quality;
 use crate::scene::Scene;
@@ -107,7 +108,12 @@ fn parts(scene: &dyn Scene) -> Vec<Cow<'static, str>> {
         parts.push(include_str!("../../shaders/cloud_kit.wgsl").into());
         parts.push(include_str!("../../shaders/cloud.wgsl").into());
     }
-    if scene.land().is_some() {
+    if let Some(land) = scene.land() {
+        parts.push(include_str!("../../shaders/airlight_kit.wgsl").into());
+        if scene.air() > 0.0 {
+            parts.push(include_str!("../../shaders/airlight.wgsl").into());
+        }
+        parts.push(super::land::maps_code(land).into());
         parts.push(include_str!("../../shaders/land.wgsl").into());
         parts.push(include_str!("../../shaders/plant.wgsl").into());
     }
@@ -161,7 +167,7 @@ impl Painter {
             .transpose()?;
         let land = scene
             .land()
-            .map(|land| Grounds::new(device, &shader, frame, land, waters, samples))
+            .map(|land| Grounds::new(device, &shader, frame, scene, land, samples))
             .transpose()?;
         let things = Batches::new(device, scene.props());
         let sifter = sifts(scene.props())
@@ -196,6 +202,13 @@ impl Painter {
     /// The things anew, from props whose changes it has not followed.
     pub fn renew(&mut self, device: &wgpu::Device, props: &Props) {
         self.things = Batches::new(device, props);
+    }
+
+    /// Leaves parts of the land out (`Grounds::omit`).
+    pub fn omit(&mut self, parts: &[Omit]) {
+        if let Some(land) = &mut self.land {
+            land.omit(parts);
+        }
     }
 
     /// Changes the samples per pixel.
@@ -247,7 +260,7 @@ impl Painter {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         views: &[View],
-        sun: &Sun,
+        sun: (&Sun, &Shades),
         quality: &Quality,
     ) {
         if let Some(land) = &mut self.land {
@@ -266,6 +279,19 @@ impl Painter {
     ) {
         if let Some(flock) = &mut self.flock {
             flock.stir(queue, rec, frame, time, quality);
+        }
+    }
+
+    /// The air over the land (`Filler::run`), after the shadow maps.
+    pub fn breathe(
+        &self,
+        device: &wgpu::Device,
+        rec: &mut Rec,
+        frame: &wgpu::BindGroup,
+        maps: &Shade,
+    ) {
+        if let Some(land) = &self.land {
+            land.breathe(device, rec, frame, maps);
         }
     }
 
@@ -345,6 +371,17 @@ impl Painter {
                 hidden,
             };
             self.things.sift(device, queue, rec, by);
+        }
+    }
+
+    /// Whether all the land in sight is there; true without land.
+    pub fn whole(&self) -> bool {
+        self.land.as_ref().is_none_or(Grounds::whole)
+    }
+
+    pub fn cast_far(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally) {
+        if let Some(land) = &self.land {
+            land.cast_far(pass, tally);
         }
     }
 

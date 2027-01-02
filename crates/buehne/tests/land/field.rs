@@ -19,6 +19,7 @@ const LAND: &str = "
             let w = frame.own[0];
             return Gale(vec2f(1., 0.), w.x, w.z, w.w, w.y);
         }
+        fn plant_seen(k: u32, at: vec3f, seed: f32, light: vec3f) -> vec3f { return light; }
         fn plant_glow(k: u32, at: vec3f, tip: f32, seed: f32) -> vec3f {
             return frame.own[3].rgb;
         }

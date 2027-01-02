@@ -10,8 +10,10 @@ use crate::land::{Form, Plant};
 use crate::light::Sun;
 
 /// The numbers of a kind: one for each step of distance, and one without steps.
-pub const SLOTS: u32 = 4;
+pub const SLOTS: u32 = 5;
 pub const PLAIN_SLOT: u32 = 3;
+/// As `PLAIN_SLOT`, unmoved by wind.
+pub const STILL_SLOT: u32 = 4;
 /// Below this share of leaves shadows are thrown by the plainest meshes.
 const HALF: f32 = 0.5;
 /// Where a mesh gives way to the next, from this share of the distance to that.
@@ -142,11 +144,27 @@ impl Drawn {
     }
 }
 
+impl Brood {
+    /// Unmoved by wind.
+    pub fn stilled(self) -> Self {
+        Self {
+            sway: 0.0,
+            shiver: 0.0,
+            ..self
+        }
+    }
+}
+
 /// What a frame is chosen by.
 pub struct Choice<'a> {
+    /// In the world, as tiles are; `origin` is taken off for `sight` and `sun`.
     pub head: Vec2,
+    pub origin: Vec2,
     pub sight: Sight,
     pub sun: &'a Sun,
+    /// What the sun's map sees, and the far one with its radius.
+    pub near: Sight,
+    pub far: Option<(Sight, f32)>,
     pub leaves: f32,
     pub drawn: Vec<Drawn>,
 }
@@ -167,6 +185,7 @@ pub struct Lists {
     pub seen: Vec<Draw>,
     pub mirrored: Vec<Draw>,
     pub cast: Vec<Draw>,
+    pub cast_far: Vec<Draw>,
 }
 
 impl Lists {
@@ -201,9 +220,10 @@ impl Lists {
         };
 
         let room = plant.tall;
-        let box_low = Vec3::new(low.x - room, tile.heights[0] - room, low.y - room);
+        let (near_low, near_high) = (low - choice.origin, high - choice.origin);
+        let box_low = Vec3::new(near_low.x - room, tile.heights[0] - room, near_low.y - room);
         let top = tile.heights[1] + 1.4 * room;
-        let box_high = Vec3::new(high.x + room, top, high.y + room);
+        let box_high = Vec3::new(near_high.x + room, top, near_high.y + room);
         if choice.sight.sees(box_low, box_high) {
             for (slot, step) in drawn.steps.iter().enumerate() {
                 if far >= step.come[0] && near < step.go[1] {
@@ -217,8 +237,26 @@ impl Lists {
             }
         }
 
-        let about = Vec2::new(choice.sun.about.x, choice.sun.about.z);
-        if !plant.form.low() && away(about, low, high) < choice.sun.radius {
+        self.thrown(choice, plant, (box_low, box_high), draw);
+    }
+
+    /// Adds what of a tile in the box from `low` to `high` throws shadows.
+    fn thrown(
+        &mut self,
+        choice: &Choice,
+        plant: &Plant,
+        (low, high): (Vec3, Vec3),
+        draw: impl Fn(Fine, u32) -> Draw,
+    ) {
+        // By what the maps see, not by distance: a low sun throws shadows into them from
+        // far along its way.
+        if plant.form.tree()
+            && let Some((far, _)) = &choice.far
+            && far.sees(low, high)
+        {
+            self.cast_far.push(draw(Fine::Far, STILL_SLOT));
+        }
+        if !plant.form.low() && choice.near.sees(low, high) {
             let fine = if choice.leaves >= HALF {
                 Fine::Mid
             } else {

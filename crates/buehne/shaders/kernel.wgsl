@@ -14,6 +14,8 @@ struct Frame {
     see: mat4x4f,
     back: mat4x4f,
     sunmap: mat4x4f,
+    // The coarse map of far shadows and its radius; 0: none.
+    farmap: mat4x4f,
     spotmap: array<mat4x4f, SPOTS>,
     at: vec3f, time: f32,
     sun: vec3f, beams: f32,
@@ -37,6 +39,8 @@ struct Frame {
     mood: vec4f,
     // Sheets of water that are not there, one bit each (`Setting::dry`).
     dry: u32,
+    // Metres of `farmap`'s radius.
+    farreach: f32,
     bands: array<vec4f, 8>,
     own: array<vec4f, 32>,
 }
@@ -50,6 +54,8 @@ struct Frame {
 @group(0) @binding(6) var letters: texture_2d_array<f32>;
 @group(0) @binding(7) var<uniform> album: array<vec4f, IDS>;
 @group(0) @binding(8) var sharp_: sampler;
+@group(0) @binding(9) var grains: texture_2d_array<f32>;
+@group(0) @binding(10) var tiled_: sampler;
 @group(1) @binding(0) var shade: texture_depth_2d_array;
 @group(1) @binding(1) var shader_: sampler_comparison;
 
@@ -98,6 +104,15 @@ fn fbm(p: vec3f) -> f32 {
 }
 // Even over the screen, different in every pixel: hides the steps of a coarse sum.
 fn dither(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(.06711056, .00583715)))); }
+
+// ---- grain ------------------------------------------------------------------------------
+
+// What map `layer` (`Scene::grains`) says at `uv`, whose change from pixel to pixel is `dx`
+// and `dy`. xy: how the normal leans, to the right and up; z: tone; w: how open it lies.
+fn grained(layer: u32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    let g = textureSampleGrad(grains, tiled_, uv, layer, dx, dy);
+    return vec4f(g.xy * 2. - 1.00392, g.zw);
+}
 
 // ---- sound ------------------------------------------------------------------------------
 
@@ -221,8 +236,39 @@ fn sunslope(n: vec3f) -> vec2f {
     return clamp(vec2f(-2. * q.x, 2. * q.y) / across, vec2f(-1.5), vec2f(1.5));
 }
 
+// How far out `at` is in the sun's map: 1 at its rim, and 1 where its depth ends. That lies
+// two radii behind the middle, ten after its beginning (`TOWARDS_FAR` in `pass/shade.rs`): a slope facing the sun passes it all at once.
+fn outward(at: vec3f) -> f32 {
+    let q = frame.sunmap * vec4f(at, 1.);
+    return max(max(abs(q.x), abs(q.y)), q.z * 6. - 5.);
+}
+
+// How much of the far map counts at `out`, and how much light it has there at least. Both go
+// by the sun's map, which glides: the far one jumps, and would show it.
+fn handover(out: f32) -> vec2f {
+    let far = out * frame.sunreach / max(frame.farreach, 1.);
+    return vec2f(smoothstep(.8, 1., out), smoothstep(.7, .9, far));
+}
+
+// The sun's map, going over into the far one at its rim: without that, shadows would switch
+// on and off at an edge that drives along.
 fn sunlit(at: vec3f, turn: f32, soft: f32, slope: vec2f) -> f32 {
-    return lit(0u, frame.sunmap, at, turn, soft / max(frame.sunreach, 1.), slope);
+    let near = lit(0u, frame.sunmap, at, turn, soft / max(frame.sunreach, 1.), slope);
+    if frame.farreach <= 0. { return near; }
+    let over = handover(outward(at));
+    if over.x <= 0. { return near; }
+    let far = lit(SPOTS + 1u, frame.farmap, at, turn, soft / frame.farreach, slope);
+    return mix(near, mix(far, 1., over.y), over.x);
+}
+
+// As `sunlit`, with one look into each map.
+fn sunseen(at: vec3f) -> f32 {
+    let near = seen_from(0u, frame.sunmap * vec4f(at, 1.));
+    if frame.farreach <= 0. { return near; }
+    let over = handover(outward(at));
+    if over.x <= 0. { return near; }
+    let far = seen_from(SPOTS + 1u, frame.farmap * vec4f(at, 1.));
+    return mix(near, mix(far, 1., over.y), over.x);
 }
 
 fn lamplit(l: Lamp, at: vec3f, turn: f32) -> f32 {

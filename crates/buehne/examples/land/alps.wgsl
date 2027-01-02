@@ -39,6 +39,7 @@ fn ground(s: Soil) -> Stuff {
 
 fn wind() -> Gale { return gale(vec2f(1., .35), .75); }
 
+fn plant_seen(k: u32, at: vec3f, seed: f32, light: vec3f) -> vec3f { return light; }
 fn plant_glow(k: u32, at: vec3f, tip: f32, seed: f32) -> vec3f {
     if k != 1u { return vec3f(0.); }
     // Dew on the blossoms catches the beat.

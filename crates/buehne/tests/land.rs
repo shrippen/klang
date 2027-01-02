@@ -322,6 +322,43 @@ fn wind_moves_them_and_stands_with_its_clock() {
     assert!(by > 2.0, "{by}");
 }
 
+/// A wood 300 m off.
+fn far_wood(spot: Spot) -> f32 {
+    f32::from((-340.0..-260.0).contains(&spot.at.z) && spot.at.x.abs() < 80.0)
+}
+
+/// Wind that moves a tree by less than a pixel only makes it twinkle.
+#[test]
+fn a_far_wood_stands_still_in_the_wind() {
+    let firs = Plant {
+        reach: 600.0,
+        grows: far_wood,
+        ..plant(Form::Conifer, 5.0, 11.0)
+    };
+    let mut field = Field::new(Land::new(512.0, 1.0, level, vec![firs]));
+    field.sun = (vec3(0.4, 0.6, 0.3).normalize(), 2.0);
+    let Some(mut look) = Look::new(&field, Quality::HIGH) else {
+        return;
+    };
+    let view = head(vec3(0.0, 14.0, 0.0), 0.0, -0.03, 0.3);
+
+    let mut swaying = |clock: f32| {
+        field.wind = vec4(3.0, clock, 1.0, 1.0);
+        look.seen(&mut field, view)
+    };
+    let first = swaying(0.0);
+    let changed = (1..8).map(|i| {
+        let next = swaying(i as f32 * 0.13);
+        let pixels = first.chunks(4).zip(next.chunks(4));
+        pixels
+            .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 6))
+            .count()
+    });
+    let most = changed.max().unwrap_or(0);
+    assert!(apart(&first, &swaying(0.0)) == 0.0, "a pause stands still");
+    assert!(most == 0, "{most} pixels twinkle");
+}
+
 #[test]
 fn a_tree_throws_a_shadow() {
     let tree = one(Form::Broadleaf, 6.0);

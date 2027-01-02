@@ -6,6 +6,7 @@
 //!  Sound ──────────────────► worlds, carriage, platform ───┴─► Setting ─► Stage
 //! ```
 
+pub mod alps;
 mod build;
 mod carriage;
 mod city;

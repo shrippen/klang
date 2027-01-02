@@ -6,6 +6,8 @@
 //   fn plant_glow(k: u32, at: vec3f, tip: f32, seed: f32) -> vec3f
 //                                   what plants of kind `k` shine by themselves; `tip`:
 //                                   0 at the foot, 1 at the end of a blade or branch
+//   fn plant_seen(k: u32, at: vec3f, seed: f32, light: vec3f) -> vec3f
+//                                   what of a plant's light is seen: its own tint, the air
 //
 // All see `frame`. The wind's clock and way are the scene's own, so they stand in a pause.
 
@@ -33,41 +35,17 @@ struct Grounds {
     levels: f32,
     base: f32,
     samples: u32,
-    pad: vec2f,
+    // The pictures' zero in the world (`Land::shift`), in samples of the finest level.
+    off: vec2i,
 }
 @group(2) @binding(11) var<uniform> land: Grounds;
-@group(2) @binding(12) var height_: texture_2d<f32>;
-// rg: the normal's x and z, b: hollow, a: cover.
-@group(2) @binding(13) var lie_: texture_2d<f32>;
+// Its maps are read through `land_square.wgsl` or `land_wander.wgsl`.
 
 // Quads to a side of a node, as `land.rs`.
 const NODE = 16u;
 // Beyond this, ground is drawn nearer than it is, along the same rays: the depth buffer
 // ends at `FAR`.
 const NEARBY = 450.;
-
-fn elevation(p: vec2i) -> f32 {
-    let last = vec2i(i32(land.side) - 1);
-    return textureLoad(height_, clamp(p, vec2i(0), last), 0).r;
-}
-
-// The height of the mesh of level `l` at `xz`: as `Land::height`, every 2^l samples.
-fn meshed(l: u32, xz: vec2f) -> f32 {
-    let step = 1i << min(l, 12u);
-    let last = (land.side - 1.) / f32(step);
-    let p = clamp((xz + land.half) / (land.cell * f32(step)), vec2f(0.), vec2f(last));
-    let c = min(floor(p), vec2f(last - 1.));
-    let f = p - c;
-    let i = vec2i(c) * step;
-    let a = elevation(i);
-    let d = elevation(i + vec2i(step));
-    if f.x >= f.y {
-        let b = elevation(i + vec2i(step, 0));
-        return a + (b - a) * f.x + (d - b) * f.y;
-    }
-    let b = elevation(i + vec2i(0, step));
-    return a + (d - b) * f.x + (b - a) * f.y;
-}
 
 // How far a vertex of level `l`, `d` metres away, has become one of the next coarser level.
 fn morphed(l: u32, d: f32) -> f32 {
@@ -80,14 +58,14 @@ fn morphed(l: u32, d: f32) -> f32 {
 fn standing(xz: vec2f) -> f32 {
     let d = distance(xz, land.head.xz);
     var l = u32(land.base);
-    for (var i = 0u; i < 8u; i++) {
+    for (var i = 0u; i < 12u; i++) {
         if d < land.r0 * exp2(f32(l)) || f32(l) >= land.levels { break; }
         l += 1u;
     }
     let m = morphed(l, d);
-    let fine = meshed(l, xz);
+    let fine = meshed(land_level(xz, l), xz);
     if m <= 0. { return fine; }
-    return mix(fine, meshed(l + 1u, xz), m);
+    return mix(fine, meshed(land_level(xz, l + 1u), xz), m);
 }
 
 fn squeeze(d: f32) -> f32 {
@@ -109,15 +87,21 @@ fn horizon(at: vec3f, steps: u32, grow: f32) -> f32 {
     if flat_ < 1e-3 || frame.sun.y > .9 || all(frame.sunlight <= vec3f(0.)) { return 1.; }
     let way = frame.sun.xz / flat_;
     let rise = frame.sun.y / flat_;
-    var t = land.cell * 2.;
+    let lod = land_detail(at.xz);
+    var t = land_sample(lod) * 2.;
     var open = 1.;
     for (var i = 0u; i < min(steps, 24u); i++) {
-        let p = (at.xz + way * t + land.half) / land.cell;
-        let over = at.y + rise * t - elevation(vec2i(p + .5));
+        let over = at.y + rise * t - land_shaded(at.xz + way * t, lod);
         open = min(open, saturate(1. + over / (t * .04 + .5)));
         t *= grow;
     }
     return open;
+}
+
+// What of the sun gets past land and clouds to `at`. A scene with air has it ready-made.
+fn landlit(at: vec3f, steps: u32, grow: f32) -> f32 {
+    if aether.far > 0. { return passed(gate(at.xz), at.y); }
+    return horizon(at, steps, grow);
 }
 
 // ---- the ground ----------------------------------------------------------------------------
@@ -142,7 +126,7 @@ fn corner_at(v: u32, node: vec4f) -> vec3f {
 
 @vertex fn land_stand(@builtin(vertex_index) v: u32, @location(0) node: vec4f) -> Hill {
     let at = corner_at(v, node);
-    return Hill(placed(at), at, horizon(at + vec3f(0., .5, 0.), 14u, 1.45));
+    return Hill(placed(at), at, landlit(at + vec3f(0., .5, 0.), 14u, 1.45));
 }
 
 // The ground's own light: as `lighted`, with the land's shadow and that of far woods.
@@ -179,9 +163,7 @@ fn earthlit(stuff: Stuff, h: Hill, own: vec3f, cover: f32) -> vec3f {
 }
 
 @fragment fn land_paint(h: Hill) -> @location(0) vec4f {
-    let edge = .5 / land.side;
-    let uv = ((h.at.xz + land.half) / land.cell + .5) / land.side;
-    let lie = textureSample(lie_, smooth_, clamp(uv, vec2f(edge), vec2f(1. - edge)));
+    let lie = land_lying(h.at.xz);
     let xz = lie.rg * 2. - 1.;
     let n = vec3f(xz.x, sqrt(max(1. - dot(xz, xz), 1e-4)), xz.y);
     let far = distance(h.at, frame.at);

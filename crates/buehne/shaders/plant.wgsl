@@ -35,6 +35,10 @@ struct Sprig {
     @location(4) place: vec4f,
 }
 
+// `data.z` of a bough's middle line (`shape.rs`), and its twigs.
+const NEEDLES = 3.;
+const TWIGS = 7.;
+
 struct Grown { at: vec3f, normal: vec3f, seed: f32, fade: vec2f, gone: bool }
 
 fn turned_(v: vec3f, turn: vec2f) -> vec3f {
@@ -48,21 +52,30 @@ fn gusts(xz: vec2f, g: Gale) -> f32 {
     return smoothstep(.38, .72, n);
 }
 
-// How far the wind has pushed a corner of a plant `size` high.
-fn blown(i: Sprig, size: f32, seed: f32, normal: vec3f) -> vec3f {
+// How much of a movement of `reach` metres at `at` is shown: one of less than a pixel is
+// no movement to the eye, only a twinkle.
+fn stirred(reach: f32, at: vec3f) -> f32 {
+    return saturate(reach / pixel(at) - 1.);
+}
+
+// How far the wind has pushed a corner of a plant `size` high, rooted at `root`.
+fn blown(i: Sprig, size: f32, seed: f32, normal: vec3f, root: vec3f) -> vec3f {
     let g = wind();
     let push = clamp(g.gust, 0., 1.) * (.2 + gusts(i.place.xy, g));
     let swing = sin(g.clock * (2. + seed) + seed * 40. + dot(i.place.xy, g.way) * .6);
-    let bend = push * (.45 + .12 * swing) * brood.sway * i.data.x * i.data.x * size;
+    let bend = push * (.45 + .12 * swing) * brood.sway * i.data.x * i.data.x * size
+        * stirred(.45 * brood.sway * size, root);
     let tremble = sin(g.clock * 11. + seed * 50. + dot(i.at, vec3f(31., 17., 23.)))
-        * clamp(g.shiver, 0., 1.) * brood.shiver * i.data.y * size;
+        * clamp(g.shiver, 0., 1.) * brood.shiver * i.data.y * size
+        * stirred(brood.shiver * size, root);
     let way = g.way * bend;
     return vec3f(way.x, -.5 * bend * bend / max(size, .01), way.y) + normal * tremble;
 }
 
 // Where the corner of a plant is; one that is not to be seen collapses into a point.
 fn grown(i: Sprig) -> Grown {
-    let xz = i.place.xy;
+    // Places are those of the world; what is drawn counts from the pictures' zero.
+    let xz = i.place.xy - vec2f(land.off) * land.cell;
     let d = distance(xz, land.head.xz);
     let thinned = mix(1., brood.least, smoothstep(brood.thin.x, brood.thin.y, d));
     let keep = brood.keep * thinned;
@@ -79,20 +92,23 @@ fn grown(i: Sprig) -> Grown {
     let turn = vec2f(cos(angle), sin(angle));
     let root = vec3f(xz.x, standing(xz) - .03 * size, xz.y);
     var at = root + turned_(i.at, turn) * size;
-    // Where fewer stand, each is broader; none is thinner than a pixel can follow.
+    // Where fewer stand, each is broader; none is thinner than a pixel can follow. A bough
+    // may be: a far tree would else have no tip.
+    let least = select(.9, .45, i.data.z > 1.5);
     var side = turned_(i.side, turn) * size / sqrt(clamp(thinned, .25, 1.));
     let wide = length(side);
-    if wide > 1e-6 { side *= max(wide, 0.9 * pixel(at)) / wide; }
+    if wide > 1e-6 { side *= max(wide, least * pixel(at)) / wide; }
     out.normal = turned_(i.normal, turn);
     at += side;
-    out.at = at + blown(i, size, out.seed, out.normal);
+    out.at = at + blown(i, size, out.seed, out.normal, root);
     return out;
 }
 
 // The light a corner sends to the eye, lit from both sides.
 fn greenery(g: Grown, i: Sprig) -> vec3f {
     let jitter = hash1(g.seed + 1.7) - .5;
-    let base = mix(brood.stem, brood.colour, i.data.z)
+    let leaf = min(i.data.z, 1.);
+    let base = mix(brood.stem, brood.colour, leaf)
         * (1. + .45 * jitter) * vec3f(1. + .25 * (hash1(g.seed + 4.1) - .5), 1., 1. - .2 * jitter);
     let v = normalize(frame.at - g.at);
     var n = normalize(g.normal + vec3f(1e-6));
@@ -100,11 +116,11 @@ fn greenery(g: Grown, i: Sprig) -> vec3f {
     let shade_ = i.data.w;
     var sum = base * mix(frame.ground, frame.skylight, n.y * .35 + .65) * shade_;
     if any(frame.sunlight > vec3f(0.)) {
-        let seen = seen_from(0u, frame.sunmap * vec4f(g.at + frame.sun * .18, 1.)) * horizon(g.at, 7u, 2.1) * (.4 + .6 * shade_);
+        let seen = sunseen(g.at + frame.sun * .18) * landlit(g.at, 7u, 2.1) * (.4 + .6 * shade_);
         let nl = dot(n, frame.sun);
         let glint = brood.gloss * pow(saturate(dot(n, normalize(v + frame.sun + vec3f(1e-6)))), 30.) * step(0., nl);
         // Through the leaf: from behind, and brightest towards the sun.
-        let through = brood.through * i.data.z
+        let through = brood.through * leaf
             * (saturate(-nl) * .9 + pow(saturate(dot(-v, frame.sun)), 5.) * 1.4);
         sum += frame.sunlight * seen
             * ((base * saturate(nl * .8 + .2 * step(0., nl)) + base * vec3f(1.4, 1.6, .5) * through) / PI + vec3f(glint * .15));
@@ -116,7 +132,8 @@ fn greenery(g: Grown, i: Sprig) -> vec3f {
         let much = arrives(l, to);
         if much > 1e-4 { sum += base * l.colour * much * (abs(dot(n, normalize(to + vec3f(1e-6)))) * .7 + .3) / PI; }
     }
-    return sum + plant_glow(brood.number, g.at, i.data.x, g.seed) * mix(.15, 1., i.data.z);
+    sum += plant_glow(brood.number, g.at, i.data.x, g.seed) * mix(.15, 1., leaf);
+    return plant_seen(brood.number, g.at, g.seed, sum);
 }
 
 // Taken where the triangle covers the pixel: at its middle, outside a thin blade, the
@@ -126,13 +143,16 @@ struct Blade {
     @location(0) @interpolate(perspective, centroid) colour: vec3f,
     @location(1) @interpolate(perspective, centroid) far: f32,
     @location(2) @interpolate(flat) fade: vec2f,
+    // Of a bough: how far out, from its middle line -1..1; z: 1 where it bears needles.
+    @location(3) @interpolate(perspective, centroid) bough: vec3f,
 }
 
 @vertex fn sprout(i: Sprig) -> Blade {
     let g = grown(i);
-    if g.gone { return Blade(vec4f(0., 0., -1., 1.), vec3f(0.), 0., g.fade); }
+    if g.gone { return Blade(vec4f(0., 0., -1., 1.), vec3f(0.), 0., g.fade, vec3f(0.)); }
     let colour = min(fogged(greenery(g, i), g.at), vec3f(200.));
-    return Blade(placed(g.at), colour, squeeze(distance(g.at, frame.at)), g.fade);
+    let bough = vec3f(i.data.y * 2., i.data.z - NEEDLES, step(1.5, i.data.z));
+    return Blade(placed(g.at), colour, squeeze(distance(g.at, frame.at)), g.fade, bough);
 }
 
 struct Sown { @location(0) colour: vec4f, @builtin(sample_mask) mask: u32 }
@@ -143,10 +163,30 @@ fn below(w: f32, turn: f32) -> u32 {
     return (1u << u32(clamp(floor(w * many + turn), 0., many))) - 1u;
 }
 
+// How much of a bough there is at `b` (`conifer` in `shape.rs`): twigs to both sides of its
+// middle, aslant and with air between, shorter towards its tip.
+//
+//   ╲╲╲╲╲╲╲
+//   ════════►   share
+//   ╱╱╱╱╱╱╱
+fn needled(b: vec3f) -> f32 {
+    let off = abs(b.y);
+    let along = b.x * TWIGS - off * 2.2;
+    let wide = fwidth(along);
+    let comb = abs(fract(along) - .5) * 2.;
+    let cover = 1.05 - .75 * off;
+    let sharp = saturate((cover - comb) / max(wide * 2., .08) + .5);
+    // Finer than the pixels: what is left is dense.
+    return max(mix(sharp, 1., smoothstep(.55, 1.3, wide)), 1. - smoothstep(.06, .12, off));
+}
+
 // Where one mesh gives way to another, each takes the samples the other leaves.
 @fragment fn leaf_paint(b: Blade) -> Sown {
     let turn = dither(b.screen.xy);
-    return Sown(vec4f(b.colour, b.far), below(b.fade.y, turn) & ~below(b.fade.x, turn));
+    var mask = below(b.fade.y, turn) & ~below(b.fade.x, turn);
+    let cover = needled(b.bough);
+    if b.bough.z > .5 { mask &= below(cover, turn); }
+    return Sown(vec4f(b.colour, b.far), mask);
 }
 
 @vertex fn sprout_throw(i: Sprig) -> @builtin(position) vec4f {

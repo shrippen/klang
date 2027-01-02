@@ -52,6 +52,18 @@ impl Thing {
         Affine3A::from_mat4(Mat4::from_cols(x, y, z, Vec4::W).transpose())
     }
 
+    /// The same thing, moved on by `by`.
+    pub(crate) fn moved(mut self, by: Affine3A) -> Self {
+        let m = by * self.place();
+        let (columns, at) = (m.matrix3.transpose(), m.translation);
+        self.rows = [
+            columns.x_axis.extend(at.x),
+            columns.y_axis.extend(at.y),
+            columns.z_axis.extend(at.z),
+        ];
+        self
+    }
+
     pub fn rough(mut self, rough: f32) -> Self {
         self.tint.w = rough;
         self

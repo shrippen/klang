@@ -6,10 +6,13 @@ use crate::choice::chosen;
 use crate::gpu::Gpu;
 use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
+use crate::pass::airlight::{self, Cut};
 use crate::pass::cross::{Cross, Left};
+pub use crate::pass::land::Omit;
+use crate::pass::land::TURNS;
 use crate::pass::mask::Mask;
 use crate::pass::painter::{Canvas, Lit, Painter};
-use crate::pass::shade::{self, Shade};
+use crate::pass::shade::{self, Shade, Shades};
 use crate::pass::store::{EYES, Moment, Store};
 use crate::pass::{DEPTH, LIGHT, sheet, whole};
 use crate::picture::{Picture, Refused};
@@ -55,6 +58,11 @@ pub struct Stage {
     store: Store,
     painter: Painter,
     shade: Shade,
+    /// `Scene::far_shade`, and what the far map was last drawn with.
+    far: f32,
+    far_drawn: Option<Mat4>,
+    /// Metres the lit air reaches (`Scene::air`).
+    air: f32,
     after: After,
     timer: Option<Timer>,
     probe: Probe,
@@ -90,10 +98,18 @@ impl Stage {
     /// Fails when the scene's shader does.
     pub fn new(gpu: &Gpu, scene: &dyn Scene, quality: Quality) -> Result<Self, String> {
         let device = &gpu.device;
-        let store = Store::new(device);
+        let store = Store::new(device, &gpu.queue, scene.grains());
         Ok(Self {
             painter: Painter::new(device, &store.layout, scene, quality.samples)?,
-            shade: Shade::new(device, quality.shade),
+            shade: Shade::new(
+                device,
+                quality.shade,
+                far_layer(scene.far_shade()),
+                cut(scene.air(), &quality),
+            ),
+            air: scene.air(),
+            far: scene.far_shade(),
+            far_drawn: None,
             after: After::new(device, &store, FORMAT)?,
             timer: Timer::new(device, &gpu.queue),
             probe: Probe::default(),
@@ -140,7 +156,8 @@ impl Stage {
         self.eyes.clear();
         self.painter.release();
         self.changing = None;
-        self.shade = Shade::new(&gpu.device, 1);
+        self.shade = Shade::new(&gpu.device, 1, far_layer(self.far), None);
+        self.far_drawn = None;
     }
 
     /// Takes a picture under `id`, which the scene names to its shader. It replaces what was
@@ -173,6 +190,12 @@ impl Stage {
     /// Milliseconds the card took for a frame of late, once: for the governor.
     pub fn cost(&mut self) -> Option<f32> {
         self.cost.take()
+    }
+
+    /// Leaves parts of the land out from the next frame on, to measure what they cost
+    /// (`examples/alps.rs … cost`).
+    pub fn omit(&mut self, parts: &[Omit]) {
+        self.painter.omit(parts);
     }
 
     /// Times every pass and counts shader runs from now on, for `spent`.
@@ -238,16 +261,24 @@ impl Stage {
         shots: &[Shot],
         from: Vec3,
         now: &Now,
-    ) -> (usize, Mat4, Vec<Mat4>) {
+    ) -> (usize, Shades, Vec<Mat4>) {
         let setting = now.setting;
         let (lamps, shades) = chosen(&setting.lamps, from, &self.quality);
         let spotmaps: Vec<_> = lamps[..shades.len()].iter().map(shade::spotmap).collect();
+        let side = self.shade.side();
+        let towards = if self.far > 0.0 {
+            shade::TOWARDS_FAR
+        } else {
+            shade::TOWARDS
+        };
+        let far = (self.far > 0.0).then(|| shade::farmap(&setting.sun, self.far, side));
         let moment = Moment {
             setting,
             sound: now.sound,
             quality: &self.quality,
             time: now.time,
-            sunmap: shade::sunmap(&setting.sun, self.shade.side()),
+            sunmap: shade::sunmap(&setting.sun, side, towards),
+            far: far.map(|map| (map, self.far)),
             lamps: &lamps,
             spotmaps: &spotmaps,
             shades: &shades,
@@ -260,7 +291,11 @@ impl Stage {
             self.painter
                 .tell(queue, i, &shot.view, self.eyes[i].size, &moment);
         }
-        (lamps.len(), moment.sunmap, spotmaps)
+        let shades = Shades {
+            near: moment.sunmap,
+            far: far.map(|map| (map, self.far)),
+        };
+        (lamps.len(), shades, spotmaps)
     }
 
     /// Textures for the eyes and the shadows, as large as this frame wants them.
@@ -271,17 +306,34 @@ impl Stage {
         for (i, shot) in shots.iter().enumerate() {
             self.fit(device, i, shot.size);
         }
-        if self.shade.side() != self.quality.shade {
-            self.shade = Shade::new(device, self.quality.shade);
+        let (side, air) = (self.quality.shade, cut(self.air, &self.quality));
+        if !self.shade.fits(side, air) {
+            self.shade = Shade::new(device, side, far_layer(self.far), air);
+            self.far_drawn = None;
         }
     }
 
     /// Chooses what of the land this frame draws.
-    fn roam(&mut self, gpu: &Gpu, shots: &[Shot], setting: &Setting) {
+    fn roam(&mut self, gpu: &Gpu, shots: &[Shot], setting: &Setting, shades: &Shades) {
         let views: Vec<_> = shots.iter().map(|shot| shot.view).collect();
         let quality = &self.quality;
-        self.painter
-            .roam(&gpu.device, &gpu.queue, &views, &setting.sun, quality);
+        self.painter.roam(
+            &gpu.device,
+            &gpu.queue,
+            &views,
+            (&setting.sun, shades),
+            quality,
+        );
+    }
+
+    /// Draws the far map once per window; again as long as land and plants are still coming.
+    fn keep_far(&mut self, queue: &wgpu::Queue, rec: &mut Rec, shades: &Shades) {
+        let Some((map, _)) = shades.far.filter(|far| self.far_drawn != Some(far.0)) else {
+            return;
+        };
+        self.shade
+            .draw_far(queue, rec, &self.store, &self.painter, map);
+        self.far_drawn = self.painter.whole().then_some(map);
     }
 
     /// One scene's frame, ending as `end` says.
@@ -308,7 +360,7 @@ impl Stage {
         }
         // Chosen from the middle of the head: no lamp differs from eye to eye.
         let from = shots.iter().map(|s| s.view.at).sum::<Vec3>() / shots.len() as f32;
-        let (lamps, sunmap, spotmaps) = self.tell(&gpu.queue, shots, from, now);
+        let (lamps, shades, spotmaps) = self.tell(&gpu.queue, shots, from, now);
 
         if let Some(timer) = self.timer.as_ref().filter(|_| own) {
             timer.begin(orders);
@@ -317,9 +369,9 @@ impl Stage {
         // Before the maps: a new thing throws its shadow in the same picture.
         self.painter
             .follow(&gpu.device, &gpu.queue, orders, now.props);
-        self.roam(gpu, shots, setting);
-        let maps =
-            std::iter::once(shines.then_some(sunmap)).chain(spotmaps.iter().copied().map(Some));
+        self.roam(gpu, shots, setting, &shades);
+        let maps = std::iter::once(shines.then_some(shades.near))
+            .chain(spotmaps.iter().copied().map(Some));
         // Out of `self` while the passes borrow it.
         let mut probe = if own {
             std::mem::take(&mut self.probe)
@@ -342,7 +394,12 @@ impl Stage {
             setting.hidden,
             maps,
         );
+        if shines {
+            self.keep_far(&gpu.queue, rec, &shades);
+        }
+        let frame = &self.store.groups[0];
         let sizes: Vec<_> = self.eyes[..shots.len()].iter().map(|e| e.size).collect();
+        self.breathe(gpu, rec, shots);
         let groups = [frame, &self.shade.group];
         self.painter
             .bake(&gpu.device, &gpu.queue, rec, groups, &sizes, &self.quality);
@@ -355,9 +412,28 @@ impl Stage {
             self.look(&gpu.device, rec, i, setting.hidden, sparks);
             self.finish(&gpu.device, rec, i, shot.target, end);
         }
-        if !own {
+        if own {
+            self.close(orders, probe);
+        }
+    }
+
+    /// Fills the air over the land with the sun's light, once for all eyes.
+    fn breathe(&self, gpu: &Gpu, rec: &mut Rec, shots: &[Shot]) {
+        if self.air <= 0.0 {
             return;
         }
+        // A headset's head turns on after this (`late`).
+        let slack = if shots.len() > 1 { TURNS } else { 0.0 };
+        let Some(view) = airlight::joined(shots.iter().map(|s| s.view), slack) else {
+            return;
+        };
+        self.shade.air.tell(&gpu.queue, &view, self.air);
+        self.painter
+            .breathe(&gpu.device, rec, &self.store.groups[0], &self.shade);
+    }
+
+    /// Ends the counting of a frame that was the scene's own.
+    fn close(&mut self, orders: &mut wgpu::CommandEncoder, probe: Probe) {
         probe.resolve(orders);
         self.probe = probe;
         if let Some(timer) = &mut self.timer {
@@ -441,4 +517,17 @@ impl Stage {
             self.cost = self.changing.is_none().then_some(ms);
         }
     }
+}
+
+/// How finely the lit air is cut, for a scene that has it to `air` metres.
+fn cut(air: f32, quality: &Quality) -> Option<Cut> {
+    (air > 0.0).then(|| Cut::of(quality.air))
+}
+
+/// The shadow maps need a layer more for far shadows.
+fn far_layer(far: f32) -> shade::Far {
+    if far > 0.0 {
+        return shade::Far::With;
+    }
+    shade::Far::Without
 }

@@ -4,6 +4,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2, Vec3, Vec4};
 
 use super::album::Album;
+use crate::grain::{self, Grain};
 use crate::light::Lamp;
 use crate::quality::Quality;
 use crate::scene::{OWN, Setting};
@@ -15,6 +16,8 @@ pub const LAMPS: usize = 24;
 pub const SPOTS: usize = 4;
 /// Eyes that can be drawn at once.
 pub const EYES: usize = 2;
+/// Looks along a slant that the card may take at a tiled map.
+const SLANTED: u16 = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -35,6 +38,7 @@ struct Frame {
     see: Mat4,
     back: Mat4,
     sunmap: Mat4,
+    farmap: Mat4,
     spotmap: [Mat4; SPOTS],
     at: Vec3,
     time: f32,
@@ -57,7 +61,9 @@ struct Frame {
     mood: Vec4,
     /// `Setting::dry`.
     dry: u32,
-    pad: [u32; 3],
+    /// `Scene::far_shade`.
+    farreach: f32,
+    pad: [u32; 2],
     bands: [f32; BANDS],
     own: [Vec4; OWN],
 }
@@ -78,6 +84,8 @@ pub struct Moment<'a> {
     pub quality: &'a Quality,
     pub time: f32,
     pub sunmap: Mat4,
+    /// The far map and its radius.
+    pub far: Option<(Mat4, f32)>,
     /// Lamps chosen for this frame, those with a shadow first; one map each.
     pub lamps: &'a [Lamp],
     pub spotmaps: &'a [Mat4],
@@ -92,6 +100,8 @@ pub struct Store {
     lamps: wgpu::Buffer,
     trace: wgpu::Texture,
     smooth: wgpu::Sampler,
+    grains: wgpu::TextureView,
+    tiled: wgpu::Sampler,
     pub album: Album,
 }
 
@@ -171,7 +181,7 @@ fn upload(
 }
 
 impl Store {
-    pub fn new(device: &wgpu::Device) -> Self {
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, grains: &[Grain]) -> Self {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("stage"),
             entries: &[
@@ -184,6 +194,8 @@ impl Store {
                 texture(6, SMOOTH, wgpu::TextureViewDimension::D2Array),
                 uniform(7),
                 sampler(8, wgpu::SamplerBindingType::Filtering),
+                texture(9, SMOOTH, wgpu::TextureViewDimension::D2Array),
+                sampler(10, wgpu::SamplerBindingType::Filtering),
             ],
         });
         let lamps = buffer(device, size_of::<[RawLamp; LAMPS]>());
@@ -200,6 +212,15 @@ impl Store {
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
+        let tiled = device.create_sampler(&wgpu::SamplerDescriptor {
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp: SLANTED,
+            ..Default::default()
+        });
         let frames: Vec<_> = (0..EYES).map(|_| Self::numbers(device)).collect();
         let mut store = Self {
             layout,
@@ -208,10 +229,18 @@ impl Store {
             lamps,
             trace,
             smooth,
+            grains: layered(device, queue, &Baked::new(grains)),
+            tiled,
             album: Album::new(device),
         };
         store.bind(device);
         store
+    }
+
+    /// Takes the maps of another scene and hands back those it had.
+    pub fn swap_grains(&mut self, device: &wgpu::Device, other: &mut wgpu::TextureView) {
+        std::mem::swap(&mut self.grains, other);
+        self.bind(device);
     }
 
     /// Makes the groups anew: the pictures' textures may be others.
@@ -237,6 +266,8 @@ impl Store {
             ink,
             table,
             sharp,
+            wgpu::BindingResource::TextureView(&self.grains),
+            wgpu::BindingResource::Sampler(&self.tiled),
         ];
         group(device, &self.layout, parts)
     }
@@ -300,6 +331,7 @@ impl Store {
             see,
             back,
             sunmap: now.sunmap,
+            farmap: now.far.map_or(Mat4::ZERO, |far| far.0),
             spotmap,
             at,
             time: now.time,
@@ -321,7 +353,8 @@ impl Store {
             course: Vec4::new(sound.calm, sound.build, sound.bright, sound.rough),
             mood: Vec4::new(mood.energy, mood.valence, mood.tempo, look as u32 as f32),
             dry: now.setting.dry,
-            pad: [0; 3],
+            farreach: now.far.map_or(0.0, |far| far.1),
+            pad: [0; 2],
             bands: sound.bands,
             own: set.own,
         };
@@ -362,6 +395,36 @@ impl Store {
             &rows,
         );
     }
+}
+
+/// A scene's grains worked out, not yet on the card: for any thread.
+pub struct Baked(Vec<Vec<Vec<u8>>>);
+
+impl Baked {
+    pub fn new(grains: &[Grain]) -> Self {
+        Self(grains.iter().map(grain::baked).collect())
+    }
+}
+
+/// The maps of `grains`, a layer each; one texel where there are none.
+pub fn layered(device: &wgpu::Device, queue: &wgpu::Queue, grains: &Baked) -> wgpu::TextureView {
+    let (side, levels) = if grains.0.is_empty() {
+        (1, 1)
+    } else {
+        (grain::SIDE, grain::LEVELS)
+    };
+    let size = [side, side, grains.0.len().max(1) as u32];
+    let texture = upload(device, size, levels, wgpu::TextureFormat::Rgba8Unorm);
+    for (layer, grain) in (0..).zip(&grains.0) {
+        for (level, bytes) in (0..).zip(grain) {
+            let side = side >> level;
+            copy(queue, &texture, [level, layer], [side, side], 4, bytes);
+        }
+    }
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
 }
 
 /// `place`: level and layer.

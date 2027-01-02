@@ -15,7 +15,7 @@ pub(super) const TOP: f32 = -0.9;
 const MIDDLE: Vec2 = vec2(0.1, -1.38);
 const SIZE: Vec2 = vec2(2.5, 0.74);
 const DEEP: f32 = 0.034;
-/// The cup; its long soft shadow is painted in `ride.wgsl`.
+/// The cup; its long soft shadow is painted in `aboard.wgsl`.
 pub(in crate::ride) const CUP: Vec3 = vec3(-0.5, TOP, -1.55);
 pub(super) const BOOKS: Vec3 = vec3(-0.98, TOP, -1.55);
 

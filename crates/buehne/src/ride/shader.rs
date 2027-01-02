@@ -24,8 +24,9 @@ const SEEN: &str = ".002";
 /// Where one is most of what there is, it says how the sparks go.
 const MOST: &str = ".5";
 
-const SHARED: [&str; 3] = [
+const SHARED: [&str; 4] = [
     include_str!("../../shaders/ride.wgsl"),
+    include_str!("../../shaders/aboard.wgsl"),
     include_str!("../../shaders/round.wgsl"),
     include_str!("../../shaders/roof.wgsl"),
 ];
@@ -185,6 +186,13 @@ const BLADE_TAPER = {:?};",
         coast::BLADE_HALF,
         coast::BLADE_TAPER,
     );
+    code.push_str(&looks());
+    code
+}
+
+/// The numbers of the surfaces, as `LOOK_<NAME>`.
+pub(super) fn looks() -> String {
+    let mut code = String::new();
     for &look in Look::ALL {
         let name = format!("{look:?}").to_uppercase();
         let _ = writeln!(code, "const LOOK_{name} = {}u;", look as u32);
