@@ -122,7 +122,8 @@ look before a play is reported again) need Navidrome's own sign-in, which sends 
 itself: over `http` only after you agree.
 
 Head tracking is off until you switch it on. The webcam then films while music plays on
-headphones, and during a test. Its pictures stay in memory and are neither kept nor sent.
+headphones, and 10 seconds after. A test and setting the middle turn it on too, even with head
+tracking off. Its pictures stay in memory and are neither kept nor sent.
 
 Password and token are kept in the system's key store. Settings are in `~/.config/klang`. In
 `~/.local/share/klang` are the listening log, plays not yet reported to Navidrome, the queue and
