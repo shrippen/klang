@@ -21,7 +21,7 @@ conflicts=(klang)
 # The release's files as they are.
 options=(!strip !debug)
 source=("$url/releases/download/v$pkgver/klang-$pkgver-1-x86_64.pkg.tar.zst")
-sha256sums=('SKIP')
+sha256sums=('4fdbbf78fd7a456ca90bb98e0fbfce621ec055fc0c957cc2802b245bffb40dac')
 
 package() {
   # Only usr: .PKGINFO and its like describe the release's package, not this one.
