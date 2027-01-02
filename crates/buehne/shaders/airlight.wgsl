@@ -244,7 +244,10 @@ fn lamps_in(near: u32, at: vec3f, way: vec3f, drops: vec3f, dust: f32, soft: f32
 
         var sun = 0.;
         if shines {
-            sun = sunpast(g, at.y);
+            // A cloud's shadow comes down slanted: what it leaves here is what it leaves the
+            // ground further from the sun. Else it stands in the air as a straight wall.
+            let slant = frame.sun.xz * max(over, 0.) / max(frame.sun.y, .1);
+            sun = sunpast(vec4f(g.xy, gate(at.xz - slant).z, g.w), at.y);
             if t < max(frame.farreach, frame.sunreach * 2.) && sun > 0. { sun *= sunseen(at); }
         }
 

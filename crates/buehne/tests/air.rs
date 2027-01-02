@@ -28,6 +28,9 @@ const REACH: f32 = 400.0;
 /// The uniform that says how misty it is (x) and what the clouds leave of the sun (y).
 const MISTY: usize = 4;
 
+/// No cloud anywhere: ground further towards the sun has none of its shadow.
+const NOWHERE: f32 = 1e9;
+
 /// A map of one tone all over.
 const EVEN: [Grain; 1] = [Grain {
     pattern: |_| [0.5, 0.8],
@@ -39,6 +42,8 @@ struct Misty {
     field: Field,
     mist: f32,
     clouds: f32,
+    /// Where the ground lies in a cloud's shadow: further towards the sun than this.
+    shaded_from: f32,
     /// How much the ground glows with its grain's tone.
     tone: f32,
 }
@@ -61,7 +66,10 @@ impl Scene for Misty {
         );
         let air = "
             fn breath(at: vec3f, high: f32) -> Breath { return Breath(frame.own[4].x, vec3f(0.)); }
-            fn overhead(at: vec3f) -> f32 { return frame.own[4].y; }";
+            fn overhead(at: vec3f) -> f32 {
+                if at.x > frame.own[4].w { return 0.; }
+                return frame.own[4].y;
+            }";
         (code + air).into()
     }
 
@@ -83,7 +91,7 @@ impl Scene for Misty {
 
     fn step(&mut self, seconds: f32, sound: &Sound) -> Setting {
         let mut setting = self.field.step(seconds, sound);
-        setting.own[MISTY] = Vec4::new(self.mist, self.clouds, self.tone, 0.0);
+        setting.own[MISTY] = Vec4::new(self.mist, self.clouds, self.tone, self.shaded_from);
         setting
     }
 }
@@ -98,6 +106,7 @@ fn misty() -> Misty {
         field,
         mist: 0.01,
         clouds: 1.0,
+        shaded_from: NOWHERE,
         tone: 0.0,
     }
 }
@@ -158,6 +167,20 @@ fn clouds_take_the_sun_from_the_mist() {
     };
     let left = bright(&pictures[0], 0.7);
     assert!(left < 0.002, "light without a sun: {left}");
+}
+
+/// The sun stands low on the right: what shades the ground far to the left shades the mist
+/// high up much further right.
+#[test]
+fn a_cloud_s_shadow_comes_down_slanted() {
+    let mut scene = misty();
+    // All the ground in view is shaded; the air above it is not.
+    scene.shaded_from = -100.0;
+    let Some(pictures) = seen(&mut scene, Quality::HIGH, &[along()]) else {
+        return;
+    };
+    let high_up = bright(&pictures[0], 0.7);
+    assert!(high_up > 0.005, "a wall of shadow: {high_up}");
 }
 
 #[test]
