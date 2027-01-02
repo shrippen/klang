@@ -1,6 +1,6 @@
 //! One card at a time in a test program: NVIDIA's driver deadlocks when tests open and
-//! destroy devices side by side (`vkDestroyDevice`). The unit tests use this file, and
-//! `tests/common` includes it.
+//! destroy devices side by side (`vkDestroyDevice`). The unit tests use this file,
+//! `tests/common` includes it, and so does the stage of `crates/ui`.
 
 use std::cell::OnceCell;
 use std::sync::{Mutex, MutexGuard, PoisonError};

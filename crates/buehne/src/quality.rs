@@ -11,7 +11,8 @@ pub struct Quality {
     /// Lamps that throw shadows.
     pub spots: usize,
     pub lamps: usize,
-    /// Steps along a ray through the air; 0: no beams, no soft corners.
+    /// How finely the air's volume is cut; 0: a plain tier, without soft corners, soft
+    /// particles and shafts under water.
     pub air: u32,
     pub sparks: f32,
     /// Steps along a ray through clouds (`Scene::clouds`); their light is kept in a grid as

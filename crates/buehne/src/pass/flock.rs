@@ -107,7 +107,7 @@ struct Draw {
     samples: u32,
     matter: wgpu::RenderPipeline,
     light: wgpu::RenderPipeline,
-    /// Group 1 of `light`: the scene's depth, and the clouds before it.
+    /// Group 3 of `light`: the scene's depth, and the clouds before it.
     behind: wgpu::BindGroupLayout,
 }
 
