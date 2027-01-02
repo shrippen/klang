@@ -367,6 +367,7 @@ impl Alps {
             ragged: 0.9,
             billow,
             colour: vec3(0.93, 0.95, 1.0),
+            reach: 0.0,
         };
         let indoors = match self.camera {
             Camera::Seat => {

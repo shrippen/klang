@@ -22,6 +22,8 @@ const SIDE: u32 = 256;
 const CELL: f32 = 7.0;
 /// Workgroups of both steps are this wide.
 const GROUP: u32 = 8;
+/// Air that reaches no farther, in metres, has nothing far to draw.
+const NEAR_ONLY: f32 = 1000.0;
 /// No layer and no wisp is smaller than this, in metres.
 const THINNEST: f32 = 0.01;
 
@@ -36,14 +38,23 @@ impl Cut {
     /// A coarse one for a card that is none.
     const PLAINEST: Self = Self([48, 27, 32]);
 
-    pub fn of(quality: &Quality) -> Self {
+    /// `far`: metres the air reaches (`Scene::air`).
+    pub fn of(quality: &Quality, far: f32) -> Self {
         // Only the plainest tier goes without a lamp's shadow.
         if quality.spots == 0 {
             return Self::PLAINEST;
         }
         let steps = quality.air;
-        // HIGH: 256 x 144 x 128, fine enough for the ragged rim of a wisp.
-        Self([96 + 20 * steps / 3, 54 + 15 * steps / 4, 48 + 10 * steps / 3])
+        // With a wide land: 256 x 144 x 128 at HIGH, fine enough for the ragged rim of a
+        // wisp seen from far. Near: 192 x 108 x 96.
+        if far > NEAR_ONLY {
+            return Self([
+                96 + 20 * steps / 3,
+                54 + 15 * steps / 4,
+                48 + 10 * steps / 3,
+            ]);
+        }
+        Self([96 + 4 * steps, 54 + 9 * steps / 4, 48 + 2 * steps])
     }
 }
 
@@ -57,6 +68,8 @@ struct Layer {
     ragged: f32,
     colour: Vec3,
     billow: f32,
+    reach: f32,
+    pad: [f32; 3],
 }
 
 impl From<&Mist> for Layer {
@@ -68,6 +81,8 @@ impl From<&Mist> for Layer {
             ragged: m.ragged.clamp(0.0, 1.0),
             colour: m.colour,
             billow: m.billow.max(THINNEST),
+            reach: m.reach.max(0.0),
+            pad: [0.0; 3],
         }
     }
 }
@@ -426,7 +441,7 @@ mod tests {
 
     #[test]
     fn the_numbers_fit_the_shader() {
-        assert_eq!(size_of::<Numbers>(), 384);
+        assert_eq!(size_of::<Numbers>(), 448);
     }
 
     #[test]

@@ -24,6 +24,13 @@ use klang_buehne::view::{Lens, View};
 const SIZE: [u32; 2] = [320, 240];
 /// A cone lit evenly stays below this, one with dust in it above.
 const STREAKED: f32 = 0.4;
+/// As bright as a city's haze may be against open sky.
+const SHEET: f32 = 60.0;
+/// Just over a layer its billows alone differ less than this from place to place, a top that
+/// rises and falls more.
+const RISEN: f32 = 60.0;
+/// Metres of a wisp wide enough for the top to rise as far as the layer is deep and more.
+const WIDE_WISP: f32 = 6.0;
 /// Metres the air reaches.
 const REACH: f32 = 30.0;
 
@@ -115,6 +122,7 @@ fn layered(ragged: f32) -> Dark {
         ragged,
         billow: 3.0,
         colour: Vec3::ONE,
+        reach: 0.0,
     };
     Dark {
         reach: REACH,
@@ -225,6 +233,19 @@ fn a_layer_of_mist_stays_between_its_heights() {
     );
 }
 
+/// A layer's top is no ruled line: higher here, lower there.
+#[test]
+fn a_torn_layer_s_top_rises_and_falls() {
+    let Some(gpu) = gpu() else { return };
+    let mut scene = layered(1.0);
+    scene.air.mists[0].billow = WIDE_WISP;
+    let picture = shoot(&gpu, &mut scene);
+    // Just over its flat top, across the picture.
+    let over = (-8..=8).map(|i| bright(&picture, &head(), vec3(i as f32, 5.0, -15.0)));
+    let (low, high) = over.fold((255.0f32, 0.0f32), |(l, h), v| (l.min(v), h.max(v)));
+    assert!(high - low > RISEN, "{low} to {high} over the layer");
+}
+
 #[test]
 fn wisps_go_with_the_wind_and_stand_without_it() {
     let Some(gpu) = gpu() else { return };
@@ -309,4 +330,25 @@ fn dust_streaks_a_lamp_s_cone() {
     let Some(gpu) = gpu() else { return };
     let streaked = uneven(&shoot(&gpu, &mut lit()), &head());
     assert!(streaked > STREAKED, "{streaked}");
+}
+
+/// Where a world ends, nothing stands behind its haze: it must not be a wall there.
+#[test]
+fn a_city_s_haze_is_no_sheet_on_the_horizon() {
+    let Some(gpu) = gpu() else { return };
+    let mut ride = riding(Kind::City, Motion::Reduced);
+    let mut scene = Dark {
+        reach: ride.air(),
+        around: 0.6,
+        air: ride.step(0.0, &Ear::default().sound).air,
+        ..Dark::default()
+    };
+    // The eye in the train, looking level.
+    let view = View {
+        at: Vec3::ZERO,
+        ..head()
+    };
+    let picture = taken(&gpu, &mut scene, Quality::HIGH, &[view], 0.0).remove(0);
+    let below = bright(&picture, &view, vec3(0.0, -2.0, -100.0));
+    assert!(below < SHEET, "{below} just below the horizon");
 }

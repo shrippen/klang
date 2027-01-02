@@ -36,6 +36,9 @@ pub struct Mist {
     pub ragged: f32,
     /// Metres of one wisp.
     pub billow: f32,
+    /// Metres from the eye beyond which it thins away, gone at twice that; 0: as far as the
+    /// air. For a haze with nothing behind it: seen edge-on to the end it would be a wall.
+    pub reach: f32,
     /// What it throws on of the light that meets it: white is (1, 1, 1).
     pub colour: Vec3,
 }

@@ -160,5 +160,6 @@ pub fn layer(low: f32, high: f32, density: f32, ragged: f32, billow: f32) -> Mis
         ragged,
         billow,
         colour: Vec3::ONE,
+        reach: 0.0,
     }
 }

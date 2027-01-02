@@ -19,6 +19,8 @@ struct Breath { mist: f32, clean: vec3f }
 @group(3) @binding(5) var kneaded_: texture_3d<f32>;
 @group(3) @binding(6) var round_: sampler;
 
+// Metres a layer bends up and down at most: a deep one keeps its place in the land.
+const BEND_MOST = 10.;
 // A map of noise is so many wisps wide.
 const WIDE = 4.;
 // Dust a lamp's halo shows per metre, for a bulb and for a spot's cone.
@@ -80,9 +82,21 @@ fn mists(at: vec3f, high: f32, half_y: f32, foot: f32) -> Hung {
         let half_ = max(half_y, thick * .03);
         // How far its billows go up and down: as a wisp is high, not as the layer is deep.
         let swell = min(thick, m.billow * .5);
+        var there = 1.;
+        if m.reach > 0. { there = 1. - smoothstep(m.reach, m.reach * 2., distance(at, plan.at)); }
+        // How far the whole layer bends up and down from place to place.
+        let bend = min(min(thick * 2., m.billow * .6), BEND_MOST) * m.ragged;
+
         // Nothing of it near: no noise is read.
-        let reach = half_ + swell * m.ragged;
-        if y - reach > m.high || y + reach < m.low { continue; }
+        let margin = half_ + swell * m.ragged + bend;
+        if there <= 0. || y - margin > m.high || y + margin < m.low { continue; }
+
+        // Its top lies higher here and lower there, by a noise far broader than a wisp.
+        let broad = 1. - smoothstep(m.billow * 2., m.billow * 8., foot);
+        if bend * broad > 0. {
+            let lie = (at + plan.origin - plan.drift).xz;
+            y += (swirl(vec3f(lie.x, 0., lie.y), m.billow * 3.).b - .5) * 2. * bend * broad;
+        }
 
         // Wisps too small for the cells would flicker as the eye moves: they go over into
         // their mean.
@@ -104,7 +118,7 @@ fn mists(at: vec3f, high: f32, half_y: f32, foot: f32) -> Hung {
             towards = mix(1., bodied(c.r * .68 + b.r * .32) * HEAPED, seen);
         }
         let share = (upto(m, y + half_) - upto(m, y - half_)) / (2. * half_);
-        let dense = m.density * share * shape;
+        let dense = m.density * share * shape * there;
         hung.dense += dense;
         hung.lent += m.colour * dense;
         // Of the layer above this place, as far as the sun's slant goes through it.
@@ -156,8 +170,10 @@ fn motes(at: vec3f, foot: f32) -> f32 {
 
 // The light lamps throw to the eye from a place, per metre: by the drops there (`drops`,
 // coloured) and by the halo each lamp has by itself (`dust` of it).
-fn lamps_in(near: u32, at: vec3f, way: vec3f, drops: vec3f, dust: f32, soft: f32) -> vec3f {
+fn lamps_in(near: u32, at: vec3f, way: vec3f, drops: vec3f, dust: f32, soft: f32, foot: f32) -> vec3f {
     var sum = vec3f(0.);
+    // Read for the first halo that arrives: most lamps show none.
+    var stirred = -1.;
     var left_ = near;
     while left_ != 0u {
         let i = countTrailingZeros(left_);
@@ -169,7 +185,11 @@ fn lamps_in(near: u32, at: vec3f, way: vec3f, drops: vec3f, dust: f32, soft: f32
         if much <= 0. { continue; }
         // Softer than on surfaces near its bulb: a cell is no point.
         much *= (d2 + .25) / (d2 + soft);
-        let halo = l.halo * select(BULB, CONE, l.spread > -.99) * dust;
+        var halo = l.halo * select(BULB, CONE, l.spread > -.99) * dust;
+        if halo > 0. {
+            if stirred < 0. { stirred = motes(at, foot); }
+            halo *= stirred;
+        }
         var light = drops * (.55 + .45 * pow(saturate(dot(normalize(to), way)), 4.) * 3.) / (4. * PI) + halo;
         if all(light <= vec3f(0.)) { continue; }
         if l.map.x >= 1. {
@@ -247,9 +267,7 @@ fn lamps_in(near: u32, at: vec3f, way: vec3f, drops: vec3f, dust: f32, soft: f32
         let soft = max(SOFTEST, long * long * .25);
         let dust = select(1., INDOORS, indoors);
         let coloured = vec3f(white) + hung.lent * floor_;
-        var stirred = 1.;
-        if near != 0u { stirred = motes(at, spread * t); }
-        lent += lamps_in(near, at, way, coloured, dust * stirred, soft);
+        lent += lamps_in(near, at, way, coloured, dust, soft, spread * t);
         if t < BEAMED { lent += beams * sun * dust; }
 
         let on = exp(-taken * long);

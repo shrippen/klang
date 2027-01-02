@@ -24,6 +24,9 @@ fn fading(x: f32, step: f32, count: i32) -> f32 {
 
 const LANTERN: Vec3 = vec3(0.0, 1.85, -6.3);
 const FLOOR: f32 = -3.0;
+/// Metres the damp over the floor is there for: past a cavern's far wall it would only show
+/// where the world ends.
+const DAMP_REACH: f32 = 22.0;
 
 impl World for Mine {
     /// Damp in wisps that creep over the floor, dust above.
@@ -33,11 +36,12 @@ impl World for Mine {
         vec![
             Mist {
                 colour: damp,
-                ..layer(FLOOR - 0.3, FLOOR + 0.7, 0.14, 1.0, 2.5)
+                reach: DAMP_REACH,
+                ..layer(FLOOR - 2.4, FLOOR - 1.4, 0.16, 0.75, 2.5)
             },
             Mist {
                 colour: dust,
-                ..layer(FLOOR, 7.0, 0.0004, 0.3, 14.0)
+                ..layer(FLOOR, 7.0, 0.0004, 0.0, 14.0)
             },
         ]
     }

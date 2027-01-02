@@ -528,7 +528,7 @@ impl Stage {
 
 /// How finely the lit air is cut, for a scene that has it to `air` metres.
 fn cut(air: f32, quality: &Quality) -> Option<Cut> {
-    (air > 0.0).then(|| Cut::of(quality))
+    (air > 0.0).then(|| Cut::of(quality, air))
 }
 
 /// The shadow maps need a layer more for far shadows.

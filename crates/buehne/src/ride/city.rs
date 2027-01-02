@@ -38,7 +38,8 @@ impl World for City {
     fn mists(&self) -> Vec<Mist> {
         vec![Mist {
             colour: vec3(3.8, 3.8, 4.8),
-            ..layer(STREET - 0.5, STREET + 7.0, 0.011, 1.0, 6.0)
+            reach: 60.0,
+            ..layer(STREET - 0.5, STREET + 5.0, 0.011, 1.0, 6.0)
         }]
     }
 
