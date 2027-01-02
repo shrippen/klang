@@ -170,7 +170,7 @@ fn farthest(px: vec2i) -> vec4f {
 // The mirrored picture where a ray leaving `p` by `out` shows it; `way`: the ray to `p`.
 // Without one (a plain quality) the sky alone.
 fn mirrored(w: u32, p: vec3f, way: vec3f, out: vec3f, rough: f32, uv: vec2f) -> vec4f {
-    if textureDimensions(mirror_).x <= 1u { return vec4f(fogged(glance(out), p), FAR); }
+    if textureDimensions(mirror_).x <= 1u { return vec4f(far_haze(glance(out), p), FAR); }
     let layer = i32(water_half[min(w, 3u)].z);
     // The mirrored picture is stored turned left to right.
     let turned = vec2f(1. - uv.x, uv.y);
@@ -290,7 +290,7 @@ fn from_above(hit: Hit, way: vec3f, uv: vec2f, back: vec4f, turn: f32) -> vec3f 
     let froth = saturate(tame(foam(hit.w, p, deep)));
     colour = mix(colour, whiteness(p, n, turn), froth);
     on_top *= 1. - froth;
-    colour += max(fogged(on_top, p) - fogged(vec3f(0.), p), vec3f(0.));
+    colour += max(far_haze(on_top, p) - far_haze(vec3f(0.), p), vec3f(0.));
     // What lies under it has its air already: the water's air goes over all the rest.
     let kept = left * (1. - fresnel) * (1. - froth);
     let air = airlight(p);

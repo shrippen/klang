@@ -11,9 +11,10 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use common::gpu;
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Sun};
+use klang_buehne::light::Sun;
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::model::{Model, Pose};
 use klang_buehne::pick::{Picker, Ray, Role};
@@ -102,11 +103,6 @@ impl Scene for Yard {
             },
             sky: Vec3::splat(0.15),
             ground: Vec3::splat(0.1),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: Vec::new(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,
@@ -115,7 +111,14 @@ impl Scene for Yard {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.0,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

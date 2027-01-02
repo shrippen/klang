@@ -9,9 +9,10 @@ mod scenes;
 use std::borrow::Cow;
 
 use common::{FRAME, MOST, gpu, gpu_metered, luminance, pound, worst_swing};
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Sun};
+use klang_buehne::light::Sun;
 use klang_buehne::mesh;
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::quality::Quality;
@@ -176,11 +177,6 @@ impl Scene for Room {
             },
             sky: Vec3::splat(0.02),
             ground: Vec3::splat(0.02),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: Vec::new(),
             own,
             hidden: 0,
@@ -189,7 +185,14 @@ impl Scene for Room {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.0,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

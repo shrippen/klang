@@ -30,10 +30,10 @@ use self::way::Way;
 use super::carriage;
 use super::shader::looks;
 use super::world::CARRIAGE;
-use crate::air::{Air, Mist, Over};
+use crate::air::{Air, Haze, Mist, Over};
 use crate::grain::Grain;
 use crate::land::Land;
-use crate::light::{Fog, Lamp, Sun, kelvin, smoothstep};
+use crate::light::{Lamp, Sun, kelvin, smoothstep};
 use crate::props::{Id, Props, Thing};
 use crate::route::{Kind, Leg};
 use crate::scene::{OWN, Scene, Setting};
@@ -379,6 +379,7 @@ impl Alps {
         };
         let wind = DVec3::new(0.8, 0.0, 0.3) * self.gusts;
         Air {
+            haze: Haze::default(),
             mists: vec![
                 mist(Over::World, level - 25.0, level + 65.0, 0.008, 300.0),
                 mist(Over::Ground, -4.0, 22.0, 0.0006, 80.0),
@@ -491,7 +492,15 @@ impl Scene for Alps {
             Camera::Seat => 1 << train::PART,
             Camera::Outside => 1 << CARRIAGE,
         };
-        let air = self.mists(car, sound.swell, open);
+        // The air out there is the shader's (`veil`); this is the tunnel's.
+        let air = Air {
+            haze: Haze {
+                colour: vec3(0.6, 0.63, 0.73) * (0.1 + 0.9 * open),
+                density: 0.00002,
+                height: 160.0,
+            },
+            ..self.mists(car, sound.swell, open)
+        };
         Setting {
             sun: Sun {
                 way: SUN.normalize(),
@@ -502,12 +511,6 @@ impl Scene for Alps {
             },
             sky: vec3(0.15, 0.27, 0.42) * open,
             ground: vec3(0.13, 0.115, 0.085) * open,
-            // The air out there is the shader's (`veil`); this is the tunnel's.
-            fog: Fog {
-                colour: vec3(0.6, 0.63, 0.73) * (0.1 + 0.9 * open),
-                density: 0.00002,
-                height: 160.0,
-            },
             lamps,
             own,
             hidden,

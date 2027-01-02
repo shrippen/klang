@@ -6,9 +6,10 @@ mod common;
 use std::borrow::Cow;
 
 use common::gpu;
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec2, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Sun};
+use klang_buehne::light::Sun;
 use klang_buehne::mesh::Mesh;
 use klang_buehne::picture::{IDS, Picture, Refused};
 use klang_buehne::props::{Layer, Props, Thing};
@@ -124,11 +125,6 @@ impl Scene for Wall {
             },
             sky: Vec3::ZERO,
             ground: Vec3::ZERO,
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: Vec::new(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,
@@ -137,7 +133,14 @@ impl Scene for Wall {
             close: self.close.clone(),
             exposure: 1.0,
             bloom: 0.0,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

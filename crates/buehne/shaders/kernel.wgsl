@@ -301,7 +301,9 @@ fn arrives(l: Lamp, to: vec3f) -> f32 {
     return edge * edge * cone / (d2 + .25);
 }
 
-fn fogged(colour: vec3f, at: vec3f) -> vec3f {
+// `colour` of what is at `at` through the far haze (`Air::haze`). All but water ask for it
+// with the rest of the air (`hazed`).
+fn far_haze(colour: vec3f, at: vec3f) -> vec3f {
     let way = at - frame.at;
     let far = length(way);
     // The fog's sum along the way; it thins out upwards.

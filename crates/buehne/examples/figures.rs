@@ -15,9 +15,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Lamp, Sun, kelvin};
+use klang_buehne::light::{Lamp, Sun, kelvin};
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::model::{Model, Pose};
 use klang_buehne::props::{Id, Layer, Props, Thing};
@@ -200,11 +201,6 @@ impl Scene for Hall {
             },
             sky: vec3(0.17, 0.2, 0.32),
             ground: vec3(0.11, 0.08, 0.06),
-            fog: Fog {
-                colour: vec3(0.012, 0.01, 0.022),
-                density: 0.02,
-                height: 3.0,
-            },
             lamps,
             own: [Vec4::ZERO; OWN],
             hidden: 0,
@@ -213,7 +209,14 @@ impl Scene for Hall {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.05,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: vec3(0.012, 0.01, 0.022),
+                    density: 0.02,
+                    height: 3.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

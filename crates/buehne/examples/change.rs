@@ -10,10 +10,11 @@ use std::f32::consts::TAU;
 use std::path::Path;
 use std::time::Instant;
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::glide::Glide;
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Lamp, Sun, kelvin};
+use klang_buehne::light::{Lamp, Sun, kelvin};
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::quality::Quality;
@@ -204,11 +205,6 @@ impl Scene for Small {
             },
             sky: Vec3::splat(0.12),
             ground: Vec3::splat(0.05),
-            fog: Fog {
-                colour: own[0].truncate() * 0.4,
-                density: 0.015,
-                height: 6.0,
-            },
             lamps,
             own,
             hidden: 0,
@@ -217,7 +213,14 @@ impl Scene for Small {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.08,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: own[0].truncate() * 0.4,
+                    density: 0.015,
+                    height: 6.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

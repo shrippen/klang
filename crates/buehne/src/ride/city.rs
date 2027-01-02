@@ -5,8 +5,8 @@ use glam::{Vec3, vec3};
 
 use super::build::{Look, Looks, Place, along, at};
 use super::world::{Here, Kind, Mood, PERIOD, World, layer};
-use crate::air::Mist;
-use crate::light::{Fog, Lamp, kelvin, smoothstep};
+use crate::air::{Haze, Mist};
+use crate::light::{Lamp, kelvin, smoothstep};
 use crate::mesh::{self, Mesh, hash};
 use crate::props::{Layer, Props, Thing};
 use crate::shape;
@@ -57,7 +57,7 @@ impl World for City {
             beams: 0.1,
             sky: vec3(0.022, 0.028, 0.07),
             ground: vec3(0.04, 0.019, 0.01) * (0.9 + 0.2 * low + 0.6 * here.glory),
-            fog: Fog {
+            haze: Haze {
                 colour: vec3(0.015, 0.01, 0.028) * (0.9 + 0.2 * low),
                 density: 0.007,
                 height: 34.0,

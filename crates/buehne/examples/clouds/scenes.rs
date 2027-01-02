@@ -2,8 +2,9 @@
 
 use std::borrow::Cow;
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
-use klang_buehne::light::{Fog, Lamp, Sun, kelvin};
+use klang_buehne::light::{Lamp, Sun, kelvin};
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::scene::{Body, Cloud, OWN, Scene, Setting, Swarm};
@@ -363,11 +364,6 @@ impl Scene for Small {
             sun: self.sun(),
             sky: Vec3::splat(ambient) * vec3(0.8, 0.9, 1.25),
             ground: Vec3::splat(ambient * 0.4),
-            fog: Fog {
-                colour: low * 0.8,
-                density: if self.kind == Kind::Storm { 0.012 } else { 0.0 },
-                height: 8.0,
-            },
             lamps: self.lamps(sound),
             own,
             hidden: 0,
@@ -381,7 +377,14 @@ impl Scene for Small {
                 Kind::Smoke => 0.05,
                 Kind::Fire => 0.11,
             },
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: low * 0.8,
+                    density: if self.kind == Kind::Storm { 0.012 } else { 0.0 },
+                    height: 8.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

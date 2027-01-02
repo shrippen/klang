@@ -18,10 +18,11 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Quat, Vec2, Vec3, Vec4, vec2, vec3};
 use klang_buehne::gpu::Gpu;
 use klang_buehne::land::{Form, Land, Plant, Spot};
-use klang_buehne::light::{Fog, Sun, kelvin};
+use klang_buehne::light::{Sun, kelvin};
 use klang_buehne::mesh::hash;
 use klang_buehne::props::Props;
 use klang_buehne::quality::Quality;
@@ -185,11 +186,6 @@ impl Scene for Ride {
             },
             sky: vec3(0.28, 0.4, 0.66),
             ground: vec3(0.12, 0.11, 0.09),
-            fog: Fog {
-                colour: vec3(0.62, 0.62, 0.72),
-                density: 0.00018,
-                height: 140.0,
-            },
             lamps: Vec::new(),
             own,
             hidden: 0,
@@ -198,7 +194,14 @@ impl Scene for Ride {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.25,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: vec3(0.62, 0.62, 0.72),
+                    density: 0.00018,
+                    height: 140.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

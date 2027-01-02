@@ -19,8 +19,8 @@ use super::build::{Look, Looks, along, at, turned};
 use super::city::STREET;
 use super::track::STRETCHES;
 use super::world::{Dawn, Here, Kind, Mood, PERIOD, World, layer};
-use crate::air::Mist;
-use crate::light::{Fog, Lamp, smoothstep};
+use crate::air::{Haze, Mist};
+use crate::light::{Lamp, smoothstep};
 use crate::mesh::{self, Mesh, hash};
 use crate::props::{Layer, Props};
 use crate::shape;
@@ -646,7 +646,7 @@ impl World for Coast {
             beams: 0.06,
             sky,
             ground,
-            fog: Fog {
+            haze: Haze {
                 colour: haze,
                 density,
                 height: 40.0,

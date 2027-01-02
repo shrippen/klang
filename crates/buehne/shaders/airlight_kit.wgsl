@@ -74,10 +74,15 @@ fn airlight(at: vec3f) -> vec4f {
     return mix(vec4f(0., 0., 0., 1.), here, min(d / AIR_NEAR, 1.));
 }
 
-// `colour` of what is at `at`, seen through the air. A mirrored picture has none: the volume
-// spans what the eyes see.
-fn hazed(colour: vec3f, at: vec3f) -> vec3f {
+// `colour` through the air's volume up to `at`. A mirrored picture has none: the volume spans
+// what the eyes see.
+fn filled_in(colour: vec3f, at: vec3f) -> vec3f {
     if frame.mood.w > .5 { return colour; }
     let air = airlight(at);
     return colour * air.w + air.rgb;
+}
+
+// `colour` of what is at `at`, seen through all the air: the far haze, then the volume.
+fn hazed(colour: vec3f, at: vec3f) -> vec3f {
+    return filled_in(far_haze(colour, at), at);
 }

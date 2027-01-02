@@ -1,6 +1,6 @@
-//! What hangs in a scene's air this moment, in numbers: layers of mist and what carries them.
-//! The core gives them their shape and lights them (`shaders/airlight.wgsl`); a scene needs no
-//! code of its own for it. Seen only where `Scene::air` is above 0.
+//! What hangs in a scene's air this moment, in numbers: the far haze, layers of mist and what
+//! carries them. The core gives them their shape and lights them (`shaders/airlight.wgsl`); a
+//! scene needs no code of its own for it. The mists are seen only where `Scene::air` is above 0.
 //!
 //! ```text
 //!     high ┄┄┄╭──╮┄┄╭───╮┄┄  billows: the top goes up and down with `ragged`
@@ -12,6 +12,17 @@ use glam::{DVec3, Vec3, Vec4};
 
 /// Layers of mist a scene has at most.
 pub const MISTS: usize = 4;
+
+/// The far air: takes the colour of what is far, thinning upwards. A closed formula
+/// (`far_haze`, `shaders/kernel.wgsl`), so every tier and every scene has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Haze {
+    pub colour: Vec3,
+    /// Per metre at height 0; 0: clear.
+    pub density: f32,
+    /// Thins out by e every so many metres upwards.
+    pub height: f32,
+}
 
 /// What a layer's heights are counted from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -45,6 +56,7 @@ pub struct Mist {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Air {
+    pub haze: Haze,
     /// At most `MISTS`; more are left out.
     pub mists: Vec<Mist>,
     /// Added to a place of the picture to find it in the world, where the picture's zero
@@ -61,6 +73,7 @@ pub struct Air {
 impl Default for Air {
     fn default() -> Self {
         Self {
+            haze: Haze::default(),
             mists: Vec::new(),
             origin: DVec3::ZERO,
             drift: DVec3::ZERO,

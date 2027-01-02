@@ -24,8 +24,8 @@ use std::sync::LazyLock;
 
 use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, dvec3, vec3, vec4};
 
-use crate::air::{Air, Mist};
-use crate::light::{Fog, Sun, smoothstep};
+use crate::air::{Air, Haze, Mist};
+use crate::light::{Sun, smoothstep};
 use crate::props::Props;
 use crate::scene::{OWN, Scene, Setting, Water};
 use crate::sound::{self, Sound};
@@ -255,6 +255,7 @@ impl Ride {
             }));
         }
         Air {
+            haze: Haze::default(),
             mists,
             origin: dvec3(self.track.at, 0.0, 0.0),
             drift: dvec3(1.0, 0.0, 0.25) * self.wind,
@@ -278,6 +279,13 @@ fn tint(mood: sound::Mood) -> Vec3 {
     COOL.lerp(WARM, mood.valence) * (1.0 + (mood.energy - 0.5) * FULLNESS)
 }
 
+fn tinted(haze: Haze, tint: Vec3) -> Haze {
+    Haze {
+        colour: haze.colour * tint,
+        ..haze
+    }
+}
+
 /// The moods of all worlds, each as far as it is here.
 fn blend(here: &Here, weights: Weights) -> (Mood, Vec3) {
     let mut sum = Mood {
@@ -286,7 +294,7 @@ fn blend(here: &Here, weights: Weights) -> (Mood, Vec3) {
         beams: 0.0,
         sky: Vec3::ZERO,
         ground: Vec3::ZERO,
-        fog: Fog {
+        haze: Haze {
             colour: Vec3::ZERO,
             density: 0.0,
             height: 0.0,
@@ -302,9 +310,9 @@ fn blend(here: &Here, weights: Weights) -> (Mood, Vec3) {
         sum.beams += mood.beams * much;
         sum.sky += mood.sky * much;
         sum.ground += mood.ground * much;
-        sum.fog.colour += mood.fog.colour * much;
-        sum.fog.density += mood.fog.density * much;
-        sum.fog.height += mood.fog.height * much;
+        sum.haze.colour += mood.haze.colour * much;
+        sum.haze.density += mood.haze.density * much;
+        sum.haze.height += mood.haze.height * much;
         sum.glow += mood.glow * much;
         sum.spill += mood.spill * much;
     }
@@ -394,10 +402,6 @@ impl Scene for Ride {
             },
             sky: mood.sky * tint,
             ground: mood.ground * tint,
-            fog: Fog {
-                colour: mood.fog.colour * tint,
-                ..mood.fog
-            },
             lamps,
             own: self.own(tint),
             hidden: self.hidden(),
@@ -407,7 +411,10 @@ impl Scene for Ride {
             close: self.close(),
             exposure: 1.0 - 0.16 * coast,
             bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast),
-            air: self.air(sound),
+            air: Air {
+                haze: tinted(mood.haze, tint),
+                ..self.air(sound)
+            },
         }
     }
 }

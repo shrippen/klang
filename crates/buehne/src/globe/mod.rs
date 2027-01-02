@@ -28,7 +28,7 @@ use labels::Labels;
 pub use labels::Named;
 pub use sun::beneath;
 
-use crate::light::{Fog, Sun};
+use crate::light::Sun;
 use crate::picture::Picture;
 use crate::props::Props;
 use crate::scene::{OWN, Scene, Setting};
@@ -290,11 +290,6 @@ impl Scene for Globe {
             },
             sky: Vec3::ZERO,
             ground: Vec3::ZERO,
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 100.0,
-            },
             lamps: Vec::new(),
             own: self.own(),
             hidden: 0,

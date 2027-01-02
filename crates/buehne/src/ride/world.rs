@@ -1,10 +1,10 @@
 //! The worlds the train rides through. What a new one needs, `ARCHITECTURE.md` lists under
 //! "Where new things go".
 
-use crate::air::{Mist, Over};
+use crate::air::{Haze, Mist, Over};
 use glam::Vec3;
 
-use crate::light::{Fog, Lamp};
+use crate::light::Lamp;
 use crate::props::Props;
 use crate::sound::Sound;
 
@@ -84,7 +84,7 @@ pub struct Mood {
     pub beams: f32,
     pub sky: Vec3,
     pub ground: Vec3,
-    pub fog: Fog,
+    pub haze: Haze,
     /// Light of the world that falls into the carriage.
     pub glow: Vec3,
     /// How much of the carriage's own light reaches what passes by, 0..1: where it is dark

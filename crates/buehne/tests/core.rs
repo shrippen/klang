@@ -6,9 +6,10 @@ mod common;
 use std::borrow::Cow;
 
 use common::gpu;
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Lamp, Sun};
+use klang_buehne::light::{Lamp, Sun};
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::pick::{Picker, Ray, Role};
 use klang_buehne::props::{Id, Layer, Props, Thing};
@@ -83,11 +84,6 @@ impl Scene for Table {
             },
             sky: Vec3::splat(0.05),
             ground: Vec3::splat(0.05),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: self.lamps.clone(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,
@@ -96,7 +92,14 @@ impl Scene for Table {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.0,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

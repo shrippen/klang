@@ -66,16 +66,6 @@ pub(crate) fn smoothstep(from: f32, to: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Air that takes the colour of far things.
-#[derive(Clone, Copy, Debug)]
-pub struct Fog {
-    pub colour: Vec3,
-    /// Per metre at height 0.
-    pub density: f32,
-    /// Thins out by e every so many metres upwards.
-    pub height: f32,
-}
-
 /// A colour of `kelvin` degrees, its strongest part 1 (about 1000 to 12000).
 pub fn kelvin(k: f32) -> Vec3 {
     let t = k / 100.0;

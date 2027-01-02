@@ -9,7 +9,7 @@ use common::{gpu, riding};
 use klang_buehne::air::{Air, Mist, Over};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, dvec3, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Lamp, Sun};
+use klang_buehne::light::{Lamp, Sun};
 use klang_buehne::mesh;
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::quality::Quality;
@@ -76,11 +76,6 @@ impl Scene for Dark {
             },
             sky: Vec3::splat(self.around),
             ground: Vec3::splat(self.around),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: self.lamps.clone(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,

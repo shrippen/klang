@@ -2,9 +2,10 @@
 
 use std::borrow::Cow;
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3, vec4};
 use klang_buehne::land::{Form, Land, Plant, Spot};
-use klang_buehne::light::{Fog, Sun};
+use klang_buehne::light::Sun;
 use klang_buehne::mesh;
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::scene::{OWN, Scene, Setting, Water};
@@ -136,11 +137,6 @@ impl Scene for Field {
             },
             sky: Vec3::splat(self.ambient),
             ground: Vec3::splat(self.ambient * 0.5),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 100.0,
-            },
             lamps: Vec::new(),
             own,
             hidden: 0,
@@ -149,7 +145,14 @@ impl Scene for Field {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.0,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 100.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

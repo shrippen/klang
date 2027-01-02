@@ -169,7 +169,7 @@ fn earthlit(stuff: Stuff, h: Hill, own: vec3f, cover: f32) -> vec3f {
     let far = distance(h.at, frame.at);
     let soil = Soil(h.at, n, 1. - n.y, lie.b * 2. - 1., lie.a, far);
     let colour = earthlit(ground(soil), h, n, lie.a);
-    return vec4f(min(hazed(fogged(colour, h.at), h.at), vec3f(200.)), squeeze(far));
+    return vec4f(min(hazed(colour, h.at), vec3f(200.)), squeeze(far));
 }
 
 @vertex fn land_throw(@builtin(vertex_index) v: u32, @location(0) node: vec4f) -> @builtin(position) vec4f {

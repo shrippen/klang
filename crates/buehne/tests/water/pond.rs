@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use klang_buehne::air::{Air, Mist};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec2, vec3};
-use klang_buehne::light::{Fog, Sun};
+use klang_buehne::light::Sun;
 use klang_buehne::mesh;
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::scene::{Cloud, OWN, Scene, Setting, Swarm, Water};
@@ -182,11 +182,6 @@ impl Scene for Pond {
             },
             sky: Vec3::splat(0.02),
             ground: Vec3::splat(0.02),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: Vec::new(),
             own,
             hidden: 0,

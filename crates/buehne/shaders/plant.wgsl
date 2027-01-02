@@ -150,7 +150,7 @@ struct Blade {
 @vertex fn sprout(i: Sprig) -> Blade {
     let g = grown(i);
     if g.gone { return Blade(vec4f(0., 0., -1., 1.), vec3f(0.), 0., g.fade, vec3f(0.)); }
-    let colour = min(hazed(fogged(greenery(g, i), g.at), g.at), vec3f(200.));
+    let colour = min(hazed(greenery(g, i), g.at), vec3f(200.));
     let bough = vec3f(i.data.y * 2., i.data.z - NEEDLES, step(1.5, i.data.z));
     return Blade(placed(g.at), colour, squeeze(distance(g.at, frame.at)), g.fade, bough);
 }

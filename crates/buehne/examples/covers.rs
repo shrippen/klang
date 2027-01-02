@@ -9,9 +9,10 @@ use std::borrow::Cow;
 use std::path::Path;
 use std::time::Instant;
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec2, Vec3, Vec4, vec2, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Sun};
+use klang_buehne::light::Sun;
 use klang_buehne::mesh::{Mesh, hash};
 use klang_buehne::picture::Picture;
 use klang_buehne::props::{Layer, Props, Thing};
@@ -148,11 +149,6 @@ impl Scene for Shelf {
             },
             sky: Vec3::splat(0.3),
             ground: Vec3::splat(0.15),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: Vec::new(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,
@@ -161,7 +157,14 @@ impl Scene for Shelf {
             close: [NEAR].into_iter().chain(WALL..WALL + 7).collect(),
             exposure: 1.0,
             bloom: 0.04,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

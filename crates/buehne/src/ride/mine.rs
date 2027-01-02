@@ -5,8 +5,8 @@ use glam::{Vec3, vec2, vec3};
 
 use super::build::{Look, Looks, along, at, turned};
 use super::world::{Here, Kind, Mood, PERIOD, World, layer};
-use crate::air::Mist;
-use crate::light::{Fog, Lamp, kelvin, smoothstep};
+use crate::air::{Haze, Mist};
+use crate::light::{Lamp, kelvin, smoothstep};
 use crate::mesh::{self, Mesh, fbm, hash, noise};
 use crate::props::{Layer, Props};
 
@@ -63,7 +63,7 @@ impl World for Mine {
             // A drop: the cavern is wide and bright, its air clears.
             sky: vec3(0.003, 0.0055, 0.012) + vec3(0.022, 0.033, 0.052) * here.glory,
             ground: vec3(0.004, 0.003, 0.004) + vec3(0.026, 0.019, 0.015) * here.glory,
-            fog: Fog {
+            haze: Haze {
                 colour: vec3(0.0025, 0.003, 0.005),
                 density: 0.012 * (1.0 - 0.5 * here.glory),
                 height: 60.0,

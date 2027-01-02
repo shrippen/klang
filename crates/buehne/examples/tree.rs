@@ -7,9 +7,10 @@ use std::borrow::Cow;
 use std::f32::consts::TAU;
 use std::path::Path;
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec2, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Lamp, Sun};
+use klang_buehne::light::{Lamp, Sun};
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::props::{Id, Layer, Props, Thing};
 use klang_buehne::quality::Quality;
@@ -327,11 +328,6 @@ impl Scene for Tree {
             },
             sky: vec3(0.16, 0.2, 0.32),
             ground: vec3(0.12, 0.08, 0.05),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: vec![Lamp::bulb(
                 vec3(2.2, 2.4, -1.2),
                 9.0,
@@ -344,7 +340,14 @@ impl Scene for Tree {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.05,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

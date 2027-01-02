@@ -5,7 +5,8 @@ use glam::{Vec3, vec3};
 
 use super::build::{Look, Looks, along, turned};
 use super::world::{Here, Kind, Mood, PERIOD, World};
-use crate::light::{Fog, Lamp};
+use crate::air::Haze;
+use crate::light::Lamp;
 use crate::mesh::{self, hash};
 use crate::props::{Layer, Props};
 
@@ -56,7 +57,7 @@ impl World for Hole {
             // The nebula's violet around: the boulders' dark faces keep their shape.
             sky: vec3(0.02, 0.018, 0.062),
             ground: vec3(0.013, 0.007, 0.033),
-            fog: Fog {
+            haze: Haze {
                 colour: vec3(0.0006, 0.0005, 0.0018),
                 density: 0.003,
                 height: 200.0,

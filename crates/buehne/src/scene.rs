@@ -8,7 +8,7 @@ use glam::{Vec2, Vec3, Vec4};
 use crate::air::Air;
 use crate::grain::Grain;
 use crate::land::Land;
-use crate::light::{Fog, Lamp, Sun};
+use crate::light::{Lamp, Sun};
 use crate::props::Props;
 use crate::sound::Sound;
 
@@ -21,7 +21,6 @@ pub struct Setting {
     /// Light from above and from below where nothing shines directly.
     pub sky: Vec3,
     pub ground: Vec3,
-    pub fog: Fog,
     pub lamps: Vec<Lamp>,
     pub own: [Vec4; OWN],
     /// Parts (`Group::part`) that are nowhere to be seen, one bit each.

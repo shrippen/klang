@@ -11,9 +11,10 @@ use std::borrow::Cow;
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec2, Vec3, Vec4, vec2, vec3};
 use klang_buehne::hands::{Hand, Touch};
-use klang_buehne::light::{Fog, Lamp, Sun, kelvin};
+use klang_buehne::light::{Lamp, Sun, kelvin};
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::model::{Model, Pose};
 use klang_buehne::pick::{Picker, Ray, Role};
@@ -542,11 +543,6 @@ impl Scene for Table {
             },
             sky: vec3(0.17, 0.19, 0.27),
             ground: vec3(0.1, 0.075, 0.06),
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: vec![lamp, cool, warm],
             own: [Vec4::ZERO; OWN],
             hidden: 0,
@@ -555,7 +551,14 @@ impl Scene for Table {
             close: (0..SLEEVES).collect(),
             exposure: 1.0,
             bloom: 0.06,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

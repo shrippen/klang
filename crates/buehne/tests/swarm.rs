@@ -5,9 +5,10 @@ mod common;
 use std::borrow::Cow;
 
 use common::{gpu, gpu_metered};
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
-use klang_buehne::light::{Fog, Sun};
+use klang_buehne::light::Sun;
 use klang_buehne::mesh;
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::quality::Quality;
@@ -90,11 +91,6 @@ impl Scene for Dark {
             },
             sky: Vec3::ZERO,
             ground: Vec3::ZERO,
-            fog: Fog {
-                colour: Vec3::ZERO,
-                density: 0.0,
-                height: 10.0,
-            },
             lamps: Vec::new(),
             own: [Vec4::ZERO; OWN],
             hidden: 0,
@@ -103,7 +99,14 @@ impl Scene for Dark {
             close: Vec::new(),
             exposure: 1.0,
             bloom: 0.0,
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: Vec3::ZERO,
+                    density: 0.0,
+                    height: 10.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }

@@ -4,9 +4,10 @@
 use std::borrow::Cow;
 use std::f32::consts::TAU;
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec2, Vec3, Vec4, vec2, vec3};
 use klang_buehne::land::{Form, Land, Plant, Spot};
-use klang_buehne::light::{Fog, Lamp, Sun, kelvin};
+use klang_buehne::light::{Lamp, Sun, kelvin};
 use klang_buehne::mesh::{self, hash};
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::scene::{OWN, Scene, Setting, Water};
@@ -534,7 +535,7 @@ impl Small {
         }
     }
 
-    fn sun(&self, sound: &Sound) -> (Sun, Vec3, Vec3, Fog) {
+    fn sun(&self, sound: &Sound) -> (Sun, Vec3, Vec3, Haze) {
         let swell = sound.swell;
         let sun = |way: Vec3, colour: Vec3, beams: f32, about: Vec3, radius: f32| Sun {
             way: way.normalize(),
@@ -543,7 +544,7 @@ impl Small {
             about,
             radius,
         };
-        let fog = |colour: Vec3, density: f32, height: f32| Fog {
+        let haze = |colour: Vec3, density: f32, height: f32| Haze {
             colour,
             density,
             height,
@@ -560,7 +561,7 @@ impl Small {
                 vec3(0.28, 0.4, 0.66),
                 vec3(0.12, 0.11, 0.09),
                 // The valley lies under the pass, at -70: its mist reaches up from there.
-                fog(vec3(0.62, 0.62, 0.72), 0.00035 + 0.00005 * sound.low, 45.0),
+                haze(vec3(0.62, 0.62, 0.72), 0.00035 + 0.00005 * sound.low, 45.0),
             ),
             Kind::Rain => (
                 sun(
@@ -572,7 +573,7 @@ impl Small {
                 ),
                 vec3(0.12, 0.22, 0.17),
                 vec3(0.05, 0.07, 0.03),
-                fog(vec3(0.09, 0.17, 0.13), 0.022, 14.0),
+                haze(vec3(0.09, 0.17, 0.13), 0.022, 14.0),
             ),
             Kind::Meadow => (
                 sun(
@@ -584,7 +585,7 @@ impl Small {
                 ),
                 vec3(0.42, 0.55, 0.85),
                 vec3(0.2, 0.18, 0.09),
-                fog(vec3(0.55, 0.65, 0.82), 0.0015, 40.0),
+                haze(vec3(0.55, 0.65, 0.82), 0.0015, 40.0),
             ),
             Kind::Garden => (
                 sun(
@@ -596,7 +597,7 @@ impl Small {
                 ),
                 vec3(0.035, 0.05, 0.11),
                 vec3(0.012, 0.012, 0.02),
-                fog(vec3(0.012, 0.018, 0.04), 0.012, 6.0),
+                haze(vec3(0.012, 0.018, 0.04), 0.012, 6.0),
             ),
         }
     }
@@ -643,7 +644,7 @@ impl Scene for Small {
         self.bass += (sound.low - self.bass) * (1.0 - (-seconds / 0.35).exp());
         self.clock += seconds * playing;
         self.travel += seconds * playing * (2.5 + 7.0 * self.bass);
-        let (sun, sky, ground, fog) = self.sun(sound);
+        let (sun, sky, ground, haze) = self.sun(sound);
         let mut own = [Vec4::ZERO; OWN];
         own[0] = Vec4::new(self.clock, self.travel, self.bass, sound.high);
         own[1] = Vec4::new(sound.beat, sound.swell, sound.mid, sound.count);
@@ -651,7 +652,6 @@ impl Scene for Small {
             sun,
             sky,
             ground,
-            fog,
             lamps: self.lamps(sound),
             own,
             hidden: 0,
@@ -664,7 +664,10 @@ impl Scene for Small {
             close: Vec::new(),
             exposure: 1.0,
             bloom: if self.kind == Kind::Garden { 0.5 } else { 0.25 },
-            air: Default::default(),
+            air: Air {
+                haze,
+                ..Default::default()
+            },
         }
     }
 }

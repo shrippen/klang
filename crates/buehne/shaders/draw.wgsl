@@ -167,7 +167,7 @@ fn put(i: In) -> Corner {
     var p = seen;
     p.open = saturate(p.open);
     let s = surface(p);
-    return vec4f(min(hazed(fogged(lighted(s, p), p.at), p.at), vec3f(200.)), distance(p.at, frame.at));
+    return vec4f(min(hazed(lighted(s, p), p.at), vec3f(200.)), distance(p.at, frame.at));
 }
 
 // Before `solid`, depth only: what lies behind something else is then never shaded. The
@@ -194,7 +194,7 @@ struct Ray { @builtin(position) screen: vec4f, @location(0) way: vec3f }
 
 @fragment fn heaven(r: Ray) -> @location(0) vec4f {
     let way = normalize(r.way);
-    return vec4f(min(hazed(sky(way), frame.at + way * aether.far), vec3f(200.)), FAR);
+    return vec4f(min(filled_in(sky(way), frame.at + way * aether.far), vec3f(200.)), FAR);
 }
 
 struct Dot { @builtin(position) screen: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) colour: vec3f }

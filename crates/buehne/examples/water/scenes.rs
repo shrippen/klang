@@ -4,8 +4,9 @@
 use std::borrow::Cow;
 use std::f32::consts::{PI, TAU};
 
+use klang_buehne::air::{Air, Haze};
 use klang_buehne::glam::{Affine3A, Quat, Vec2, Vec3, Vec4, vec2, vec3};
-use klang_buehne::light::{Fog, Lamp, Sun, kelvin};
+use klang_buehne::light::{Lamp, Sun, kelvin};
 use klang_buehne::mesh::{self, Mesh, hash};
 use klang_buehne::props::{Layer, Props, Thing};
 use klang_buehne::scene::{OWN, Scene, Setting, Water};
@@ -624,11 +625,6 @@ impl Scene for Small {
             sun: self.sun(sound),
             sky: ambient,
             ground,
-            fog: Fog {
-                colour: own[1].truncate() * 0.7,
-                density: haze,
-                height: 6.0,
-            },
             lamps: self.lamps(sound),
             own,
             hidden: 0,
@@ -649,7 +645,14 @@ impl Scene for Small {
                 Kind::Bridge => 0.07,
                 Kind::Mirror => 0.11,
             },
-            air: Default::default(),
+            air: Air {
+                haze: Haze {
+                    colour: own[1].truncate() * 0.7,
+                    density: haze,
+                    height: 6.0,
+                },
+                ..Default::default()
+            },
         }
     }
 }
