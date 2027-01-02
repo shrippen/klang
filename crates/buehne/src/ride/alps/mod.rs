@@ -50,6 +50,8 @@ const GRID: f64 = 512.0;
 const STRAY: f64 = 640.0;
 /// Seconds the light outside a tunnel dazzles.
 const GLARE: f32 = 2.5;
+/// A quarter stop up: else the sunlit snow and the mist's crests come out grey.
+const DAYLIGHT: f32 = 1.19;
 /// Where the sun stands: low, to the side and a little before the window. It rakes over the
 /// slopes, and mist and leaves shine against it.
 const SUN: Vec3 = vec3(0.85, 0.36, -0.34);
@@ -514,7 +516,7 @@ impl Scene for Alps {
             dry: 0,
             sparks: 0,
             close: Vec::new(),
-            exposure: 1.0 + 0.25 * dark + 1.3 * glare,
+            exposure: DAYLIGHT * (1.0 + 0.25 * dark + 1.3 * glare),
             bloom: 0.16 + 0.35 * glare,
             air,
         }
