@@ -9,7 +9,7 @@ looks:
     draws: 222
     fragment_runs: 510661
     lamps: 14
-    texture_bytes: 153118720
+    texture_bytes: 131885056
     triangles: 2356077
     vertex_runs: 3075592
   bahnsteig/low:
@@ -27,7 +27,7 @@ looks:
     draws: 194
     fragment_runs: 362452
     lamps: 14
-    texture_bytes: 65411584
+    texture_bytes: 59464192
     triangles: 2019358
     vertex_runs: 2622748
   bahnsteig/plain:
@@ -45,7 +45,7 @@ looks:
     draws: 172
     fragment_runs: 497615
     lamps: 24
-    texture_bytes: 153118720
+    texture_bytes: 131885056
     triangles: 1927014
     vertex_runs: 2460880
   bergwerk/low:
@@ -63,7 +63,7 @@ looks:
     draws: 172
     fragment_runs: 359895
     lamps: 20
-    texture_bytes: 65411584
+    texture_bytes: 59464192
     triangles: 1924934
     vertex_runs: 2456720
   bergwerk/plain:
@@ -81,7 +81,7 @@ looks:
     draws: 188
     fragment_runs: 452749
     lamps: 14
-    texture_bytes: 153118720
+    texture_bytes: 131885056
     triangles: 3266534
     vertex_runs: 3916816
   fahrt/low:
@@ -99,7 +99,7 @@ looks:
     draws: 188
     fragment_runs: 329889
     lamps: 14
-    texture_bytes: 65411584
+    texture_bytes: 59464192
     triangles: 3264454
     vertex_runs: 3912656
   fahrt/plain:
@@ -189,7 +189,7 @@ looks:
     draws: 194
     fragment_runs: 512133
     lamps: 14
-    texture_bytes: 153118720
+    texture_bytes: 131885056
     triangles: 2021438
     vertex_runs: 2626908
   grenze/low:
@@ -207,7 +207,7 @@ looks:
     draws: 194
     fragment_runs: 369549
     lamps: 14
-    texture_bytes: 65411584
+    texture_bytes: 59464192
     triangles: 2019358
     vertex_runs: 2622748
   grenze/plain:
@@ -225,7 +225,7 @@ looks:
     draws: 172
     fragment_runs: 498639
     lamps: 24
-    texture_bytes: 153118720
+    texture_bytes: 131885056
     triangles: 1927014
     vertex_runs: 2460880
   kaverne/low:
@@ -243,7 +243,7 @@ looks:
     draws: 172
     fragment_runs: 359091
     lamps: 20
-    texture_bytes: 65411584
+    texture_bytes: 59464192
     triangles: 1924934
     vertex_runs: 2456720
   kaverne/plain:
@@ -261,7 +261,7 @@ looks:
     draws: 324
     fragment_runs: 602576
     lamps: 6
-    texture_bytes: 153118720
+    texture_bytes: 131885056
     triangles: 17864838
     vertex_runs: 4769085
   kueste/low:
@@ -279,7 +279,7 @@ looks:
     draws: 324
     fragment_runs: 428724
     lamps: 6
-    texture_bytes: 65411584
+    texture_bytes: 59464192
     triangles: 17860678
     vertex_runs: 4760765
   kueste/plain:
@@ -297,7 +297,7 @@ looks:
     draws: 156
     fragment_runs: 451588
     lamps: 5
-    texture_bytes: 153118720
+    texture_bytes: 131885056
     triangles: 2689046
     vertex_runs: 2936228
   loch/low:
@@ -315,7 +315,7 @@ looks:
     draws: 156
     fragment_runs: 328561
     lamps: 5
-    texture_bytes: 65411584
+    texture_bytes: 59464192
     triangles: 2686966
     vertex_runs: 2932068
   loch/plain:
@@ -333,7 +333,7 @@ looks:
     draws: 162
     fragment_runs: 560080
     lamps: 16
-    texture_bytes: 153118720
+    texture_bytes: 131885056
     triangles: 1443950
     vertex_runs: 1646320
   stadt/low:
@@ -351,7 +351,7 @@ looks:
     draws: 162
     fragment_runs: 403867
     lamps: 16
-    texture_bytes: 65411584
+    texture_bytes: 59464192
     triangles: 1441870
     vertex_runs: 1642160
   stadt/plain:
