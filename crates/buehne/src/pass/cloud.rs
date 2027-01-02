@@ -11,15 +11,14 @@
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
+use super::knead::Noise;
 use super::store;
 use super::{LIGHT, colour, sheet, whole};
 use crate::meter::Rec;
 use crate::quality::Quality;
 use crate::scene::{CLOUDS, Cloud};
 
-/// Voxels to each side of the noise.
-const TUFTS: u32 = 64;
-/// Its workgroup, and the bake's.
+/// The bake's workgroup.
 const GROUP: u32 = 4;
 /// Voxels to a side of a box's grid of light, beyond the steps of the quality.
 const SIDE_BEYOND: u32 = 8;
@@ -29,7 +28,6 @@ const FEWEST: u32 = 4;
 const THINNEST: f32 = 0.01;
 /// Where the rays of the veil end and their stuff lies.
 const REACH: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
-const NOISE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// `Body` and `Bodies` in the shader.
 #[repr(C)]
@@ -111,10 +109,7 @@ struct Sheets {
 pub struct Clouds {
     boxes: Vec<Cloud>,
     bodies: wgpu::Buffer,
-    tufts: wgpu::TextureView,
-    wrap: wgpu::Sampler,
-    /// Until the noise is made: the first frame does it.
-    knead: Option<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    noise: Noise,
     bake_layout: wgpu::BindGroupLayout,
     bake: wgpu::ComputePipeline,
     march: Pair,
@@ -163,7 +158,6 @@ fn bound(n: u32, visibility: wgpu::ShaderStages, many: bool) -> wgpu::BindGroupL
         1 | 4 => read(store::SMOOTH, solid, false),
         2 => wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
         3 => stored(LIGHT, solid),
-        5 => stored(NOISE, solid),
         6 => read(wgpu::TextureSampleType::Depth, flat, many),
         _ => read(
             wgpu::TextureSampleType::Float { filterable: false },
@@ -333,20 +327,7 @@ impl Clouds {
     ) -> Result<Self, String> {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let stage = wgpu::ShaderStages::COMPUTE;
-        let knead_layout = layout(device, stage, &[5], false);
         let bake_layout = layout(device, stage, &[0, 1, 2, 3], false);
-        let tufts = solid(device, [TUFTS; 3], NOISE);
-        let knead = compute(
-            device,
-            shader,
-            &lined(device, [None, None, Some(&knead_layout)]),
-            "knead",
-        );
-        let kneaded = group(
-            device,
-            &knead_layout,
-            &[(5, wgpu::BindingResource::TextureView(&tufts))],
-        );
         let maps = super::shade::layout(device);
         let bake = compute(
             device,
@@ -378,20 +359,10 @@ impl Clouds {
             ["lay_many", "lay_one"],
             &[over()],
         );
-        let wrap = device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            address_mode_w: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
         let clouds = Self {
             boxes: boxes.to_vec(),
             bodies: store::buffer(device, size_of::<Bodies>()),
-            tufts,
-            wrap,
-            knead: Some((knead, kneaded)),
+            noise: Noise::new(device, shader),
             bake_layout,
             bake,
             march,
@@ -415,8 +386,8 @@ impl Clouds {
                 &self.bake_layout,
                 &[
                     (0, self.bodies.as_entire_binding()),
-                    (1, wgpu::BindingResource::TextureView(&self.tufts)),
-                    (2, wgpu::BindingResource::Sampler(&self.wrap)),
+                    (1, wgpu::BindingResource::TextureView(&self.noise.view)),
+                    (2, wgpu::BindingResource::Sampler(&self.noise.wrap)),
                     (3, wgpu::BindingResource::TextureView(&view)),
                 ],
             );
@@ -465,13 +436,9 @@ impl Clouds {
         self.fit(device, sizes, atlas, steps);
         let Some(light) = &self.light else { return };
 
-        let knead = self.knead.take();
+        let noise = &mut self.noise;
         rec.compute("cloud light", |pass, _| {
-            if let Some((pipeline, group)) = &knead {
-                pass.set_pipeline(pipeline);
-                pass.set_bind_group(2, group, &[]);
-                pass.dispatch_workgroups(TUFTS / GROUP, TUFTS / GROUP, TUFTS / GROUP);
-            }
+            noise.make(pass);
             pass.set_pipeline(&self.bake);
             pass.set_bind_group(0, frame, &[]);
             pass.set_bind_group(1, maps, &[]);
@@ -501,8 +468,8 @@ impl Clouds {
             &self.march.layout[at],
             &[
                 (0, self.bodies.as_entire_binding()),
-                (1, view(&self.tufts)),
-                (2, wgpu::BindingResource::Sampler(&self.wrap)),
+                (1, view(&self.noise.view)),
+                (2, wgpu::BindingResource::Sampler(&self.noise.wrap)),
                 (4, view(&light.view)),
                 (6, view(depth)),
             ],

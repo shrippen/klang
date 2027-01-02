@@ -1,4 +1,4 @@
-//! The air of a scene with land, lit by the sun (`shaders/airlight.wgsl`): a volume over the
+//! The air of a scene, lit by sun and lamps (`shaders/airlight.wgsl`): a volume over the
 //! picture that says for every ray and distance what the air lends and leaves. Filled once a
 //! frame for all eyes; a surface asks it once (`airlight` in `airlight_kit.wgsl`), however
 //! much hangs in the air.
@@ -6,9 +6,12 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2, Vec3, Vec4, vec4};
 
+use super::knead::Noise;
 use super::store;
 use super::{LIGHT, whole};
+use crate::air::{Air, MISTS, Mist, Over};
 use crate::meter::Rec;
+use crate::quality::Quality;
 use crate::view::{Lens, View};
 
 /// Squares of gates, each `COARSER` times as wide as the one before.
@@ -19,6 +22,8 @@ const SIDE: u32 = 256;
 const CELL: f32 = 7.0;
 /// Workgroups of both steps are this wide.
 const GROUP: u32 = 8;
+/// No layer and no wisp is smaller than this, in metres.
+const THINNEST: f32 = 0.01;
 
 /// How finely the volume is cut: across, up and along the rays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,9 +33,41 @@ pub struct Cut(pub [u32; 3]);
 const NOTHING: Cut = Cut([1; 3]);
 
 impl Cut {
-    /// For a quality with so many steps through the air.
-    pub fn of(steps: u32) -> Self {
+    /// A coarse one for a card that is none.
+    const PLAINEST: Self = Self([48, 27, 32]);
+
+    pub fn of(quality: &Quality) -> Self {
+        // Only the plainest tier goes without a lamp's shadow.
+        if quality.spots == 0 {
+            return Self::PLAINEST;
+        }
+        let steps = quality.air;
         Self([96 + 4 * steps, 54 + 9 * steps / 4, 48 + 2 * steps])
+    }
+}
+
+/// `Mist` in the shader.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+struct Layer {
+    low: f32,
+    high: f32,
+    density: f32,
+    ragged: f32,
+    colour: Vec3,
+    billow: f32,
+}
+
+impl From<&Mist> for Layer {
+    fn from(m: &Mist) -> Self {
+        Self {
+            low: m.low,
+            high: m.high.max(m.low + THINNEST),
+            density: m.density.max(0.0),
+            ragged: m.ragged.clamp(0.0, 1.0),
+            colour: m.colour,
+            billow: m.billow.max(THINNEST),
+        }
     }
 }
 
@@ -43,6 +80,14 @@ struct Numbers {
     at: Vec3,
     far: f32,
     gates: [Vec4; GATES as usize],
+    origin: Vec3,
+    count: u32,
+    drift: Vec3,
+    grounded: u32,
+    indoors: Vec4,
+    mists: [Layer; MISTS],
+    bare: u32,
+    pad: [u32; 3],
 }
 
 /// The textures surfaces read, part of the shadow maps' group.
@@ -114,8 +159,9 @@ impl Airlight {
         &self.layers[0]
     }
 
-    /// Where the volume lies this frame: over what `view` sees, `far` metres deep.
-    pub fn tell(&self, queue: &wgpu::Queue, view: &View, far: f32) {
+    /// Where the volume lies this frame: over what `view` sees, `far` metres deep, with
+    /// what `air` holds.
+    pub fn tell(&self, queue: &wgpu::Queue, view: &View, far: f32, air: &Air, ground: Ground) {
         if self.cut == NOTHING {
             return;
         }
@@ -126,9 +172,38 @@ impl Airlight {
             at: view.at,
             far,
             gates: gates(Vec2::new(view.at.x, view.at.z)),
+            origin: air.origin,
+            count: air.mists.len().min(MISTS) as u32,
+            drift: air.drift,
+            grounded: grounded(&air.mists),
+            indoors: air.indoors,
+            mists: layers(&air.mists),
+            bare: u32::from(ground == Ground::None),
+            pad: [0; 3],
         };
         queue.write_buffer(&self.numbers, 0, bytemuck::bytes_of(&numbers));
     }
+}
+
+/// Whether the scene has land under its air.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Ground {
+    Land,
+    None,
+}
+
+fn grounded(mists: &[Mist]) -> u32 {
+    let over = mists.iter().take(MISTS).enumerate();
+    let grounded = over.filter(|(_, m)| m.over == Over::Ground);
+    grounded.fold(0, |bits, (i, _)| bits | 1 << i)
+}
+
+fn layers(mists: &[Mist]) -> [Layer; MISTS] {
+    let mut layers = [Layer::default(); MISTS];
+    for (to, mist) in layers.iter_mut().zip(mists) {
+        *to = mist.into();
+    }
+    layers
 }
 
 /// One view that sees all that `views` see, with `slack` radians to each side; the eyes of a
@@ -163,11 +238,13 @@ fn gates(head: Vec2) -> [Vec4; GATES as usize] {
 
 /// What fills the air of one scene.
 pub struct Filler {
-    raise: wgpu::ComputePipeline,
+    /// None without land: the sun has no gates.
+    raise: Option<wgpu::ComputePipeline>,
     fill: wgpu::ComputePipeline,
     raised: wgpu::BindGroupLayout,
     filled: wgpu::BindGroupLayout,
     levels: Vec<wgpu::Buffer>,
+    noise: Noise,
 }
 
 fn storing(binding: u32, view_dimension: wgpu::TextureViewDimension) -> wgpu::BindGroupLayoutEntry {
@@ -184,11 +261,13 @@ fn storing(binding: u32, view_dimension: wgpu::TextureViewDimension) -> wgpu::Bi
 }
 
 impl Filler {
-    /// `shader` is the scene's whole module; `groups`: the layouts of frame, maps and land.
+    /// `shader` is the scene's whole module; `groups`: the layouts of frame and maps,
+    /// `land` that of the land, if the scene has one.
     pub fn new(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
-        groups: [&wgpu::BindGroupLayout; 3],
+        groups: [&wgpu::BindGroupLayout; 2],
+        land: Option<&wgpu::BindGroupLayout>,
     ) -> Self {
         let layout = |entries: &[wgpu::BindGroupLayoutEntry]| {
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -206,8 +285,13 @@ impl Filler {
             store::uniform(2),
             store::uniform(4),
         ]);
-        let filled = layout(&[storing(3, solid), store::uniform(4)]);
-        let [frame, maps, land] = groups.map(Some);
+        let filled = layout(&[
+            storing(3, solid),
+            store::uniform(4),
+            store::texture(5, store::SMOOTH, solid),
+            store::sampler(6, wgpu::SamplerBindingType::Filtering),
+        ]);
+        let [frame, maps] = groups.map(Some);
         let pipeline = |entry, maps, own| {
             let lined = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("airlight"),
@@ -233,11 +317,12 @@ impl Filler {
             )
         });
         Self {
-            raise: pipeline("raise", None, &raised),
+            raise: land.map(|_| pipeline("raise", None, &raised)),
             fill: pipeline("fill", maps, &filled),
             levels: levels.collect(),
             raised,
             filled,
+            noise: Noise::new(device, shader),
         }
     }
 
@@ -261,17 +346,16 @@ impl Filler {
         })
     }
 
-    /// Fills `air`. `groups`: the frame, the maps without the volume (it is written here) and
-    /// the land.
-    pub fn run(
+    /// The squares of gates, the coarsest first.
+    fn raise(
         &self,
         device: &wgpu::Device,
         rec: &mut Rec,
-        groups: [&wgpu::BindGroup; 3],
+        [frame, land]: [&wgpu::BindGroup; 2],
         (air, spare): (&Airlight, &wgpu::TextureView),
     ) {
+        let Some(raise) = &self.raise else { return };
         let view = wgpu::BindingResource::TextureView;
-        let [frame, maps, land] = groups;
         let of_level = |level: usize| {
             // The coarsest goes on from none.
             let coarser = air.layers.get(level + 1).unwrap_or(spare);
@@ -284,10 +368,8 @@ impl Filler {
             self.bound(device, &self.raised, &parts)
         };
         let squares: Vec<_> = (0..GATES as usize).rev().map(of_level).collect();
-        let parts = [(3, view(&air.volume)), (4, air.numbers.as_entire_binding())];
-        let volume = self.bound(device, &self.filled, &parts);
         rec.compute("air gates", |pass, _| {
-            pass.set_pipeline(&self.raise);
+            pass.set_pipeline(raise);
             pass.set_bind_group(0, frame, &[]);
             pass.set_bind_group(2, land, &[0]);
             for square in &squares {
@@ -295,11 +377,41 @@ impl Filler {
                 pass.dispatch_workgroups(SIDE / GROUP, SIDE / GROUP, 1);
             }
         });
+    }
+
+    /// Fills `air`. `groups`: the frame, the maps without the volume (it is written here) and
+    /// the land, if there is one.
+    pub fn run(
+        &mut self,
+        device: &wgpu::Device,
+        rec: &mut Rec,
+        [frame, maps, land]: [Option<&wgpu::BindGroup>; 3],
+        (air, spare): (&Airlight, &wgpu::TextureView),
+    ) {
+        let (Some(frame), Some(maps)) = (frame, maps) else {
+            return;
+        };
+        if let Some(land) = land {
+            self.raise(device, rec, [frame, land], (air, spare));
+        }
+        let view = wgpu::BindingResource::TextureView;
+        let parts = [
+            (3, view(&air.volume)),
+            (4, air.numbers.as_entire_binding()),
+            (5, view(&self.noise.view)),
+            (6, wgpu::BindingResource::Sampler(&self.noise.wrap)),
+        ];
+        let volume = self.bound(device, &self.filled, &parts);
+        let noise = &mut self.noise;
         rec.compute("air light", |pass, _| {
+            // Its group 2 is its own: the land's is bound after it.
+            noise.make(pass);
             pass.set_pipeline(&self.fill);
             pass.set_bind_group(0, frame, &[]);
             pass.set_bind_group(1, maps, &[]);
-            pass.set_bind_group(2, land, &[0]);
+            if let Some(land) = land {
+                pass.set_bind_group(2, land, &[0]);
+            }
             pass.set_bind_group(3, &volume, &[]);
             let [x, y, _] = air.cut.0.map(|n| n.div_ceil(GROUP));
             pass.dispatch_workgroups(x, y, 1);
@@ -313,7 +425,7 @@ mod tests {
 
     #[test]
     fn the_numbers_fit_the_shader() {
-        assert_eq!(size_of::<Numbers>(), 192);
+        assert_eq!(size_of::<Numbers>(), 384);
     }
 
     #[test]

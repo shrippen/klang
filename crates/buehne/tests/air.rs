@@ -57,11 +57,7 @@ impl Scene for Misty {
             .replace("vec3f(.25, .2, .15)", "vec3f(0.)");
         let code = code.replace(
             "frame.own[2].rgb",
-            "airlight(s.at).rgb + frame.own[4].z * grained(0u, vec2f(.5), vec2f(0.), vec2f(0.)).zzz",
-        );
-        let code = code.replace(
-            "return frame.own[1].rgb;",
-            "let a = airlight(frame.at + way * 400.); return frame.own[1].rgb * a.w + a.rgb;",
+            "frame.own[4].z * grained(0u, vec2f(.5), vec2f(0.), vec2f(0.)).zzz",
         );
         let air = "
             fn breath(at: vec3f, high: f32) -> Breath { return Breath(frame.own[4].x, vec3f(0.)); }

@@ -283,6 +283,7 @@ impl Scene for Small {
                 Kind::Sparks => 0.12,
                 Kind::Neon => 0.14,
             },
+            air: Default::default(),
         }
     }
 }

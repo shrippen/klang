@@ -664,6 +664,7 @@ impl Scene for Small {
             close: Vec::new(),
             exposure: 1.0,
             bloom: if self.kind == Kind::Garden { 0.5 } else { 0.25 },
+            air: Default::default(),
         }
     }
 }

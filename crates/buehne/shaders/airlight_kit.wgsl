@@ -1,5 +1,9 @@
-// The air of a scene with land and `Scene::air`, lit by the sun: what every surface asks of it
-// (`pass/airlight.rs`, filled by `airlight.wgsl`). Without one all is clear.
+// The air of a scene with `Scene::air`: what every surface asks of it (`pass/airlight.rs`,
+// filled by `airlight.wgsl`). Without one all is clear.
+
+// A layer of mist (`Mist` in `air.rs`).
+struct Mist { low: f32, high: f32, density: f32, ragged: f32, colour: vec3f, billow: f32 }
+const MISTS = 4u;
 
 struct Aether {
     // Into the picture the volume spans.
@@ -10,6 +14,15 @@ struct Aether {
     far: f32,
     // Middle of each square of gates, x and z, and the metres between two of them.
     gates: array<vec4f, 3>,
+    // As `Air` in `air.rs`; `grounded`: which mists lie over the ground, a bit each.
+    origin: vec3f,
+    count: u32,
+    drift: vec3f,
+    grounded: u32,
+    indoors: vec4f,
+    mists: array<Mist, MISTS>,
+    // 1: no land, so no gates and no ground.
+    bare: u32,
 }
 // For every ray and distance: the light the air lends, and in w what it leaves.
 @group(1) @binding(2) var air_: texture_3d<f32>;
@@ -24,6 +37,8 @@ const GATES = 3u;
 
 // What the gate at `xz` says, of the finest square that has it.
 fn gate(xz: vec2f) -> vec4f {
+    // Free sun over no ground.
+    if aether.bare != 0u { return vec4f(-1e4, 1., 1., -1e4); }
     let side = f32(textureDimensions(gates_).x);
     for (var l = 0u; l < GATES; l++) {
         let g = aether.gates[l];
@@ -40,7 +55,7 @@ fn gate(xz: vec2f) -> vec4f {
 }
 
 // How much of the sun comes past land and clouds to a place `high`, by its gate.
-fn passed(g: vec4f, high: f32) -> f32 {
+fn sunpast(g: vec4f, high: f32) -> f32 {
     return smoothstep(-g.y, g.y, high - g.x) * g.z;
 }
 
@@ -57,4 +72,12 @@ fn airlight(at: vec3f) -> vec4f {
     let k = log(max(d, AIR_NEAR) / AIR_NEAR) / log(aether.far / AIR_NEAR) * (slices - 1.);
     let here = textureSampleLevel(air_, smooth_, vec3f(uv, (k + .5) / slices), 0.);
     return mix(vec4f(0., 0., 0., 1.), here, min(d / AIR_NEAR, 1.));
+}
+
+// `colour` of what is at `at`, seen through the air. A mirrored picture has none: the volume
+// spans what the eyes see.
+fn hazed(colour: vec3f, at: vec3f) -> vec3f {
+    if frame.mood.w > .5 { return colour; }
+    let air = airlight(at);
+    return colour * air.w + air.rgb;
 }

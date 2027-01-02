@@ -30,6 +30,7 @@ use self::way::Way;
 use super::carriage;
 use super::shader::looks;
 use super::world::CARRIAGE;
+use crate::air::{Air, Mist, Over};
 use crate::grain::Grain;
 use crate::land::Land;
 use crate::light::{Fog, Lamp, Sun, kelvin, smoothstep};
@@ -352,6 +353,42 @@ impl Alps {
         sum / f32::max(count, 1.0)
     }
 
+    /// What hangs in the air: a sea of mist in the valley, the breath of the woods close over
+    /// the ground, and thin veils higher up. `share`: less in a tunnel.
+    fn mists(&self, car: Affine3A, swell: f32, share: f32) -> Air {
+        let level = self.mist();
+        // Thicker as the music swells, slowly.
+        let dense = share * (0.9 + 0.25 * swell);
+        let mist = |over, low: f32, high: f32, density: f32, billow| Mist {
+            over,
+            low,
+            high,
+            density: density * dense,
+            ragged: 0.9,
+            billow,
+            colour: vec3(0.93, 0.95, 1.0),
+        };
+        let indoors = match self.camera {
+            Camera::Seat => {
+                let out = car.transform_vector3(Vec3::Z);
+                let wall = car.transform_point3(vec3(0.0, 0.0, carriage::WALL));
+                out.extend(-out.dot(wall))
+            }
+            Camera::Outside => Vec4::ZERO,
+        };
+        let wind = vec3(0.8, 0.0, 0.3) * self.gusts;
+        Air {
+            mists: vec![
+                mist(Over::World, level - 170.0, level + 20.0, 0.0026, 340.0),
+                mist(Over::Ground, -4.0, 20.0, 0.0015, 90.0),
+                mist(Over::World, level + 90.0, level + 140.0, 0.0012, 330.0),
+            ],
+            origin: vec3(self.origin.x as f32, 0.0, self.origin.z as f32),
+            drift: wind,
+            indoors,
+        }
+    }
+
     /// Puts the carriage around the eyes and the train on the rails.
     fn place(&mut self) {
         self.follow();
@@ -453,6 +490,7 @@ impl Scene for Alps {
             Camera::Seat => 1 << train::PART,
             Camera::Outside => 1 << CARRIAGE,
         };
+        let air = self.mists(car, sound.swell, open);
         Setting {
             sun: Sun {
                 way: SUN.normalize(),
@@ -477,6 +515,7 @@ impl Scene for Alps {
             close: Vec::new(),
             exposure: 1.0 + 0.25 * dark + 1.3 * glare,
             bloom: 0.16 + 0.35 * glare,
+            air,
         }
     }
 }

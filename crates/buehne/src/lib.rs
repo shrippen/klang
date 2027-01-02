@@ -11,6 +11,7 @@
 //! It knows scenes, light, cameras and values from 0 to 1: no songs, no player, no Qt.
 //! `ride` and `globe` are scenes like any other: the core never names them.
 
+pub mod air;
 mod choice;
 pub mod glide;
 pub mod globe;

@@ -111,6 +111,7 @@ impl After {
         });
         let parts = [
             include_str!("../../shaders/kernel.wgsl"),
+            include_str!("../../shaders/airlight_kit.wgsl"),
             include_str!("../../shaders/after.wgsl"),
         ];
         let shader = super::shader(device, "after", &parts)?;

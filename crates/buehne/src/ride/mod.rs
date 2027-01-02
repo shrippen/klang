@@ -24,6 +24,7 @@ use std::sync::LazyLock;
 
 use glam::{EulerRot, Quat, Vec2, Vec3, Vec4, vec3, vec4};
 
+use crate::air::Air;
 use crate::light::{Fog, Sun, smoothstep};
 use crate::props::Props;
 use crate::scene::{OWN, Scene, Setting, Water};
@@ -57,6 +58,12 @@ const GLORY_DOWN: f32 = 2.5;
 const GLORY_GAIN: f32 = 1.6;
 /// The colour a world takes from a sad or a happy song ...
 const COOL: Vec3 = vec3(0.84, 0.97, 1.2);
+/// Metres to which the air is lit (`Scene::air`): past the far wall of a cavern.
+const AIR: f32 = 90.0;
+/// Metres a second the air moves in a tunnel.
+const MINE_DRAUGHT: f32 = 0.5;
+/// The track's metres after which the mists begin again: whole maps of every wisp's size.
+const MIST_WAY: f64 = 4096.0;
 const WARM: Vec3 = vec3(1.16, 1.0, 0.8);
 /// ... and how much dimmer a thin one is than a full one.
 const FULLNESS: f32 = 0.34;
@@ -68,6 +75,8 @@ pub struct Ride {
     time: f32,
     /// How far a drop lights the world, 0..1.
     glory: f32,
+    /// Metres the wind has carried the mists; it stands with the picture.
+    wind: f32,
     /// Where the passenger leans, -0.5..0.5 to each side, and where to.
     lean: Vec2,
     pub leans_to: Vec2,
@@ -104,6 +113,7 @@ impl Default for Ride {
             track: Track::default(),
             time: 0.0,
             glory: 0.0,
+            wind: 0.0,
             lean: Vec2::ZERO,
             leans_to: Vec2::ZERO,
             signs: [None; SIGNS],
@@ -225,6 +235,17 @@ impl Ride {
         own
     }
 
+    /// What hangs in the air: the worlds' mists, outside the carriage.
+    fn air(&self, sound: &Sound) -> Air {
+        let mine = self.track.weights(0.0)[Kind::Mine as usize];
+        Air {
+            mists: mine::mists(mine, sound),
+            origin: vec3((self.track.at % MIST_WAY) as f32, 0.0, 0.0),
+            drift: vec3(1.0, 0.0, 0.25) * self.wind,
+            indoors: vec4(0.0, 0.0, 1.0, -carriage::WALL),
+        }
+    }
+
     /// Worlds that are anywhere in sight, and what is not.
     fn hidden(&self) -> u32 {
         let places = (-10..=10).map(|i| self.track.weights(i as f32 * SIGHT / 10.0));
@@ -284,6 +305,10 @@ impl Scene for Ride {
         &BUILT
     }
 
+    fn air(&self) -> f32 {
+        AIR
+    }
+
     fn waters(&self) -> &[Water] {
         static SEA: LazyLock<[Water; 1]> = LazyLock::new(coast::sea);
         &*SEA
@@ -293,6 +318,9 @@ impl Scene for Ride {
         let seconds = sound::sane(seconds);
         self.track.go(&self.line, sound.swell, self.motion, seconds);
         self.time = (self.time + seconds) % TURN;
+        if self.motion == Motion::Full {
+            self.wind = (self.wind + seconds * MINE_DRAUGHT) % MIST_WAY as f32;
+        }
         self.lean += (self.leans_to - self.lean) * (1.0 - (-seconds * 4.0).exp());
         self.light_up(sound.drop, seconds);
 
@@ -363,6 +391,7 @@ impl Scene for Ride {
             close: self.close(),
             exposure: 1.0 - 0.16 * coast,
             bloom: (0.075 + 0.015 * sound.low) * (1.0 - 0.55 * coast),
+            air: self.air(sound),
         }
     }
 }

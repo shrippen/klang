@@ -6,7 +6,7 @@ use crate::choice::chosen;
 use crate::gpu::Gpu;
 use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
-use crate::pass::airlight::{self, Cut};
+use crate::pass::airlight::{self, Cut, Ground};
 use crate::pass::cross::{Cross, Left};
 pub use crate::pass::land::Omit;
 use crate::pass::land::TURNS;
@@ -397,9 +397,9 @@ impl Stage {
         if shines {
             self.keep_far(&gpu.queue, rec, &shades);
         }
-        let frame = &self.store.groups[0];
         let sizes: Vec<_> = self.eyes[..shots.len()].iter().map(|e| e.size).collect();
-        self.breathe(gpu, rec, shots);
+        self.breathe(gpu, rec, shots, setting);
+        let frame = &self.store.groups[0];
         let groups = [frame, &self.shade.group];
         self.painter
             .bake(&gpu.device, &gpu.queue, rec, groups, &sizes, &self.quality);
@@ -417,8 +417,8 @@ impl Stage {
         }
     }
 
-    /// Fills the air over the land with the sun's light, once for all eyes.
-    fn breathe(&self, gpu: &Gpu, rec: &mut Rec, shots: &[Shot]) {
+    /// Fills the air with the light of sun and lamps, once for all eyes.
+    fn breathe(&mut self, gpu: &Gpu, rec: &mut Rec, shots: &[Shot], setting: &Setting) {
         if self.air <= 0.0 {
             return;
         }
@@ -427,7 +427,14 @@ impl Stage {
         let Some(view) = airlight::joined(shots.iter().map(|s| s.view), slack) else {
             return;
         };
-        self.shade.air.tell(&gpu.queue, &view, self.air);
+        let ground = if self.painter.grounded() {
+            Ground::Land
+        } else {
+            Ground::None
+        };
+        self.shade
+            .air
+            .tell(&gpu.queue, &view, self.air, &setting.air, ground);
         self.painter
             .breathe(&gpu.device, rec, &self.store.groups[0], &self.shade);
     }
@@ -521,7 +528,7 @@ impl Stage {
 
 /// How finely the lit air is cut, for a scene that has it to `air` metres.
 fn cut(air: f32, quality: &Quality) -> Option<Cut> {
-    (air > 0.0).then(|| Cut::of(quality.air))
+    (air > 0.0).then(|| Cut::of(quality))
 }
 
 /// The shadow maps need a layer more for far shadows.

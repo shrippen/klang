@@ -85,6 +85,7 @@ impl Cross {
         });
         let parts = [
             include_str!("../../shaders/kernel.wgsl"),
+            include_str!("../../shaders/airlight_kit.wgsl"),
             include_str!("../../shaders/after.wgsl"),
             include_str!("../../shaders/cross.wgsl"),
         ];
