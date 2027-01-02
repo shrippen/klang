@@ -9,7 +9,7 @@
 
 use glam::{DVec3, Vec2, dvec3, vec2};
 
-use crate::route::{Kind, Leg, POST_APART};
+use crate::route::{Kind, Leg, POST_APART, Post};
 
 /// Metres of straight way laid before the song's and behind it.
 const LEAD: usize = 400;
@@ -165,12 +165,24 @@ fn song_nodes(leg: &Leg) -> Vec<Node> {
             .iter()
             .any(|e| e.kind == kind && (e.from..e.to).contains(&t))
     };
-    let flag = |kind: Kind| -> Vec<f32> {
+    let flag = |posts: &[Post], kind: Kind| -> Vec<f32> {
         let on = |t: f32| f32::from(u8::from(during(kind, f64::from(t))));
-        eased(&leg.posts().iter().map(|p| on(p.t)).collect::<Vec<_>>())
+        eased(&posts.iter().map(|p| on(p.t)).collect::<Vec<_>>())
     };
-    let (deck, air) = (flag(Kind::Bridge), flag(Kind::Leap));
-    leg.posts()
+    // A song too short to move a post's length has one where it begins.
+    let start = leg.at(0.0);
+    let stood = [Post {
+        at: start.at,
+        heading: start.heading,
+        t: 0.0,
+        form: leg.end().form,
+    }];
+    let posts = match leg.posts() {
+        [] => &stood[..],
+        posts => posts,
+    };
+    let (deck, air) = (flag(posts, Kind::Bridge), flag(posts, Kind::Leap));
+    posts
         .iter()
         .enumerate()
         .map(|(i, post)| {

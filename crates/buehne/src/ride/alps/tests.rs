@@ -17,7 +17,7 @@ use crate::land::Land;
 use crate::props::Props;
 use crate::quality::Quality;
 use crate::route::tests::courses;
-use crate::route::{End, plan};
+use crate::route::{Course, End, LOUD_RATE, Leg, plan};
 use crate::scene::{Scene, Setting};
 use crate::sound::{Ear, Sound};
 use crate::stage::{Now, Stage};
@@ -175,7 +175,7 @@ fn the_eye_rides_on_without_a_jerk() {
     let ear = Ear::default();
     let frame = 1.0 / 60.0;
     let (mut seen, mut jumps) = (Vec::new(), 0);
-    while alps.t < alps.seconds() - frame {
+    while alps.t < f64::from(alps.seconds() - frame) {
         let origin = alps.origin();
         alps.step(frame, &ear.sound);
         let eye = alps.view(1.0).at;
@@ -321,4 +321,43 @@ fn the_far_meadows_do_not_repeat() {
     // As `TURF_FAR` in `alps.wgsl`: 71 metres.
     let again = likeness(&picture[0], [width, high], 142);
     assert!(again < 0.25, "alike by {again} after 71 m");
+}
+
+/// Songs of `first` and `second` seconds, and the second's way.
+fn after(first: usize, second: usize) -> (Leg, Leg) {
+    let course = |seconds: usize| Course {
+        loud: vec![0.4; seconds * LOUD_RATE as usize],
+        bars: Vec::new(),
+        energy: 0.5,
+    };
+    let one = plan(&course(first), &End::start(0.0), 1);
+    let two = plan(&course(second), &one.end(), 2);
+    (one, two)
+}
+
+#[test]
+fn songs_too_short_to_move_still_have_a_way() {
+    for (first, second) in [(1, 1), (1, 2), (2, 1), (0, 0)] {
+        let (one, two) = after(first, second);
+        for leg in [one, two] {
+            let way = Way::new(&leg);
+            assert!(!way.nodes().is_empty(), "{first} s, {second} s");
+        }
+    }
+}
+
+#[test]
+fn the_ride_keeps_time_late_into_a_long_song() {
+    let course = Course {
+        loud: vec![0.4; 1300 * LOUD_RATE as usize],
+        bars: Vec::new(),
+        energy: 0.5,
+    };
+    let mut alps = Alps::new(plan(&course, &End::start(0.0), 1), 1.0);
+    alps.seek(1080.0);
+    let sound = Ear::default().sound;
+    for _ in 0..6000 {
+        alps.step(1.0 / 60.0, &sound);
+    }
+    assert!((alps.t - 1180.0).abs() < 0.01, "{} s", alps.t);
 }

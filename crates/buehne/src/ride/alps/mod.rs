@@ -111,8 +111,8 @@ pub struct Alps {
     camera: Camera,
     /// How much of the way's lean and slope the window shows, 0..1.
     tilt: f32,
-    /// Seconds into the song.
-    t: f32,
+    /// Seconds into the song. f64: f32 would lose time, a step at a time, late in a song.
+    t: f64,
     /// Seconds ridden, for what shakes and blows.
     clock: f32,
     gusts: f32,
@@ -163,7 +163,7 @@ impl Alps {
 
     /// Moves the origin after the train, if it has strayed.
     fn follow(&mut self) {
-        let off = self.leg.at(f64::from(self.t)).at - self.origin;
+        let off = self.leg.at(self.t).at - self.origin;
         if off.x.abs().max(off.z.abs()) <= STRAY {
             return;
         }
@@ -191,13 +191,13 @@ impl Alps {
     pub fn seek(&mut self, t: f32) {
         // Not `sound::sane`: that bounds a step, and a song is longer.
         if t.is_finite() {
-            self.t = t.clamp(0.0, self.way.seconds);
+            self.t = f64::from(t.clamp(0.0, self.way.seconds));
         }
     }
 
     /// The top of the rails where the passenger is, full lean and slope, from the origin.
     fn rails(&self) -> (Vec3, f32, f32, f32) {
-        let now = self.leg.at(f64::from(self.t));
+        let now = self.leg.at(self.t);
         let at = (now.at - self.origin).as_vec3();
         (at, now.heading, now.pitch, now.bank)
     }
@@ -212,12 +212,12 @@ impl Alps {
     }
 
     fn jolt(&self) -> f32 {
-        let shake = (self.leg.at(f64::from(self.t)).speed / 14.0).min(1.5);
+        let shake = (self.leg.at(self.t).speed / 14.0).min(1.5);
         ((self.clock * 9.3).sin() * 0.0014 + (self.clock * 5.1).sin() * 0.0018) * shake
     }
 
     fn event(&self) -> Option<Kind> {
-        let t = f64::from(self.t);
+        let t = self.t;
         let during = |e: &&crate::route::Event| (e.from..e.to).contains(&t);
         // A leap or a tunnel says more than the plateau or turn around it.
         let mut all = self.leg.events().iter().filter(during);
@@ -227,7 +227,7 @@ impl Alps {
     /// An outside eye: `spot` taken along the rails, so that it follows their curves and
     /// stays where no trees stand.
     fn outside(&self, aspect: f32) -> View {
-        let here = self.way.arc(self.t);
+        let here = self.way.arc(self.t as f32);
         let spot = match self.event() {
             Some(Kind::Gorge) => stand(-42.0, 0.0, 15.0, 30.0, 0.0),
             Some(Kind::Turn { .. }) => stand(-38.0, 12.0, 14.0, 25.0, 6.0),
@@ -290,7 +290,7 @@ impl Alps {
 
     /// 0 in the open, 1 deep in a tunnel.
     fn dark(&self) -> f32 {
-        let (i, _) = self.way.at_time(self.t);
+        let (i, _) = self.way.at_time(self.t as f32);
         let around = i.saturating_sub(6)..(i + 7).min(self.way.nodes().len());
         let inside = self.way.nodes()[around.clone()]
             .iter()
@@ -301,7 +301,7 @@ impl Alps {
 
     /// The tunnel's lamps near the train.
     fn tunnel_lamps(&self, lamps: &mut Vec<Lamp>) {
-        let (i, _) = self.way.at_time(self.t);
+        let (i, _) = self.way.at_time(self.t as f32);
         let from = i.saturating_sub(10) / track::LAMPS * track::LAMPS;
         let nodes = self.way.nodes().iter().enumerate().skip(from).take(30);
         for (_, node) in nodes.filter(|(k, n)| n.tunnel && k % track::LAMPS == 0) {
@@ -316,7 +316,7 @@ impl Alps {
 
     /// When the train leaves the tunnel it is in or has just left.
     fn way_out(&self) -> Option<f32> {
-        let t = f64::from(self.t);
+        let t = self.t;
         let near = |e: &&crate::route::Event| (e.from..e.to + f64::from(GLARE)).contains(&t);
         let mut all = self.leg.events().iter().filter(near);
         all.find(|e| e.kind == Kind::Tunnel).map(|e| e.to as f32)
@@ -332,15 +332,15 @@ impl Alps {
         let Some(out) = self.way_out() else {
             return (dark, 0.0, 0.0);
         };
-        let growing = smoothstep(out - 2.5, out, self.t);
-        let glare =
-            smoothstep(out - 0.8, out, self.t) * (1.0 - smoothstep(out + 0.3, out + GLARE, self.t));
+        let t = self.t as f32;
+        let growing = smoothstep(out - 2.5, out, t);
+        let glare = smoothstep(out - 0.8, out, t) * (1.0 - smoothstep(out + 0.3, out + GLARE, t));
         (dark, growing, glare)
     }
 
     /// Metres up to which mist lies in the valley by the way.
     fn mist(&self) -> f32 {
-        let (i, _) = self.way.at_time(self.t);
+        let (i, _) = self.way.at_time(self.t as f32);
         let around = i.saturating_sub(MISTY)..(i + MISTY).min(self.way.nodes().len());
         let nodes = self.way.nodes()[around].iter().step_by(4);
         let (mut sum, mut count) = (0.0, 0.0);
@@ -360,7 +360,7 @@ impl Alps {
             self.props.set(id, thing.moved(car));
         }
         self.train
-            .place(&mut self.props, &self.way, self.t, self.origin);
+            .place(&mut self.props, &self.way, self.t as f32, self.origin);
     }
 }
 
@@ -418,7 +418,7 @@ impl Scene for Alps {
         let seconds = sound::sane(seconds);
         self.clock = (self.clock + seconds) % 3600.0;
         self.gusts += seconds * (2.0 + 6.0 * sound.level);
-        self.seek(self.t + seconds);
+        self.t = (self.t + f64::from(seconds)).min(f64::from(self.way.seconds));
         self.place();
 
         let car = self.carriage_frame();
