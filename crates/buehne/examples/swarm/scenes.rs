@@ -11,6 +11,9 @@ use klang_buehne::scene::{Body, OWN, Scene, Setting, Swarm};
 use klang_buehne::sound::Sound;
 use klang_buehne::view::{Lens, View};
 
+/// Metres the air is lit, where lamps have a halo.
+const REACH: f32 = 90.0;
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
     Snow,
@@ -233,6 +236,11 @@ impl Small {
 }
 
 impl Scene for Small {
+    /// For the halos of its lamps; the ink has none.
+    fn air(&self) -> f32 {
+        if self.kind == Kind::Ink { 0.0 } else { REACH }
+    }
+
     fn shader(&self) -> Cow<'static, str> {
         format!("{}{}", include_str!("common.wgsl"), self.kind.shader()).into()
     }

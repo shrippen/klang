@@ -14,6 +14,9 @@ use klang_buehne::scene::{OWN, Scene, Setting, Water};
 use klang_buehne::sound::Sound;
 use klang_buehne::view::{Lens, View};
 
+/// Metres the air is lit, where lamps have a halo.
+const REACH: f32 = 90.0;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
     Alps,
@@ -617,6 +620,15 @@ impl Small {
 }
 
 impl Scene for Small {
+    /// For the halos of the garden's lanterns.
+    fn air(&self) -> f32 {
+        if self.kind == Kind::Garden {
+            REACH
+        } else {
+            0.0
+        }
+    }
+
     fn shader(&self) -> Cow<'static, str> {
         let shared = include_str!("common.wgsl");
         let water = if self.waters.is_empty() {

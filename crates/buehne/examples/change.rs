@@ -25,6 +25,9 @@ use klang_buehne::stage::{Change, Loader, Now, Stage, Way};
 use klang_buehne::still::{still, still_changing};
 use klang_buehne::view::{Lens, View};
 
+/// Metres the air is lit, where lamps have a halo.
+const REACH: f32 = 90.0;
+
 const SIZE: [u32; 2] = [480, 270];
 const FRAME: f32 = 1.0 / 60.0;
 const SECONDS: f32 = 2.0;
@@ -125,6 +128,11 @@ fn cave(props: &mut Props) {
 }
 
 impl Scene for Small {
+    /// For the halos of the lanterns.
+    fn air(&self) -> f32 {
+        REACH
+    }
+
     fn shader(&self) -> Cow<'static, str> {
         "
         fn bend(at: vec3f, c: Corner) -> vec3f { return at; }

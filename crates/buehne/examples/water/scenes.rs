@@ -557,14 +557,14 @@ impl Small {
         match self.kind {
             Kind::Coast => {
                 let power = 25.0 + 20.0 * sound.swell;
-                vec![Lamp::bulb(LIGHTHOUSE, 14.0, kelvin(2600.0) * power).halo(0.3)]
+                vec![Lamp::bulb(LIGHTHOUSE, 14.0, kelvin(2600.0) * power)]
             }
             Kind::Deep => Vec::new(),
             Kind::Bridge => {
                 let each = |(i, at): (usize, Vec3)| {
                     let band = sound.bands[i * 3];
                     let power = 9.0 + 5.0 * self.bass + 2.0 * band;
-                    Lamp::bulb(at, 9.0, kelvin(2300.0) * power).halo(0.07)
+                    Lamp::bulb(at, 9.0, kelvin(2300.0) * power)
                 };
                 lanterns().into_iter().enumerate().map(each).collect()
             }
@@ -572,7 +572,7 @@ impl Small {
                 let each = |(i, (at, colour)): (usize, (Vec3, Vec3))| {
                     let band = sound.bands[2 + i * 8];
                     let power = 3.0 + 1.5 * band + 3.0 * self.bass;
-                    Lamp::bulb(at + vec3(0.0, 1.3, 0.5), 8.0, colour * power).halo(0.12)
+                    Lamp::bulb(at + vec3(0.0, 1.3, 0.5), 8.0, colour * power)
                 };
                 CLUSTERS.into_iter().enumerate().map(each).collect()
             }
