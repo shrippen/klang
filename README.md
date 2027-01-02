@@ -128,11 +128,11 @@ tracking off. Its pictures stay in memory and are neither kept nor sent.
 Password and token are kept in the system's key store. Settings are in `~/.config/klang`. In
 `~/.local/share/klang` are the listening log, plays not yet reported to Navidrome, the queue and
 the lists begun before it, what was last exchanged of the queue with Navidrome
-(`serverqueue.yaml`), the id of the output device the sound settings belong to (`eq-device.yaml`), albums put aside for later, kept radio stations and their order, and
-downloaded Milkdrop presets (about 180 MB), in `~/.cache/klang` downloaded music, covers, the
-names in your library (for the search), the analyses of songs, Radio Browser's list, OPRA's list
-and, while an internet radio is on, up to 1 GiB of what it sent (for winding back; gone as you
-leave the station).
+(`serverqueue.yaml`), the id of the output device the sound settings belong to (`eq-device.yaml`),
+albums put aside for later, kept radio stations and their order, and downloaded Milkdrop presets
+(about 180 MB), in `~/.cache/klang` downloaded music, covers, the names in your library (for the
+search), the analyses of songs, Radio Browser's list, OPRA's list and, while an internet radio is
+on, up to 1 GiB of what it sent (for winding back; gone as you leave the station).
 
 ## Data by others
 

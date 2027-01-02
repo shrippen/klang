@@ -133,7 +133,7 @@ Item {
         }
 
         // The row reads "within 1 day": the words beside the number fit one and many.
-        function test_rule_row_reads_with_one() {
+        function test_rule_words_fit_any_number() {
             compare(Lang.t(Rules.OPS.inTheLast.de, Rules.OPS.inTheLast.en), Lang.t("innerhalb von", "within"))
             compare(Lang.t(Rules.OPS.notInTheLast.de, Rules.OPS.notInTheLast.en), Lang.t("nicht innerhalb von", "not within"))
         }
