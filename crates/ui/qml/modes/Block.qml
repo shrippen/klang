@@ -114,7 +114,7 @@ ModePage {
         case "weeks":
             return t("zuletzt vor %1 Wochen", "last heard %1 weeks ago").arg(n)
         case "months":
-            return t("zuletzt vor %1 Monaten", "last heard %1 months ago").arg(n)
+            return t("zuletzt vor " + Lang.count(n, "Monat", "Monaten"), "last heard " + Lang.count(n, "month", "months") + " ago")
         }
         return t("zuletzt vor %1 Jahren", "last heard %1 years ago").arg(n)
     }

@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import QtQuick.Particles
 import Kante
+import "../lang.js" as Lang
 import "../scroll.js" as Scroll
 import "../lookback.js" as Back
 import ".."
@@ -593,8 +594,8 @@ ModePage {
                     Layout.fillWidth: true
                     visible: page.pick !== null
                     text: page.pick
-                        ? page.t("Schicht " + page.pick.layer.year + " · " + (page.newestYear - page.pick.layer.year) + " Jahre tief",
-                                 "Layer " + page.pick.layer.year + " · " + (page.newestYear - page.pick.layer.year) + " years deep")
+                        ? page.t("Schicht " + page.pick.layer.year + " · " + Lang.count(page.newestYear - page.pick.layer.year, "Jahr", "Jahre") + " tief",
+                                 "Layer " + page.pick.layer.year + " · " + Lang.count(page.newestYear - page.pick.layer.year, "year", "years") + " deep")
                         : ""
                     color: KanteStyle.mutedTextColor
                     font: KanteStyle.monoFont(KanteStyle.smallFont.pointSize, false)
@@ -603,8 +604,8 @@ ModePage {
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
                     text: page.pick ? (page.pick.band.rest ? page.t("Viele kleine Alben", "Many small albums") : page.pick.band.name)
-                        : page.t((page.newestYear - page.oldestYear + 1) + " Jahre, von oben nach unten",
-                                 (page.newestYear - page.oldestYear + 1) + " years, top to bottom")
+                        : page.t(Lang.count(page.newestYear - page.oldestYear + 1, "Jahr", "Jahre") + ", von oben nach unten",
+                                 Lang.count(page.newestYear - page.oldestYear + 1, "year", "years") + ", top to bottom")
                     color: KanteStyle.strongTextColor
                     font: KanteStyle.headingFont(KanteStyle.defaultFont.pointSize * 1.6)
                     wrapMode: Text.WordWrap

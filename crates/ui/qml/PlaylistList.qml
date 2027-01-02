@@ -24,7 +24,7 @@ ColumnLayout {
     spacing: 0
 
     function factsOf(one) {
-        var songs = Lang.t("%1 Songs", "%1 songs").arg(one.count)
+        var songs = Lang.songs(one.count)
         return one.duration > 0 ? songs + ", " + Albums.spell(one.duration) : songs
     }
 

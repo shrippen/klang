@@ -257,7 +257,7 @@ ColumnLayout {
                             figure: view.times(modelData.plays)
                             share: modelData.plays / view.best[0].plays
                             art: modelData.cover
-                            tip: Lang.t(modelData.plays + " Mal, ", modelData.plays + " times, ") + Back.amount(modelData.seconds, view.german)
+                            tip: Lang.t(modelData.plays + " Mal, ", Lang.count(modelData.plays, "time", "times") + ", ") + Back.amount(modelData.seconds, view.german)
                             onPicked: view.tap(index)
                         }
                     }
@@ -285,7 +285,7 @@ ColumnLayout {
                             figure: Back.amount(modelData.seconds, view.german)
                             share: modelData.seconds / view.artists[0].seconds
                             pictured: false
-                            tip: Lang.t(modelData.plays + " Songs gehört, ", modelData.plays + " songs heard, ") + figure
+                            tip: Lang.songs(modelData.plays) + Lang.t(" gehört, ", " heard, ") + figure
                             onPicked: {
                                 if (modelData.id !== "") {
                                     view.artistPicked(modelData.id)
@@ -312,7 +312,7 @@ ColumnLayout {
                             figure: Back.amount(modelData.seconds, view.german)
                             share: modelData.seconds / view.albums[0].seconds
                             art: modelData.cover
-                            tip: Lang.t(modelData.plays + " Songs gehört, ", modelData.plays + " songs heard, ") + figure
+                            tip: Lang.songs(modelData.plays) + Lang.t(" gehört, ", " heard, ") + figure
                             onPicked: view.albumPicked(modelData.id)
                         }
                     }
@@ -422,8 +422,8 @@ ColumnLayout {
             Accessible.role: Accessible.Grouping
             Accessible.name: Lang.t("Kalender: gehört je Tag", "Calendar: heard by day")
             Accessible.description: view.fullestDay === "" ? "" : Lang.t(
-                "An " + view.days.length + " Tagen Musik, am meisten am " + view.dayName(view.fullestDay) + ": ",
-                "Music on " + view.days.length + " days, most on " + view.dayName(view.fullestDay) + ": ") + Back.amount(block.fullest, view.german)
+                "An " + Lang.count(view.days.length, "Tag", "Tagen") + " Musik, am meisten am " + view.dayName(view.fullestDay) + ": ",
+                "Music on " + Lang.count(view.days.length, "day", "days") + ", most on " + view.dayName(view.fullestDay) + ": ") + Back.amount(block.fullest, view.german)
 
             Repeater {
                 model: Back.rows(block.first, block.last, heats.perRow)
