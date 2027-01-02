@@ -48,7 +48,10 @@ fn passed(g: vec4f, high: f32) -> f32 {
 fn airlight(at: vec3f) -> vec4f {
     if aether.far <= 0. { return vec4f(0., 0., 0., 1.); }
     let q = aether.see * vec4f(at, 1.);
-    let uv = q.xy / max(q.w, 1e-3) * vec2f(.5, -.5) + .5;
+    var uv = q.xy / max(q.w, 1e-3) * vec2f(.5, -.5) + .5;
+    // `smooth_` goes round in v: past half a cell from the edge the other one mixes in.
+    let half_cell = .5 / f32(textureDimensions(air_).y);
+    uv.y = clamp(uv.y, half_cell, 1. - half_cell);
     let d = distance(at, aether.at);
     let slices = f32(textureDimensions(air_).z);
     let k = log(max(d, AIR_NEAR) / AIR_NEAR) / log(aether.far / AIR_NEAR) * (slices - 1.);

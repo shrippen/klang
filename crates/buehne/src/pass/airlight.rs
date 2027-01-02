@@ -104,6 +104,11 @@ impl Airlight {
         }
     }
 
+    /// Whether this is cut as `cut` says.
+    pub fn fits(&self, cut: Option<Cut>) -> bool {
+        self.cut == cut.unwrap_or(NOTHING)
+    }
+
     /// The finest square of gates.
     pub fn layer(&self) -> &wgpu::TextureView {
         &self.layers[0]

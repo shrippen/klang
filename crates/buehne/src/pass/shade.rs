@@ -190,6 +190,11 @@ impl Shade {
         self.clear.layer()
     }
 
+    /// Whether maps and air are of this size.
+    pub fn fits(&self, side: u32, air: Option<Cut>) -> bool {
+        self.side == side && self.air.fits(air)
+    }
+
     pub fn side(&self) -> u32 {
         self.side
     }

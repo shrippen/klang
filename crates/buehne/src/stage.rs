@@ -306,13 +306,9 @@ impl Stage {
         for (i, shot) in shots.iter().enumerate() {
             self.fit(device, i, shot.size);
         }
-        if self.shade.side() != self.quality.shade {
-            self.shade = Shade::new(
-                device,
-                self.quality.shade,
-                far_layer(self.far),
-                cut(self.air, &self.quality),
-            );
+        let (side, air) = (self.quality.shade, cut(self.air, &self.quality));
+        if !self.shade.fits(side, air) {
+            self.shade = Shade::new(device, side, far_layer(self.far), air);
             self.far_drawn = None;
         }
     }

@@ -12,15 +12,16 @@
 //! The pictures (`Stage::picture`) stay: both scenes name them by their ids, the app forgets
 //! those the old one alone had.
 
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 
-use super::{End, FORMAT, Now, Shot, Stage};
+use super::{End, FORMAT, Now, Shot, Stage, cut, far_layer};
 use crate::gpu::Gpu;
 use crate::light::smoothstep;
 use crate::meter::{Probe, Rec};
 use crate::pass::cross::{Cross, Left, Shares};
 use crate::pass::painter::Painter;
-use crate::pass::store::EYES;
+use crate::pass::shade::Shade;
+use crate::pass::store::{Baked, EYES, layered};
 use crate::quality::Leaving;
 use crate::scene::Scene;
 
@@ -84,6 +85,20 @@ pub struct Loader {
 pub struct Loaded {
     painter: Painter,
     cross: Cross,
+    /// `Scene::far_shade`, `air` and `grains`.
+    far: f32,
+    air: f32,
+    grains: Baked,
+}
+
+/// What the stage draws one scene with, besides its own.
+struct Rig {
+    painter: Painter,
+    shade: Shade,
+    far: f32,
+    far_drawn: Option<Mat4>,
+    air: f32,
+    grains: wgpu::TextureView,
 }
 
 impl Loader {
@@ -92,6 +107,9 @@ impl Loader {
         Ok(Loaded {
             painter: Painter::new(&self.device, &self.frame, scene, self.samples)?,
             cross: Cross::new(&self.device, &self.frame, FORMAT)?,
+            far: scene.far_shade(),
+            air: scene.air(),
+            grains: Baked::new(scene.grains()),
         })
     }
 }
@@ -110,7 +128,7 @@ pub(super) struct Changing {
     /// The old picture, one an eye; empty while there is none.
     left: Vec<Left>,
     /// The old scene while it is still drawn.
-    old: Option<Painter>,
+    old: Option<Rig>,
 }
 
 impl Changing {
@@ -145,23 +163,43 @@ impl Stage {
     ///
     /// Within a change, what is seen right now stands as the old picture of the next.
     pub fn change(&mut self, gpu: &Gpu, loaded: Loaded, how: Change) {
-        let Loaded { mut painter, cross } = loaded;
+        let Loaded {
+            mut painter,
+            cross,
+            far,
+            air,
+            grains,
+        } = loaded;
         // The quality may have changed while it was loading.
         painter.refine(&gpu.device, self.quality.samples);
+        let shade = Shade::new(
+            &gpu.device,
+            self.quality.shade,
+            far_layer(far),
+            cut(air, &self.quality),
+        );
+        let mut rig = Rig {
+            painter,
+            shade,
+            far,
+            far_drawn: None,
+            air,
+            grains: layered(&gpu.device, &gpu.queue, &grains),
+        };
 
         if let Some(changing) = &mut self.changing
             && changing.last.is_none()
         {
             // Nothing of the scene given before was seen: only the aim is another.
-            self.painter = painter;
             changing.how = how;
+            self.swap(&gpu.device, &mut rig);
             return;
         }
         let before = self.changing.take();
         let (shares, held) = before.map_or((Shares::NEW, None), |b| (b.shares, Some(b.left)));
         let held = held.unwrap_or_default();
         let left = self.stand(gpu, &cross, shares, held);
-        let was = std::mem::replace(&mut self.painter, painter);
+        self.swap(&gpu.device, &mut rig);
         // Mixed pictures stand. Without any picture the old scene is drawn for one.
         let lives = shares == Shares::NEW && self.quality.leaving == Leaving::Lives;
         self.changing = Some(Changing {
@@ -170,9 +208,19 @@ impl Stage {
             last: None,
             passed: 0.0,
             shares: Shares::OLD,
-            old: (lives || left.is_empty()).then_some(was),
+            old: (lives || left.is_empty()).then_some(rig),
             left,
         });
+    }
+
+    /// Draws with `rig` from now on; `rig` then holds what was drawn with before.
+    fn swap(&mut self, device: &wgpu::Device, rig: &mut Rig) {
+        std::mem::swap(&mut self.painter, &mut rig.painter);
+        std::mem::swap(&mut self.shade, &mut rig.shade);
+        std::mem::swap(&mut self.far, &mut rig.far);
+        std::mem::swap(&mut self.far_drawn, &mut rig.far_drawn);
+        std::mem::swap(&mut self.air, &mut rig.air);
+        self.store.swap_grains(device, &mut rig.grains);
     }
 
     /// What the eyes show now, as light; `held` is the old picture they are mixed over, and
@@ -206,7 +254,7 @@ impl Stage {
             return;
         };
         if let Some(old) = &mut changing.old {
-            old.refine(device, self.quality.samples);
+            old.painter.refine(device, self.quality.samples);
         }
         if self.quality.leaving == Leaving::Rests && !changing.left.is_empty() {
             changing.old = None;
@@ -270,12 +318,12 @@ impl Stage {
         }
         changing.cross.share(&gpu.queue, Shares::NEW);
         let mut orders = gpu.device.create_command_encoder(&Default::default());
-        std::mem::swap(&mut self.painter, old);
+        self.swap(&gpu.device, old);
         let end = End::Keep(&changing.cross, &changing.left);
         self.lay(gpu, &mut orders, shots, before, end);
         gpu.queue.submit([orders.finish()]);
         self.painter.sent();
-        std::mem::swap(&mut self.painter, old);
+        self.swap(&gpu.device, old);
 
         if self.quality.leaving == Leaving::Rests {
             changing.old = None;

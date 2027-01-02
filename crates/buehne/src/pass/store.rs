@@ -229,12 +229,18 @@ impl Store {
             lamps,
             trace,
             smooth,
-            grains: layered(device, queue, grains),
+            grains: layered(device, queue, &Baked::new(grains)),
             tiled,
             album: Album::new(device),
         };
         store.bind(device);
         store
+    }
+
+    /// Takes the maps of another scene and hands back those it had.
+    pub fn swap_grains(&mut self, device: &wgpu::Device, other: &mut wgpu::TextureView) {
+        std::mem::swap(&mut self.grains, other);
+        self.bind(device);
     }
 
     /// Makes the groups anew: the pictures' textures may be others.
@@ -391,19 +397,28 @@ impl Store {
     }
 }
 
+/// A scene's grains worked out, not yet on the card: for any thread.
+pub struct Baked(Vec<Vec<Vec<u8>>>);
+
+impl Baked {
+    pub fn new(grains: &[Grain]) -> Self {
+        Self(grains.iter().map(|g| grain::baked(g).into()).collect())
+    }
+}
+
 /// The maps of `grains`, a layer each; one texel where there are none.
-fn layered(device: &wgpu::Device, queue: &wgpu::Queue, grains: &[Grain]) -> wgpu::TextureView {
-    let (side, levels) = if grains.is_empty() {
+pub fn layered(device: &wgpu::Device, queue: &wgpu::Queue, grains: &Baked) -> wgpu::TextureView {
+    let (side, levels) = if grains.0.is_empty() {
         (1, 1)
     } else {
         (grain::SIDE, grain::LEVELS)
     };
-    let size = [side, side, grains.len().max(1) as u32];
+    let size = [side, side, grains.0.len().max(1) as u32];
     let texture = upload(device, size, levels, wgpu::TextureFormat::Rgba8Unorm);
-    for (layer, grain) in (0..).zip(grains) {
-        for (level, bytes) in (0..).zip(grain::baked(grain)) {
+    for (layer, grain) in (0..).zip(&grains.0) {
+        for (level, bytes) in (0..).zip(grain) {
             let side = side >> level;
-            copy(queue, &texture, [level, layer], [side, side], 4, &bytes);
+            copy(queue, &texture, [level, layer], [side, side], 4, bytes);
         }
     }
     texture.create_view(&wgpu::TextureViewDescriptor {
