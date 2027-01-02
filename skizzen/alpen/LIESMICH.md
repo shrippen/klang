@@ -1,8 +1,5 @@
-# Alpen: Vorbild und Stand vom 01.01.2027
+# Alpen: Stand vom 01.01.2027
 
-- Das Vorbild des Eigentümers für die Güte (nicht für Aufbau, Inhalt oder Perspektive) liegt nur
-  lokal auf Geralt: `~/.cache/claude/klang/referenz/alpen-vorbild.jpg`. Nicht ins Repo legen, es
-  wird öffentlich gespiegelt.
 - `205s-vorher.jpg`: vor der Arbeit am Look. `030s-ohne-luft.jpg`: mit neuem Fels und Wald, noch
   ohne beleuchtete Luft.
 - `030s.jpg`, `128s.jpg`, `205s.jpg`: mit beleuchteter Luft, Engine-Bilder aus dem Abteil
