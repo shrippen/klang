@@ -19,6 +19,7 @@ const MANY: usize = 20_000;
 
 /// lactea needs more than a test's thread has without optimisation.
 fn on_a_big_stack(test: fn(Milk)) {
+    crate::stage::turn::wait();
     let thread = std::thread::Builder::new().stack_size(8 * 1024 * 1024);
     let run = thread.spawn(move || test(Milk::finish(Gpu::own().expect("a card")).unwrap()));
     if let Err(why) = run.unwrap().join() {

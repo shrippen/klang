@@ -16,6 +16,7 @@ const PATIENCE: Duration = Duration::from_secs(60);
 type Ride = Theatre<Journey>;
 
 fn begin() -> Made<Ride> {
+    crate::stage::turn::wait();
     let gpu = Gpu::own().expect("a card");
     Made::make(DEVICE, gpu, |gpu| Ride::prepare(gpu, 60.0))
 }
@@ -73,6 +74,7 @@ impl Drop for Goes {
 #[test]
 #[ignore = "needs a card"]
 fn the_cards_queue_goes_on_this_thread() {
+    crate::stage::turn::wait();
     let gone = Arc::new(Mutex::new(None));
     let goes = Goes(gone.clone());
     let gpu = Gpu::own().expect("a card");

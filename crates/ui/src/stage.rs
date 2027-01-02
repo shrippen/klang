@@ -26,6 +26,10 @@ mod pace;
 mod target;
 mod theatre;
 mod train;
+// The card tests take turns, so the one that times has the machine.
+#[cfg(test)]
+#[path = "../../buehne/src/turn.rs"]
+mod turn;
 
 pub(crate) use pace::Pacer;
 
