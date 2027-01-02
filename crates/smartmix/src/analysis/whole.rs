@@ -41,7 +41,8 @@ fn keys(clip: &Clip) -> Vec<Option<Key>> {
         .collect()
 }
 
-/// The bar grid of a whole song.
+/// The bar grid of a whole song. No field has a default: a kept file that lost its end must
+/// not read as one without doubts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SongBeats {
     pub bpm: f32,
@@ -52,10 +53,8 @@ pub struct SongBeats {
     pub loudness_db: Vec<f32>,
     /// Indices into `downbeats`, ascending: the count slipped around there, or seems to.
     /// A beat, no bar start to go by.
-    #[serde(default)]
     pub doubted: Vec<usize>,
     /// The key of each stretch of the song, one every few seconds from its start.
-    #[serde(default)]
     pub keys: Vec<Option<Key>>,
 }
 

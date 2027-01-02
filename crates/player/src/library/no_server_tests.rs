@@ -142,16 +142,17 @@ fn what_is_kept_on_disk_needs_no_server() {
     assert_eq!(wave, Ok(points));
 }
 
-/// Grids and waveforms as klang wrote them before are still read.
+/// Kept grids and waveforms are read.
 #[test]
-fn old_grids_and_waveforms_are_read() {
+fn kept_grids_and_waveforms_are_read() {
     let dir = tempfile::tempdir().unwrap();
     let library = open(dir.path());
     let grid = library.grids.join("s.yaml");
 
     std::fs::write(
         &grid,
-        "!beats\nbpm: 120.0\nconfidence: 0.5\ndownbeats:\n- 0.5\n- 2.5\nloudness_db:\n- -12.0\n- -12.0\n",
+        "!beats\nbpm: 120.0\nconfidence: 0.5\ndownbeats:\n- 0.5\n- 2.5\nloudness_db:\n- -12.0\n- -12.0\n\
+         doubted: []\nkeys: []\n",
     )
     .unwrap();
     let found = library.grid(&song());
