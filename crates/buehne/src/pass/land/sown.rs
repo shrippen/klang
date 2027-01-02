@@ -7,7 +7,7 @@
 //! Their heights are worked out from the land's function on the samples of its finest
 //! level, not from the maps: the same places, however far the maps have come.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use glam::{Vec2, Vec3};
@@ -29,8 +29,6 @@ pub struct Sown {
     pub places: Vec<Place>,
     /// Lowest and highest ground among them.
     pub heights: [f32; 2],
-    /// The land has changed under it since it was asked for.
-    pub stale: bool,
 }
 
 /// Heights a spot asks the land for: its own and four around it, three samples each.
@@ -54,16 +52,11 @@ struct Want {
 pub struct Sowing {
     done: Arc<Mutex<Vec<Sown>>>,
     squares: Arc<Squares>,
-    /// The tiles on the threads, and the changes of the land before each was asked.
-    asked: BTreeMap<TileKey, usize>,
+    /// The tiles on the threads.
+    asked: BTreeSet<TileKey>,
     wants: Vec<Want>,
-    /// A tile to be drawn in this frame is missing or out of date.
+    /// A tile to be drawn in this frame is missing.
     lacking: bool,
-    /// The changes of the land seen.
-    seen: usize,
-    /// Those not yet looked at by all: from `first` on.
-    changes: Vec<[Vec2; 2]>,
-    first: usize,
 }
 
 /// Squares whose heights are kept for the next kind sown there.
@@ -143,23 +136,10 @@ fn ground(
 }
 
 impl Sowing {
-    /// The squares the land has changed in since the last call.
-    pub fn changed(&mut self, core: &Core) -> &[[Vec2; 2]] {
-        let (new, all) = core.changes_since(self.seen);
-        if !new.is_empty() {
-            // Those on their way keep the old ones and are sown anew (`Sown::stale`).
-            self.squares = Arc::default();
-        }
-        let old = self.seen - self.first;
-        self.seen = all;
-        self.changes.extend(new);
-        &self.changes[old..]
-    }
-
-    /// This tile, `far` metres away, is missing or out of date.
+    /// This tile, `far` metres away, is missing.
     pub fn want(&mut self, key: TileKey, far: f32, size: f32, need: Need) {
         self.lacking |= need == Need::Now;
-        if !self.asked.contains_key(&key) {
+        if !self.asked.contains(&key) {
             self.wants.push(Want { far, key, size });
         }
     }
@@ -174,7 +154,7 @@ impl Sowing {
             let (kind, x, z) = key;
             let (plant, done) = (plants[kind], self.done.clone());
             let squares = self.squares.clone();
-            self.asked.insert(key, self.seen);
+            self.asked.insert(key);
             core.errand(Box::new(move |core| {
                 let low = Vec2::new(x as f32, z as f32) * size;
                 let places = (size / plant.apart.max(0.05)).powi(2) as usize;
@@ -186,28 +166,21 @@ impl Sowing {
                     key,
                     places,
                     heights,
-                    stale: false,
                 });
             }));
         }
         !std::mem::take(&mut self.lacking)
     }
 
-    /// Some of the tiles that have come back. `reaches` says whether a change touches one.
-    pub fn take(&mut self, reaches: impl Fn(TileKey, [Vec2; 2]) -> bool) -> Vec<Sown> {
+    /// Some of the tiles that have come back.
+    pub fn take(&mut self) -> Vec<Sown> {
         let mut done = self.done.lock().unwrap_or_else(PoisonError::into_inner);
         let many = done.len().min(TAKEN);
-        let mut taken: Vec<Sown> = done.drain(..many).collect();
+        let taken: Vec<Sown> = done.drain(..many).collect();
         drop(done);
-        for sown in &mut taken {
-            let seen = self.asked.remove(&sown.key).unwrap_or(self.seen);
-            let since = &self.changes[seen - self.first..];
-            sown.stale = since.iter().any(|&rect| reaches(sown.key, rect));
+        for sown in &taken {
+            self.asked.remove(&sown.key);
         }
-        // Changes that nothing on its way began before are looked at by none.
-        let oldest = self.asked.values().copied().min().unwrap_or(self.seen);
-        self.changes.drain(..oldest - self.first);
-        self.first = oldest;
         taken
     }
 }

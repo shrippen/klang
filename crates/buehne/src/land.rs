@@ -181,30 +181,13 @@ impl Land {
         self
     }
 
-    /// The function of a roaming land now says otherwise from `low` to `high` (x and z)
-    /// than it did, as when a way is laid further: that is computed anew. What was there
-    /// stays until then.
-    pub fn changed(&self, low: Vec2, high: Vec2) {
-        if let Some(wander) = &self.wander {
-            wander.core.changed(low, high);
-        }
-    }
-
     /// From now on pictures are drawn with `origin` (metres of the world) as their zero:
     /// views, suns and things are given relative to it, so that far out f32 stays fine.
-    /// The land's own places (`height`, `changed`, `follow`, plants) stay those of the
+    /// The land's own places (`height`, plants) stay those of the
     /// world. A multiple of 512 suits any land of 1 m cells. On a roaming land only.
     pub fn shift(&self, origin: IVec2) {
         if let Some(wander) = &self.wander {
             wander.core.shift(origin);
-        }
-    }
-
-    /// Computes the surroundings of `at` before the eye is there; drawing does the same
-    /// for the eye's place.
-    pub fn follow(&self, at: Vec2) {
-        if let Some(wander) = &self.wander {
-            wander.core.follow(at);
         }
     }
 

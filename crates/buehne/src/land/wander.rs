@@ -59,18 +59,11 @@ pub(crate) struct Chunk {
 struct Held {
     key: Key,
     chunk: Arc<Chunk>,
-    /// The land has changed under it: it serves until its successor is there.
-    stale: bool,
 }
 
 /// What a worker does next.
 enum Job {
-    Map {
-        level: u32,
-        key: Key,
-        /// Changes of the land before it was begun.
-        seen: usize,
-    },
+    Map { level: u32, key: Key },
     Errand(Errand),
 }
 
@@ -84,8 +77,6 @@ struct State {
     /// What is being computed into each slot.
     busy: Vec<Option<Key>>,
     errands: VecDeque<Errand>,
-    /// Rectangles of the land that have changed, ever.
-    changes: Vec<[Vec2; 2]>,
     closed: bool,
 }
 
@@ -217,28 +208,6 @@ impl Core {
         self.wake.notify_all();
     }
 
-    /// The land's function says otherwise from `low` to `high` than it did.
-    pub fn changed(&self, low: Vec2, high: Vec2) {
-        let mut state = self.lock();
-        state.changes.push([low, high]);
-        for (i, held) in state.held.iter_mut().enumerate() {
-            let Some(held) = held else { continue };
-            let size = self.size((i / SLOTS) as u32);
-            if touches(held.key, size, [low, high]) {
-                held.stale = true;
-            }
-        }
-        drop(state);
-        self.wake.notify_all();
-    }
-
-    /// The rectangles changed since the first `seen`, and how many there are now.
-    pub fn changes_since(&self, seen: usize) -> (Vec<[Vec2; 2]>, usize) {
-        let state = self.lock();
-        let all = state.changes.len();
-        (state.changes[seen.min(all)..].to_vec(), all)
-    }
-
     /// Does `errand` on a worker, before the maps far off.
     pub fn errand(&self, errand: Errand) {
         self.lock().errands.push_back(errand);
@@ -257,7 +226,7 @@ impl Core {
             .collect()
     }
 
-    /// Whether every window around the eye is computed as the land stands.
+    /// Whether every window around the eye is computed.
     pub fn settled(&self) -> bool {
         let mut state = self.lock();
         self.next_map(&mut state, i32::MAX).is_none() && state.busy.iter().all(Option::is_none)
@@ -300,9 +269,7 @@ impl Core {
             let coarse = self.levels - 1 - level;
             for (key, ring) in window(self.middle(head, level)) {
                 let i = level as usize * SLOTS + slot(key);
-                let there = state.held[i]
-                    .as_ref()
-                    .is_some_and(|h| h.key == key && !h.stale);
+                let there = state.held[i].as_ref().is_some_and(|h| h.key == key);
                 if there || state.busy[i].is_some() {
                     continue;
                 }
@@ -320,33 +287,27 @@ impl Core {
     }
 
     fn pick(&self, state: &mut State) -> Option<Job> {
-        let seen = state.changes.len();
         let map = self.next_map(state, 0).or_else(|| {
             let idle = state.errands.is_empty();
             idle.then(|| self.next_map(state, 1)).flatten()
         });
         if let Some((level, key)) = map {
             state.busy[level as usize * SLOTS + slot(key)] = Some(key);
-            return Some(Job::Map { level, key, seen });
+            return Some(Job::Map { level, key });
         }
         state.errands.pop_front().map(Job::Errand)
     }
 
     fn run(&self, job: Job) {
-        let (level, key, seen) = match job {
+        let (level, key) = match job {
             Job::Errand(errand) => return errand(self),
-            Job::Map { level, key, seen } => (level, key, seen),
+            Job::Map { level, key } => (level, key),
         };
         let chunk = Arc::new(self.compute(level, key));
         let mut state = self.lock();
         let i = level as usize * SLOTS + slot(key);
         state.busy[i] = None;
-        // Changed while it was computed: it serves, and is computed once more.
-        let size = self.size(level);
-        let stale = state.changes[seen..]
-            .iter()
-            .any(|&rect| touches(key, size, rect));
-        state.held[i] = Some(Held { key, chunk, stale });
+        state.held[i] = Some(Held { key, chunk });
     }
 
     /// Does one job, if there is one: for tests, in place of the workers.
@@ -419,14 +380,6 @@ impl Core {
         self.lock().closed = true;
         self.wake.notify_all();
     }
-}
-
-/// Whether the samples of chunk `key` of `size` metres a sample, or those its stencil
-/// reads, lie in `rect`.
-fn touches(key: Key, size: f32, [low, high]: [Vec2; 2]) -> bool {
-    let from = (key * CHUNK - IVec2::splat(STENCIL)).as_vec2() * size;
-    let to = (key * CHUNK + IVec2::splat(CHUNK + STENCIL)).as_vec2() * size;
-    from.cmple(high).all() && to.cmpge(low).all()
 }
 
 /// The height at `f` within a square of samples `h`: two triangles, cut from (0, 0) to

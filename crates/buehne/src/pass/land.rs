@@ -99,8 +99,6 @@ struct Tile {
     /// Lowest and highest ground among them.
     heights: [f32; 2],
     used: u64,
-    /// The land has changed under it: drawn until it is sown anew.
-    stale: bool,
 }
 
 /// Where the ground's maps come from.
@@ -519,27 +517,14 @@ impl Grounds {
             Maps::Wandering(wandering) => {
                 let (card, sowing) = &mut **wandering;
                 card.take(queue, head);
-                let reaches = |(kind, x, z): TileKey, [low, high]: [Vec2; 2]| {
-                    let size = tile_size(&self.land.plants()[kind]);
-                    let room = 2.0 * card.core().cell();
-                    let from = Vec2::new(x as f32, z as f32) * size - room;
-                    from.cmple(high).all() && (from + size + 2.0 * room).cmpge(low).all()
-                };
-                let changed = sowing.changed(card.core()).to_vec();
-                if !changed.is_empty() {
-                    for (&key, tile) in &mut self.tiles {
-                        tile.stale |= changed.iter().any(|&rect| reaches(key, rect));
-                    }
-                }
-                for sown in sowing.take(reaches) {
+                for sown in sowing.take() {
                     let Sown {
                         key,
                         places,
                         heights,
-                        stale,
                     } = sown;
                     let mut tile = Tile::new(device, &places, heights);
-                    (tile.used, tile.stale) = (self.frame, stale);
+                    tile.used = self.frame;
                     self.tiles.insert(key, tile);
                 }
             }
@@ -613,7 +598,7 @@ impl Grounds {
         (far, need): (f32, Need),
     ) -> Option<&mut Tile> {
         if let Maps::Wandering(wandering) = &mut self.maps {
-            if self.tiles.get(&key).is_none_or(|tile| tile.stale) {
+            if !self.tiles.contains_key(&key) {
                 wandering.1.want(key, far, size, need);
             }
             return self.tiles.get_mut(&key);
@@ -778,7 +763,6 @@ impl Tile {
             ranks: places.iter().map(|p| p.rank).collect(),
             heights,
             used: 0,
-            stale: false,
         }
     }
 }

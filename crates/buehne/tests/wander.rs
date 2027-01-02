@@ -6,8 +6,6 @@ mod common;
 #[path = "land/field.rs"]
 mod field;
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use common::gpu;
@@ -229,35 +227,4 @@ fn a_jump_shows_no_hole_and_then_all() {
     assert_eq!(sky(&first), 0, "sky through the ground");
     let then = look.settled(eye(there, 30.0, 0.9));
     assert_eq!(sky(&then), 0);
-}
-
-#[test]
-fn what_has_changed_is_drawn_anew() {
-    let lift = Arc::new(AtomicU32::new(0));
-    let build = |lift: Arc<AtomicU32>| {
-        Land::roaming(
-            1.0,
-            SIGHT,
-            move |at| {
-                let up = lift.load(Ordering::Relaxed) as f32;
-                hills(at) + if at.y < -20.0 { up } else { 0.0 }
-            },
-            plants(),
-        )
-    };
-    let land = build(lift.clone());
-    let Some(mut look) = Look::new(field(land.clone())) else {
-        return;
-    };
-    let view = eye(Vec2::ZERO, 25.0, 0.35);
-    let before = look.settled(view);
-    lift.store(12, Ordering::Relaxed);
-    land.changed(vec2(-1e5, -1e5), vec2(1e5, -20.0));
-    assert!((land.height(vec2(0.0, -100.0)) - hills(vec2(0.0, -100.0))).abs() < 0.5);
-    look.draw(view);
-    let after = look.settled(view);
-    let mut fresh = Look::new(field(build(lift.clone()))).expect("a card");
-    let wanted = fresh.settled(view);
-    assert!(apart(&before, &after) > 1.0, "it did not change");
-    assert!(after == wanted, "{}", apart(&after, &wanted));
 }

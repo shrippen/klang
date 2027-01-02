@@ -125,34 +125,6 @@ fn near_and_coarse_come_first() {
 }
 
 #[test]
-fn what_has_changed_is_computed_again() {
-    let lift = Arc::new(AtomicUsize::new(0));
-    let lifted = lift.clone();
-    let height = move |at: Vec2| {
-        let up = at.x > 100.0 && at.x < 140.0;
-        hills(at)
-            + if up {
-                lifted.load(Ordering::Relaxed) as f32
-            } else {
-                0.0
-            }
-    };
-    let core = Core::new(1.0, SIGHT, Box::new(height), Vec::new());
-    settle(&core, Vec2::ZERO);
-    let at = vec2(120.0, 8.0);
-    let before = core.height(at);
-
-    lift.store(10, Ordering::Relaxed);
-    assert_eq!(core.height(at), before, "what was there stays");
-    core.changed(vec2(100.0, -1e4), vec2(140.0, 1e4));
-    assert!(!core.settled());
-    assert_eq!(core.height(at), before, "until its successor is there");
-    while core.work() {}
-    assert!((core.height(at) - before - 10.0).abs() < 1e-3);
-    assert_eq!(core.changes_since(0).1, 1);
-}
-
-#[test]
 fn a_height_is_known_before_anything_is_computed() {
     let (core, _) = counted();
     let at = vec2(12.25, -3.75);

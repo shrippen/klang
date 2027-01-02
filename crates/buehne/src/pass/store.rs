@@ -402,7 +402,7 @@ pub struct Baked(Vec<Vec<Vec<u8>>>);
 
 impl Baked {
     pub fn new(grains: &[Grain]) -> Self {
-        Self(grains.iter().map(|g| grain::baked(g).into()).collect())
+        Self(grains.iter().map(grain::baked).collect())
     }
 }
 
