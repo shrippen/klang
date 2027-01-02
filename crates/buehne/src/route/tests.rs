@@ -405,15 +405,20 @@ fn odd_songs_do_not_fail() {
     }
 }
 
-/// Seven minutes are planned in well under 50 ms; the limit here bears a debug build on a
-/// busy machine.
+/// Seven minutes are planned in well under 50 ms; the limit here bears a debug build. The
+/// quickest of a few runs counts: on a busy machine any one may have to wait.
 #[test]
 fn planning_is_quick() {
     let (_, course) = courses::all().swap_remove(3);
     assert!(course.loud.len() >= 4200);
-    let started = Instant::now();
-    let leg = plan(&course, &End::start(0.0), 2);
-    let took = started.elapsed();
+    let took = (0..3)
+        .map(|_| {
+            let started = Instant::now();
+            plan(&course, &End::start(0.0), 2);
+            started.elapsed()
+        })
+        .min()
+        .expect("three runs");
     let most = if cfg!(debug_assertions) { 1000 } else { 50 };
-    assert!(took.as_millis() < most, "{took:?} for {} s", leg.seconds());
+    assert!(took.as_millis() < most, "{took:?} for seven minutes");
 }
