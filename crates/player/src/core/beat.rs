@@ -242,7 +242,8 @@ impl Core {
     }
 
     /// What the next bar brings: the mix, or else the short blend; with only the beats of
-    /// the song playing sure, there or in the whole song, the blend on its next beat. `None` with neither to wait for.
+    /// the song playing sure, there or in the whole song, the blend on its next beat. `None`
+    /// with neither to wait for.
     fn beat_plan(&self) -> Option<(Plan, Option<WayBack>, Made)> {
         let style = self.tuning.skip?;
         let (lead, next) = self.skippable()?;

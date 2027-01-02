@@ -8,9 +8,10 @@
 //! all stretches   the best start, and its lead over the second best
 //! bar by bar      where another start leads for a while: the count slipped there
 //! ```
-//! Sure only when the lead is large and nearly every stretch puts it before the second best: a song in which nothing
-//! tells beat 1 from beat 3 is unsure. Where a run of bars counts otherwise, those bars are
-//! doubted; with too many of them, as where the count never comes back, the song is unsure.
+//! Sure only when the lead is large and nearly every stretch puts it before the second best:
+//! a song in which nothing tells beat 1 from beat 3 is unsure. Where a run of bars counts
+//! otherwise, those bars are doubted; with too many of them, as where the count never comes
+//! back, the song is unsure.
 //! Two or three bars that are off can be too few to notice.
 
 use super::Edge;
