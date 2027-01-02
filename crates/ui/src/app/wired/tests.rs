@@ -338,8 +338,5 @@ fn a_service_that_talks_on_is_not_waited_for_for_ever() {
 #[test]
 fn the_package_check_looks_for_the_demo_line() {
     let check = include_str!("../../../../../scripts/check-package.sh");
-    assert!(
-        check.contains(super::DEMO_BUILD),
-        "check-package.sh does not look for the line"
-    );
+    assert!(check.contains(super::DEMO_BUILD), "check-package.sh does not look for the line");
 }

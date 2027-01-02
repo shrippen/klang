@@ -62,11 +62,7 @@ mod tests {
     #[test]
     fn the_package_check_looks_for_the_name() {
         let check = include_str!("../../../scripts/check-package.sh");
-        assert!(
-            check.contains(super::NAMED),
-            "check-package.sh does not look for {}",
-            super::NAMED
-        );
+        assert!(check.contains(super::NAMED), "check-package.sh does not look for {}", super::NAMED);
     }
 
     #[test]
