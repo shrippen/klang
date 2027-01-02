@@ -52,7 +52,7 @@ fn upto(m: Mist, y: f32) -> f32 {
 }
 
 // One read of the noise at `p`, a map wide `billow * WIDE`.
-fn swirl(p: vec3f, billow: f32) -> vec4f {
+fn churned(p: vec3f, billow: f32) -> vec4f {
     return textureSampleLevel(kneaded_, round_, p / (billow * WIDE), 0.);
 }
 
@@ -66,7 +66,7 @@ const HEAPED = 2.5;
 fn frayed(body: f32, p: vec3f, billow: f32, foot: f32) -> f32 {
     let fine = 1. - smoothstep(billow * .04, billow * .14, foot);
     if body <= 0. || body >= 1. || fine <= 0. { return body; }
-    let f = swirl(p, billow * RIM_WIDE);
+    let f = churned(p, billow * RIM_WIDE);
     return saturate(body - (smoothstep(.25, .75, f.g) - .25) * (1. - body) * 1.6 * fine);
 }
 
@@ -94,7 +94,7 @@ fn mists(at: vec3f, high: f32, half_y: f32, foot: f32) -> Hung {
         let broad = 1. - smoothstep(m.billow * 2., m.billow * 8., foot);
         if bend * broad > 0. {
             let lie = (at + plan.shifts[i][0].xyz).xz;
-            y += (swirl(vec3f(lie.x, 0., lie.y), m.billow * BEND_WIDE).b - .5) * 2. * bend * broad;
+            y += (churned(vec3f(lie.x, 0., lie.y), m.billow * BEND_WIDE).b - .5) * 2. * bend * broad;
         }
 
         // Wisps too small for the cells would flicker as the eye moves: they go over into
@@ -104,17 +104,17 @@ fn mists(at: vec3f, high: f32, half_y: f32, foot: f32) -> Hung {
         var towards = 1.;
         if seen > .001 {
             let wisp = at + plan.shifts[i][1].xyz;
-            let a = swirl(wisp, m.billow);
+            let a = churned(wisp, m.billow);
             // A finer one, drifting at its own pace and stirred by the first: wisps that
             // change as they go.
             let stir = (a.bga - .5) * m.billow * 1.4;
-            let b = swirl(at + plan.shifts[i][2].xyz + stir, m.billow * FINE_WIDE);
+            let b = churned(at + plan.shifts[i][2].xyz + stir, m.billow * FINE_WIDE);
             // Billows: the top goes up and down.
             y += ((a.g - .45) * 1.5 + (b.g - .45) * .7) * swell * seen;
             let body = frayed(bodied(a.r * .68 + b.r * .32), at + plan.shifts[i][3].xyz, m.billow, foot);
             shape = mix(1., body * HEAPED, seen);
             // The same a step towards the sun: edges that face it stay bright.
-            let c = swirl(wisp + frame.sun * m.billow * .28, m.billow);
+            let c = churned(wisp + frame.sun * m.billow * .28, m.billow);
             towards = mix(1., bodied(c.r * .68 + b.r * .32) * HEAPED, seen);
         }
         let share = (upto(m, y + half_) - upto(m, y - half_)) / (2. * half_);
@@ -163,8 +163,8 @@ fn motes(at: vec3f, foot: f32) -> f32 {
     if seen <= 0. { return 1.; }
     // Drawn out upwards: rising and falling air.
     let p = at * vec3f(1., STREAK_UP, 1.);
-    let n = swirl(p + plan.dust[0].xyz, STREAK).b * .6
-        + swirl(p + plan.dust[1].xyz, STREAK * STREAK_FINE).g * .4;
+    let n = churned(p + plan.dust[0].xyz, STREAK).b * .6
+        + churned(p + plan.dust[1].xyz, STREAK * STREAK_FINE).g * .4;
     return mix(1., smoothstep(.3, .75, n) * 2., seen);
 }
 
