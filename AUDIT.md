@@ -31,7 +31,7 @@ Der Zuwachs ist wartbar, und der Stand ist etwas besser als am 01.01.2027. Die d
 #### 1. Crossfeed wirkt nach dem Update nur noch bei „Kopfhörer“
 In 0.1 wirkte er immer. Jetzt gehört er zu den Kopfhörern, voreingestellt sind Lautsprecher.
 
-**Entschieden (02.01.2027):** steht in den Versionshinweisen. Nicht still umstellen, das schaltete auch das räumliche Hören ein.
+**Entschieden (02.01.2027):** kommt in die Versionshinweise von 0.2. Nicht still umstellen, das schaltete auch das räumliche Hören ein.
 **Beleg:** `crates/dsp/src/settings.rs:138`; `crates/dsp/src/chain.rs:68`; `crates/ui/qml/HeadphoneCard.qml:60`
 
 #### 2. „Klang je Gerät“ heißt in den Dateien „eq“
