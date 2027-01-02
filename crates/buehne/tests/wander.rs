@@ -132,7 +132,8 @@ fn the_ground_is_drawn_where_rust_says_it_is() {
                 vec3(at.x, high + off, at.y),
                 Vec3::Y,
             )
-            .glow(8.0);
+            // Not brighter: a very bright green runs out to white (AgX).
+            .glow(1.0);
             let mut field = Field::new(wandering(Vec::new())).things(vec![plate]);
             field.ambient = 0.2;
             let Some(mut look) = Look::new(field) else {

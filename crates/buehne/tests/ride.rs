@@ -4,6 +4,7 @@ mod common;
 #[path = "../examples/shared/mod.rs"]
 mod shared;
 
+use common::develop::{decode, unmapped};
 use common::{FRAME, MOST, boarding, gpu, luminance, pounding, riding, shoot, worst_swing};
 use klang_buehne::glam::{Quat, Vec3, vec2, vec3};
 use klang_buehne::gpu::Gpu;
@@ -82,13 +83,6 @@ fn each_morning_has_its_own_picture() {
     }
 }
 
-/// The light that `developed` (`after.wgsl`) turns into the value `shown`, 0..1.
-fn undeveloped(shown: f32) -> f32 {
-    let c = shown.powf(2.2);
-    let (a, b) = (2.51 - 2.43 * c, 0.03 - 0.59 * c);
-    ((b * b + 4.0 * a * 0.14 * c).sqrt() - b) / (2.0 * a)
-}
-
 /// The red of the picture around `at`, as light.
 fn redness(picture: &[u8], view: &View, size: [u32; 2], at: Vec3) -> f32 {
     let p = view.matrix().project_point3(at);
@@ -98,8 +92,11 @@ fn redness(picture: &[u8], view: &View, size: [u32; 2], at: Vec3) -> f32 {
     // The picture's darker corners taken out.
     let off = vec2(p.x, p.y) * 0.5;
     let corner = 1.0 - off.length_squared() * 0.55;
-    let red =
-        |(x, y)| undeveloped(f32::from(picture[(y * size[0] as usize + x) * 4]) / 255.0 / corner);
+    let red = |(x, y): (usize, usize)| {
+        let i = (y * size[0] as usize + x) * 4;
+        let screen = [0, 1, 2].map(|c| decode(f32::from(picture[i + c]) / 255.0 / corner));
+        unmapped(Vec3::from(screen)).x
+    };
     around.map(red).sum::<f32>() / 9.0
 }
 

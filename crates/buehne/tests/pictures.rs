@@ -5,6 +5,7 @@ mod common;
 
 use std::borrow::Cow;
 
+use common::develop::{decode, encode, shown as developed, unmapped};
 use common::gpu;
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec2, vec3};
 use klang_buehne::gpu::Gpu;
@@ -194,52 +195,46 @@ impl Shown {
 
 // ---- reading a frame back -------------------------------------------------------------
 
-fn decode(v: f32) -> f32 {
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
-}
-
-fn encode(v: f32) -> f32 {
-    if v <= 0.003_130_8 {
-        v * 12.92
-    } else {
-        1.055 * v.powf(1.0 / 2.4) - 0.055
-    }
-}
-
-/// The colour a thing gave off at a pixel, as sRGB bytes: the development undone (its
-/// darkened corners, filmic curve and sRGB; only its grain is left, a level or two).
-fn given(frame: &[u8], x: u32, y: u32) -> [f32; 3] {
+/// A pixel of the picture without its darkened corners, linear light of the screen.
+fn screen(frame: &[u8], x: u32, y: u32) -> [f32; 3] {
     let at = vec2(x as f32 + 0.5, y as f32 + 0.5) / vec2(SIZE[0] as f32, SIZE[1] as f32);
     let dim = 1.0 - (at - 0.5).length_squared() * 0.55;
     let i = ((y * SIZE[0] + x) * 4) as usize;
-    [0, 1, 2].map(|c| {
-        let out = decode((f32::from(frame[i + c]) / 255.0 / dim).min(0.999));
-        let a = 2.51 - 2.43 * out;
-        let b = 0.03 - 0.59 * out;
-        let lit = (-b + (b * b + 4.0 * a * 0.14 * out).sqrt()) / (2.0 * a);
-        encode(lit.clamp(0.0, 1.0)) * 255.0
-    })
+    [0, 1, 2].map(|c| decode((f32::from(frame[i + c]) / 255.0 / dim).min(1.0)))
 }
 
-fn near(got: [f32; 3], want: [u8; 3], within: f32) -> bool {
-    got.iter()
-        .zip(want)
-        .all(|(g, w)| (g - f32::from(w)).abs() <= within)
+/// The light a thing gave off at a pixel, as sRGB bytes: the development undone. Good for
+/// greys alone: of other colours the curve loses too much.
+fn given(frame: &[u8], x: u32, y: u32) -> [f32; 3] {
+    let light = unmapped(Vec3::from(screen(frame, x, y)));
+    light.to_array().map(|v| encode(v.clamp(0.0, 1.0)) * 255.0)
+}
+
+/// Levels of the screen a colour may be off: grain and rounding.
+const OFF: f32 = 4.0;
+
+/// Whether the pixel shows a thing that gives off the sRGB colour `want`: both as the
+/// screen has them. Only its grain is left, a level or two.
+fn shows(frame: &[u8], x: u32, y: u32, want: [u8; 3]) -> bool {
+    let got = screen(frame, x, y).map(|v| encode(v) * 255.0);
+    let light = want.map(|w| decode(f32::from(w) / 255.0));
+    let wanted = developed(Vec3::from(light));
+    got.iter().zip(wanted).all(|(g, w)| (g - w).abs() <= OFF)
 }
 
 /// Magenta: the scene's own stand-in.
-fn missing(got: [f32; 3]) -> bool {
-    got[0] > 200.0 && got[1] < 30.0 && got[2] > 200.0
+fn missing(frame: &[u8], x: u32, y: u32) -> bool {
+    shows(frame, x, y, [255, 0, 255])
 }
 
 #[track_caller]
 fn expect(frame: &[u8], x: u32, y: u32, want: [u8; 3]) {
-    let got = given(frame, x, y);
-    assert!(near(got, want, 8.0), "at {x},{y}: {got:?}, not {want:?}");
+    let i = ((y * SIZE[0] + x) * 4) as usize;
+    let got = &frame[i..i + 3];
+    assert!(
+        shows(frame, x, y, want),
+        "at {x},{y}: {got:?} is not {want:?} developed"
+    );
 }
 
 /// Every pixel of a rectangle, its very edges included.
@@ -310,11 +305,11 @@ fn a_missing_picture_is_the_scenes_to_show() {
         return;
     };
     let bare = s.draw();
-    assert!(missing(given(&bare, 200, 200)) && missing(given(&bare, 420, 200)));
+    assert!(missing(&bare, 200, 200) && missing(&bare, 420, 200));
     // Only the other one is there: nothing of it shows on the first.
     s.put(6, flat(300, 300, [40, 200, 90]));
     let frame = s.settled();
-    assert!(missing(given(&frame, 200, 200)));
+    assert!(missing(&frame, 200, 200));
     expect(&frame, 420, 200, [40, 200, 90]);
 }
 
@@ -345,11 +340,7 @@ fn a_replaced_or_removed_picture_leaves_nothing() {
     s.stage.forget(1);
     let gone = s.draw();
     for p in places {
-        assert!(missing(given(
-            &gone,
-            p.at[0] as u32 + 4,
-            p.at[1] as u32 + 4
-        )));
+        assert!(missing(&gone, p.at[0] as u32 + 4, p.at[1] as u32 + 4));
     }
 
     // Its room goes to another, whose edges are its own.
@@ -557,7 +548,7 @@ fn uploads_are_spread_over_frames() {
     let first = s.draw();
     waiting.push(s.stage.queued());
     // Not all of it in one go, and what has not come yet is missing, not black.
-    assert!(missing(given(&first, 29 * 20 + 10, 10)) || waiting[1] == 0);
+    assert!(missing(&first, 29 * 20 + 10, 10) || waiting[1] == 0);
     while s.stage.queued() > 0 {
         s.draw();
         waiting.push(s.stage.queued());

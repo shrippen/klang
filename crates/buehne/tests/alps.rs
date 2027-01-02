@@ -24,6 +24,8 @@ const FAR: [f32; 6] = [250.0, 290.0, 320.0, 350.0, 380.0, 410.0];
 /// Deep creases are black at any distance, some 60 pixels of this size; the holes that
 /// rounding tore were up to 400.
 const DARK: usize = 100;
+/// How much brighter than the ride the table is developed to be looked at.
+const LIFT: f32 = 4.0;
 
 /// The ride of a seven-minute song and a stage for it.
 fn aboard(gpu: &Gpu) -> (Alps, Stage) {
@@ -49,7 +51,9 @@ fn far_out_nothing_aboard_is_left_black() {
     for t in FAR {
         alps.seek(t);
         ear.hear(&Default::default(), 1.0);
-        let setting = alps.step(0.0, &ear.sound);
+        let mut setting = alps.step(0.0, &ear.sound);
+        // Brighter: the curve takes dim wood down to black, a hole stays black anyway.
+        setting.exposure *= LIFT;
         let view = alps.view(SIZE[0] as f32 / SIZE[1] as f32);
         let now = Now {
             props: alps.props(),

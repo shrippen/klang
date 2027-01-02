@@ -6,6 +6,7 @@ mod common;
 use std::borrow::Cow;
 use std::f32::consts::FRAC_PI_2;
 
+use common::develop::{decode, unmapped};
 use common::{gpu, riding, shoot as ride_on};
 use klang_buehne::glam::{Affine3A, Quat, Vec3, Vec4, vec3};
 use klang_buehne::gpu::Gpu;
@@ -184,10 +185,14 @@ fn a_thing_that_stands_darkens_the_floor_at_its_foot() {
     let tiers = [Quality::HIGH, Quality::MIDDLE];
     for (quality, size) in tiers.into_iter().flat_map(|q| [(q, SIZE), (q, FINE)]) {
         let picture = shoot_sized(&gpu, &mut Room::new(), quality, head(), size);
-        let at = |x: f32, z: f32| bright_sized(&picture, &head(), vec3(x, FLOOR, z), size);
+        // The light of the scene, not what the curve makes of it: it flattens ratios.
+        let at = |x: f32, z: f32| {
+            let seen = bright_sized(&picture, &head(), vec3(x, FLOOR, z), size);
+            unmapped(Vec3::splat(decode(seen / 255.0))).y
+        };
         // Just before the block's front, and the open floor beside it.
         let (foot, open) = (at(0.0, -4.46), at(1.8, -4.46));
-        // On NVIDIA 0.87 of the open floor, fine 0.81; without the corners' darkening 1.06.
+        // The corners' darkening alone: without it the foot is as bright as the open floor.
         assert!(
             foot < open * 0.88,
             "{foot} at the foot, {open} in the open: {size:?} {quality:?}"

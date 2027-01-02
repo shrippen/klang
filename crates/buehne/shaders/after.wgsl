@@ -235,9 +235,92 @@ fn composed(uv: vec2f) -> vec3f {
     return c * frame.more.y;
 }
 
+// Development, three steps. Every scene goes through it; only `shown` knows the display.
+//
+//   scene light       working             agx                          shown
+//   linear sRGB ──►  ACEScg (AP1, D60) ──►  inset, log2, curve, look, outset ──►  sRGB screen
+//                                           (out: linear Rec.2020)
+//
+// Matrices from the chromaticities of ACES and OCIO, adapted D65 <-> D60 by Bradford
+// (`tests/develop.rs` holds their product to the reference).
+
+const SRGB_TO_ACESCG = mat3x3f(
+    vec3f(.6130974, .0701937, .0206156),
+    vec3f(.3395231, .9163539, .1095698),
+    vec3f(.0473795, .0134524, .8698146));
+const ACESCG_TO_REC2020 = mat3x3f(
+    vec3f(1.0258247, -.0022344, -.0050134),
+    vec3f(-.0200532, 1.0045865, -.0252901),
+    vec3f(-.0057716, -.0023521, 1.0303034));
+const REC2020_TO_SRGB = mat3x3f(
+    vec3f(1.6604910, -.1245505, -.0181508),
+    vec3f(-.5876411, 1.1328999, -.1005789),
+    vec3f(-.0728499, -.0083494, 1.1187297));
+
+// The brightest the picture before development holds (16 bit float).
+const BRIGHTEST = 65504.;
+
+// AgX by Troy Sobotka, as Blender 4 and three.js `AgXToneMapping` have it (numbers from
+// three.js `tonemapping_pars_fragment.glsl.js`, MIT). It works on Rec.2020 primaries.
+const AGX_INSET = mat3x3f(
+    vec3f(.856627153315983, .137318972929847, .11189821299995),
+    vec3f(.0951212405381588, .761241990602591, .0767994186031903),
+    vec3f(.0482516061458583, .101439036467562, .811302368396859));
+const AGX_OUTSET = mat3x3f(
+    vec3f(1.1271005818144368, -.1413297634984383, -.14132976349843826),
+    vec3f(-.11060664309660323, 1.157823702216272, -.11060664309660294),
+    vec3f(-.016493938717834573, -.016493938717834257, 1.2519364065950405));
+// Stops the curve spans: 10 below middle grey (0.18) to 6.5 above it.
+const AGX_MIN_EV = -12.47393;
+const AGX_MAX_EV = 4.026069;
+const AGX_LEAST = 1e-10;
+// The curve gives values of a display of this gamma.
+const AGX_GAMMA = 2.2;
+
+// The scene's light in the working space. What is no number, or below nothing, is black.
+fn working(light: vec3f) -> vec3f {
+    let bits = bitcast<vec3u>(light) & vec3u(0x7fffffffu);
+    let sound = select(light, vec3f(0.), bits > vec3u(0x7f800000u));
+    return SRGB_TO_ACESCG * clamp(sound, vec3f(0.), vec3f(BRIGHTEST));
+}
+
+// AgX's contrast curve over the stops, 0..1 in and out (six-degree fit).
+fn agx_curve(x: vec3f) -> vec3f {
+    let x2 = x * x;
+    let x4 = x2 * x2;
+    return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + .4298 * x2 + .1191 * x - .00232;
+}
+
+// The one look of all scenes: bare AgX is flat and pale. Blender's "Punchy" (power 1.35,
+// saturation 1.4) with the light it takes given back in stops before the curve, so that
+// the curve's shoulder stays.
+const LOOK_STOPS = .6;
+const LOOK_POWER = 1.35;
+const LOOK_SATURATION = 1.4;
+const LUMA = vec3f(.2126, .7152, .0722);
+
+// On the curve's values, before the way out: contrast, then colour about the brightness.
+fn look(v: vec3f) -> vec3f {
+    let graded = pow(max(v, vec3f(0.)), vec3f(LOOK_POWER));
+    return mix(vec3f(dot(graded, LUMA)), graded, LOOK_SATURATION);
+}
+
+// Working space to linear light of the display, still on Rec.2020 primaries.
+fn agx(c: vec3f) -> vec3f {
+    let inset = AGX_INSET * (ACESCG_TO_REC2020 * c);
+    let stops = (log2(max(inset, vec3f(AGX_LEAST))) + LOOK_STOPS - AGX_MIN_EV) / (AGX_MAX_EV - AGX_MIN_EV);
+    let shaped = look(agx_curve(saturate(stops)));
+    return pow(max(AGX_OUTSET * shaped, vec3f(0.)), vec3f(AGX_GAMMA));
+}
+
+// For an sRGB screen: its primaries and its curve. Another display changes only this.
+fn shown(c: vec3f) -> vec3f {
+    let rgb = saturate(REC2020_TO_SRGB * c);
+    return select(1.055 * pow(rgb, vec3f(1. / 2.4)) - .055, rgb * 12.92, rgb <= vec3f(.0031308));
+}
+
 fn developed(light: vec3f, s: Seen) -> vec4f {
-    var c = saturate((light * (2.51 * light + .03)) / (light * (2.43 * light + .59) + .14));
-    c = select(1.055 * pow(c, vec3f(1. / 2.4)) - .055, c * 12.92, c <= vec3f(.0031308));
+    var c = shown(agx(working(light)));
     let q = s.uv - .5;
     c *= 1. - dot(q, q) * .55;
     // Grain finer than a step of the screen: no bands in a night sky.

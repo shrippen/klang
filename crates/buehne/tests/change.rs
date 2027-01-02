@@ -21,8 +21,9 @@ const SIZE: [u32; 2] = [96, 72];
 const TIERS: [Quality; 4] = [Quality::HIGH, Quality::MIDDLE, Quality::LOW, Quality::PLAIN];
 /// Frames of a change of `SECOND`.
 const FRAMES: usize = 60;
-/// How far one frame on may be off: the grain is another.
-const NEAR: u8 = 12;
+/// How far one frame on may be off: the grain is another, and a one-second fade steps up
+/// to 13 levels where the curve is steep (AgX, near its end).
+const NEAR: u8 = 14;
 const SECOND: Change = Change {
     way: Way::Fade,
     seconds: 1.0,

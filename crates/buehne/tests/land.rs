@@ -165,7 +165,8 @@ fn the_ground_is_drawn_where_rust_says_it_is() {
                 vec3(at.x, high + off, at.y),
                 Vec3::Y,
             )
-            .glow(8.0);
+            // Not brighter: a very bright green runs out to white (AgX).
+            .glow(1.0);
             let mut field = Field::new(land.clone()).things(vec![plate]);
             field.ambient = 0.2;
             let Some(mut look) = Look::new(&field, Quality::HIGH) else {
@@ -285,6 +286,8 @@ fn the_steps_of_distance_do_not_pop() {
         ..plant(Form::Broadleaf, 0.8, 4.0)
     };
     let mut field = glowing(grown(level, vec![trees]));
+    // Not brighter: a very bright green runs out to white (AgX), and edges count unevenly.
+    field.green = vec3(0.0, 1.0, 0.0);
     let Some(mut look) = Look::new(&field, Quality::HIGH) else {
         return;
     };

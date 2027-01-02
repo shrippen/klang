@@ -4,6 +4,8 @@
 // Each of them uses a part.
 #![allow(dead_code)]
 
+pub mod develop;
+
 #[path = "../../src/turn.rs"]
 mod turn;
 

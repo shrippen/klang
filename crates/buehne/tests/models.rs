@@ -233,7 +233,9 @@ fn a_models_colour_and_glow_are_seen_and_its_thing_tints_them() {
     let mut stage = stage(&gpu, &scene, Quality::HIGH);
     let picture = next(&gpu, &mut stage, &mut scene);
     let (glowing, lit) = (seen(&picture, lamp), seen(&picture, cube));
-    assert!(glowing.y > 200.0 && glowing.x < 120.0, "lamp {glowing}");
+    // A bright lamp runs out towards white (AgX): green still leads by far.
+    let leads = glowing.y - glowing.x.max(glowing.z);
+    assert!(glowing.y > 200.0 && leads > 40.0, "lamp {glowing}");
     assert!(red(lit), "cube {lit}");
 
     // Blue light only through the tint: the red cube goes dark, the lamp dim.
