@@ -16,7 +16,8 @@
 //!
 //! The file holds `loud` (ten values a second, 0..1), `bars` (seconds) and `energy` (0..1);
 //! `pictures` writes one of each event from the seat and one from outside. `TILT` (0..1)
-//! says how much of the way's lean the window shows, `WILD` (0..1) how wild the ride is.
+//! says how much of the way's lean the window shows, `WILD` (0..1), if set, stands for the file's
+//! `energy`.
 // An example that reports numbers prints them.
 #![allow(clippy::print_stdout)]
 
@@ -59,9 +60,6 @@ const LATE: f32 = 12.0;
 const SEED: u64 = 1;
 /// Seconds of the wildest stretch.
 const WINDOW: f32 = 20.0;
-/// How wild the ride is, whatever the song says (`WILD`).
-const WILD: f32 = 0.8;
-
 /// Metres beyond which `farwoods` leaves trees out.
 const FAR_WOODS: f32 = 250.0;
 /// The bit of `Setting::hidden` that holds the carriage.
@@ -507,7 +505,7 @@ fn main() {
         return println!("alps <song.yaml> pictures|at|video|cost ...");
     };
     let mut course = load(song);
-    course.energy = setting("WILD", WILD);
+    course.energy = setting("WILD", course.energy);
     let leg = plan(&course, &End::start(0.0), SEED);
     let events = leg.events().to_vec();
     let events_leg = leg.clone();
