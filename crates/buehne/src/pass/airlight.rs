@@ -99,16 +99,22 @@ struct Layer {
     pad: [f32; 3],
 }
 
+/// A number that is none would spoil the whole volume: it counts as 0.
+fn finite(v: f32) -> f32 {
+    if v.is_finite() { v } else { 0.0 }
+}
+
 impl From<&Mist> for Layer {
     fn from(m: &Mist) -> Self {
+        let low = finite(m.low);
         Self {
-            low: m.low,
-            high: m.high.max(m.low + THINNEST),
-            density: m.density.max(0.0),
-            ragged: m.ragged.clamp(0.0, 1.0),
-            colour: m.colour,
-            billow: m.billow.max(THINNEST),
-            reach: m.reach.max(0.0),
+            low,
+            high: finite(m.high).max(low + THINNEST),
+            density: finite(m.density).max(0.0),
+            ragged: finite(m.ragged).clamp(0.0, 1.0),
+            colour: Vec3::from(m.colour.to_array().map(finite)),
+            billow: finite(m.billow).max(THINNEST),
+            reach: finite(m.reach).max(0.0),
             pad: [0.0; 3],
         }
     }
@@ -127,6 +133,11 @@ pub fn measures() -> String {
 /// only what is left of whole maps, which look alike.
 fn shift(world: DVec3, wisp: f32) -> Vec4 {
     let map = f64::from(wisp * WIDE);
+    let world = if world.is_finite() {
+        world
+    } else {
+        DVec3::ZERO
+    };
     world.rem_euclid(DVec3::splat(map)).as_vec3().extend(0.0)
 }
 
@@ -249,7 +260,7 @@ impl Airlight {
             grounded: grounded(&air.mists),
             bare: u32::from(ground == Ground::None),
             pad: 0,
-            indoors: air.indoors,
+            indoors: Vec4::from(air.indoors.to_array().map(finite)),
             dust: dust(air),
             shifts: mists.map(|m| shifts(air, m.billow)),
             mists,

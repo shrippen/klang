@@ -282,6 +282,43 @@ fn a_moved_zero_leaves_the_mist_where_it_is() {
     assert!(off < 0.1, "moved by {off}");
 }
 
+/// Puts a value into one field of an air.
+type Put = fn(&mut Air, f32);
+
+/// A number that is none counts as 0: it must not spoil the picture.
+#[test]
+fn nonsense_in_a_mist_counts_as_nothing() {
+    let Some(gpu) = gpu() else { return };
+    let fields: [(&str, Put); 10] = [
+        ("low", |a, v| a.mists[0].low = v),
+        ("high", |a, v| a.mists[0].high = v),
+        ("density", |a, v| a.mists[0].density = v),
+        ("ragged", |a, v| a.mists[0].ragged = v),
+        ("billow", |a, v| a.mists[0].billow = v),
+        ("reach", |a, v| a.mists[0].reach = v),
+        ("colour", |a, v| a.mists[0].colour = Vec3::splat(v)),
+        ("origin", |a, v| a.origin = dvec3(f64::from(v), 0.0, 0.0)),
+        ("drift", |a, v| a.drift = dvec3(f64::from(v), 0.0, 0.0)),
+        ("indoors", |a, v| a.indoors = Vec4::splat(v)),
+    ];
+    let mut wrong = Vec::new();
+    for (name, set) in fields {
+        let with = |value: f32| {
+            let mut scene = layered(1.0);
+            set(&mut scene.air, value);
+            shoot(&gpu, &mut scene)
+        };
+        let nothing = with(0.0);
+        for value in [f32::NAN, f32::INFINITY] {
+            let off = apart(&nothing, &with(value));
+            if off > 0.0 {
+                wrong.push(format!("{name} {value}: off by {off}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn a_scene_without_air_has_no_mist() {
     let Some(gpu) = gpu() else { return };
