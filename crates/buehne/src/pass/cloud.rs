@@ -12,6 +12,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 
 use super::knead::Noise;
+use super::painter::Lit;
 use super::store;
 use super::{LIGHT, colour, sheet, whole};
 use crate::meter::Rec;
@@ -266,7 +267,7 @@ impl Pair {
     fn new(
         device: &wgpu::Device,
         shader: &wgpu::ShaderModule,
-        frame: &wgpu::BindGroupLayout,
+        [frame, maps]: [&wgpu::BindGroupLayout; 2],
         bindings: &[u32],
         entries: [&str; 2],
         targets: &[Option<wgpu::ColorTargetState>],
@@ -274,7 +275,7 @@ impl Pair {
         let layout_of = |many| layout(device, wgpu::ShaderStages::FRAGMENT, bindings, many);
         let layout = [layout_of(true), layout_of(false)];
         let pipeline = [0, 1].map(|i| {
-            let lined = lined(device, [Some(frame), None, Some(&layout[i])]);
+            let lined = lined(device, [Some(frame), Some(maps), Some(&layout[i])]);
             covering(device, shader, &lined, entries[i], targets)
         });
         Self { layout, pipeline }
@@ -346,7 +347,7 @@ impl Clouds {
         let march = Pair::new(
             device,
             shader,
-            frame,
+            [frame, &maps],
             &[0, 1, 2, 4, 6],
             ["march_many", "march_one"],
             &[plain(LIGHT), plain(REACH)],
@@ -354,7 +355,7 @@ impl Clouds {
         let lay = Pair::new(
             device,
             shader,
-            frame,
+            [frame, &maps],
             &[0, 4, 6, 7, 8],
             ["lay_many", "lay_one"],
             &[over()],
@@ -449,15 +450,14 @@ impl Clouds {
     }
 
     /// Marches eye `eye` and lays it onto its lit picture `to`, hidden by its `depth`.
-    pub fn draw(
-        &self,
-        device: &wgpu::Device,
-        rec: &mut Rec,
-        eye: usize,
-        frame: &wgpu::BindGroup,
-        depth: &wgpu::TextureView,
-        to: &wgpu::TextureView,
-    ) {
+    pub fn draw(&self, device: &wgpu::Device, rec: &mut Rec, lit: Lit) {
+        let Lit {
+            eye,
+            frame,
+            maps,
+            depth,
+            to,
+        } = lit;
         let (Some(light), Some(sheets)) = (&self.light, self.eyes.get(eye)) else {
             return;
         };
@@ -483,6 +483,7 @@ impl Clouds {
         rec.pass("cloud march", what, |pass, tally| {
             pass.set_pipeline(&self.march.pipeline[at]);
             pass.set_bind_group(0, frame, &[]);
+            pass.set_bind_group(1, maps, &[]);
             pass.set_bind_group(2, &marched, &[]);
             pass.draw(0..3, 0..1);
             tally.draw(1, 1);
@@ -507,6 +508,7 @@ impl Clouds {
         rec.pass("cloud lay", what, |pass, tally| {
             pass.set_pipeline(&self.lay.pipeline[at]);
             pass.set_bind_group(0, frame, &[]);
+            pass.set_bind_group(1, maps, &[]);
             pass.set_bind_group(2, &laid, &[]);
             pass.draw(0..3, 0..1);
             tally.draw(1, 1);

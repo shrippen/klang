@@ -86,3 +86,9 @@ fn filled_in(colour: vec3f, at: vec3f) -> vec3f {
 fn hazed(colour: vec3f, at: vec3f) -> vec3f {
     return filled_in(far_haze(colour, at), at);
 }
+
+// The same for what lets the scene through: `colour` is its own light, `cover` of what lies
+// behind it hides; 0 for light that is only added.
+fn in_air(colour: vec3f, at: vec3f, cover: f32) -> vec3f {
+    return hazed(colour, at) - hazed(vec3f(0.), at) * (1. - cover);
+}

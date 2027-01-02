@@ -60,6 +60,8 @@ pub struct Lit<'a> {
     pub eye: usize,
     /// Group 0 of this eye.
     pub frame: &'a wgpu::BindGroup,
+    /// Group 1: the shadow maps and the air.
+    pub maps: &'a wgpu::BindGroup,
     pub depth: &'a wgpu::TextureView,
     pub to: &'a wgpu::TextureView,
 }
@@ -360,7 +362,7 @@ impl Painter {
     /// they are behind the clouds' stuff.
     pub fn light(&self, device: &wgpu::Device, rec: &mut Rec, lit: Lit) {
         if let Some(clouds) = &self.clouds {
-            clouds.draw(device, rec, lit.eye, lit.frame, lit.depth, lit.to);
+            clouds.draw(device, rec, lit);
         }
         if let Some(flock) = &self.flock {
             let veil = self.clouds.as_ref().and_then(|c| c.veil(lit.eye));

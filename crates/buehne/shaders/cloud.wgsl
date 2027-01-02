@@ -266,7 +266,7 @@ fn walk(way: vec3f, hull: vec3f, jitter: f32) -> Marched {
         middle = mean / weight;
         // The air before it, as before any thing.
         let at = frame.at + way * middle;
-        sum = max(fogged(sum, at) - fogged(vec3f(0.), at) * left, vec3f(0.));
+        sum = max(in_air(sum, at, 1. - left), vec3f(0.));
     }
     return Marched(vec4f(min(sum, vec3f(200.)), left), vec2f(hull.y, middle));
 }

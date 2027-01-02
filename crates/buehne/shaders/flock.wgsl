@@ -33,12 +33,12 @@ struct About {
 @group(2) @binding(0) var<storage, read> seen: array<Grain>;
 @group(2) @binding(1) var<uniform> about: About;
 // The scene's depth, for light: with several samples a pixel, or one.
-@group(1) @binding(0) var behind: texture_depth_multisampled_2d;
-@group(1) @binding(0) var behind_one: texture_depth_2d;
+@group(3) @binding(0) var behind: texture_depth_multisampled_2d;
+@group(3) @binding(0) var behind_one: texture_depth_2d;
 // What clouds marched before the scene, half as large (`cloud.wgsl`): a, what they let
 // through, and y, how far their stuff is (0: there is none).
-@group(1) @binding(1) var murk: texture_2d<f32>;
-@group(1) @binding(2) var murk_at: texture_2d<f32>;
+@group(3) @binding(1) var murk: texture_2d<f32>;
+@group(3) @binding(2) var murk_at: texture_2d<f32>;
 
 // As `view.rs`.
 const NEAR = .05;
@@ -171,12 +171,12 @@ fn speck(v: u32, i: u32, kind: u32) -> Speck {
     // A dot grown to be seen is dimmed by its area, a streak by its width.
     let thin = true_radius / radius;
     let dim = mix(thin * thin, thin, saturate(far / (2. * radius)));
-    let light = fogged(m.look.colour, m.head);
+    let light = hazed(m.look.colour, m.head);
     if kind == 1u {
         d.colour = light;
         d.cover = saturate(m.look.cover) * dim;
     } else {
-        d.colour = (light - fogged(vec3f(0.), m.head)) * m.look.cover * m.fade * dim;
+        d.colour = in_air(m.look.colour, m.head, 0.) * m.look.cover * m.fade * dim;
     }
     d.deep = vec2f(h.w, about.soft * m.look.size);
     d.far = distance(m.head, frame.at);

@@ -179,7 +179,11 @@ fn put(i: In) -> Corner {
     return vec4f(0.);
 }
 
-@fragment fn glass(p: Point) -> @location(0) vec4f { return sheet(p); }
+// A sheet's colour is its own light and `a` what it covers: the air before it likewise.
+@fragment fn glass(p: Point) -> @location(0) vec4f {
+    let s = sheet(p);
+    return vec4f(max(in_air(s.rgb, p.at, s.a), vec3f(0.)), s.a);
+}
 
 struct Ray { @builtin(position) screen: vec4f, @location(0) way: vec3f }
 
@@ -210,7 +214,7 @@ struct Dot { @builtin(position) screen: vec4f, @location(0) uv: vec2f, @location
     let size = vec2f(s.size * up * frame.size.y / frame.size.x, s.size * up);
     let drawn = max(size, least);
     at = vec4f(at.xy + uv * drawn, at.zw);
-    d.colour = s.colour * (size.x * size.y) / (drawn.x * drawn.y);
+    d.colour = in_air(s.colour, s.at, 0.) * (size.x * size.y) / (drawn.x * drawn.y);
     d.screen = select(at, vec4f(0., 0., 2., 1.), s.size <= 0.);
     d.uv = uv;
     return d;

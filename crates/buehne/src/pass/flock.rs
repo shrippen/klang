@@ -187,13 +187,10 @@ impl Herd {
     }
 }
 
-fn lined(
-    device: &wgpu::Device,
-    groups: [Option<&wgpu::BindGroupLayout>; 3],
-) -> wgpu::PipelineLayout {
+fn lined(device: &wgpu::Device, groups: &[Option<&wgpu::BindGroupLayout>]) -> wgpu::PipelineLayout {
     device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("flock"),
-        bind_group_layouts: &groups,
+        bind_group_layouts: groups,
         immediate_size: 0,
     })
 }
@@ -290,8 +287,13 @@ impl Draw {
                 entry(2, number, false),
             ],
         });
-        let plain = lined(device, [Some(frame), None, Some(read)]);
-        let deep = lined(device, [Some(frame), Some(&behind), Some(read)]);
+        // The maps hold the air's volume (`airlight`).
+        let maps = super::shade::layout(device);
+        let plain = lined(device, &[Some(frame), Some(&maps), Some(read)]);
+        let deep = lined(
+            device,
+            &[Some(frame), Some(&maps), Some(read), Some(&behind)],
+        );
         Self {
             samples,
             matter: pipeline(device, shader, &plain, Body::Solid, samples),
@@ -312,7 +314,7 @@ impl Flock {
     ) -> Result<Self, String> {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let (write, read) = (herd_layout(device, false), herd_layout(device, true));
-        let layout = lined(device, [Some(frame), None, Some(&write)]);
+        let layout = lined(device, &[Some(frame), None, Some(&write)]);
         let stir = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("stir"),
             layout: Some(&layout),
@@ -442,7 +444,8 @@ impl Flock {
         rec.pass("swarm", what, |pass, tally| {
             pass.set_pipeline(&self.draw.light);
             pass.set_bind_group(0, lit.frame, &[]);
-            pass.set_bind_group(1, &behind, &[]);
+            pass.set_bind_group(1, lit.maps, &[]);
+            pass.set_bind_group(3, &behind, &[]);
             self.quads(pass, tally, Body::Light);
         });
     }

@@ -485,6 +485,7 @@ impl Stage {
         let lit = Lit {
             eye: at,
             frame,
+            maps: &self.shade.group,
             depth: &eye.depth,
             to: drawn,
         };
