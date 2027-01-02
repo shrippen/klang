@@ -484,6 +484,8 @@ struct Slip {
     cuts: &'static [(f64, f64)],
 }
 
+const PASSING: &str = "two bars of two";
+
 const SLIPS: [Slip; 6] = [
     Slip {
         name: "near the start, for a head",
@@ -507,7 +509,7 @@ const SLIPS: [Slip; 6] = [
     },
     // Right again after the second: both ends agree.
     Slip {
-        name: "two bars of two",
+        name: PASSING,
         edge: Edge::Start,
         cuts: &[(0.4, 2.), (0.5, 2.)],
     },
@@ -518,43 +520,82 @@ const SLIPS: [Slip; 6] = [
     },
 ];
 
-/// How many of `SLIPPED` takes count as sure.
-fn sure_though_slipped(style: &Style, slip: &Slip) -> usize {
-    (0..SLIPPED)
-        .filter(|seed| {
-            let whole = take(style, seed * 131 + style.name.len() as u64);
-            let cuts = slip.cuts.iter();
-            let take = cuts.fold(whole, |take, &(share, beats)| {
-                cut(take, style, share, beats)
-            });
-            let found = analyze(&take.mono, RATE, slip.edge);
-            found.is_some_and(|b| b.downbeat_confidence >= DOWNBEAT_MIN)
+/// The takes of `slip` in `style`.
+fn slipped<'a>(style: &'a Style, slip: &'a Slip) -> impl Iterator<Item = Take> + 'a {
+    (0..SLIPPED).map(move |seed| {
+        let whole = take(style, seed * 131 + style.name.len() as u64);
+        let cuts = slip.cuts.iter();
+        cuts.fold(whole, |take, &(share, beats)| {
+            cut(take, style, share, beats)
         })
-        .count()
+    })
 }
 
-/// Six bars or more that a song counts off, wherever they lie, leave it unsure, though most of
-/// its stretches agree.
+/// Of `take`: `None` when unsure, else how many bar starts it hands out and how many of
+/// those are none.
+fn handed_out(take: &Take, edge: Edge) -> Option<(usize, usize)> {
+    let found = analyze(&take.mono, RATE, edge)?;
+    if found.downbeat_confidence < DOWNBEAT_MIN {
+        return None;
+    }
+    let given = found.downbeats.iter().enumerate();
+    // The takes name no bar past their last: the count runs on there.
+    let end = take.bars.last().map_or(0., |&bar| bar + TOLERANCE);
+    let given: Vec<f64> = given
+        .filter(|(i, at)| !found.doubted.contains(i) && **at < end)
+        .map(|(_, &at)| at)
+        .collect();
+    let off = |at: &&f64| !take.bars.iter().any(|bar| (bar - **at).abs() < TOLERANCE);
+    Some((given.len(), given.iter().filter(off).count()))
+}
+
+/// The count of a song may slip anywhere: no bar start it hands out is off.
 #[test]
-fn a_slip_is_unsure() {
-    let sure: Vec<String> = std::thread::scope(|scope| {
+fn a_slip_hands_out_no_wrong_bar() {
+    let wrong: Vec<String> = std::thread::scope(|scope| {
         let runs: Vec<_> = SLIPS
             .iter()
             .flat_map(|slip| STYLES[..2].iter().map(move |style| (slip, style)))
             .map(|(slip, style)| {
-                scope.spawn(move || (slip, style, sure_though_slipped(style, slip)))
+                scope.spawn(move || {
+                    let off: Vec<usize> = slipped(style, slip)
+                        .filter_map(|take| handed_out(&take, slip.edge))
+                        .map(|(_, off)| off)
+                        .filter(|&off| off > 0)
+                        .collect();
+                    (slip, style, off)
+                })
             })
             .collect();
         let counts = runs.into_iter().map(|run| run.join().expect("a style"));
         counts
-            .filter(|(.., sure)| *sure > 0)
-            .map(|(slip, style, sure)| {
-                format!("\n{}, {}: {sure} of {SLIPPED}", style.name, slip.name)
+            .filter(|(.., off)| !off.is_empty())
+            .map(|(slip, style, off)| {
+                format!("\n{}, {}: wrong bars {off:?}", style.name, slip.name)
             })
             .collect()
     });
 
-    assert!(sure.is_empty(), "sure though it slips{}", sure.concat());
+    assert!(
+        wrong.is_empty(),
+        "handed out off the count{}",
+        wrong.concat()
+    );
+}
+
+/// A count that slips for a few bars and comes back costs those bars, not the song.
+#[test]
+fn a_passing_slip_stays_sure() {
+    let slip = SLIPS.iter().find(|slip| slip.name == PASSING);
+    let slip = slip.expect("the passing slip");
+    for take in slipped(&ROCK, slip) {
+        let found = handed_out(&take, slip.edge);
+        let (given, off) = found.expect("a sure song");
+
+        assert_eq!(off, 0);
+        let most = take.bars.len() * 6 / 10;
+        assert!(given >= most, "only {given} of {}", take.bars.len());
+    }
 }
 
 /// A known limit, not a wish: chords that change on beat three sound like bars that start

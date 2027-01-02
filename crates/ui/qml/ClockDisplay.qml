@@ -24,7 +24,7 @@ VisualDisplay {
     property bool asks: true
 
     // Its own copy: the window has one grid, which others load for other songs.
-    property var shape: ({ id: "", bpm: 0, bars: [], loudness: [] })
+    property var shape: ({ id: "", bpm: 0, bars: [], loudness: [], unsure: [] })
     readonly property bool gridded: songId !== "" && shape.id === songId && shape.bars.length > 1
 
     /** The time drawn: it runs on between the player's reports. */
@@ -35,8 +35,12 @@ VisualDisplay {
     // Song seconds per second heard.
     readonly property real tempo: app ? Tempo.ratio(JSON.parse(app.status)) : 1
     readonly property int bar: gridded ? barAt(at) : 0
-    /** The beat of the bar, 1 to 4; 0 before the first bar. */
-    readonly property int beatOfBar: gridded ? beatAt(at, bar) : 0
+    // Bars around which the count slipped, by index; from the first on, none has a number,
+    // and no groups of bars are drawn.
+    readonly property var unsure: gridded && shape.unsure ? shape.unsure : []
+    readonly property bool counted: gridded && (unsure.length === 0 || bar < unsure[0])
+    /** The beat of the bar, 1 to 4; 0 before the first bar and where beat one is not known. */
+    readonly property int beatOfBar: gridded && unsure.indexOf(bar) < 0 ? beatAt(at, bar) : 0
     /** How far the bass pushes the middle. */
     readonly property real pulse: calm ? 0 : low
     /** How much of the ring has run in, 0..1; a still has run in. */
@@ -51,7 +55,7 @@ VisualDisplay {
     readonly property color lit: litColour()
 
     Accessible.name: names.clock
-    Accessible.description: gridded ? Lang.t("Takt %1 von %2", "Bar %1 of %2").arg(bar + 1).arg(shape.bars.length)
+    Accessible.description: counted ? Lang.t("Takt %1 von %2", "Bar %1 of %2").arg(bar + 1).arg(shape.bars.length)
         : timeText(at)
     DisplayNames { id: names }
 
@@ -261,7 +265,8 @@ VisualDisplay {
     // Where the bars lie, {from, step, width}; null without a grid.
     readonly property var places: gridded && w > 0 ? barPlaces() : null
     function barPlaces() {
-        var out = layout(w, shape.bars.length, sizes.group, sizes.section)
+        var grouped = unsure.length === 0
+        var out = layout(w, shape.bars.length, grouped ? sizes.group : 0, grouped ? sizes.section : 0)
         out.width = out.step * 0.82
         return out
     }
@@ -392,7 +397,7 @@ VisualDisplay {
 
     // A rail under each 16 bars: the song's parts at a glance, the one now brightest.
     Repeater {
-        model: clock.places ? Math.ceil(clock.shape.bars.length / sizes.section) : 0
+        model: clock.places && clock.unsure.length === 0 ? Math.ceil(clock.shape.bars.length / sizes.section) : 0
         Shape {
             id: rail
             required property int index
@@ -542,24 +547,25 @@ VisualDisplay {
 
         Said {
             objectName: "clockOver"
-            visible: clock.gridded && clock.width >= sizes.small
+            visible: clock.counted && clock.width >= sizes.small
             text: Lang.t("Takt", "Bar")
             font.family: KanteStyle.monoFont(10, false).family
             font.pixelSize: Math.max(1, clock.width * 0.038)
         }
         Said {
             objectName: "clockBig"
-            text: clock.gridded ? clock.bar + 1 : clock.timeText(clock.at)
+            text: clock.counted ? clock.bar + 1 : clock.timeText(clock.at)
             color: KantePalette.dark.strongText
             font.family: KanteStyle.headingFont(10).family
             font.bold: true
-            font.pixelSize: Math.max(1, clock.width * (clock.gridded ? 0.15 : 0.12))
+            font.pixelSize: Math.max(1, clock.width * (clock.counted ? 0.15 : 0.12))
         }
         Said {
             objectName: "clockSmall"
             visible: clock.width >= sizes.small
             text: clock.gridded
-                ? Lang.t("%1 Takte\n%2 BPM", "%1 bars\n%2 BPM").arg(clock.shape.bars.length).arg(Math.round(clock.shape.bpm))
+                ? clock.unsure.length > 0 ? Lang.t("%1 BPM", "%1 BPM").arg(Math.round(clock.shape.bpm))
+                : Lang.t("%1 Takte\n%2 BPM", "%1 bars\n%2 BPM").arg(clock.shape.bars.length).arg(Math.round(clock.shape.bpm))
                 : clock.request > 0 ? Lang.t("Takte werden\ngezählt …", "Counting\nthe bars …")
                 : clock.length > 0 ? Lang.t("von %1", "of %1").arg(clock.timeText(clock.length)) : ""
             font.family: KanteStyle.monoFont(10, false).family

@@ -88,6 +88,26 @@ Item {
             compare(beats, [1, 2, 3, 4])
         }
 
+        // Lines where the count slipped are beats only: no beat of a bar there, and past the
+        // first of them no number.
+        function test_past_a_slip_no_bar_has_a_number() {
+            var o = lone()
+            var told = JSON.parse(grid("a"))
+            told.unsure = [67, 68]
+            o.app.grid = JSON.stringify(told)
+            o.app.end("grid", "ok")
+            o.host.position = 132
+            compare(text(o, "clockBig"), "67")
+            compare(o.view.beatOfBar, 1)
+            o.host.position = 135
+            compare(o.view.beatOfBar, 0)
+            o.host.position = 140
+            compare(o.view.beatOfBar, 1)
+            compare(text(o, "clockBig"), "2:20")
+            compare(text(o, "clockOver"), "")
+            verify(text(o, "clockSmall").indexOf("100") < 0, text(o, "clockSmall"))
+        }
+
         // The window hung for 0.45 s: the steps say less than the player.
         function test_after_a_hitch_the_beat_is_right_again() {
             var o = lone({ live: true })

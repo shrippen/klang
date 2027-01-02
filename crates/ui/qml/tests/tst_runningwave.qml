@@ -136,6 +136,22 @@ Item {
             compare(calls(app, "seek")[1].args[0], 50)
         }
 
+        // Where the count slipped there is no bar line: none to jump to.
+        function test_the_arrows_jump_no_line_where_the_count_slipped() {
+            var app = fake(status("a", 51))
+            var shown = open(app)
+            app.waveFine = fine("a", 200)
+            app.end("waveFine", "ok")
+            var told = JSON.parse(grid("a", every2s(200)))
+            told.unsure = [26, 27]
+            app.grid = JSON.stringify(told)
+            app.end("grid", "ok")
+            shown.forceActiveFocus()
+
+            keyClick(Qt.Key_Right)
+            compare(calls(app, "seek")[0].args[0], 56)
+        }
+
         // The song moves with the hand and only jumps on release; a tap jumps nowhere.
         function test_dragging_moves_the_song_and_jumps_on_release() {
             var app = fake(status("a", 50))

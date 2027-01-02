@@ -339,7 +339,7 @@ LiveDisplay {
                 }
                 var parts = [lane.title, Running.clock(second)]
                 var bar = Running.barAt(lines, second)
-                if (bar > 0) {
+                if (bar > 0 && second < songs.numbered[lane.id]) {
                     parts.push(Lang.t("Takt %1", "Bar %1").arg(bar))
                 }
                 return parts.filter(function (part) { return part !== "" }).join(" · ")

@@ -28,6 +28,7 @@ fn key(tonic: u8) -> Option<Key> {
 
 fn grid_in(tonic: u8) -> SongBeats {
     SongBeats {
+        doubted: Vec::new(),
         keys: vec![key(tonic); 20],
         ..grid(BAR_S, 100)
     }
