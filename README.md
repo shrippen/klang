@@ -121,11 +121,16 @@ counted as played (the listening history, looking back, the start page, three mo
 look before a play is reported again) need Navidrome's own sign-in, which sends the password
 itself: over `http` only after you agree.
 
+Head tracking is off until you switch it on. The webcam then films while music plays on
+headphones, and during a test. Its pictures stay in memory and are neither kept nor sent.
+
 Password and token are kept in the system's key store. Settings are in `~/.config/klang`. In
-`~/.local/share/klang` are the listening log, the queue, albums put aside for later, kept radio
-stations and downloaded Milkdrop presets (about 180 MB), in `~/.cache/klang` downloaded music,
-covers, Radio Browser's list, OPRA's list and, while an internet radio is on, up to 1 GiB of what it sent
-(for winding back; gone as you leave the station).
+`~/.local/share/klang` are the listening log, plays not yet reported to Navidrome, the queue and
+the lists begun before it, albums put aside for later, kept radio stations and their order, and
+downloaded Milkdrop presets (about 180 MB), in `~/.cache/klang` downloaded music, covers, the
+names in your library (for the search), the analyses of songs, Radio Browser's list, OPRA's list
+and, while an internet radio is on, up to 1 GiB of what it sent (for winding back; gone as you
+leave the station).
 
 ## Data by others
 
