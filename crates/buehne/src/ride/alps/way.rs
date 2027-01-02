@@ -9,7 +9,7 @@
 
 use glam::{DVec3, Vec2, dvec3, vec2};
 
-use crate::route::{Kind, Leg, POST_APART, Post};
+use crate::route::{CALM, Form, Kind, Leg, POST_APART, Post};
 
 /// Metres of straight way laid before the song's and behind it.
 const LEAD: usize = 400;
@@ -131,6 +131,11 @@ pub struct Way {
     pub seconds: f32,
 }
 
+/// A land's shape as a node holds it.
+fn shape(f: Form) -> [f32; 5] {
+    [f.deep, f.away, f.wall, f.rise, f.woods]
+}
+
 /// A node `step` nodes beyond `end` of the way, straight on and level.
 fn straight(end: Node, step: f32, seconds_apart: f32) -> Node {
     let ahead = end.ahead() * (step * POST_APART as f32);
@@ -139,7 +144,7 @@ fn straight(end: Node, step: f32, seconds_apart: f32) -> Node {
         bank: 0.0,
         pitch: 0.0,
         t: end.t + step * seconds_apart,
-        form: [22.0, 240.0, 30.0, 16.0, 0.5],
+        form: shape(CALM),
         deck: 0.0,
         air: 0.0,
         tunnel: false,
@@ -187,14 +192,13 @@ fn song_nodes(leg: &Leg) -> Vec<Node> {
         .enumerate()
         .map(|(i, post)| {
             let now = leg.at(f64::from(post.t));
-            let f = post.form;
             Node {
                 at: post.at,
                 heading: post.heading,
                 bank: now.bank,
                 pitch: now.pitch,
                 t: post.t,
-                form: [f.deep, f.away, f.wall, f.rise, f.woods],
+                form: shape(post.form),
                 deck: deck[i],
                 air: air[i],
                 tunnel: during(Kind::Tunnel, f64::from(post.t)),

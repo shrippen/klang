@@ -3,8 +3,9 @@
 //
 //   own[0]  the clock of the music, metres the gusts have run, bass, highs
 //   own[1]  beat, swell, mids, beats counted
-//   own[2]  the picture's zero in the world, x and z: positions count from it, patterns
-//           from the world, so that they stay put when it moves
+//   own[2]  xy: the picture's zero in the world, x and z (positions count from it, patterns
+//           from the world, so that they stay put when it moves). z: metres up to which
+//           mist lies in the valley. w: share of it that is there (less in a tunnel)
 //
 // `LOOK_*`, `ALPS_*`, `CUP` and `COVER` are written by `ride/alps/mod.rs`.
 

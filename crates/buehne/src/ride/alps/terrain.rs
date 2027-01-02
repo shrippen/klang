@@ -185,7 +185,7 @@ pub fn height(way: &Way, at: Vec2) -> f32 {
     h
 }
 
-/// Where the train is to be seen through trees, and where none may stand.
+/// Patches of growth: a noise `size` metres wide, filled where it is above `from`.
 #[derive(Clone, Copy, Debug)]
 struct Patch {
     size: f32,

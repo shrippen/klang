@@ -219,7 +219,7 @@ impl Alps {
     fn event(&self) -> Option<Kind> {
         let t = self.t;
         let during = |e: &&crate::route::Event| (e.from..e.to).contains(&t);
-        // A leap or a tunnel says more than the plateau or turn around it.
+        // Where two are under way, the one the leg lists first.
         let mut all = self.leg.events().iter().filter(during);
         all.next().map(|e| e.kind)
     }

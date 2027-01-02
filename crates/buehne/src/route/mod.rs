@@ -29,6 +29,8 @@ pub(crate) mod tests;
 mod turns;
 
 use curve::{Rng, sample, smooth_step};
+/// The land before any song's, and beyond a way's ends.
+pub(crate) use script::CALM;
 
 /// Values of a `Course`'s loudness in one second.
 pub const LOUD_RATE: f64 = 10.0;
@@ -40,8 +42,10 @@ pub const POST_APART: f64 = 2.0;
 /// The most the heading leaves the axis, either way.
 const SWING: f64 = 72.0 * std::f64::consts::PI / 180.0;
 /// Points farther apart than this along the way never come nearer than `APART` on the map.
-pub const NEAR: f64 = 650.0;
-pub const APART: f64 = 200.0;
+#[cfg(test)]
+const NEAR: f64 = 650.0;
+#[cfg(test)]
+const APART: f64 = 200.0;
 /// Seconds over which the land's shape goes over from the last leg's.
 const SEAM: f64 = 4.0;
 
@@ -119,7 +123,7 @@ impl End {
             heading: axis,
             speed: 0.0,
             odo: 0.0,
-            form: script::CALM,
+            form: CALM,
         }
     }
 }
