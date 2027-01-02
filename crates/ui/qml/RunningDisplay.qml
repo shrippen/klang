@@ -393,12 +393,19 @@ LiveDisplay {
     }
 
     // The time axis: seconds from the head.
+    // Half a mark more than the widest: the one at an edge is pushed inwards.
+    TextMetrics {
+        id: widest
+        font: KanteStyle.labelFont()
+        text: "−00 s"
+        readonly property real room: advanceWidth * 1.6
+    }
     Repeater {
         model: {
             if (display.bare) {
                 return []
             }
-            var step = Running.markStep(display.span)
+            var step = Running.markStep(display.span, display.pixels, widest.room)
             var out = []
             for (var s = -Math.floor(display.back / step) * step; s <= display.ahead; s += step) {
                 out.push(s)
