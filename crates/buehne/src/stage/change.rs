@@ -306,7 +306,7 @@ impl Stage {
     }
 
     /// The old scene's frame, into the old picture. Its own orders, sent at once: the new
-    /// scene writes the same numbers and shadow maps afterwards.
+    /// scene writes the same numbers afterwards.
     fn go_on(&mut self, gpu: &Gpu, shots: &[Shot], before: &Now, changing: &mut Changing) {
         let Some(old) = &mut changing.old else { return };
         for (i, shot) in shots.iter().enumerate() {
