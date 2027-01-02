@@ -379,9 +379,9 @@ impl Alps {
         let wind = vec3(0.8, 0.0, 0.3) * self.gusts;
         Air {
             mists: vec![
-                mist(Over::World, level - 170.0, level + 20.0, 0.0026, 340.0),
-                mist(Over::Ground, -4.0, 20.0, 0.0015, 90.0),
-                mist(Over::World, level + 90.0, level + 140.0, 0.0012, 330.0),
+                mist(Over::World, level - 25.0, level + 65.0, 0.008, 300.0),
+                mist(Over::Ground, -4.0, 22.0, 0.0006, 80.0),
+                mist(Over::World, level + 110.0, level + 140.0, 0.00012, 300.0),
             ],
             origin: vec3(self.origin.x as f32, 0.0, self.origin.z as f32),
             drift: wind,

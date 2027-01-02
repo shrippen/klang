@@ -45,7 +45,7 @@ pub(super) fn mists(much: f32, sound: &Sound) -> Vec<Mist> {
     let damp = vec3(0.7, 0.8, 0.95);
     let dust = vec3(0.95, 0.85, 0.7);
     vec![
-        mist(FLOOR - 0.6, FLOOR + 1.6, 0.12, 1.0, 5.0, damp),
+        mist(FLOOR - 0.3, FLOOR + 0.7, 0.14, 1.0, 2.5, damp),
         mist(FLOOR, 7.0, 0.0004, 0.3, 14.0, dust),
     ]
 }

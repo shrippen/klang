@@ -42,7 +42,8 @@ impl Cut {
             return Self::PLAINEST;
         }
         let steps = quality.air;
-        Self([96 + 4 * steps, 54 + 9 * steps / 4, 48 + 2 * steps])
+        // HIGH: 256 x 144 x 128, fine enough for the ragged rim of a wisp.
+        Self([96 + 20 * steps / 3, 54 + 15 * steps / 4, 48 + 10 * steps / 3])
     }
 }
 

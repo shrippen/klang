@@ -35,8 +35,7 @@ const SOFTEST = .06;
 // times drops), and how much of them lies between here and the sun.
 struct Hung { dense: f32, lent: vec3f, shade: f32 }
 
-// The profile of a layer from `low` to `high`, summed up to `y`: ramps at both edges, each
-// `ramp` metres. Its average over a stretch is then one difference: a thin layer far off does
+// The profile of a layer from `low` to `high`, summed up to `y`: a ramp at each edge, Its average over a stretch is then one difference: a thin layer far off does
 // not fall between the samples.
 fn summed(y: f32, low: f32, ramp: f32) -> f32 {
     let x = y - low;
@@ -45,8 +44,10 @@ fn summed(y: f32, low: f32, ramp: f32) -> f32 {
     return x - ramp * .5;
 }
 fn upto(m: Mist, y: f32) -> f32 {
-    let ramp = max((m.high - m.low) * .3, 1e-3);
-    return summed(y, m.low, ramp) - summed(y, m.high - ramp, ramp);
+    let under = max((m.high - m.low) * .3, 1e-3);
+    // A torn layer ends sharply on top: its billows give it its outline.
+    let over = max((m.high - m.low) * mix(.3, .08, m.ragged), 1e-3);
+    return summed(y, m.low, under) - summed(y, m.high - over, over);
 }
 
 // One read of the noise at `p`, a map wide `billow * WIDE`.
@@ -54,8 +55,19 @@ fn swirl(p: vec3f, billow: f32) -> vec4f {
     return textureSampleLevel(kneaded_, round_, p / (billow * WIDE), 0.);
 }
 
-// Torn: holes where the noise is low, dense heaps where it is high; about 1 on average.
-fn broken(n: f32) -> f32 { return smoothstep(.45, .72, n) * 2.8; }
+// Torn: none where the noise is low, dense where it is high, with a short way between; about
+// 1 on average.
+fn bodied(n: f32) -> f32 { return smoothstep(.5, .61, n); }
+const HEAPED = 2.5;
+
+// The rim of a wisp, frayed: a finer noise is taken from the density, the more the thinner it
+// is, so that the heart stays whole.
+fn frayed(body: f32, world: vec3f, billow: f32, foot: f32) -> f32 {
+    let fine = 1. - smoothstep(billow * .04, billow * .14, foot);
+    if body <= 0. || body >= 1. || fine <= 0. { return body; }
+    let f = swirl(world - plan.drift * 2.2, billow * .13);
+    return saturate(body - (smoothstep(.25, .75, f.g) - .25) * (1. - body) * 1.6 * fine);
+}
 
 // `high`: over the ground. `half_y`: half the height a cell spans, `foot`: its width.
 fn mists(at: vec3f, high: f32, half_y: f32, foot: f32) -> Hung {
@@ -84,12 +96,12 @@ fn mists(at: vec3f, high: f32, half_y: f32, foot: f32) -> Hung {
             // change as they go.
             let b = swirl(world - plan.drift * 1.6 + (a.bga - .5) * m.billow * 1.4, m.billow * .37);
             // Billows: the top goes up and down.
-            y += ((a.b - .5) * 1.6 + (b.g - .5) * .4) * swell * seen;
-            let n = a.r * .68 + b.r * .32;
-            shape = mix(1., broken(n), seen);
+            y += ((a.g - .45) * 1.5 + (b.g - .45) * .7) * swell * seen;
+            let body = frayed(bodied(a.r * .68 + b.r * .32), world, m.billow, foot);
+            shape = mix(1., body * HEAPED, seen);
             // The same a step towards the sun: edges that face it stay bright.
             let c = swirl(world - plan.drift + frame.sun * m.billow * .28, m.billow);
-            towards = mix(1., broken(c.r * .68 + b.r * .32), seen);
+            towards = mix(1., bodied(c.r * .68 + b.r * .32) * HEAPED, seen);
         }
         let share = (upto(m, y + half_) - upto(m, y - half_)) / (2. * half_);
         let dense = m.density * share * shape;
@@ -98,7 +110,7 @@ fn mists(at: vec3f, high: f32, half_y: f32, foot: f32) -> Hung {
         // Of the layer above this place, as far as the sun's slant goes through it.
         let above = upto(m, 1e5) - upto(m, y);
         // And through the wisp itself, a step towards the sun: dark hearts, bright rims.
-        let within = share * towards * m.billow * .22 * seen;
+        let within = share * towards * m.billow * .45 * seen;
         hung.shade += m.density * (above * towards / max(frame.sun.y, .3) + within);
     }
     return hung;
@@ -128,6 +140,18 @@ fn near_lamps(way: vec3f) -> u32 {
         if dot(miss, miss) < lamplist[i].reach * lamplist[i].reach { near |= 1u << i; }
     }
     return near;
+}
+
+// Dust is not even: streaks of it drift through a lamp's cone. About 1 on average; evenly
+// where the cells are too coarse for them.
+const STREAK = 1.6;
+fn motes(at: vec3f, foot: f32) -> f32 {
+    let seen = 1. - smoothstep(STREAK * .25, STREAK, foot);
+    if seen <= 0. { return 1.; }
+    // Drawn out upwards: rising and falling air.
+    let p = (at + plan.origin - plan.drift * .5) * vec3f(1., .35, 1.);
+    let n = swirl(p, STREAK).b * .6 + swirl(p - plan.drift, STREAK * .3).g * .4;
+    return mix(1., smoothstep(.3, .75, n) * 2., seen);
 }
 
 // The light lamps throw to the eye from a place, per metre: by the drops there (`drops`,
@@ -216,14 +240,16 @@ fn lamps_in(near: u32, at: vec3f, way: vec3f, drops: vec3f, dust: f32, soft: f32
             let deep = .9 * exp(-tau * .15) * (1. - exp(-tau * 2.));
             let direct = frame.sunlight * sun * (clumped * exp(-tau) + (deep + .06) / (4. * PI));
             // Its belly sees the ground, its top the sky.
-            let round_ = frame.skylight * (.35 + .5 * exp(-tau * .6)) + frame.ground * .35;
+            let round_ = frame.skylight * (.2 + .65 * exp(-tau * .8)) + frame.ground * .2;
             lent += hung.lent * floor_ * (direct + round_ * .6);
         }
 
         let soft = max(SOFTEST, long * long * .25);
         let dust = select(1., INDOORS, indoors);
         let coloured = vec3f(white) + hung.lent * floor_;
-        lent += lamps_in(near, at, way, coloured, dust, soft);
+        var stirred = 1.;
+        if near != 0u { stirred = motes(at, spread * t); }
+        lent += lamps_in(near, at, way, coloured, dust * stirred, soft);
         if t < BEAMED { lent += beams * sun * dust; }
 
         let on = exp(-taken * long);
