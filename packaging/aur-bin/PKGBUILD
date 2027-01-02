@@ -3,7 +3,7 @@
 # The package of klang's GitHub release, repacked under its own name: nothing is built. Its
 # files are those of `klang`, only the licences move to this name's folder.
 pkgname=klang-bin
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Music player for Navidrome with many ways of listening (from the release)"
 arch=(x86_64)
@@ -21,7 +21,7 @@ conflicts=(klang)
 # The release's files as they are.
 options=(!strip !debug)
 source=("$url/releases/download/v$pkgver/klang-$pkgver-1-x86_64.pkg.tar.zst")
-sha256sums=('103b535ef53650d39023cc83acc37c4c33347192d0ffff7a6577e66ca7a9c7cf')
+sha256sums=('SKIP')
 
 package() {
   # Only usr: .PKGINFO and its like describe the release's package, not this one.

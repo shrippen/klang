@@ -65,9 +65,9 @@ paru -S klang       # or: built on your computer, takes several minutes
 Without the AUR, the package of the release:
 
 ```sh
-curl -fL --remote-name-all "https://github.com/shrippen/klang/releases/download/v0.1.0/{klang-0.1.0-1-x86_64.pkg.tar.zst,SHA256SUMS}"
+curl -fL --remote-name-all "https://github.com/shrippen/klang/releases/download/v0.2.0/{klang-0.2.0-1-x86_64.pkg.tar.zst,SHA256SUMS}"
 sha256sum -c SHA256SUMS
-sudo pacman -U ./klang-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./klang-0.2.0-1-x86_64.pkg.tar.zst
 ```
 
 The package is not signed, so pacman takes it only as a file on your disk. Installed
