@@ -118,9 +118,78 @@ Item {
                 var wanted = Lang.t(german, english)
                 verify(said(rule).indexOf(wanted) >= 0, said(rule))
             }
-            holds({ field: "added", op: "inTheLast", value: 1 }, "im letzten Tag hinzugefügt", "added in the last day")
-            holds({ field: "lastPlayed", op: "inTheLast", value: 1 }, "im letzten Tag gehört", "heard in the last day")
+            holds({ field: "added", op: "inTheLast", value: 1 }, "innerhalb eines Tages hinzugefügt", "added within the last day")
+            holds({ field: "lastPlayed", op: "inTheLast", value: 1 }, "innerhalb eines Tages gehört", "heard within the last day")
             holds({ field: "stars", op: "atLeast", value: 1 }, "mindestens 1 Stern.", "at least 1 star.")
+        }
+
+        function test_rules_one_time() {
+            // German says "1-mal"; only the English words can be wrong.
+            var german = Lang.de
+            Lang.de = false
+            var said = Rules.sentence({ match: "all", conditions: [{ field: "playCount", op: "moreThan", value: 1 }], sort: "random" })
+            Lang.de = german
+            verify(said.indexOf("heard more than 1 time.") >= 0, said)
+        }
+
+        // The row reads "within 1 day": the words beside the number fit one and many.
+        function test_rule_row_reads_with_one() {
+            compare(Lang.t(Rules.OPS.inTheLast.de, Rules.OPS.inTheLast.en), Lang.t("innerhalb von", "within"))
+            compare(Lang.t(Rules.OPS.notInTheLast.de, Rules.OPS.notInTheLast.en), Lang.t("nicht innerhalb von", "not within"))
+        }
+
+        // Every text the page holds, seen or not.
+        function says_somewhere(item, wanted) {
+            var out = []
+            var walk = function (one) {
+                if (typeof one.text === "string") {
+                    out.push(one.text)
+                }
+                for (var i = 0; i < one.children.length; i++) {
+                    walk(one.children[i])
+                }
+            }
+            walk(item)
+            verify(out.some(function (s) { return s.indexOf(wanted) >= 0 }), wanted + " not in " + out.join(" | "))
+        }
+
+        function test_one_song_planned_for_the_drive() {
+            var m = open("Fahrzeit")
+            m.page.plan = [{ song: { id: "a", title: "a", artist: "X", duration: 60 }, len: 60, at: 0, cut: false }]
+            says_somewhere(m.page, Lang.t("1 Lied · ", "1 song · "))
+        }
+
+        function test_one_song_on_the_deck() {
+            var m = open("Deck")
+            m.page.songs = [{ id: "a", title: "a", artist: "X" }]
+            m.page.greeted = false
+            m.page.greet()
+            waitForRendering(m.page)
+            says_somewhere(m.page, Lang.t("1 Lied im Speicher", "1 song in memory"))
+        }
+
+        function test_one_song_cut_from_the_tree() {
+            var m = open("Bonsai")
+            m.page.cutIds = ["a"]
+            says_somewhere(m.page, Lang.t("1 Lied abgeschnitten", "1 song cut"))
+        }
+
+        function test_one_star_in_the_sky() {
+            var m = open("Sternbild")
+            m.page.chain = [{ id: "a", x: 0.5, y: 0.5 }]
+            compare(m.page.statusText, Lang.t("1 Stern", "1 star"))
+        }
+
+        function test_one_song_in_the_sonar() {
+            var m = open("Echolot")
+            m.page.songs = [{ id: "a", title: "a", artist: "X", year: 2000, energy: 0.5 }]
+            verify(m.page.howTo.indexOf(Lang.t("von 1 Lied ", "of 1 song ")) >= 0, m.page.howTo)
+        }
+
+        function test_one_year_of_core() {
+            var m = open("Bohrkern")
+            m.page.layers = [{ year: 2026, total: 1, bands: [] }]
+            says_somewhere(m.page, Lang.t("1 Jahr, von oben", "1 year, top"))
         }
 
         function test_one_play_by_the_album_board() {
