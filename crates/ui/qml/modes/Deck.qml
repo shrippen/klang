@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 import Kante
+import "../lang.js" as Lang
 import "../radio.js" as Radio
 import ".."
 import "../volume.js" as Volume
@@ -299,11 +300,11 @@ ModePage {
         }
         if (queued) {
             app.queueList(ids(picked))
-            say("dim", t("danach: ", "next: ") + picked.length + t(" Lieder", " songs"))
+            say("dim", t("danach: ", "next: ") + Lang.count(picked.length, t("Lied", "song"), t("Lieder", "songs")))
             return
         }
         app.playList(ids(picked), fadeS, "next")
-        say("dim", "▶ " + picked.length + t(" Lieder", " songs"))
+        say("dim", "▶ " + Lang.count(picked.length, t("Lied", "song"), t("Lieder", "songs")))
     }
 
     function cmdVolume(sign) {
@@ -422,7 +423,7 @@ ModePage {
             return
         }
         greeted = true
-        say("dim", "klang deck · " + songs.length + t(" Lieder im Speicher · tippe hilfe", " songs in memory · type help"))
+        say("dim", "klang deck · " + Lang.count(songs.length, t("Lied", "song"), t("Lieder", "songs")) + t(" im Speicher · tippe hilfe", " in memory · type help"))
         if (act === "demo") {
             script = ["ls", "suche slow piano at night", "play 1", "ähnlich", "pfad 1 4", "lauter"]
         }

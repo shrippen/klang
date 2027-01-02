@@ -332,3 +332,11 @@ fn a_service_that_talks_on_is_not_waited_for_for_ever() {
     assert!(ended.is_err(), "taken for ended");
     assert!(took < Duration::from_secs(2), "{took:?}");
 }
+
+/// A package with demo code is told by this line.
+#[cfg(feature = "demo")]
+#[test]
+fn the_package_check_looks_for_the_demo_line() {
+    let check = include_str!("../../../../../scripts/check-package.sh");
+    assert!(check.contains(super::DEMO_BUILD), "check-package.sh does not look for the line");
+}

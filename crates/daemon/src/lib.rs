@@ -5,6 +5,8 @@
 
 mod awake;
 mod core;
+#[cfg(feature = "demo")]
+mod demo_speaker;
 mod host;
 mod icons;
 mod lang;

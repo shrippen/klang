@@ -24,7 +24,7 @@ KanteToast {
             return ""
         }
         if (what.kind === "songs") {
-            return Lang.t(what.count + " Songs", what.count + " songs")
+            return Lang.songs(what.count)
         }
         return what.named ? (what.kind === "album" ? what.named.album : what.named.title) : ""
     }

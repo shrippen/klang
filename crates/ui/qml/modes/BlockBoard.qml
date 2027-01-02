@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Kante
+import "../lang.js" as Lang
 import ".."
 import "../albums.js" as Albums
 import "../time.js" as Time
@@ -38,7 +39,7 @@ Rectangle {
             return ""
         }
         var seconds = album.songs.reduce(function (sum, s) { return sum + (s.duration || 0) }, 0)
-        return album.songs.length + " " + host.t("Lieder", "songs") + " · " + Albums.spell(seconds)
+        return Lang.count(album.songs.length, host.t("Lied", "song"), host.t("Lieder", "songs")) + " · " + Albums.spell(seconds)
     }
 
     color: "#1c130f"

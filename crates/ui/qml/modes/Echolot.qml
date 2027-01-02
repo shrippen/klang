@@ -113,8 +113,8 @@ ModePage {
     readonly property Item stage: sonar
     /** A window too low for the sonar beside all the words: hints go into a tip. */
     readonly property bool low: height < KanteStyle.unit(520)
-    readonly property string howTo: t(answered + " von " + songs.length + " Liedern sichtbar. Antwort antippen oder H: festhalten. Zeit: Achse, Mausrad, Pfeiltasten (Bild auf/ab: 5 Jahre).",
-                                      answered + " of " + songs.length + " songs visible. Tap an answer or H: hold it. Time: axis, mouse wheel, arrow keys (page up/down: 5 years).")
+    readonly property string howTo: t(answered + " von " + Lang.count(songs.length, "Lied", "Liedern") + " sichtbar. Antwort antippen oder H: festhalten. Zeit: Achse, Mausrad, Pfeiltasten (Bild auf/ab: 5 Jahre).",
+                                      answered + " of " + Lang.count(songs.length, "song", "songs") + " visible. Tap an answer or H: hold it. Time: axis, mouse wheel, arrow keys (page up/down: 5 years).")
 
     // Loading, one after the other: phase history, sounds or catalog.
     property string phase: "history"
@@ -260,12 +260,12 @@ ModePage {
             return
         }
         if (failedAlbums > 0) {
-            notes = notes.concat([t(failedAlbums + " Alben des Hörverlaufs ließen sich nicht laden.",
-                                    failedAlbums + " albums of the listening history could not be loaded.")])
+            notes = notes.concat([t(Lang.count(failedAlbums, "Album des Hörverlaufs ließ", "Alben des Hörverlaufs ließen") + " sich nicht laden.",
+                                    Lang.count(failedAlbums, "album", "albums") + " of the listening history could not be loaded.")])
         }
         if (goneAlbums > 0) {
-            notes = notes.concat([t(goneAlbums + " Alben des Hörverlaufs liegen nicht mehr in der Bibliothek.",
-                                    goneAlbums + " albums of the listening history are no longer in the library.")])
+            notes = notes.concat([t(Lang.count(goneAlbums, "Album des Hörverlaufs liegt", "Alben des Hörverlaufs liegen") + " nicht mehr in der Bibliothek.",
+                                    Lang.count(goneAlbums, "album of the listening history is", "albums of the listening history are") + " no longer in the library.")])
         }
         phase = "sounds"
         load.request = app.loadSounds(JSON.stringify(pool.map(function (p) { return p.song.id })))

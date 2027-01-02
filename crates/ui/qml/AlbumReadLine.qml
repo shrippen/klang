@@ -21,7 +21,8 @@ ColumnLayout {
         textFormat: Text.PlainText
         objectName: "readCount"
         Layout.alignment: Qt.AlignHCenter
-        text: Lang.t("%1 Alben gelesen", "%1 albums read").arg(Number(line.read).toLocaleString(Qt.locale(), "f", 0))
+        text: (line.read === 1 ? Lang.t("%1 Album gelesen", "%1 album read") : Lang.t("%1 Alben gelesen", "%1 albums read"))
+            .arg(Number(line.read).toLocaleString(Qt.locale(), "f", 0))
         color: KanteStyle.mutedTextColor
     }
 }
