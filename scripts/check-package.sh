@@ -12,10 +12,9 @@ for file in klang klangd libphonon.so; do
 done
 [ -s "/usr/share/licenses/$package/THIRD-PARTY.txt" ] || fail "no licences of foreign code"
 
-# A made-up artist of the demo library (demo/world.json).
-name=$(sed -n 's/.*"artist": *"\([^"]*\)".*/\1/p' "$(dirname "$0")/../demo/world.json" | head -1)
-[ -n "$name" ] || fail "no name in demo/world.json to look for"
-! grep -aqF "$name" "$lib"/klang{,d} || fail "the demo library ($name) is in the package"
+# Lines only a demo build holds (the feature `demo`); tests in both crates keep them in step.
+! grep -aqF "klang: a demo build" "$lib/klang" || fail "klang is a demo build"
+! grep -aqF "KLANG_DEMO_SPEAKER" "$lib/klangd" || fail "klangd is a demo build"
 
 ! pacman -Qlq "$package" | grep -E "agent\.md|RULES|REVIEW|RELEASE|ARCHITECTURE|AUDIT|structure" \
     || fail "a file for agents is in the package"
