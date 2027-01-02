@@ -94,6 +94,9 @@ const ANALYSIS_SECONDS: f64 = 55.;
 /// Downbeats kept next to the edge: a 16-bar mix, its ramp, and room to
 /// find a phrase.
 const KEEP_DOWNBEATS: usize = 32;
+/// Downbeats an end must have free of doubt next to its edge: a ramp of two bars and the
+/// shortest mix.
+const LEAST_RUN: usize = 8;
 const SILENCE_WINDOW_SECONDS: f64 = 0.05;
 const SILENCE_DB: f32 = -50.;
 /// Confidence a tempo the track's tag confirms must reach.
@@ -141,6 +144,20 @@ fn bar_loudness(clip: &Clip, downbeats: &[f64]) -> Vec<f32> {
         .collect()
 }
 
+/// The downbeats of `found` from the music's edge up to the first doubted one, which a mix
+/// can play, and how sure they are: not at all where too few are left.
+fn undoubted<'a>(times: &'a [f64], found: &beat::Beats, end: End) -> (&'a [f64], f32) {
+    let run = match end {
+        End::Head => 0..found.doubted.first().copied().unwrap_or(times.len()),
+        End::Tail => found.doubted.last().map_or(0, |&last| last + 1)..times.len(),
+    };
+    // Nothing doubted: however few there are is for the mix to judge.
+    if run.len() < times.len().min(LEAST_RUN) {
+        return (times, 0.);
+    }
+    (&times[run], found.downbeat_confidence)
+}
+
 /// The downbeats nearest the music's edge in `clip`, in seconds into the track.
 fn analyze_clip(clip: &Clip, end: End) -> Option<EndBeats> {
     let span = music_span(&clip.mono, clip.rate)?;
@@ -157,6 +174,7 @@ fn analyze_clip(clip: &Clip, end: End) -> Option<EndBeats> {
     let found = beat::analyze(&clip.mono[segment.clone()], clip.rate, edge)?;
     let origin = clip.start + segment.start as f64 / clip.rate as f64;
     let times: Vec<f64> = found.downbeats.iter().map(|t| origin + t).collect();
+    let (times, downbeat_confidence) = undoubted(&times, &found, end);
     let kept = match end {
         End::Tail => &times[times.len().saturating_sub(KEEP_DOWNBEATS)..],
         End::Head => &times[..times.len().min(KEEP_DOWNBEATS)],
@@ -166,7 +184,7 @@ fn analyze_clip(clip: &Clip, end: End) -> Option<EndBeats> {
         bpm: found.bpm,
         confidence: found.confidence,
         residual_ms: found.residual_ms,
-        downbeat_confidence: found.downbeat_confidence,
+        downbeat_confidence,
         key: key::detect(&clip.mono[segment], clip.rate),
         loudness_db: bar_loudness(clip, kept),
         downbeats: kept.to_vec(),
@@ -341,6 +359,32 @@ pub(crate) mod tests {
         // The music ends 60 s into the clip, 160 s into the track.
         let last = *first.downbeats.last().expect("downbeats");
         assert!(last <= 160. + 1e-6 && last > 150., "last {last}");
+    }
+
+    /// A mix plays no doubted bar: each end keeps the run next to its edge.
+    #[test]
+    fn an_end_keeps_the_bars_up_to_the_first_doubted_one() {
+        let times: Vec<f64> = (0..20).map(f64::from).collect();
+        let found = |doubted: &[usize]| beat::Beats {
+            bpm: 120.,
+            confidence: 1.,
+            residual_ms: 0.,
+            beats: vec![],
+            downbeats: times.clone(),
+            downbeat_confidence: 0.9,
+            doubted: doubted.to_vec(),
+        };
+        let kept = |doubted: &[usize], end| {
+            let found = found(doubted);
+            let (run, confidence) = undoubted(&times, &found, end);
+            (run.to_vec(), confidence)
+        };
+
+        assert_eq!(kept(&[9, 10], End::Head), (times[..9].to_vec(), 0.9));
+        assert_eq!(kept(&[9, 10], End::Tail), (times[11..].to_vec(), 0.9));
+        // Too few are left next to the edge.
+        assert_eq!(kept(&[5], End::Head).1, 0.);
+        assert_eq!(kept(&[14], End::Tail).1, 0.);
     }
 
     #[test]

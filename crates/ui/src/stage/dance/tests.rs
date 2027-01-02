@@ -192,6 +192,31 @@ fn it_changes_on_a_bar_of_the_song() {
     );
 }
 
+/// Where the count slipped, a line is no bar to change on: the change comes without one.
+#[test]
+fn it_waits_for_no_bar_where_the_count_slipped() {
+    let folder = folder(3);
+    let mut dance = Dance::new(1);
+    let mut all = told(&folder, true);
+    // lines every 40 s of the song from 101 s on, none of them to go by
+    let bars: Vec<String> = (0..4).map(|i| (101 + i * 40).to_string()).collect();
+    let unsure = "0,1,2,3";
+    all.grid = format!(
+        r#"{{"id":"a","bars":[{}],"unsure":[{unsure}]}}"#,
+        bars.join(",")
+    );
+    all.position = 100.0;
+    dance.tell(&all);
+    next_load(&mut dance, 1.0).unwrap();
+
+    next_load(&mut dance, 40.0).expect("a change after half a minute");
+    let position = 100.0 + dance.time();
+    assert!(
+        (position - 141.0).abs() > 0.5,
+        "{position} s waits for a line"
+    );
+}
+
 /// The window has one grid: another song's, loaded for something else, takes no bars.
 #[test]
 fn another_songs_grid_takes_none_of_its_bars() {

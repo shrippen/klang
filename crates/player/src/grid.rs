@@ -18,7 +18,7 @@ pub(crate) fn too_long(song: &Song) -> bool {
 
 /// Of the kept grids. It goes up when `klang_smartmix::whole` hears bars otherwise, or
 /// what is kept means something else.
-pub(crate) const VERSION: u32 = 5;
+pub(crate) const VERSION: u32 = 6;
 
 /// What was kept of song `id`, if anything.
 pub(crate) fn read(dir: &Path, id: &str) -> Option<Verdict<SongBeats>> {
@@ -63,6 +63,7 @@ mod tests {
             confidence: 0.9,
             downbeats: vec![0.5, 2.5],
             loudness_db: vec![-12., -14.],
+            doubted: Vec::new(),
             keys: Vec::new(),
         });
         let none = Verdict::Untrusted("no steady beat".into());
@@ -92,15 +93,26 @@ mod tests {
         assert!(!too_long(&song(300)));
     }
 
+    /// Cut off anywhere before its keys: what is missing could be the doubted bars.
     #[test]
-    fn a_grid_short_of_a_loudness_is_not_read() {
+    fn a_grid_cut_off_is_not_read() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            dir.path().join("s.yaml"),
-            "!beats\nbpm: 120.0\nconfidence: 0.9\ndownbeats:\n- 0.5\n- 2.5\nloudness_db:\n- -12.0\n",
-        )
-        .unwrap();
+        let beats = Verdict::Beats(SongBeats {
+            bpm: 120.,
+            confidence: 0.9,
+            downbeats: vec![0.5, 2.5],
+            loudness_db: vec![-12., -14.],
+            doubted: vec![0, 1],
+            keys: Vec::new(),
+        });
+        write(dir.path(), "s", &beats);
+        let file = dir.path().join("s.yaml");
+        let whole = std::fs::read_to_string(&file).unwrap();
+        let keys = whole.find("keys:").unwrap();
 
-        assert_eq!(read(dir.path(), "s"), None);
+        for (end, _) in whole[..keys].match_indices('\n') {
+            std::fs::write(&file, &whole[..=end]).unwrap();
+            assert_eq!(read(dir.path(), "s"), None, "{}", &whole[..=end]);
+        }
     }
 }

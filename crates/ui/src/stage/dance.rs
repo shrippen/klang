@@ -93,6 +93,8 @@ struct Bars {
     song: String,
     /// Seconds into the song where bars begin.
     at: Vec<f64>,
+    /// Indices into `at` that are no bar start to go by.
+    unsure: Vec<usize>,
 }
 
 impl Bars {
@@ -112,6 +114,10 @@ impl Bars {
             song: value["id"].as_str().unwrap_or_default().to_owned(),
             at: at.map_or_else(Vec::new, |all| {
                 all.iter().filter_map(Value::as_f64).collect()
+            }),
+            unsure: value["unsure"].as_array().map_or_else(Vec::new, |all| {
+                let all = all.iter().filter_map(Value::as_u64);
+                all.map(|at| at as usize).collect()
             }),
         }
     }
@@ -478,8 +484,12 @@ impl Dance {
             return None;
         }
         let position = self.told.position + (self.time - self.heard_at);
-        let bar = self.bars.at.iter().find(|&&bar| bar > position)?;
-        Some(self.time + (bar - position))
+        let next = self.bars.at.iter().position(|&bar| bar > position)?;
+        // Where the count slipped, no bar is waited for.
+        if self.bars.unsure.contains(&next) {
+            return None;
+        }
+        Some(self.time + (self.bars.at[next] - position))
     }
 
     /// Looks through the folder on a thread of its own, once.

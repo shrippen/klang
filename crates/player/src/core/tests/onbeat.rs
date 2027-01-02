@@ -37,6 +37,7 @@ fn grid(bar_s: f64, bars: usize) -> SongBeats {
         confidence: 1.0,
         downbeats: (0..bars).map(|k| k as f64 * bar_s).collect(),
         loudness_db: vec![-12.0; bars],
+        doubted: Vec::new(),
         keys: Vec::new(),
     }
 }
@@ -160,6 +161,20 @@ fn wanted(effects: &[Effect]) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+/// Where the count slipped, no bar line is waited for: the blend comes on the next beat.
+#[test]
+fn a_skip_where_the_count_slipped_blends_on_a_beat() {
+    let mut run = listed();
+    let mut slipped = grid(BAR_S, 100);
+    // The line at 12 s.
+    slipped.doubted = vec![6];
+    analysed(&mut run, slipped, head(BAR_S));
+
+    run.step(Input::Skip);
+
+    assert!(blends_on_bar(&run, 11.0, B_FIRST_S), "{:?}", run.scene);
 }
 
 #[test]

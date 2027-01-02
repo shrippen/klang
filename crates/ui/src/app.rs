@@ -98,7 +98,7 @@ pub mod qobject {
         #[qproperty(QString, wave)]
         /// The last `loadWaveFine`: {id, rate, low, mid, high}, see `views::fine_wave`.
         #[qproperty(QString, wave_fine, cxx_name = "waveFine")]
-        /// `loadGrid`: {id, bpm, bars: [seconds], loudness: [0..1]}; no bars if not trusted.
+        /// `loadGrid`: {id, bpm, bars: [s], loudness: [0..1], unsure: [index]}; no bars if untrusted.
         #[qproperty(QString, grid)]
         /// The notes of the last `loadAlbumNotes`: {id, notes}; `id` is the album's.
         #[qproperty(QString, album_notes, cxx_name = "albumNotes")]
