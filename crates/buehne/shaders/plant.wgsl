@@ -52,14 +52,22 @@ fn gusts(xz: vec2f, g: Gale) -> f32 {
     return smoothstep(.38, .72, n);
 }
 
-// How far the wind has pushed a corner of a plant `size` high.
-fn blown(i: Sprig, size: f32, seed: f32, normal: vec3f) -> vec3f {
+// How much of a movement of `reach` metres at `at` is shown: one of less than a pixel is
+// no movement to the eye, only a twinkle.
+fn stirred(reach: f32, at: vec3f) -> f32 {
+    return saturate(reach / pixel(at) - 1.);
+}
+
+// How far the wind has pushed a corner of a plant `size` high, rooted at `root`.
+fn blown(i: Sprig, size: f32, seed: f32, normal: vec3f, root: vec3f) -> vec3f {
     let g = wind();
     let push = clamp(g.gust, 0., 1.) * (.2 + gusts(i.place.xy, g));
     let swing = sin(g.clock * (2. + seed) + seed * 40. + dot(i.place.xy, g.way) * .6);
-    let bend = push * (.45 + .12 * swing) * brood.sway * i.data.x * i.data.x * size;
+    let bend = push * (.45 + .12 * swing) * brood.sway * i.data.x * i.data.x * size
+        * stirred(.45 * brood.sway * size, root);
     let tremble = sin(g.clock * 11. + seed * 50. + dot(i.at, vec3f(31., 17., 23.)))
-        * clamp(g.shiver, 0., 1.) * brood.shiver * i.data.y * size;
+        * clamp(g.shiver, 0., 1.) * brood.shiver * i.data.y * size
+        * stirred(brood.shiver * size, root);
     let way = g.way * bend;
     return vec3f(way.x, -.5 * bend * bend / max(size, .01), way.y) + normal * tremble;
 }
@@ -92,7 +100,7 @@ fn grown(i: Sprig) -> Grown {
     if wide > 1e-6 { side *= max(wide, least * pixel(at)) / wide; }
     out.normal = turned_(i.normal, turn);
     at += side;
-    out.at = at + blown(i, size, out.seed, out.normal);
+    out.at = at + blown(i, size, out.seed, out.normal, root);
     return out;
 }
 
