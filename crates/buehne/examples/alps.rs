@@ -8,6 +8,12 @@
 //! `FROM` and `SECS` cut the film to a stretch, `FRAMES` says how many `cost` measures.
 //!   cargo run --release -p klang-buehne --example alps -- <song.yaml> cost [width height]
 //!
+//! To find what a part costs, `OMIT` leaves parts out, e.g. `OMIT=grass,farwoods`: `ground`,
+//! `grass`, `flowers`, `woods`, `farwoods` (beyond 250 m), `shrubs`, `cabin`, `patterns` (of
+//! the ground) and `msaa` (one sample a pixel). `FROM` measures that window alone. `PACE=0`
+//! draws without waiting for the next frame: the card then keeps its clock, and parts
+//! compare.
+//!
 //! The file holds `loud` (ten values a second, 0..1), `bars` (seconds) and `energy` (0..1);
 //! `pictures` writes one of each event from the seat and one from outside. `TILT` (0..1)
 //! says how much of the way's lean the window shows, `WILD` (0..1) how wild the ride is.
@@ -17,6 +23,7 @@
 #[path = "shared/small.rs"]
 mod small;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::f32::consts::FRAC_PI_2;
 use std::io::Write;
@@ -26,12 +33,15 @@ use std::time::{Duration, Instant};
 
 use glam::Quat;
 use klang_buehne::gpu::Gpu;
+use klang_buehne::grain::Grain;
+use klang_buehne::land::Land;
+use klang_buehne::props::Props;
 use klang_buehne::quality::Quality;
 use klang_buehne::ride::alps::{Alps, Camera};
 use klang_buehne::route::{Course, End, Event, Kind, Leg, plan};
 use klang_buehne::scene::{Scene, Setting};
-use klang_buehne::sound::{BANDS, Ear, Heard};
-use klang_buehne::stage::{Now, Shot, Stage};
+use klang_buehne::sound::{BANDS, Ear, Heard, Sound};
+use klang_buehne::stage::{Now, Omit, Shot, Stage};
 use klang_buehne::still::still;
 use klang_buehne::view::View;
 use small::{canvas, sheet};
@@ -51,6 +61,67 @@ const SEED: u64 = 1;
 const WINDOW: f32 = 20.0;
 /// How wild the ride is, whatever the song says (`WILD`).
 const WILD: f32 = 0.8;
+
+/// Metres beyond which `farwoods` leaves trees out.
+const FAR_WOODS: f32 = 250.0;
+/// The bit of `Setting::hidden` that holds the carriage.
+const CARRIAGE: u32 = 1;
+
+/// Whether `OMIT` names `part`.
+fn omitted(part: &str) -> bool {
+    let told = std::env::var("OMIT").unwrap_or_default();
+    told.split(',').any(|p| p == part)
+}
+
+/// The parts of the land `OMIT` names: the kinds as `plants` in `terrain.rs`.
+fn omits() -> Vec<Omit> {
+    let parts: [(&str, &[Omit]); 6] = [
+        ("ground", &[Omit::Ground]),
+        ("grass", &[Omit::Kind(0)]),
+        ("flowers", &[Omit::Kind(1)]),
+        ("woods", &[Omit::Kind(2), Omit::Kind(3)]),
+        ("shrubs", &[Omit::Kind(4)]),
+        ("farwoods", &[Omit::Beyond(FAR_WOODS)]),
+    ];
+    let named = parts.iter().filter(|(name, _)| omitted(name));
+    named.flat_map(|(_, omit)| omit.iter().copied()).collect()
+}
+
+/// The alps with the ground one colour: what its patterns cost.
+struct Flat<'a>(&'a Alps);
+
+impl Scene for Flat<'_> {
+    fn shader(&self) -> Cow<'static, str> {
+        let from = "fn ground(s: Soil) -> Stuff {";
+        let flat = "fn ground(s: Soil) -> Stuff { if frame.time > -1e9 { \
+            return Stuff(vec3f(.1, .11, .05), .9, 0., veil(s.at).lent, s.normal); }";
+        self.0.shader().replacen(from, flat, 1).into()
+    }
+
+    fn props(&self) -> &Props {
+        self.0.props()
+    }
+
+    fn land(&self) -> Option<&Land> {
+        self.0.land()
+    }
+
+    fn grains(&self) -> &[Grain] {
+        self.0.grains()
+    }
+
+    fn far_shade(&self) -> f32 {
+        self.0.far_shade()
+    }
+
+    fn air(&self) -> f32 {
+        self.0.air()
+    }
+
+    fn step(&mut self, _: f32, _: &Sound) -> Setting {
+        unreachable!("the ride goes on by itself")
+    }
+}
 
 #[derive(serde::Deserialize)]
 struct Song {
@@ -126,8 +197,17 @@ impl Ride {
         let feed = Feed::new(course);
         ear.hear(&feed.heard(0.0), 0.0);
         let setting = alps.step(0.0, &ear.sound);
-        let stage = Stage::new(gpu, &alps, Quality::HIGH);
-        let stage = stage.unwrap_or_else(|why| panic!("{why}"));
+        let mut quality = Quality::HIGH;
+        if omitted("msaa") {
+            quality.samples = 1;
+        }
+        let stage = if omitted("patterns") {
+            Stage::new(gpu, &Flat(&alps), quality)
+        } else {
+            Stage::new(gpu, &alps, quality)
+        };
+        let mut stage = stage.unwrap_or_else(|why| panic!("{why}"));
+        stage.omit(&omits());
         Self {
             alps,
             stage,
@@ -317,15 +397,20 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
     let (mut card, mut host) = (Vec::new(), Vec::new());
     let mut passes: BTreeMap<&str, Vec<f32>> = BTreeMap::new();
     let mut triangles = 0;
+    let mut runs = [0; 2];
     // Host milliseconds of the frames in which the origin moved.
     let mut moves = Vec::new();
     let mut next = Instant::now();
     let measured = setting("FRAMES", MEASURED as f32) as usize;
+    let paced = setting("PACE", 1.0) > 0.0;
     for i in 0..measured {
         let begun = Instant::now();
         let origin = ride.alps.origin();
         ride.go(from + i as f32 / RATE as f32);
         let view = ride.alps.view(size[0] as f32 / size[1] as f32);
+        if omitted("cabin") {
+            ride.setting.hidden |= CARRIAGE;
+        }
         let now = Now {
             props: ride.alps.props(),
             setting: &ride.setting,
@@ -355,8 +440,12 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
         }
         card.push(frame.card_ms.unwrap_or(0.0));
         triangles += frame.tally.triangles;
-        next += Duration::from_secs_f32(1.0 / RATE as f32);
-        std::thread::sleep(next.saturating_duration_since(Instant::now()));
+        let of_frame = frame.runs.unwrap_or_default();
+        runs = [runs[0] + of_frame[0], runs[1] + of_frame[1]];
+        if paced {
+            next += Duration::from_secs_f32(1.0 / RATE as f32);
+            std::thread::sleep(next.saturating_duration_since(Instant::now()));
+        }
     }
     let late: Vec<(usize, i32)> = card
         .iter()
@@ -375,6 +464,24 @@ fn cost(gpu: &Gpu, ride: &mut Ride, size: [u32; 2], from: f32) {
         report(name, all);
     }
     println!("triangles a frame: {}", triangles / measured as u64);
+    let [corners, pixels] = runs.map(|n| n / measured as u64);
+    println!("shader runs a frame: corners {corners}, fragments {pixels}");
+}
+
+/// `cost` of the windows `FROM` names, at `size` (width, height; 4K without).
+fn costs(gpu: &Gpu, ride: &mut Ride, size: &[&str]) {
+    let size = match size {
+        [w, h] => [w.parse().expect("width"), h.parse().expect("height")],
+        _ => [3840, 2160],
+    };
+    println!("Card: {}, {} {size:?}", gpu.name, gpu.driver);
+    let froms = match setting("FROM", -1.0) {
+        from if from >= 0.0 => vec![from],
+        _ => vec![20.0, 90.0, 160.0],
+    };
+    for from in froms {
+        cost(gpu, ride, size, from);
+    }
 }
 
 /// Where the `window` seconds with the most lean and slope begin.
@@ -433,16 +540,7 @@ fn main() {
             }
         }
         ("video", [file, audio @ ..]) => video(&gpu, &mut ride, file, audio.first().copied()),
-        ("cost", size) => {
-            let size = match size {
-                [w, h] => [w.parse().expect("width"), h.parse().expect("height")],
-                _ => [3840, 2160],
-            };
-            println!("Card: {}, {} {size:?}", gpu.name, gpu.driver);
-            for from in [20.0, 90.0, 160.0] {
-                cost(&gpu, &mut ride, size, from);
-            }
-        }
+        ("cost", size) => costs(&gpu, &mut ride, size),
         _ => println!("alps <song.yaml> pictures|at|video|cost ..."),
     }
 }

@@ -12,6 +12,7 @@
 mod bake;
 mod card;
 mod nodes;
+mod picked;
 mod pipes;
 mod roam;
 mod shape;
@@ -24,7 +25,10 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};
 
 use self::card::Card;
+pub use self::picked::Omit;
+
 use self::nodes::{GRID, Nodes, grid};
+use self::picked::near_first;
 use self::pipes::Pipes;
 use self::roam::{Place, Relief, Sight, Walk, away};
 use self::shape::Fine;
@@ -141,6 +145,7 @@ pub struct Grounds {
     thrown: Nodes,
     tiles: BTreeMap<TileKey, Tile>,
     lists: Lists,
+    omitted: Vec<Omit>,
     frame: u64,
 }
 
@@ -417,6 +422,7 @@ impl Grounds {
             thrown: Nodes::new(device),
             tiles: BTreeMap::new(),
             lists: Lists::default(),
+            omitted: Vec::new(),
             frame: 0,
             land: land.clone(),
         };
@@ -424,6 +430,19 @@ impl Grounds {
             Some(error) => Err(error.to_string()),
             None => Ok(grounds),
         }
+    }
+
+    pub fn omit(&mut self, parts: &[Omit]) {
+        self.omitted = parts.to_vec();
+    }
+
+    /// Whether a tile of kind `kind`, `far` metres away, is left out.
+    fn omits(&self, kind: usize, far: f32) -> bool {
+        self.omitted.iter().any(|part| match *part {
+            Omit::Ground => false,
+            Omit::Kind(k) => k == kind,
+            Omit::Beyond(most) => far > most && self.land.plants()[kind].form.tree(),
+        })
     }
 
     pub fn refine(&mut self, device: &wgpu::Device, samples: u32) {
@@ -574,6 +593,8 @@ impl Grounds {
         let mut seen = Vec::new();
         let sees = |low, high| choice.sight.sees(low, high);
         self.maps.nodes(&self.land, from, sees, &mut seen);
+        let head = choice.head - choice.origin;
+        near_first(&mut seen, head, self.land.cell());
         self.nodes.fill(device, queue, &seen);
 
         let mut thrown = Vec::new();
@@ -625,7 +646,7 @@ impl Grounds {
                     let corner = Vec2::new(x as f32, z as f32) * size;
                     let square = (corner, corner + size);
                     let far = away(choice.head, square.0, square.1);
-                    if far >= ahead {
+                    if far >= ahead || self.omits(kind, far) {
                         continue;
                     }
                     let need = if far < drawn.reach {
@@ -685,7 +706,8 @@ impl Grounds {
     }
 
     fn draw_ground(&self, pass: &mut wgpu::RenderPass, tally: &mut Tally, nodes: &Nodes) {
-        if nodes.count == 0 {
+        let omitted = self.omitted.iter().any(|p| matches!(p, Omit::Ground));
+        if nodes.count == 0 || omitted {
             return;
         }
         pass.set_bind_group(2, &self.group, &[0]);

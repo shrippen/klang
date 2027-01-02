@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use super::batches::{Batches, Seen, Sifting};
 use super::cloud::Clouds;
 use super::flock::Flock;
-use super::land::{Grounds, Pictured};
+use super::land::{Grounds, Omit, Pictured};
 use super::mask::Mask;
 use super::sift::Sifter;
 use super::store::{Moment, Store};
@@ -202,6 +202,13 @@ impl Painter {
     /// The things anew, from props whose changes it has not followed.
     pub fn renew(&mut self, device: &wgpu::Device, props: &Props) {
         self.things = Batches::new(device, props);
+    }
+
+    /// Leaves parts of the land out (`Grounds::omit`).
+    pub fn omit(&mut self, parts: &[Omit]) {
+        if let Some(land) = &mut self.land {
+            land.omit(parts);
+        }
     }
 
     /// Changes the samples per pixel.

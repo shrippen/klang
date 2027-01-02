@@ -8,6 +8,7 @@ use crate::meter::{Probe, Rec, Spent};
 use crate::pass::after::{After, Trail};
 use crate::pass::airlight::{self, Cut};
 use crate::pass::cross::{Cross, Left};
+pub use crate::pass::land::Omit;
 use crate::pass::land::TURNS;
 use crate::pass::mask::Mask;
 use crate::pass::painter::{Canvas, Lit, Painter};
@@ -189,6 +190,12 @@ impl Stage {
     /// Milliseconds the card took for a frame of late, once: for the governor.
     pub fn cost(&mut self) -> Option<f32> {
         self.cost.take()
+    }
+
+    /// Leaves parts of the land out from the next frame on, to measure what they cost
+    /// (`examples/alps.rs … cost`).
+    pub fn omit(&mut self, parts: &[Omit]) {
+        self.painter.omit(parts);
     }
 
     /// Times every pass and counts shader runs from now on, for `spent`.
